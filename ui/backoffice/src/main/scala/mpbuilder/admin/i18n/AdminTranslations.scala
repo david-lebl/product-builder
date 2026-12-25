@@ -36,7 +36,11 @@ object AdminTranslations:
       |adm-login-email = Work Email
       |adm-login-password = Password
       |adm-login-submit = Sign In to Backoffice
-      |adm-login-signing-in = Signing in...
+      |adm-login-failed = Sign-in failed
+      |adm-login-error-credentials = The e-mail or the password is not correct.
+      |adm-login-error-inactive = This account is not active. Ask an administrator to activate it.
+      |adm-login-error-not-staff = This account has no access to the backoffice.
+      |adm-login-error-other = Sign-in did not work. Please try again.
       |adm-login-demo-title = Quick-fill Demo Staff Accounts
       |adm-login-demo-hint = Click any role below to fill credentials (demo password: staff1234).
       |adm-login-role-admin = Full access: Orders, Catalog, Pricing, Customers, Staff & Settings
@@ -105,6 +109,11 @@ object AdminTranslations:
       |adm-od-line-breakdown = Price Breakdown
       |adm-od-line-edit = Edit Line
       |adm-od-line-spec-note = Additional Specification Note
+      |adm-od-line-spec-note-example = e.g. Pantone swatch, special packaging
+      |adm-od-line-quantity = Run Quantity
+      |adm-od-line-pcs = pcs
+      |adm-od-line-copies = Copies
+      |adm-od-line-speed = Production Speed
       |adm-od-line-customer-note = Customer production instructions
       |adm-od-totals-card = Commercial Summary
       |adm-od-artwork-card = Artwork & Preflight Review
@@ -125,6 +134,7 @@ object AdminTranslations:
       |adm-od-artwork-link-copied = Artwork URL copied to clipboard.
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Manufacturing PDF (RIP)
+      |adm-od-pdf-profile = Target RIP / Press Format
       |adm-od-pdf-profile-label = Target RIP / Press Format
       |adm-od-pdf-generate = Generate Manufacturing PDF
       |adm-od-pdf-generating = Generating…
@@ -139,6 +149,7 @@ object AdminTranslations:
       |adm-od-pdf-status-failed = Failed
       |adm-od-pdf-refresh = Refresh status
       |adm-od-notes-card = Internal Staff Notes
+      |adm-od-notes-label = New internal note
       |adm-od-notes-empty = No internal staff notes yet.
       |adm-od-notes-placeholder = Write an internal note visible only to staff...
       |adm-od-notes-add = Add Note
@@ -285,9 +296,25 @@ object AdminTranslations:
       |adm-cust-f-country = Country code
       |adm-cust-f-tags = Tags
       |adm-cust-f-id = Customer ID
-      |adm-cust-f-due = Due days
+      |adm-cust-f-due = Due within
       |adm-cust-f-limit = Credit limit
       |adm-cust-f-currency = Currency
+      |adm-cust-f-role-example = e.g. Purchasing
+      |adm-cust-f-tags-help = Separate tags with commas.
+      |adm-cust-f-id-help = Optional. Left empty, the ID will be { $id }.
+      |adm-cust-email-taken = This e-mail already belongs to “{ $owner }”.
+      |adm-cust-email-registered = This e-mail is already registered.
+      |adm-cust-email-duplicate = Another contact already has this e-mail.
+      |adm-cust-id-taken = This ID is already in use.
+      |adm-cust-id-format = Use lowercase letters, digits and dashes.
+      |adm-cust-regno-invalid = Enter an IČO of 8 digits with a valid check digit.
+      |adm-cust-vat-invalid = Enter CZ followed by 8–10 digits.
+      |adm-cust-limit-positive = Enter an amount above zero.
+      |adm-cust-days = days
+      |adm-cust-due-quick = Quick choice of due days:
+      |adm-cust-terms-prepaid-note = The customer pays every order upfront (card or bank transfer), without credit.
+      |adm-cust-note-label = New note
+      |adm-cust-note-example = Never shown to the customer, e.g. prefers courier delivery
       |
       |# Staff & Store Settings
       |adm-set-title = Staff Directory & Store Settings
@@ -331,7 +358,11 @@ object AdminTranslations:
       |adm-login-email = Pracovní e-mail
       |adm-login-password = Heslo
       |adm-login-submit = Přihlásit se do administrace
-      |adm-login-signing-in = Přihlašování...
+      |adm-login-failed = Přihlášení se nezdařilo
+      |adm-login-error-credentials = E-mail nebo heslo nesouhlasí.
+      |adm-login-error-inactive = Tento účet není aktivní. Požádejte správce o aktivaci.
+      |adm-login-error-not-staff = Tento účet nemá do administrace přístup.
+      |adm-login-error-other = Přihlášení se nepodařilo. Zkuste to prosím znovu.
       |adm-login-demo-title = Rychlé demo účty zaměstnanců
       |adm-login-demo-hint = Kliknutím předvyplníte přihlašovací údaje (demo heslo: staff1234).
       |adm-login-role-admin = Plný přístup: Objednávky, Katalog, Ceníky, Zákazníci, Zaměstnanci a Nastavení
@@ -400,6 +431,11 @@ object AdminTranslations:
       |adm-od-line-breakdown = Rozpis ceny
       |adm-od-line-edit = Upravit položku
       |adm-od-line-spec-note = Doplňující textová specifikace
+      |adm-od-line-spec-note-example = např. barva Pantone, speciální balení
+      |adm-od-line-quantity = Množství
+      |adm-od-line-pcs = ks
+      |adm-od-line-copies = Počet sad (kopií)
+      |adm-od-line-speed = Rychlost výroby
       |adm-od-line-customer-note = Pokyny zákazníka pro výrobu
       |adm-od-totals-card = Obchodní souhrn
       |adm-od-artwork-card = Tisková data a Preflight
@@ -420,6 +456,7 @@ object AdminTranslations:
       |adm-od-artwork-link-copied = Odkaz na soubor zkopírován do schránky.
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Výrobní PDF (RIP)
+      |adm-od-pdf-profile = Cílový RIP / formát tisku
       |adm-od-pdf-profile-label = Cílový RIP / formát tisku
       |adm-od-pdf-generate = Vygenerovat výrobní PDF
       |adm-od-pdf-generating = Generuji…
@@ -434,6 +471,7 @@ object AdminTranslations:
       |adm-od-pdf-status-failed = Chyba
       |adm-od-pdf-refresh = Obnovit stav
       |adm-od-notes-card = Interní poznámky zaměstnanců
+      |adm-od-notes-label = Nová interní poznámka
       |adm-od-notes-empty = Zatím žádné interní poznámky.
       |adm-od-notes-placeholder = Napište interní poznámku viditelnou pouze pro tým...
       |adm-od-notes-add = Přidat poznámku
@@ -580,9 +618,25 @@ object AdminTranslations:
       |adm-cust-f-country = Kód země
       |adm-cust-f-tags = Štítky
       |adm-cust-f-id = ID zákazníka
-      |adm-cust-f-due = Splatnost (dny)
+      |adm-cust-f-due = Splatnost
       |adm-cust-f-limit = Kreditní limit
       |adm-cust-f-currency = Měna
+      |adm-cust-f-role-example = např. nákup
+      |adm-cust-f-tags-help = Oddělte štítky čárkou.
+      |adm-cust-f-id-help = Nepovinné. Při prázdném poli bude ID { $id }.
+      |adm-cust-email-taken = Tento e-mail už používá zákazník „{ $owner }“.
+      |adm-cust-email-registered = Tento e-mail je už zaregistrovaný.
+      |adm-cust-email-duplicate = Tento e-mail už má jiná kontaktní osoba.
+      |adm-cust-id-taken = Toto ID už existuje.
+      |adm-cust-id-format = Použijte malá písmena, číslice a pomlčky.
+      |adm-cust-regno-invalid = Zadejte IČO s 8 číslicemi a platnou kontrolní číslicí.
+      |adm-cust-vat-invalid = Zadejte CZ a 8–10 číslic.
+      |adm-cust-limit-positive = Zadejte kladnou částku.
+      |adm-cust-days = dní
+      |adm-cust-due-quick = Rychlá volba splatnosti:
+      |adm-cust-terms-prepaid-note = Zákazník platí objednávky předem (karta, převod), bez úvěru.
+      |adm-cust-note-label = Nová poznámka
+      |adm-cust-note-example = Zákazník ji neuvidí, např. preferuje doručení kurýrem
       |
       |# Zaměstnanci a nastavení obchodu
       |adm-set-title = Zaměstnanci a nastavení obchodu

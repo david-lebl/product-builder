@@ -12,7 +12,7 @@ import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.Controls
+import mpbuilder.ui.kit.components.{Button, Controls}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -313,9 +313,9 @@ object AgreementEditorView:
           )
         } :+
           div(
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(update(_.updateSection(s)(_ :+ DiscountRow())))(addLabel)
+            Button(addLabel).small
+              .onClick(update(_.updateSection(s)(_ :+ DiscountRow())))
+              .ui
           ))*
       )
 
@@ -362,11 +362,9 @@ object AgreementEditorView:
           )
         } :+
           div(
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates :+ FixedRateRow())))(
-                if isCs then "+ Přidat fixní sazbu" else "+ Add fixed rate"
-              )
+            Button(if isCs then "+ Přidat fixní sazbu" else "+ Add fixed rate").small
+              .onClick(update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates :+ FixedRateRow())))
+              .ui
           ))*
       )
 
@@ -385,11 +383,9 @@ object AgreementEditorView:
             div.style(stackSm)(
               UI.fragment(curves.map(c => volumeCurveSummary(c, catalog, lang))*),
               div(
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                  .onClick(update(_.copy(customVolumeCurves = None)))(
-                    if isCs then "Vrátit na křivky ceníku" else "Revert to pricelist curves"
-                  )
+                Button(if isCs then "Vrátit na křivky ceníku" else "Revert to pricelist curves").ghost.small
+                  .onClick(update(_.copy(customVolumeCurves = None)))
+                  .ui
               )
             )
       )
@@ -458,10 +454,12 @@ object AgreementEditorView:
               )
             ),
         div.style(rowSm)(
-          button.cssClass("mp-btn mp-btn-primary mp-btn-sm").onClick(save)(state.i18n.t("adm-pri-agr-create")),
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-            .onClick(session.issues.set(Nil).andThen(onDone()))(state.i18n.t("adm-cat-cancel"))
+          Button(state.i18n.t("adm-pri-agr-create")).primary.small
+            .onClick(save)
+            .ui,
+          Button(state.i18n.t("adm-cat-cancel")).ghost.small
+            .onClick(session.issues.set(Nil).andThen(onDone()))
+            .ui
         )
       )
     }

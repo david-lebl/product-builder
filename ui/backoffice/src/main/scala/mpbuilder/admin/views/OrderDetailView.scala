@@ -13,7 +13,10 @@ import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, TabBar}
+import mpbuilder.admin.form.AdminRules
+import mpbuilder.ui.kit.components.{ActionMenu, Button, ConfirmDialog, FormLayout, SelectField, TabBar, TextField}
+import mpbuilder.ui.kit.form.{FieldPort, Form, FormField}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.{ArtworkComponents, LineSpecFormat}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -31,15 +34,10 @@ object OrderDetailView:
   private enum DetailTab:
     case Items, Artwork, CustomerPayment, NotesHistory
 
-  private final case class LineEditDraft(
-      lineId: OrderLineId,
-      runQty: String,
-      copies: String,
-      speed: ManufacturingSpeed,
-      specNote: String
-  )
-
   def render(state: BackofficeState, embedded: Boolean = false): UI < Sync =
+    given AppI18n[Language] = state.i18n
+    // The queue and the full page each hold an instance
+    val idPrefix = if embedded then "adm-od-pane" else "adm-od"
     for
       dialog               <- ConfirmDialog.Handle.make
       actionMenu           <- ActionMenu.Handle.make
@@ -47,8 +45,9 @@ object OrderDetailView:
       expandedBreakdownRef <- Signal.initRef[Set[OrderLineId]](Set.empty)
       expandedRevisionsRef <- Signal.initRef[Set[ArtworkId]](Set.empty)
       uploadFixTargetRef   <- Signal.initRef[Option[ArtworkId]](None)
-      lineEditRef          <- Signal.initRef[Option[LineEditDraft]](None)
-      internalNoteRef      <- Signal.initRef("")
+      lineForm             <- OrderLineForm.init(state, s"$idPrefix-line")
+      note                 <- FormField.text(s"$idPrefix-note", AdminRules.text)
+      noteForm             <- Form.init(state.loaders)(note)
       profileChoiceRef     <- Signal.initRef[Map[DesignSnapshotId, ProductionProfileId]](Map.empty)
     yield
       val combined =
@@ -57,7 +56,7 @@ object OrderDetailView:
           .combineLatest(expandedBreakdownRef)
           .combineLatest(expandedRevisionsRef)
           .combineLatest(uploadFixTargetRef)
-          .combineLatest(lineEditRef)
+          .combineLatest(lineForm.editing)
           .combineLatest(detailTabRef)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
@@ -67,7 +66,7 @@ object OrderDetailView:
           case (
                 (
                   (
-                    (((((orderOpt, artworks), expandedBreakdowns), expandedRevs), uploadFixTarget), lineEditOpt),
+                    (((((orderOpt, artworks), expandedBreakdowns), expandedRevs), uploadFixTarget), editedLine),
                     activeDetailTab
                   ),
                   authOpt
@@ -84,12 +83,10 @@ object OrderDetailView:
                   div.style(rowBetween)(
                     span(if isCs then "Načítání objednávky..." else "Loading order...").style(mutedText),
                     if !embedded then
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .onClick(state.navigate(AdminRoute.Orders))(
-                          Icons(Icon.ArrowLeft, 15),
-                          span(state.i18n.t("adm-od-back"))
-                        )
+                      Button(state.i18n.t("adm-od-back")).small
+                        .icon(Icon.ArrowLeft)
+                        .onClick(state.navigate(AdminRoute.Orders))
+                        .ui
                     else UI.empty
                   )
                 )
@@ -119,9 +116,7 @@ object OrderDetailView:
                 val primaryProceedBtn: UI =
                   if !canIntake then UI.empty
                   else if canAccept then
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.whiteSpace(WhiteSpace.noWrap))
+                    Button(if isCs then "Další krok: Přijmout →" else "Next stage: Accept →").primary.small
                       .onClick(
                         dialog.open(
                           ConfirmDialog.Config(
@@ -150,11 +145,10 @@ object OrderDetailView:
                             onConfirm = noteOpt => state.acceptOrder(ord.id, noteOpt.getOrElse(""))
                           )
                         )
-                      )(if isCs then "Další krok: Přijmout →" else "Next stage: Accept →")
+                      )
+                      .ui
                   else if isOnHold then
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.whiteSpace(WhiteSpace.noWrap))
+                    Button(if isCs then "Obnovit objednávku →" else "Resume Order →").primary.small
                       .onClick(
                         dialog.open(
                           ConfirmDialog.Config(
@@ -169,7 +163,8 @@ object OrderDetailView:
                             onConfirm = noteOpt => state.resumeOrderFromHold(ord.id, noteOpt.getOrElse(""))
                           )
                         )
-                      )(if isCs then "Obnovit objednávku →" else "Resume Order →")
+                      )
+                      .ui
                   else
                     val nextStageOpt: Option[(OrderStatus, String, String)] = ord.status match
                       case OrderStatus.Accepted =>
@@ -208,9 +203,7 @@ object OrderDetailView:
 
                     nextStageOpt match
                       case Some((target, btnLabel, dialogTitle)) =>
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                          .style(Style.whiteSpace(WhiteSpace.noWrap))
+                        Button(btnLabel).primary.small
                           .onClick(
                             dialog.open(
                               ConfirmDialog.Config(
@@ -229,7 +222,8 @@ object OrderDetailView:
                                 onConfirm = noteOpt => state.advanceOrderStage(ord.id, target, noteOpt.getOrElse(""))
                               )
                             )
-                          )(btnLabel)
+                          )
+                          .ui
                       case None => UI.empty
 
                 // Secondary & destructive actions collapsed into ActionMenu dropdown
@@ -386,7 +380,7 @@ object OrderDetailView:
                     div.style(stackSm)(
                       ord.lines.toList.zipWithIndex.map { case (ln, lineIdx) =>
                         val showBreakdown = expandedBreakdowns.contains(ln.lineId)
-                        val isEditingLine = lineEditOpt.exists(_.lineId == ln.lineId)
+                        val isEditingLine = editedLine.contains(ln.lineId)
                         val lineArts      = artworks.filter { a =>
                           a.owner match
                             case ArtworkOwner.OrderLineRef(oid, idx) => oid == ord.id && idx == lineIdx
@@ -432,35 +426,21 @@ object OrderDetailView:
                             div.style(rowSm)(
                               span(formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
                                 .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-                              button
-                                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                              Button(if isCs then "Rozpis ceny" else "Price Breakdown").ghost.small
+                                .icon(if showBreakdown then Icon.ChevronDown else Icon.ChevronRight)
+                                .expanded(showBreakdown)
                                 .onClick(
                                   expandedBreakdownRef.updateAndGet { cur =>
                                     if cur.contains(ln.lineId) then cur - ln.lineId else cur + ln.lineId
                                   }.unit
-                                )(
-                                  Icons(if showBreakdown then Icon.ChevronDown else Icon.ChevronRight, 15),
-                                  span(if isCs then "Rozpis ceny" else "Price Breakdown")
-                                ),
+                                )
+                                .ui,
                               if canEditLines then
-                                button
-                                  .cssClass(if isEditingLine then "mp-btn mp-btn-primary mp-btn-sm"
-                                  else "mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(
-                                    if isEditingLine then lineEditRef.set(None)
-                                    else
-                                      lineEditRef.set(
-                                        Some(
-                                          LineEditDraft(
-                                            lineId = ln.lineId,
-                                            runQty = ln.runQuantity.value.toString,
-                                            copies = ln.copies.value.toString,
-                                            speed = ln.speed,
-                                            specNote = ln.specNote.getOrElse("")
-                                          )
-                                        )
-                                      )
-                                  )(state.i18n.t("adm-od-line-edit"))
+                                Button(state.i18n.t("adm-od-line-edit")).small
+                                  .tone(if isEditingLine then ButtonTone.Primary else ButtonTone.Secondary)
+                                  .expanded(isEditingLine)
+                                  .onClick(if isEditingLine then lineForm.close else lineForm.open(ln))
+                                  .ui
                               else UI.empty
                             )
                           ),
@@ -595,87 +575,17 @@ object OrderDetailView:
 
                           // Inline Edit Line form
                           if isEditingLine && canEditLines then
-                            lineEditOpt match
-                              case Some(draft) =>
-                                div.style(
-                                  Style.column
-                                    .gap(10.px)
-                                    .padding(12.px)
-                                    .rounded(10.px)
-                                    .bg(surface)
-                                    .border(1.px, brandBorder)
-                                )(
-                                  span(state.i18n.t("adm-od-line-edit")).style(labelStyle),
-                                  div.cssClass("mp-field-row")(
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Množství (ks)" else "Run Quantity (pcs)").style(smallText),
-                                      input
-                                        .cssClass("mp-input")
-                                        .inputFilter(InputFilter.Digits)
-                                        .value(draft.runQty)
-                                        .onInput(v => lineEditRef.set(Some(draft.copy(runQty = v))))
-                                    ),
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Počet sad (kopií)" else "Copies").style(smallText),
-                                      input
-                                        .cssClass("mp-input")
-                                        .inputFilter(InputFilter.Digits)
-                                        .value(draft.copies)
-                                        .onInput(v => lineEditRef.set(Some(draft.copy(copies = v))))
-                                    ),
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Rychlost výroby" else "Production Speed").style(smallText),
-                                      select
-                                        .cssClass("mp-input")
-                                        .value(draft.speed.toString)
-                                        .onChange(v =>
-                                          ManufacturingSpeed.values
-                                            .find(_.toString == v)
-                                            .map(sp => lineEditRef.set(Some(draft.copy(speed = sp))))
-                                            .getOrElse(Kyo.unit)
-                                        )(
-                                          ManufacturingSpeed.values.toList.map(s =>
-                                            option.value(s.toString).selected(s == draft.speed)(speedLabel(s, lang))
-                                          )*
-                                        )
-                                    )
-                                  ),
-                                  div.cssClass("mp-field")(
-                                    label(state.i18n.t("adm-od-line-spec-note")).style(smallText),
-                                    textarea
-                                      .cssClass("mp-input")
-                                      .style(Style.minHeight(64.px))
-                                      .placeholder(if isCs then
-                                        "Volný text pro výrobu (např. barva Pantone, speciální balení)..."
-                                      else
-                                        "Plain-text specification override (e.g. Pantone swatch, special packaging)...")
-                                      .value(draft.specNote)
-                                      .onInput(v => lineEditRef.set(Some(draft.copy(specNote = v))))
-                                  ),
-                                  div.style(rowSm)(
-                                    button
-                                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                      .onClick {
-                                        val qtyOpt = draft.runQty.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
-                                        val copOpt = draft.copies.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
-                                        val noteOpt: Option[String] =
-                                          Option.when(draft.specNote.trim.nonEmpty)(draft.specNote.trim)
-                                        val cmd = EditOrderLineCmd(
-                                          orderId = ord.id,
-                                          lineId = ln.lineId,
-                                          runQuantity = qtyOpt,
-                                          copies = copOpt,
-                                          speed = Some(draft.speed),
-                                          specNote = Some(noteOpt)
-                                        )
-                                        state.editOrderLine(cmd).andThen(lineEditRef.set(None))
-                                      }(state.i18n.t("adm-cat-save")),
-                                    button
-                                      .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                      .onClick(lineEditRef.set(None))(state.i18n.t("adm-cat-cancel"))
-                                  )
-                                )
-                              case None => UI.empty
+                            div.style(
+                              Style.column
+                                .gap(10.px)
+                                .padding(12.px)
+                                .rounded(10.px)
+                                .bg(surface)
+                                .border(1.px, brandBorder)
+                            )(
+                              span(state.i18n.t("adm-od-line-edit")).style(labelStyle),
+                              lineForm.ui(ord.id, ln.lineId)
+                            )
                           else UI.empty
                         )
                       }*
@@ -772,11 +682,9 @@ object OrderDetailView:
                                 )
                               ),
                               div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                button
-                                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
-                                    state.i18n.t("adm-od-artwork-preview")
-                                  ),
+                                Button(state.i18n.t("adm-od-artwork-preview")).small
+                                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))
+                                  .ui,
                                 ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                                 ArtworkComponents.copyLinkButton(
                                   rev,
@@ -830,7 +738,7 @@ object OrderDetailView:
                                   artworkId = art.id,
                                   snapshotIdOpt = snapIdOpt,
                                   profileChoiceRef = profileChoiceRef,
-                                  lang = lang
+                                  idPrefix = idPrefix
                                 )
                               case ArtworkSource.CustomerUpload => UI.empty
                             },
@@ -838,8 +746,7 @@ object OrderDetailView:
                             // Staff review & prepress utility actions
                             div.cssClass("mp-action-bar")(
                               if !hasIssues then
-                                button
-                                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                                Button(state.i18n.t("adm-od-artwork-approve")).primary.small
                                   .onClick(
                                     dialog.open(
                                       ConfirmDialog.Config(
@@ -853,12 +760,11 @@ object OrderDetailView:
                                         onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
                                       )
                                     )
-                                  )(state.i18n.t("adm-od-artwork-approve"))
+                                  )
+                                  .ui
                               else UI.empty,
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .style(if hasIssues then Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
-                                else Style.empty)
+                              Button(state.i18n.t("adm-od-artwork-override")).small
+                                .tone(if hasIssues then ButtonTone.Warning else ButtonTone.Secondary)
                                 .onClick(
                                   dialog.open(
                                     ConfirmDialog.Config(
@@ -876,9 +782,9 @@ object OrderDetailView:
                                       onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-override")),
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                                )
+                                .ui,
+                              Button(state.i18n.t("adm-od-artwork-request-changes")).small
                                 .onClick(
                                   dialog.open(
                                     ConfirmDialog.Config(
@@ -903,9 +809,9 @@ object OrderDetailView:
                                         msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-request-changes")),
-                              button
-                                .cssClass("mp-btn mp-btn-danger mp-btn-sm")
+                                )
+                                .ui,
+                              Button(state.i18n.t("adm-od-artwork-reject")).danger.small
                                 .onClick(
                                   dialog.open(
                                     ConfirmDialog.Config(
@@ -926,35 +832,32 @@ object OrderDetailView:
                                       onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-reject")),
+                                )
+                                .ui,
                               if canIntake then
-                                button
-                                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                  .onClick(state.rerunArtworkPreflight(ord.id, art.id))(
-                                    state.i18n.t("adm-od-artwork-rerun-preflight")
-                                  )
+                                Button(state.i18n.t("adm-od-artwork-rerun-preflight")).ghost.small
+                                  .onClick(state.rerunArtworkPreflight(ord.id, art.id))
+                                  .ui
                               else UI.empty,
                               if canIntake then
-                                button
-                                  .cssClass(if showUploadFix then "mp-btn mp-btn-primary mp-btn-sm"
-                                  else "mp-btn mp-btn-ghost mp-btn-sm")
-                                  .onClick(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id)))(
-                                    state.i18n.t("adm-od-artwork-upload-fix")
-                                  )
+                                Button(state.i18n.t("adm-od-artwork-upload-fix")).small
+                                  .tone(if showUploadFix then ButtonTone.Primary else ButtonTone.Ghost)
+                                  .expanded(showUploadFix)
+                                  .onClick(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id)))
+                                  .ui
                               else UI.empty,
-                              button
-                                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                              Button(
+                                state.i18n
+                                  .t("adm-od-artwork-revisions", Dict("count" -> art.allRevisions.size.toString))
+                              ).ghost.small
+                                .icon(if showRevs then Icon.ChevronDown else Icon.ChevronRight)
+                                .expanded(showRevs)
                                 .onClick(
                                   expandedRevisionsRef
                                     .updateAndGet(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
                                     .unit
-                                )(
-                                  Icons(if showRevs then Icon.ChevronDown else Icon.ChevronRight, 15),
-                                  span(
-                                    state.i18n
-                                      .t("adm-od-artwork-revisions", Dict("count" -> art.allRevisions.size.toString))
-                                  )
                                 )
+                                .ui
                             ),
 
                             // Staff Prepress Fix / New Revision Drag & Drop Zone
@@ -1005,14 +908,12 @@ object OrderDetailView:
                                       ).style(smallText)
                                     ),
                                     div.style(rowXs)(
-                                      button
-                                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                                      Button(state.i18n.t("adm-od-artwork-preview")).ghost.small
                                         .onClick(
                                           state.artworkPreview
                                             .open(art, revisionNumber = Some(r.revisionNumber), contextTitle = ctxTitle)
-                                        )(
-                                          state.i18n.t("adm-od-artwork-preview")
-                                        ),
+                                        )
+                                        .ui,
                                       ArtworkComponents.downloadButton(r, state.blobLinks, lang)
                                     )
                                   )
@@ -1077,8 +978,7 @@ object OrderDetailView:
                     if canManage then
                       div.style(rowWrap)(
                         if !ord.isPaid then
-                          button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                          Button(state.i18n.t("adm-od-confirm-payment")).primary.small
                             .onClick(
                               dialog.open(
                                 ConfirmDialog.Config(
@@ -1095,10 +995,10 @@ object OrderDetailView:
                                     state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
                                 )
                               )
-                            )(state.i18n.t("adm-od-confirm-payment"))
+                            )
+                            .ui
                         else
-                          button
-                            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                          Button(state.i18n.t("adm-od-mark-unpaid")).small
                             .onClick(
                               dialog.open(
                                 ConfirmDialog.Config(
@@ -1115,7 +1015,8 @@ object OrderDetailView:
                                     state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
                                 )
                               )
-                            )(state.i18n.t("adm-od-mark-unpaid"))
+                            )
+                            .ui
                       )
                     else UI.empty
                   )
@@ -1209,19 +1110,15 @@ object OrderDetailView:
                         }*
                       )
                     ,
-                    div.style(rowSm)(
-                      input
-                        .cssClass("mp-input")
-                        .placeholder(if isCs then "Interní poznámka pro tým..." else "Write an internal staff note...")
-                        .value(internalNoteRef)
-                        .onInput(v => internalNoteRef.set(v)),
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .style(Style.flexShrink(0.0))
-                        .onClick(
-                          internalNoteRef.get
-                            .flatMap(t => state.addOrderNote(ord.id, t).andThen(internalNoteRef.set("")))
-                        )(state.i18n.t("adm-od-notes-add"))
+                    FormLayout.form(
+                      noteForm.submit(note.valid)(text =>
+                        state.addOrderNote(ord.id, text).map(added => if added then noteForm.reset else Kyo.unit)
+                      )
+                    )(
+                      TextField(note, state.i18n.t("adm-od-notes-label")).hideLabel
+                        .placeholder(state.i18n.t("adm-od-notes-placeholder"))
+                        .action(Button(state.i18n.t("adm-od-notes-add")).small.submit.busy(noteForm.busy).ui)
+                        .ui
                     )
                   )
 
@@ -1257,13 +1154,10 @@ object OrderDetailView:
                     div.cssClass("mp-detail-head-row")(
                       div.style(rowSm.minWidth(0.px).flexGrow(1.0))(
                         if !embedded then
-                          button
-                            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                            .style(Style.flexShrink(0.0))
-                            .onClick(state.navigate(AdminRoute.Orders))(
-                              Icons(Icon.ArrowLeft, 15),
-                              span(state.i18n.t("adm-od-back"))
-                            )
+                          Button(state.i18n.t("adm-od-back")).small
+                            .icon(Icon.ArrowLeft)
+                            .onClick(state.navigate(AdminRoute.Orders))
+                            .ui
                         else UI.empty,
                         h1(ord.orderNumber.value).style(
                           Style
@@ -1389,14 +1283,13 @@ object OrderDetailView:
       artworkId: ArtworkId,
       snapshotIdOpt: Option[DesignSnapshotId],
       profileChoiceRef: SignalRef[Map[DesignSnapshotId, ProductionProfileId]],
-      lang: Language
-  ): UI =
+      idPrefix: String
+  )(using AppI18n[Language]): UI =
     state.productionProfiles
       .combineLatest(state.selectedOrderSnapshots)
       .combineLatest(state.selectedOrderProductionOutputs)
       .combineLatest(state.generatingProductionFor)
-      .combineLatest(profileChoiceRef)
-      .render { case ((((profiles, snapshots), outputs), generatingOpt), choices) =>
+      .render { case (((profiles, snapshots), outputs), generatingOpt) =>
         val snapOpt = snapshotIdOpt
           .flatMap(sid => snapshots.find(_.id == sid))
           .orElse(snapshots.find(_.artworkId == artworkId))
@@ -1406,7 +1299,7 @@ object OrderDetailView:
           case None       => UI.empty
           case Some(snap) =>
             val recommended  = ProductionProfiles.recommendFor(snap.document)
-            val chosenId     = choices.getOrElse(snap.id, recommended.id)
+            val chosen       = profileChoiceRef.map(_.getOrElse(snap.id, recommended.id))
             val snapOutputs  = outputs.filter(_.snapshotId == snap.id)
             val isGenerating = generatingOpt.contains(snap.id)
             val hasPending   = snapOutputs
@@ -1428,34 +1321,28 @@ object OrderDetailView:
                   badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
                 ),
                 if hasPending then
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.refreshOrderDetail(orderId))(state.i18n.t("adm-od-pdf-refresh"))
+                  Button(state.i18n.t("adm-od-pdf-refresh")).small
+                    .onClick(state.refreshOrderDetail(orderId))
+                    .ui
                 else UI.empty
               ),
               div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-                select
-                  .cssClass("mp-select")
-                  .aria(
-                    "label",
-                    if lang == Language.Cs then "Cílový RIP / formát tisku" else "Target RIP / Press Format"
-                  )
-                  .value(chosenId.value)
-                  .onChange(raw =>
-                    ProductionProfileId(raw).toOption match
-                      case Some(pid) => profileChoiceRef.getAndUpdate(_.updated(snap.id, pid)).unit
-                      case None      => Kyo.unit
-                  )(
-                    availableProfiles.map { p =>
-                      option.value(p.id.value).selected(p.id == chosenId)(p.name)
-                    }*
+                SelectField(
+                  FieldPort.of[ProductionProfileId](
+                    s"$idPrefix-rip-${snap.id.value}",
+                    chosen,
+                    pid => profileChoiceRef.getAndUpdate(_.updated(snap.id, pid)).unit
                   ),
-                button
-                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                  state.i18n.t("adm-od-pdf-profile")
+                )(availableProfiles.map(_.id))(pid =>
+                  availableProfiles.find(_.id == pid).fold(pid.value)(_.name)
+                ).hideLabel.small.ui,
+                Button(
+                  state.i18n.t(if isGenerating then "adm-od-pdf-generating" else "adm-od-pdf-generate")
+                ).primary.small
                   .disabled(isGenerating)
-                  .onClick(state.generateProductionPdf(orderId, snap.id, chosenId))(
-                    state.i18n.t(if isGenerating then "adm-od-pdf-generating" else "adm-od-pdf-generate")
-                  )
+                  .onClick(chosen.current.map(state.generateProductionPdf(orderId, snap.id, _)))
+                  .ui
               ),
               if snapOutputs.isEmpty then p(state.i18n.t("adm-od-pdf-empty")).style(smallText.margin(0.px))
               else
@@ -1491,12 +1378,10 @@ object OrderDetailView:
                                   if out.files.size == 1 then "adm-od-pdf-download-combined"
                                   else "adm-od-pdf-download-print"
                                 case ProductionFileRole.Cut => "adm-od-pdf-download-cut"
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .onClick(state.downloadProductionPdf(out.id, f.role))(
-                                  Icons(Icon.Download, 13),
-                                  span(state.i18n.t(dlKey))
-                                )
+                              Button(state.i18n.t(dlKey)).small
+                                .icon(Icon.Download)
+                                .onClick(state.downloadProductionPdf(out.id, f.role))
+                                .ui
                             }*
                           )
                         else UI.empty

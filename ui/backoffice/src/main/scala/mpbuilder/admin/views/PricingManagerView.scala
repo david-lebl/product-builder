@@ -14,7 +14,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Button, ActionMenu, ConfirmDialog, DataTable, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, LocalDate, ZoneOffset}
@@ -352,7 +352,9 @@ object PricingManagerView:
                 )
               ),
               div.style(rowSm)(
-                button.cssClass("mp-btn mp-btn-primary").onClick(runSim)(state.i18n.t("adm-pri-sim-run"))
+                Button(state.i18n.t("adm-pri-sim-run")).primary
+                  .onClick(runSim)
+                  .ui
               )
             ),
 
@@ -621,7 +623,9 @@ object PricingManagerView:
                                   .andThen(onClose())
                         yield ()
                       }(state.i18n.t("adm-pri-promo-create")),
-                    button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(onClose())(state.i18n.t("adm-cat-cancel"))
+                    Button(state.i18n.t("adm-cat-cancel")).ghost.small
+                      .onClick(onClose())
+                      .ui
                   )
                 )
             )
@@ -841,10 +845,10 @@ object PricingManagerView:
               if isCs then s"Filtrováno pro zákazníka: ${targetDisplay(AgreementTarget.SpecificCustomer(cid))}"
               else s"Filtered for customer: ${targetDisplay(AgreementTarget.SpecificCustomer(cid))}"
             ).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(brandDark)),
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(state.pricingFocusCustomerId.set(None))(if isCs then "Zobrazit všechny smlouvy"
-              else "Show All Agreements")
+            Button(if isCs then "Zobrazit všechny smlouvy"
+            else "Show All Agreements").small
+              .onClick(state.pricingFocusCustomerId.set(None))
+              .ui
           )
         case None => UI.empty
       },
@@ -976,11 +980,9 @@ object PricingManagerView:
                   AgreementEditorView.renderSummary(a, catalog, lang),
                   if canManage then
                     div(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .onClick(editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))))(
-                          state.i18n.t("adm-pri-agr-edit")
-                        )
+                      Button(state.i18n.t("adm-pri-agr-edit")).small
+                        .onClick(editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))))
+                        .ui
                     )
                   else UI.empty
                 )
@@ -1073,11 +1075,9 @@ object PricingManagerView:
                   badge(s"v${pl.version.value}", BadgeTone.Brand)
                 ),
                 if canManage then
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.savePricelist(pl.copy(version = bumpVersion(pl.version))))(
-                      if isCs then "Navýšit verzi" else "Bump Version"
-                    )
+                  Button(if isCs then "Navýšit verzi" else "Bump Version").small
+                    .onClick(state.savePricelist(pl.copy(version = bumpVersion(pl.version))))
+                    .ui
                 else UI.empty
               ),
               div.style(rowWrap)(

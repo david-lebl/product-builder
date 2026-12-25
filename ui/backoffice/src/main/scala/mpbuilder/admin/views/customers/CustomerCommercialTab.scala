@@ -4,14 +4,14 @@ import kyo.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.admin.state.BackofficeState
-import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -21,23 +21,20 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   */
 private[views] object CustomerCommercialTab:
 
-  final case class Refs(
-      pendingTier: SignalRef[Option[(CustomerId, CustomerTier)]],
-      terms: SignalRef[Option[TermsDraft]]
-  )
-
   def render(
       state: BackofficeState,
       c: CustomerView,
       agreements: List[CustomerPriceAgreement],
       stats: OrderStats,
-      refs: Refs,
+      pendingTier: SignalRef[Option[(CustomerId, CustomerTier)]],
+      terms: PaymentTermsForm,
       canManage: Boolean,
       lang: Language
   ): UI =
-    val isCs             = lang == Language.Cs
-    val canEdit          = canManage && c.status != CustomerStatus.Deactivated
-    def t(k: String): UI = span(state.i18n.t(k))
+    given AppI18n[Language] = state.i18n
+    val isCs                = lang == Language.Cs
+    val canEdit             = canManage && c.status != CustomerStatus.Deactivated
+    def t(k: String): UI    = span(state.i18n.t(k))
 
     val customAgreements                   = agreements.filter(_.target == AgreementTarget.SpecificCustomer(c.id))
     def tierAgreements(tier: CustomerTier) = agreements.filter(_.target == AgreementTarget.TierDefault(tier))
@@ -64,7 +61,7 @@ private[views] object CustomerCommercialTab:
           if isCs then "Hladina určuje, která výchozí cenová smlouva pro hladinu se na zákazníka uplatní."
           else "The tier decides which tier-default price agreement applies to this customer."
         ).style(mutedText.margin(0.px)),
-        refs.pendingTier.render { pendingOpt =>
+        pendingTier.render { pendingOpt =>
           val pending  = pendingOpt.collect { case (id, tier) if id == c.id => tier }.filter(_ != c.tier)
           val selected = pending.getOrElse(c.tier)
           val preview  = tierAgreements(selected)
@@ -73,7 +70,7 @@ private[views] object CustomerCommercialTab:
               Controls.segmented[CustomerTier](
                 options = CustomerTier.values.toList.map(tier => tier -> tierBadge(tier, compact = true)),
                 current = selected,
-                onSelect = tier => refs.pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
+                onSelect = tier => pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
                 ariaLabel = if isCs then "Cenová hladina" else "Pricing tier"
               )
             else tierBadge(c.tier),
@@ -96,16 +93,17 @@ private[views] object CustomerCommercialTab:
                     else s"Change tier from ${c.tier} to $next? This is recorded in the audit log."
                   ).style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink).flexGrow(1.0)),
                   div.style(rowXs)(
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                    Button(state.i18n.t("adm-cust-apply-tier")).primary.small
+                      .icon(Icon.Check)
                       .onClick(
                         state
                           .changeCustomerTier(c.id, next)
-                          .map(ok => (if ok then refs.pendingTier.set(None) else Kyo.unit): Unit < Async)
-                      )(Icons(Icon.Check, 14), t("adm-cust-apply-tier")),
-                    button
-                      .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .onClick(refs.pendingTier.set(None))(t("adm-cat-cancel"))
+                          .map(ok => (if ok then pendingTier.set(None) else Kyo.unit): Unit < Async)
+                      )
+                      .ui,
+                    Button(state.i18n.t("adm-cat-cancel")).ghost.small
+                      .onClick(pendingTier.set(None))
+                      .ui
                   )
                 )
               case None => UI.empty
@@ -172,103 +170,14 @@ private[views] object CustomerCommercialTab:
               c.paymentTerms match
                 case PaymentTerms.NetInvoice(_, _) if canEdit =>
                   div.style(rowSm)(
-                    button
-                      .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                      .onClick(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly))(
-                        t("adm-cust-terms-prepaid")
-                      )
+                    Button(state.i18n.t("adm-cust-terms-prepaid")).small
+                      .onClick(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly))
+                      .ui
                   )
                 case _ => UI.empty
             )
           case None if !canEdit => UI.empty
-          case None             =>
-            refs.terms.render { draftOpt =>
-              val original = TermsDraft.from(c)
-              val d        = draftOpt.filter(_.customerId == c.id).getOrElse(original)
-              val errs     = validateTerms(d, isCs)
-              val shown    = if d.showErrors then errs else Map.empty[String, String]
-              val dirty    = !d.sameAs(original)
-              def upd(f: TermsDraft => TermsDraft): Unit < Async = refs.terms.set(Some(f(d)))
-              div.style(stackMd)(
-                Controls.segmented[TermsKind](
-                  options = List(
-                    TermsKind.Prepaid -> t("adm-cust-terms-prepaid"),
-                    TermsKind.Net     -> t("adm-cust-terms-net")
-                  ),
-                  current = d.kind,
-                  onSelect = k => upd(_.copy(kind = k)),
-                  fullWidth = true,
-                  ariaLabel = if isCs then "Typ platebních podmínek" else "Payment terms type"
-                ),
-                if d.kind == TermsKind.Net then
-                  div.style(stackSm)(
-                    div.cssClass("mp-field-row")(
-                      field(
-                        t("adm-cust-f-due"),
-                        d.dueDays,
-                        v => upd(_.copy(dueDays = v)),
-                        shown.get("dueDays"),
-                        required = true,
-                        kind = FieldKind.Number
-                      ),
-                      field(
-                        t("adm-cust-f-limit"),
-                        d.limit,
-                        v => upd(_.copy(limit = v)),
-                        shown.get("limit"),
-                        required = true,
-                        kind = FieldKind.Number
-                      ),
-                      div.cssClass("mp-field")(
-                        label(t("adm-cust-f-currency"))
-                          .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
-                        select
-                          .cssClass("mp-input")
-                          .value(d.currency.toString)
-                          .onChange(v =>
-                            Currency.values
-                              .find(_.toString == v)
-                              .map(cur => upd(_.copy(currency = cur)))
-                              .getOrElse(Kyo.unit)
-                          )(
-                            Currency.values.toList
-                              .map(cur => option.value(cur.toString).selected(cur == d.currency)(cur.toString))*
-                          )
-                      )
-                    ),
-                    div.style(rowWrap)(
-                      span(if isCs then "Rychlá volba splatnosti:" else "Quick due days:").style(smallText),
-                      UI.fragment(
-                        List(7, 14, 30, 60).map { n =>
-                          button
-                            .cssClass(if d.dueDays.trim == n.toString then "mp-pill-active" else "mp-pill")
-                            .onClick(upd(_.copy(dueDays = n.toString)))(s"$n")
-                        }*
-                      )
-                    )
-                  )
-                else
-                  span(
-                    if isCs then "Zákazník platí objednávky předem (karta, převod) — bez úvěru."
-                    else "Customer pays every order upfront (card or bank transfer) — no credit."
-                  ).style(smallText)
-                ,
-                if dirty then
-                  div.cssClass("mp-cust-form-actions")(
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .onClick(
-                        if errs.nonEmpty then upd(_.copy(showErrors = true))
-                        else
-                          state
-                            .grantCustomerPaymentTerms(c.id, termsValue(d))
-                            .map(ok => (if ok then refs.terms.set(None) else Kyo.unit): Unit < Async)
-                      )(Icons(Icon.Check, 14), t("adm-cust-save-terms")),
-                    button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(refs.terms.set(None))(t("adm-cust-reset"))
-                  )
-                else UI.empty
-              )
-            }
+          case None             => terms.ui(c.id)
       )
 
     // ── Agreements ───────────────────────────────────────────────────────────
@@ -278,12 +187,11 @@ private[views] object CustomerCommercialTab:
         Icon.Percent,
         t("adm-cust-agreements-title"),
         if canManage then
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-            .onClick(state.openCustomerPricing(c.id))(
-              t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing"),
-              Icons(Icon.ArrowRight, 14)
-            )
+          Button(state.i18n.t(if customAgreements.isEmpty then "adm-cust-create-agreement"
+          else "adm-cust-manage-pricing")).small
+            .iconEnd(Icon.ArrowRight)
+            .onClick(state.openCustomerPricing(c.id))
+            .ui
         else UI.empty
       )(
         div.style(stackSm)(

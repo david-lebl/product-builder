@@ -69,6 +69,11 @@ enum StaffArtworkSlot derives CanEqual:
   case Revision(orderId: OrderId, artworkId: ArtworkId, expectedTrim: Dimension2D)
   case Line(orderId: OrderId, lineIndex: Int, componentKey: ComponentKey, expectedTrim: Dimension2D)
 
+/** Shows a failure on the form field it is about, and leaves the other failures to the page's banner. */
+type FieldErrors = PartialFunction[BackofficeError, Unit < Async]
+object FieldErrors:
+  val none: FieldErrors = PartialFunction.empty
+
 /** Reactive Backoffice coordinator holding staff auth, routing, order intake, catalog, pricing, customers, staff & store settings. */
 final class BackofficeState(
     val client: BackofficeFacade,
@@ -103,7 +108,6 @@ final class BackofficeState(
     val mobileNavOpen: SignalRef[Boolean],
     val toast: ToastState,
     val errorBanner: SignalRef[Option[String]],
-    val busy: SignalRef[Boolean],
     val onRouteChange: AdminRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     val onDataMutated: () => Unit < Async,
@@ -141,7 +145,11 @@ final class BackofficeState(
 
   // ── Internal Auth-Scoped Call Helper ───────────────────────────────────────
 
-  private def withToken[A](f: SessionToken => A < (Abort[BackofficeError] & Async)): Option[A] < Async =
+  /** An error that `onError` does not put on a field goes to the page's banner. */
+  private def withToken[A](
+      f: SessionToken => A < (Abort[BackofficeError] & Async),
+      onError: FieldErrors = FieldErrors.none
+  ): Option[A] < Async =
     auth.get.flatMap {
       case None            => None
       case Some(staffAuth) =>
@@ -150,7 +158,7 @@ final class BackofficeState(
           case Result.Failure(err @ (BackofficeError.Unauthenticated(_) | BackofficeError.NotAnEmployeeSession)) =>
             auth.set(None).andThen(onSessionPersist(None)).andThen(errorBanner.set(Some(err.message))).andThen(None)
           case Result.Failure(err) =>
-            errorBanner.set(Some(err.message)).andThen(None)
+            onError.applyOrElse(err, e => errorBanner.set(Some(e.message))).andThen(None)
           case Result.Panic(ex) =>
             errorBanner.set(Some(Option(ex.getMessage).getOrElse("Unexpected backoffice error"))).andThen(None)
         }
@@ -181,33 +189,19 @@ final class BackofficeState(
 
   // ── Authentication ─────────────────────────────────────────────────────────
 
-  def login(emailRaw: String, passwordRaw: String): Either[String, StaffAuthResult] < Async =
-    for
-      _ <- errorBanner.set(None)
-      _ <- busy.set(true)
-      validated = (EmailAddress(emailRaw.trim).toEither, NonEmptyString(passwordRaw).toEither) match
-        case (Left(e), _)           => Left(e.mkString(", "))
-        case (_, Left(e))           => Left(e.mkString(", "))
-        case (Right(em), Right(pw)) => Right((em, pw))
-      res <- (validated match
-        case Left(msg) => Kyo.lift(Left(msg): Either[String, StaffAuthResult]): Either[String, StaffAuthResult] < Async
-        case Right((em, pw)) =>
-          Abort.run[BackofficeError](client.loginStaff(em, pw)).flatMap {
-            case Result.Success(staffAuth) =>
-              for
-                _   <- auth.set(Some(staffAuth))
-                _   <- onSessionPersist(Some(staffAuth.session.token))
-                _   <- refreshCurrentRoute
-                msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
-                _   <- showToast(msg)
-              yield Right(staffAuth): Either[String, StaffAuthResult]
-            case Result.Failure(err) => Kyo.lift(Left(err.message): Either[String, StaffAuthResult])
-            case Result.Panic(ex)    =>
-              Kyo.lift(Left(Option(ex.getMessage).getOrElse("Login error")): Either[String, StaffAuthResult])
-          }
-      )
-      _ <- busy.set(false)
-    yield res
+  def login(email: EmailAddress, password: NonEmptyString): Result[BackofficeError, StaffAuthResult] < Async =
+    errorBanner.set(None).andThen(Abort.run[BackofficeError](client.loginStaff(email, password))).map { result =>
+      result match
+        case Result.Success(staffAuth) =>
+          for
+            _   <- auth.set(Some(staffAuth))
+            _   <- onSessionPersist(Some(staffAuth.session.token))
+            _   <- refreshCurrentRoute
+            msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
+            _   <- showToast(msg)
+          yield result
+        case _ => result
+    }
 
   def logout: Unit < Async =
     for
@@ -364,13 +358,18 @@ final class BackofficeState(
       case None          => Kyo.unit
       case Some(updated) =>
         for
-          _   <- selectedOrder.set(Some(updated))
+          // The update may have run in the background while another order was opened
+          _   <- selectedOrder.updateAndGet(cur => if cur.forall(_.id == updated.id) then Some(updated) else cur)
           _   <- refreshOrders
           _   <- refreshDashboard
           _   <- onDataMutated()
           msg <- i18n.now("adm-toast-order-updated")
           _   <- showToast(msg)
         yield ()
+
+  /** For texts that come from a dialog, which already insists on them. */
+  private def ifFilled(raw: String)(f: NonEmptyString => Unit < Async): Unit < Async =
+    NonEmptyString(raw.trim).toOption.fold(Kyo.unit: Unit < Async)(f)
 
   def acceptOrder(orderId: OrderId, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
@@ -384,13 +383,13 @@ final class BackofficeState(
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
     withToken(tok => client.markOrderPaymentStatus(tok, orderId, status, noteOpt)).flatMap(applyOrderUpdate)
 
-  def editOrderLine(cmd: EditOrderLineCmd): Unit < Async =
-    withToken(tok => client.editOrderLine(tok, cmd)).flatMap(applyOrderUpdate)
+  def editOrderLine(cmd: EditOrderLineCmd): Boolean < Async =
+    withToken(tok => client.editOrderLine(tok, cmd)).map(res => applyOrderUpdate(res).andThen(res.isDefined))
 
   def putOrderOnHold(orderId: OrderId, reasonRaw: String): Unit < Async =
-    NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please enter a reason to put this order on hold."))
-      case Right(reason) => withToken(tok => client.putOrderOnHold(tok, orderId, reason)).flatMap(applyOrderUpdate)
+    ifFilled(reasonRaw)(reason =>
+      withToken(tok => client.putOrderOnHold(tok, orderId, reason)).flatMap(applyOrderUpdate)
+    )
 
   def resumeOrderFromHold(orderId: OrderId, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
@@ -401,14 +400,12 @@ final class BackofficeState(
     withToken(tok => client.advanceOrderStage(tok, orderId, target, noteOpt)).flatMap(applyOrderUpdate)
 
   def cancelOrder(orderId: OrderId, reasonRaw: String): Unit < Async =
-    NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please enter a cancellation reason."))
-      case Right(reason) => withToken(tok => client.cancelOrder(tok, orderId, reason)).flatMap(applyOrderUpdate)
+    ifFilled(reasonRaw)(reason => withToken(tok => client.cancelOrder(tok, orderId, reason)).flatMap(applyOrderUpdate))
 
-  def addOrderNote(orderId: OrderId, textRaw: String): Unit < Async =
-    NonEmptyString(textRaw.trim).toEither match
-      case Left(_)     => errorBanner.set(Some("Note text must not be empty."))
-      case Right(text) => withToken(tok => client.addOrderInternalNote(tok, orderId, text)).flatMap(applyOrderUpdate)
+  def addOrderNote(orderId: OrderId, text: NonEmptyString): Boolean < Async =
+    withToken(tok => client.addOrderInternalNote(tok, orderId, text)).map(res =>
+      applyOrderUpdate(res).andThen(res.isDefined)
+    )
 
   def approveArtwork(orderId: OrderId, artworkId: ArtworkId, overrideFailures: Boolean): Unit < Async =
     for
@@ -424,36 +421,34 @@ final class BackofficeState(
     yield ()
 
   def requestArtworkChanges(orderId: OrderId, artworkId: ArtworkId, notesRaw: String): Unit < Async =
-    NonEmptyString(notesRaw.trim).toEither match
-      case Left(_)      => errorBanner.set(Some("Please describe the required artwork changes."))
-      case Right(notes) =>
-        for
-          res <- withToken(tok => client.requestArtworkChanges(tok, artworkId, notes))
-          _   <- res match
-            case Some(_) =>
-              for
-                _   <- refreshOrderDetail(orderId)
-                msg <- i18n.now("adm-toast-saved")
-                _   <- showToast(msg)
-              yield ()
-            case None => Kyo.unit
-        yield ()
+    ifFilled(notesRaw) { notes =>
+      for
+        res <- withToken(tok => client.requestArtworkChanges(tok, artworkId, notes))
+        _   <- res match
+          case Some(_) =>
+            for
+              _   <- refreshOrderDetail(orderId)
+              msg <- i18n.now("adm-toast-saved")
+              _   <- showToast(msg)
+            yield ()
+          case None => Kyo.unit
+      yield ()
+    }
 
   def rejectArtwork(orderId: OrderId, artworkId: ArtworkId, reasonRaw: String): Unit < Async =
-    NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please provide a rejection reason."))
-      case Right(reason) =>
-        for
-          res <- withToken(tok => client.rejectArtwork(tok, artworkId, reason))
-          _   <- res match
-            case Some(_) =>
-              for
-                _   <- refreshOrderDetail(orderId)
-                msg <- i18n.now("adm-toast-saved")
-                _   <- showToast(msg)
-              yield ()
-            case None => Kyo.unit
-        yield ()
+    ifFilled(reasonRaw) { reason =>
+      for
+        res <- withToken(tok => client.rejectArtwork(tok, artworkId, reason))
+        _   <- res match
+          case Some(_) =>
+            for
+              _   <- refreshOrderDetail(orderId)
+              msg <- i18n.now("adm-toast-saved")
+              _   <- showToast(msg)
+            yield ()
+          case None => Kyo.unit
+      yield ()
+    }
 
   private def staffToken: SessionToken < (Async & Abort[UploadIssue]) =
     auth.get.map(_.map(_.session.token)).someOrFail(UploadIssue.SignInRequired)
@@ -618,7 +613,7 @@ final class BackofficeState(
   def simulateMargin(cmd: MarginSimulationCmd): Option[MarginSimulationResult] < Async =
     withToken(tok => client.simulateMargin(tok, cmd))
 
-  def savePromoCode(promo: PromoCode): Unit < Async =
+  def savePromoCode(promo: PromoCode): Boolean < Async =
     for
       res <- withToken(tok => client.savePromoCode(tok, promo))
       _   <- res match
@@ -630,7 +625,7 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
   def togglePromoActive(id: DiscountCodeId, active: Boolean): Unit < Async =
     for
@@ -723,7 +718,7 @@ final class BackofficeState(
         case None => Kyo.unit
     yield ()
 
-  def saveCostSheet(sheet: ProductionCostSheet): Unit < Async =
+  def saveCostSheet(sheet: ProductionCostSheet): Boolean < Async =
     for
       res <- withToken(tok => client.saveCostSheet(tok, sheet))
       _   <- res match
@@ -734,14 +729,16 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
   // ── Customer Mutations ─────────────────────────────────────────────────────
 
   private def afterCustomerMutation(id: CustomerId): Unit < Async =
     for
       _   <- refreshCustomers
-      _   <- selectCustomer(id)
+      sel <- selectedCustomer.get
+      // The mutation may have run in the background while another customer was opened
+      _   <- if sel.forall(_.customer.id == id) then selectCustomer(id) else Kyo.unit
       _   <- refreshDashboard
       _   <- onDataMutated()
       msg <- i18n.now("adm-toast-saved")
@@ -749,52 +746,48 @@ final class BackofficeState(
     yield ()
 
   /** Runs a customer mutation; on success refreshes lists + detail and returns `true` (editors close only then). */
-  private def customerMutation(id: CustomerId)(
+  private def customerMutation(id: CustomerId, onError: FieldErrors = FieldErrors.none)(
       f: SessionToken => CustomerView < (Abort[BackofficeError] & Async)
   ): Boolean < Async =
-    withToken(f).flatMap {
+    withToken(f, onError).flatMap {
       case Some(_) => afterCustomerMutation(id).andThen(true)
       case None    => false
     }
 
-  private def withReason(reasonRaw: String, missingMsg: String)(f: NonEmptyString => Boolean < Async): Boolean < Async =
-    NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some(missingMsg)).andThen(false)
-      case Right(reason) => f(reason)
-
   /** Registers a customer and returns its id on success (so the view can open the new record). */
-  def registerCustomer(cmd: RegisterCustomerCmd): Option[CustomerId] < Async =
-    withToken(tok => client.registerCustomer(tok, cmd)).flatMap {
-      case Some(c) => afterCustomerMutation(c.id).andThen(Some(c.id))
+  def registerCustomer(
+      cmd: RegisterCustomerCmd,
+      onError: FieldErrors = FieldErrors.none
+  ): Option[CustomerId] < Async =
+    withToken(tok => client.registerCustomer(tok, cmd), onError).flatMap {
+      case Some(c) => selectedCustomer.set(None).andThen(afterCustomerMutation(c.id)).andThen(Some(c.id))
       case None    => None
     }
 
   def approveCustomer(id: CustomerId): Boolean < Async =
     customerMutation(id)(tok => client.approveCustomer(tok, id))
 
-  def suspendCustomer(id: CustomerId, reasonRaw: String): Boolean < Async =
-    withReason(reasonRaw, "Please enter a suspension reason.")(reason =>
-      customerMutation(id)(tok => client.suspendCustomer(tok, id, reason))
-    )
+  def suspendCustomer(id: CustomerId, reasonRaw: String): Unit < Async =
+    ifFilled(reasonRaw)(reason => customerMutation(id)(tok => client.suspendCustomer(tok, id, reason)).unit)
 
-  def deactivateCustomer(id: CustomerId, reasonRaw: String): Boolean < Async =
-    withReason(reasonRaw, "Please enter a deactivation reason.")(reason =>
-      customerMutation(id)(tok => client.deactivateCustomer(tok, id, reason))
-    )
+  def deactivateCustomer(id: CustomerId, reasonRaw: String): Unit < Async =
+    ifFilled(reasonRaw)(reason => customerMutation(id)(tok => client.deactivateCustomer(tok, id, reason)).unit)
 
   def changeCustomerTier(id: CustomerId, tier: CustomerTier): Boolean < Async =
     customerMutation(id)(tok => client.changeCustomerTier(tok, id, tier))
 
-  def grantCustomerPaymentTerms(id: CustomerId, terms: PaymentTerms): Boolean < Async =
-    customerMutation(id)(tok => client.grantCustomerPaymentTerms(tok, id, terms))
+  def grantCustomerPaymentTerms(
+      id: CustomerId,
+      terms: PaymentTerms,
+      onError: FieldErrors = FieldErrors.none
+  ): Boolean < Async =
+    customerMutation(id, onError)(tok => client.grantCustomerPaymentTerms(tok, id, terms))
 
-  def addCustomerNote(id: CustomerId, textRaw: String): Boolean < Async =
-    withReason(textRaw, "Note text must not be empty.")(text =>
-      customerMutation(id)(tok => client.addCustomerNote(tok, id, text))
-    )
+  def addCustomerNote(id: CustomerId, text: NonEmptyString): Boolean < Async =
+    customerMutation(id)(tok => client.addCustomerNote(tok, id, text))
 
-  def updateCustomerProfile(cmd: UpdateCustomerProfileCmd): Boolean < Async =
-    customerMutation(cmd.id)(tok => client.updateCustomerProfile(tok, cmd))
+  def updateCustomerProfile(cmd: UpdateCustomerProfileCmd, onError: FieldErrors = FieldErrors.none): Boolean < Async =
+    customerMutation(cmd.id, onError)(tok => client.updateCustomerProfile(tok, cmd))
 
   /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
   def openCustomer(id: CustomerId): Unit < Async =
@@ -802,9 +795,9 @@ final class BackofficeState(
 
   // ── Staff & Store Settings Mutations ───────────────────────────────────────
 
-  def createStaffMember(cmd: CreateStaffCmd): Unit < Async =
+  def createStaffMember(cmd: CreateStaffCmd, onError: FieldErrors = FieldErrors.none): Boolean < Async =
     for
-      res <- withToken(tok => client.createStaffMember(tok, cmd))
+      res <- withToken(tok => client.createStaffMember(tok, cmd), onError)
       _   <- res match
         case Some(_) =>
           for
@@ -813,10 +806,10 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
   def updateStaffRoles(id: EmployeeId, roles: Set[EmployeeRole]): Unit < Async =
-    if roles.isEmpty then errorBanner.set(Some("A staff member must have at least one role."))
+    if roles.isEmpty then i18n.now("adm-staff-role-required").map(msg => errorBanner.set(Some(msg)))
     else
       for
         res <- withToken(tok => client.updateStaffRoles(tok, id, roles))
@@ -843,7 +836,7 @@ final class BackofficeState(
         case None => Kyo.unit
     yield ()
 
-  def upsertPickupLocation(loc: ShopPickupLocation): Unit < Async =
+  def upsertPickupLocation(loc: ShopPickupLocation): Boolean < Async =
     for
       res <- withToken(tok => client.upsertPickupLocation(tok, loc))
       _   <- res match
@@ -855,7 +848,7 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
   def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
     for
@@ -871,7 +864,7 @@ final class BackofficeState(
         case None => Kyo.unit
     yield ()
 
-  def upsertCourierOption(opt: CourierServiceOption): Unit < Async =
+  def upsertCourierOption(opt: CourierServiceOption): Boolean < Async =
     for
       res <- withToken(tok => client.upsertCourierOption(tok, opt))
       _   <- res match
@@ -883,7 +876,7 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
   def deleteCourierOption(currency: Currency, id: DeliveryOptionId): Unit < Async =
     for
@@ -899,7 +892,7 @@ final class BackofficeState(
         case None => Kyo.unit
     yield ()
 
-  def upsertBankAccount(currency: Currency, account: BankAccountConfig): Unit < Async =
+  def upsertBankAccount(currency: Currency, account: BankAccountConfig): Boolean < Async =
     for
       res <- withToken(tok => client.upsertBankAccount(tok, currency, account))
       _   <- res match
@@ -911,7 +904,7 @@ final class BackofficeState(
             _   <- showToast(msg)
           yield ()
         case None => Kyo.unit
-    yield ()
+    yield res.isDefined
 
 object BackofficeState:
 
@@ -976,7 +969,6 @@ object BackofficeState:
       mobNavRef   <- Signal.initRef(false)
       toastRef    <- ToastState.init()
       errRef      <- Signal.initRef[Option[String]](None)
-      busyRef     <- Signal.initRef(false)
       state = new BackofficeState(
         client,
         i18n,
@@ -1010,7 +1002,6 @@ object BackofficeState:
         mobNavRef,
         toastRef,
         errRef,
-        busyRef,
         onRouteChange,
         onLanguagePersist,
         onDataMutated,

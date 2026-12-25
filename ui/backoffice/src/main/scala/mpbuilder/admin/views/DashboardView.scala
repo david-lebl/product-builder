@@ -8,7 +8,7 @@ import mpbuilder.ordering.OrderStatus
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -40,12 +40,10 @@ object DashboardView:
                 h1(state.i18n.t("adm-dash-title")).cssClass("mp-page-title"),
                 p(state.i18n.t("adm-dash-subtitle")).style(mutedText.margin(0.px))
               ),
-              button
-                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                .onClick(state.navigate(AdminRoute.Orders))(
-                  Icons(Icon.Inbox, 15),
-                  span(state.i18n.t("adm-dash-view-all-orders"))
-                )
+              Button(state.i18n.t("adm-dash-view-all-orders")).primary.small
+                .icon(Icon.Inbox)
+                .onClick(state.navigate(AdminRoute.Orders))
+                .ui
             ),
 
             // KPI Stat Grids — order pipeline, then business health
@@ -163,19 +161,15 @@ object DashboardView:
                                   .whiteSpace(WhiteSpace.noWrap)
                               ),
                             if canIntake && needsAccept then
-                              button
-                                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                .onClick(state.acceptOrder(ord.id))(
-                                  Icons(Icon.Check, 15),
-                                  span(state.i18n.t("adm-od-accept"))
-                                )
+                              Button(state.i18n.t("adm-od-accept")).primary.small
+                                .icon(Icon.Check)
+                                .onClick(state.acceptOrder(ord.id))
+                                .ui
                             else UI.empty,
-                            button
-                              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                              .onClick(state.navigate(AdminRoute.OrderDetail(ord.id)))(
-                                span(state.i18n.t("adm-orders-open")),
-                                Icons(Icon.ChevronRight, 15)
-                              )
+                            Button(state.i18n.t("adm-orders-open")).small
+                              .iconEnd(Icon.ChevronRight)
+                              .onClick(state.navigate(AdminRoute.OrderDetail(ord.id)))
+                              .ui
                           )
                         )
                       }*
@@ -220,19 +214,15 @@ object DashboardView:
                           ),
                           div.style(rowSm)(
                             if canManage then
-                              button
-                                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                .onClick(state.approveCustomer(cust.id))(
-                                  Icons(Icon.Check, 15),
-                                  span(state.i18n.t("adm-cust-approve"))
-                                )
+                              Button(state.i18n.t("adm-cust-approve")).primary.small
+                                .icon(Icon.Check)
+                                .onClick(state.approveCustomer(cust.id))
+                                .ui
                             else UI.empty,
-                            button
-                              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                              .onClick(state.openCustomer(cust.id))(
-                                span(state.i18n.t("adm-orders-open")),
-                                Icons(Icon.ChevronRight, 15)
-                              )
+                            Button(state.i18n.t("adm-orders-open")).small
+                              .iconEnd(Icon.ChevronRight)
+                              .onClick(state.openCustomer(cust.id))
+                              .ui
                           )
                         )
                       }*
