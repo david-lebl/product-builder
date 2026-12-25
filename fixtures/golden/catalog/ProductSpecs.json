@@ -1,0 +1,17 @@
+[
+{"dimensions":{"_tag":"PrintArea","area":{"width":"280","height":"350"},"variantLabel":"L"},"quantity":25,"versionCount":1,"deliveryFormat":{"_tag":"PackedUnits"}},
+{"dimensions":{"_tag":"PrintArea","area":{"width":"200","height":"85"},"variantLabel":"330ml"},"quantity":24,"versionCount":1,"deliveryFormat":{"_tag":"PackedUnits"}},
+{"dimensions":{"_tag":"PrintArea","area":{"width":"180","height":"100"},"variantLabel":"450ml"},"quantity":20,"versionCount":1,"deliveryFormat":{"_tag":"PackedUnits"}},
+{"dimensions":{"_tag":"Circular","diameter":"70"},"quantity":250,"versionCount":1,"deliveryFormat":{"_tag":"KissCutSheets"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"100","height":"100"}},"quantity":100,"versionCount":1,"deliveryFormat":{"_tag":"KissCutSheets"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"850","height":"2000"}},"quantity":1,"versionCount":1,"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Folded2D","finishedSize":{"width":"99","height":"210"},"foldType":"Tri"},"quantity":250,"versionCount":1,"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Circular","diameter":"58"},"quantity":100,"versionCount":1,"deliveryFormat":{"_tag":"PackedUnits"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"297","height":"420"}},"quantity":50,"versionCount":1,"binding":{"method":"WireOBinding","totalPages":28,"selfCover":false},"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Box3D","box":{"length":"120","width":"80","height":"60"}},"quantity":100,"versionCount":1,"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"148","height":"210"}},"quantity":500,"versionCount":1,"orientation":"Portrait","deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"210","height":"297"}},"quantity":100,"versionCount":1,"orientation":"Landscape","bleed":"2","binding":{"method":"SaddleStitch","totalPages":16,"selfCover":false},"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"90","height":"90"}},"quantity":500,"versionCount":1,"orientation":"Portrait","bleed":"3","binding":{"method":"SaddleStitch","totalPages":2,"selfCover":true},"deliveryFormat":{"_tag":"CutSingles"}},
+{"dimensions":{"_tag":"Flat2D","size":{"width":"210.5","height":"210.5"}},"quantity":1,"versionCount":3,"deliveryFormat":{"_tag":"KissCutSheets"}},
+{"dimensions":{"_tag":"Folded2D","finishedSize":{"width":"90","height":"90"},"foldType":"Half"},"quantity":500,"versionCount":1,"orientation":"Landscape","bleed":"0","binding":{"method":"PerfectBinding","totalPages":1,"selfCover":false},"deliveryFormat":{"_tag":"RollLabels","coreDiameterMm":2,"unwindDirection":2}}
+]

@@ -1,0 +1,13 @@
+[
+"ArtworkRejected",
+"ArtworkChangesRequested",
+"PaymentReceived",
+"OrderCancelled",
+"OrderReceived",
+"OrderDispatched",
+"ReadyForPickup",
+"OrderResumed",
+"OrderOnHold",
+"OrderAccepted",
+"LoginOtp"
+]

@@ -1,0 +1,20 @@
+{
+  // Isomorphic + browser code: no Node types, so a Node-only import in a domain core or UI library fails to compile.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "ESNext.Iterator", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": [],
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
+  },
+  "include": ["modules/**/src/**/*", "ui/**/src/**/*", "apps/runtime/**/src/**/*", "apps/web/**/src/**/*"],
+  "exclude": [
+    "**/node_modules",
+    "modules/api-kernel/src/server",
+    "modules/*/02-o-db",
+    "modules/*/02-i-http",
+    "modules/*/02-o-pdf",
+    "modules/*/02-o-email",
+    "ui/testkit"
+  ]
+}

@@ -1,0 +1,7 @@
+[
+{"target":{"_tag":"SpecificCustomer","customerId":"cust-local-print"},"currency":"CZK"},
+{"target":{"_tag":"SpecificCustomer","customerId":"cust-local-print"},"currency":"GBP"},
+{"target":{"_tag":"SpecificCustomer","customerId":"cust-print-shop-pro"},"currency":"CZK"},
+{"target":{"_tag":"SpecificCustomer","customerId":"cust-mega-corp"},"currency":"EUR"},
+{"target":{"_tag":"TierDefault","tier":"Standard"},"currency":"USD"}
+]

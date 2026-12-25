@@ -1,0 +1,25 @@
+{
+  // Node code (platform, database/HTTP adapters, servers, scripts) and every test.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "ESNext.Iterator", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node"],
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
+  },
+  "include": [
+    "platform/**/*",
+    "modules/api-kernel/src/server/**/*",
+    "modules/*/02-o-db/**/*",
+    "modules/*/02-i-http/**/*",
+    "modules/*/02-o-pdf/**/*",
+    "modules/*/02-o-email/**/*",
+    "apps/server/**/*",
+    "fixtures/src/**/*",
+    "scripts/**/*",
+    "ui/testkit/**/*",
+    "**/test/**/*",
+    "*.config.ts"
+  ],
+  "exclude": ["**/node_modules", "out"]
+}

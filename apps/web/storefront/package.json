@@ -1,0 +1,12 @@
+{
+  "name": "@mpb/web-storefront",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mpb/ui-http-client": "workspace:*",
+    "@mpb/ui-kit": "workspace:*",
+    "@mpb/ui-shared": "workspace:*",
+    "@mpb/ui-storefront": "workspace:*"
+  }
+}

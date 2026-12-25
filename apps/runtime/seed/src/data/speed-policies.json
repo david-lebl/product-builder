@@ -1,0 +1,94 @@
+[
+  {
+    "categoryId": "cat-business-cards",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [
+      "EmbossingOrFoil"
+    ],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-flyers",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-brochures",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-booklets",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-postcards",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-stickers",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-calendars",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 2000,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-banners",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 500,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-roll-ups",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 500,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  },
+  {
+    "categoryId": "cat-packaging",
+    "speed": "Express",
+    "enabled": true,
+    "maxQuantity": 500,
+    "blockedFinishOps": [],
+    "blockedMaterialIds": [],
+    "additionalLeadTimeDays": 0
+  }
+]

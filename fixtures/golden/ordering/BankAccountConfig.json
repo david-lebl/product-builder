@@ -1,0 +1,7 @@
+[
+{"iban":"CZ6508000000192000145399","bic":"GIBACZPX","accountHolder":"MP PrintShop s.r.o."},
+{"iban":"DE89370400440532013000","bic":"COBADEFFXXX","accountHolder":"MP PrintShop s.r.o."},
+{"iban":"Příliš žluťoučký kůň","bic":"Příliš žluťoučký kůň","accountHolder":"Příliš žluťoučký kůň"},
+{"iban":"Line 1\nLine \"2\"","accountHolder":"Line 1\nLine \"2\""},
+{"iban":"Příliš žluťoučký kůň","bic":"Line 1\nLine \"2\"","accountHolder":"Příliš žluťoučký kůň"}
+]

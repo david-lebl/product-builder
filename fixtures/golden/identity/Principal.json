@@ -1,0 +1,12 @@
+[
+{"_tag":"Customer","customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"},
+{"_tag":"Customer","customerId":"cust-graphic-design-co","displayName":"Graphic Design Co.","email":"marie@graphicdesign.cz"},
+{"_tag":"Employee","employeeId":"emp-1","displayName":"Admin Operator","email":"admin@printshop.cz","roles":["Admin","Manager","Operator"]},
+{"_tag":"Employee","employeeId":"emp-2","displayName":"Prepress Specialist","email":"prepress@printshop.cz","roles":["Prepress"]},
+{"_tag":"Employee","employeeId":"emp-3","displayName":"Operations Manager","email":"manager@printshop.cz","roles":["Manager","Operator"]},
+{"_tag":"Employee","employeeId":"emp-10","displayName":"Jana Novotná","email":"jana@printshop.cz","roles":["Operator"]},
+{"_tag":"Customer","customerId":"cust-print-shop-pro","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz"},
+{"_tag":"Customer","customerId":"cust-mega-corp","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com"},
+{"_tag":"Employee","employeeId":"emp-1","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz","roles":["Operator","Prepress"]},
+{"_tag":"Employee","employeeId":"emp-3","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com","roles":[]}
+]

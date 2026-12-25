@@ -15,10 +15,10 @@ Living specifications describing **what** the platform does from a print-shop an
 
 | Document | Description |
 |---|---|
-| [pricing.md](pricing.md) | Pricing engine specification — 24 rule types, sheet imposition, and worked examples |
+| [pricing.md](pricing.md) | Pricelist model, calculation steps, worked examples |
 | [b2b-agreements.md](b2b-agreements.md) | B2B customer price agreements — rules, precedence, and the backoffice Form/JSON editor |
 | [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill |
-| [manufacturing-speed-pipeline.md](manufacturing-speed-pipeline.md) | Order completion time estimation — 8-stage speed tier pipeline |
+| [manufacturing-speed-pipeline.md](manufacturing-speed-pipeline.md) | Production speed: surcharge and surge, availability limits, deadline |
 
 ## Storefront, Cart & Orders
 
@@ -28,10 +28,10 @@ Living specifications describing **what** the platform does from a print-shop an
 | [cart-line-editing.md](cart-line-editing.md) | Editing cart lines in place, copying as an alternative, and attaching missing artwork |
 | [guest-order-link.md](guest-order-link.md) | Private per-order `#/order/<key>` link for guest checkout tracking, payment, and artwork upload |
 | [customer-notifications.md](customer-notifications.md) | Customer notification events, triggers, and message behaviour (technical outbox in [modules/notifications/README.md](../../modules/notifications/README.md)) |
-| [email-order-option.md](email-order-option.md) | Pre-filled e-mail order modal for custom or incomplete configurations |
-| [help-information.md](help-information.md) | Contextual field-level help system (`?` and `i` buttons) |
+| [email-order-option.md](email-order-option.md) | E-mail order dialog of the calculator widget |
+| [help-information.md](help-information.md) | Option descriptions in the configurator; planned `?` / `i` help buttons |
 | [standalone-calculator.md](standalone-calculator.md) | Embeddable price calculator widget (`MPCalculator.mount`) and embedding modes |
-| [storefront-ai-assistant.md](storefront-ai-assistant.md) | **Phase 1 implemented (scripted demo):** AI chat (catalog, product & builder pages; open to guests in the demo) that turns "I want shiny business cards" into a validated, priced configurator draft; decisions, architecture, costs; Phase 1 (UI-only scripted demo in `apps.web.demo`) done, Phase 2 (backend & real model) next |
+| [storefront-ai-assistant.md](storefront-ai-assistant.md) | **Phase 1 implemented (scripted demo):** AI chat (catalog, product & builder pages; open to guests in the demo) that turns "I want shiny business cards" into a validated, priced configurator draft; decisions, architecture, costs; Phase 1 (UI-only scripted demo in `apps/web/demo`) done, Phase 2 (backend & real model) next |
 
 ## Staff Backoffice
 

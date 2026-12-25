@@ -18,7 +18,7 @@ on:
           - staging
           - prod
       skip_tests:
-        description: "Skip `./mill __.test` (emergency rebuild only)"
+        description: "Skip `pnpm test` (emergency rebuild only)"
         type: boolean
         default: false
       extra_tag:
@@ -44,41 +44,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@v6
-        with:
-          java-version: '25'
-          distribution: 'temurin'
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
 
-      - uses: coursier/cache-action@v9
-
-      - name: Set up Scala CLI
-        uses: VirtusLab/scala-cli-setup@v1
-
-      - name: Set up Node.js (jsdom for UI tests)
-        if: ${{ inputs.skip_tests != true }}
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'npm'
+          cache: 'pnpm'
 
-      - name: Install JS test dependencies (jsdom)
-        if: ${{ inputs.skip_tests != true }}
-        run: npm ci
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Compile (JVM + Scala.js)
-        run: ./mill __.compile
+      - name: Typecheck
+        run: pnpm typecheck
 
       - name: Run tests
         if: ${{ inputs.skip_tests != true }}
-        run: ./mill __.test
+        run: pnpm test
 
-      - name: Assemble backend fat JAR
-        run: ./mill apps.server.prod.assembly
+      # One file with every dependency → out/server, Dockerfile.backend's SERVER_DIR.
+      - name: Bundle backend server
+        run: pnpm build:server
 
       # HTTP-only bundles (storefront, backoffice, calculator, studio) → out/site-prod, Dockerfile.web's SITE_DIR.
-      - name: Build production Scala.js site
-        run: ./scripts/dev.scala site-prod out/site-prod
+      - name: Build production site
+        run: pnpm build:web prod
 
       - name: Compute image names and tags
         id: meta

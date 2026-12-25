@@ -1,0 +1,13 @@
+[
+{"_tag":"Email","address":"lukas.dvorak@email.cz"},
+{"_tag":"Email","address":"jan@printshoppro.cz"},
+{"_tag":"Email","address":"tereza@example.cz"},
+{"_tag":"Email","address":"guest.claim@example.com"},
+{"_tag":"Email","address":"guest.link@example.com"},
+{"_tag":"Email","address":"anna@example.com"},
+{"_tag":"Email","address":"anna.nova@example.com"},
+{"_tag":"Sms","phone":"Příliš žluťoučký kůň"},
+{"_tag":"Sms","phone":"Line 1\nLine \"2\""},
+{"_tag":"WhatsApp","phone":"Příliš žluťoučký kůň"},
+{"_tag":"WhatsApp","phone":"Line 1\nLine \"2\""}
+]

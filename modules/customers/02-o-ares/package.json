@@ -1,0 +1,14 @@
+{
+  "name": "@mpb/customers-ares",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "zod": "catalog:"
+  }
+}

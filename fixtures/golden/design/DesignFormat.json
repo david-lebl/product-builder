@@ -1,0 +1,15 @@
+[
+{"trimWidthMm":80,"trimHeightMm":80,"bleedMm":2,"safeMarginMm":3,"cut":{"kind":"ThruCut","shape":{"_tag":"Ellipse"},"borderFill":{"_tag":"Material"},"backingPaddingMm":4}},
+{"trimWidthMm":210,"trimHeightMm":297,"bleedMm":3,"safeMarginMm":5},
+{"trimWidthMm":85,"trimHeightMm":55,"bleedMm":3,"safeMarginMm":4},
+{"trimWidthMm":148,"trimHeightMm":210,"bleedMm":3,"safeMarginMm":6},
+{"trimWidthMm":297,"trimHeightMm":420,"bleedMm":3,"safeMarginMm":10},
+{"trimWidthMm":148,"trimHeightMm":105,"bleedMm":3,"safeMarginMm":5},
+{"trimWidthMm":210,"trimHeightMm":297,"bleedMm":3,"safeMarginMm":8,"binding":{"edge":"Top","depthMm":10}},
+{"trimWidthMm":80,"trimHeightMm":80,"bleedMm":2,"safeMarginMm":3,"cut":{"kind":"ThruCut","shape":{"_tag":"Ellipse"},"borderFill":{"_tag":"FullBleed"},"backingPaddingMm":4}},
+{"trimWidthMm":80,"trimHeightMm":80,"bleedMm":2,"safeMarginMm":3,"cut":{"kind":"KissCut","shape":{"_tag":"Rectangle","cornerRadiusMm":9.6},"borderFill":{"_tag":"Material"},"backingPaddingMm":4}},
+{"trimWidthMm":80,"trimHeightMm":80,"bleedMm":2,"safeMarginMm":3,"cut":{"kind":"ThruCut","shape":{"_tag":"ScallopedBadge","scallops":14},"borderFill":{"_tag":"Material"},"backingPaddingMm":4}},
+{"trimWidthMm":12.5,"trimHeightMm":12.5,"bleedMm":12.5,"safeMarginMm":12.5,"binding":{"edge":"Top","depthMm":12.5},"cut":{"kind":"ThruCut","shape":{"_tag":"Rectangle","cornerRadiusMm":12.5},"borderFill":{"_tag":"Material"},"backingPaddingMm":12.5}},
+{"trimWidthMm":0.25,"trimHeightMm":0.25,"bleedMm":0.25,"safeMarginMm":0.25},
+{"trimWidthMm":12.5,"trimHeightMm":12.5,"bleedMm":12.5,"safeMarginMm":12.5,"binding":{"edge":"Left","depthMm":0.25},"cut":{"kind":"KissCut","shape":{"_tag":"Rectangle","cornerRadiusMm":0.25},"borderFill":{"_tag":"Solid","color":"#1a2b3c"},"backingPaddingMm":0.25}}
+]

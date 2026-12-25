@@ -1,5 +1,7 @@
 # Archive
 
+> Everything in this folder describes the earlier Scala stacks of the platform, not this TypeScript branch.
+
 Completed implementation plans, pre-implementation analyses, and historical milestone documents kept for reference. These documents are **not** maintained — for current behaviour and architecture see [../features/](../features/README.md), [../architecture/](../architecture/README.md), and the module `README.md` files.
 
 ## Completed Architecture & Refactoring Analyses

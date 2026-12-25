@@ -1,0 +1,20 @@
+[
+{"value":{"_tag":"JobNotFound","jobId":"job-1"},"message":"Production job 'job-1' not found","status":404},
+{"value":{"_tag":"WorkflowNotFound","workflowId":"wf-1"},"message":"Workflow 'wf-1' not found","status":404},
+{"value":{"_tag":"StepNotFound","stepId":"step-1"},"message":"Step 'step-1' not found","status":404},
+{"value":{"_tag":"StepNotReady","stepId":"step-1","actualStatus":"Waiting"},"message":"Step 'step-1' is in status Waiting, expected Ready","status":400},
+{"value":{"_tag":"StepNotReady","stepId":"step-1","actualStatus":"Ready"},"message":"Step 'step-1' is in status Ready, expected Ready","status":400},
+{"value":{"_tag":"StepNotInProgress","stepId":"step-1","actualStatus":"Waiting"},"message":"Step 'step-1' is in status Waiting, expected InProgress","status":400},
+{"value":{"_tag":"StepNotInProgress","stepId":"step-1","actualStatus":"Ready"},"message":"Step 'step-1' is in status Ready, expected InProgress","status":400},
+{"value":{"_tag":"EmployeeNotCapable","employeeId":"emp-1","stationType":"Prepress"},"message":"Employee 'emp-1' is not qualified for station Prepress","status":400},
+{"value":{"_tag":"EmployeeNotCapable","employeeId":"emp-3","stationType":"DigitalPrinter"},"message":"Employee 'emp-3' is not qualified for station DigitalPrinter","status":400},
+{"value":{"_tag":"EmployeeInactive","employeeId":"emp-1"},"message":"Employee 'emp-1' is inactive","status":400},
+{"value":{"_tag":"EmployeeInactive","employeeId":"emp-3"},"message":"Employee 'emp-3' is inactive","status":400},
+{"value":{"_tag":"MachineUnavailable","machineId":"mach-polar-78","status":"Online"},"message":"Machine 'mach-polar-78' is unavailable (Online)","status":400},
+{"value":{"_tag":"MachineUnavailable","machineId":"mach-polar-78","status":"Offline"},"message":"Machine 'mach-polar-78' is unavailable (Offline)","status":400},
+{"value":{"_tag":"MachineStationMismatch","machineId":"mach-polar-78","expected":"Prepress","actual":"Prepress"},"message":"Machine 'mach-polar-78' is for Prepress, step requires Prepress","status":400},
+{"value":{"_tag":"MachineStationMismatch","machineId":"mach-polar-78","expected":"DigitalPrinter","actual":"DigitalPrinter"},"message":"Machine 'mach-polar-78' is for DigitalPrinter, step requires DigitalPrinter","status":400},
+{"value":{"_tag":"SpeedTierUnavailable","categoryId":"cat-business-cards","speed":"Express","reason":"Příliš žluťoučký kůň \"úpěl\""},"message":"Speed Express unavailable for 'cat-business-cards': Příliš žluťoučký kůň \"úpěl\"","status":400},
+{"value":{"_tag":"SpeedTierUnavailable","categoryId":"cat-flyers","speed":"Standard","reason":"plain text"},"message":"Speed Standard unavailable for 'cat-flyers': plain text","status":400},
+{"value":{"_tag":"NotReadyForDispatch","jobId":"job-1"},"message":"Production job 'job-1' is not ready for dispatch","status":400}
+]

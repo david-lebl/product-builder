@@ -1,0 +1,78 @@
+[
+  {
+    "id": "emp-1",
+    "name": "Jakub Dvořák (Prepress)",
+    "stationCapabilities": [
+      "Prepress",
+      "QualityControl"
+    ],
+    "isActive": true
+  },
+  {
+    "id": "emp-2",
+    "name": "Petra Nováková (Press Operator)",
+    "stationCapabilities": [
+      "DigitalPrinter",
+      "OffsetPress",
+      "Letterpress"
+    ],
+    "isActive": true
+  },
+  {
+    "id": "emp-3",
+    "name": "Martin Svoboda (Large Format)",
+    "stationCapabilities": [
+      "LargeFormatPrinter",
+      "LargeFormatFinishing",
+      "Assembly"
+    ],
+    "isActive": true
+  },
+  {
+    "id": "emp-4",
+    "name": "Klára Veselá (Finishing & Bindery)",
+    "stationCapabilities": [
+      "Folder",
+      "Cutter",
+      "Binder",
+      "Laminator",
+      "Packaging",
+      "UVCoater",
+      "EmbossingFoil"
+    ],
+    "isActive": true
+  },
+  {
+    "id": "emp-5",
+    "name": "Tomáš Procházka (Shop Lead)",
+    "stationCapabilities": [
+      "LargeFormatFinishing",
+      "Folder",
+      "Assembly",
+      "Laminator",
+      "Packaging",
+      "UVCoater",
+      "Prepress",
+      "EmbossingFoil",
+      "DigitalPrinter",
+      "Letterpress",
+      "QualityControl",
+      "GarmentPrinter",
+      "Cutter",
+      "Embroidery",
+      "LargeFormatPrinter",
+      "Binder",
+      "ScreenPrinter",
+      "OffsetPress"
+    ],
+    "isActive": true
+  },
+  {
+    "id": "emp-inactive",
+    "name": "Former Operator",
+    "stationCapabilities": [
+      "DigitalPrinter"
+    ],
+    "isActive": false
+  }
+]

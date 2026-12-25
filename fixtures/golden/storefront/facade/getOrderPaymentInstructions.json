@@ -1,0 +1,5 @@
+[
+{"_tag":"InvoiceScheduled","dueDays":14,"invoiceReference":"ORD-2025-0032"},
+{"_tag":"InvoiceScheduled","dueDays":14,"invoiceReference":"ORD-2026-0902"},
+{"_tag":"BankTransferQR","iban":"CZ6508000000192000145399","bic":"GIBACZPX","accountHolder":"MP PrintShop s.r.o.","variableSymbol":"20250043","amount":"1916.34","currency":"CZK","qrPayload":"SPD*1.0*ACC:CZ6508000000192000145399*AM:1916.34*CC:CZK*X-VS:20250043*MSG:Order ORD-2025-0043"}
+]

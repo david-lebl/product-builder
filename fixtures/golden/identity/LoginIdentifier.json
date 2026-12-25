@@ -1,0 +1,10 @@
+[
+{"_tag":"CompanyRegNo","registrationNumber":"12345601"},
+{"_tag":"Email","email":"marie@graphicdesign.cz"},
+{"_tag":"Email","email":"jan@printshoppro.cz"},
+{"_tag":"Email","email":"anna.nova@example.com"},
+{"_tag":"CompanyRegNo","registrationNumber":"Příliš žluťoučký kůň"},
+{"_tag":"CompanyRegNo","registrationNumber":"Line 1\nLine \"2\""},
+{"_tag":"VatId","vatId":"Příliš žluťoučký kůň"},
+{"_tag":"VatId","vatId":"Line 1\nLine \"2\""}
+]

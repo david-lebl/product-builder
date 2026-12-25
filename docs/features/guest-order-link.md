@@ -17,7 +17,7 @@
 ## Behaviour
 
 - **Key** — every guest order gets an `OrderAccessKey` at placement (`[A-Za-z0-9_-]{16,128}`, generated from two
-  random UUIDs = 244 random bits, `SecureRandom` on the JVM). Customers' orders have none. It is stored on the
+  random UUIDs, `crypto.randomUUID()` = 244 random bits). Customers' orders have none. It is stored on the
   order (`ordering.orders.access_key`, unique; a `CHECK` ties it to `customer_id IS NULL`) and is part of
   `OrderView.accessKey` (staff see it too).
 - **E-mails** — with `STOREFRONT_URL` set, every guest order mail carries a *View your order* button to
@@ -48,10 +48,10 @@
 
 All storefront order self-service operations take an `OrderAccess`:
 
-```scala
-enum OrderAccess:
-  case Mine(orderId: OrderId)    // the signed-in customer's own order
-  case Link(key: OrderAccessKey) // a guest order, by its link
+```ts
+type OrderAccess =
+  | { _tag: 'Mine'; orderId: OrderId }     // the signed-in customer's own order
+  | { _tag: 'Link'; key: OrderAccessKey }  // a guest order, by its link
 ```
 
 `getOrder`, `getOrderPaymentInstructions`, `listOrderArtworks`, `uploadOrderLineArtwork`,

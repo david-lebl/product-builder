@@ -1,8 +1,32 @@
 {
-  "name": "mpbuilder-ui-tests",
+  "name": "mpbuilder",
+  "version": "0.0.0",
   "private": true,
-  "description": "jsdom for the Scala.js UI tests (Mill's JsDom environment resolves it from ./node_modules).",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "verify-deps": "node scripts/verify-deps.ts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "build:web": "node scripts/build-web.ts",
+    "build:server": "node scripts/build-server.ts",
+    "dev:web": "vite --config vite.config.ts",
+    "dev:server": "node --watch apps/server/dev/src/memory-main.ts"
+  },
   "devDependencies": {
-    "jsdom": "26.1.0"
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "*",
+    "jsdom": "^31.3.0",
+    "solid-js": "catalog:",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.2"
   }
 }

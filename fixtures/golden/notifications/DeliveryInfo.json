@@ -1,0 +1,6 @@
+[
+{"_tag":"Pickup","place":{"name":"Příliš žluťoučký kůň \"úpěl\"","address":"Příliš žluťoučký kůň \"úpěl\"","openingHours":"Příliš žluťoučký kůň \"úpěl\""}},
+{"_tag":"Pickup","place":{"name":"plain text","address":"plain text"}},
+{"_tag":"Courier","service":"Příliš žluťoučký kůň \"úpěl\"","address":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"Courier","service":"plain text","address":"plain text"}
+]

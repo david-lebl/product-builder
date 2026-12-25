@@ -1,19 +1,18 @@
 # Architecture & Design
 
-Cross-cutting technical architecture of the platform — how modules, persistence, HTTP APIs, UI libraries, and multi-tenancy fit together.
+Cross-cutting technical architecture of the platform.
 
 | Document | Description |
 |---|---|
-| [module-layout.md](module-layout.md) | `platform/ · modules/ · ui/ · apps/` modular monolith layout, BFF contract split, per-mode web bundles, and `./mill verifyDeps` rules |
-| [persistence-and-http-api.md](persistence-and-http-api.md) | PostgreSQL persistence (`kyo-sql`, schema per context, migrations), `kyo-http` API & OpenAPI, `BlobStorage`, HTTP clients, and Kyo conventions |
-| [ui-design-system.md](ui-design-system.md) | Shared Kyo UI design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |
-| [saas-multitenancy.md](saas-multitenancy.md) | Proposed SaaS & multi-tenancy architecture: `Env[CallContext]`, ambient transactions, PostgreSQL RLS, and phased rollout |
+| [module-layout.md](module-layout.md) | `platform/ · modules/ · ui/ · apps/` layout, BFF contract split, per-mode web bundles, `pnpm verify-deps` rules |
+| [persistence-and-http-api.md](persistence-and-http-api.md) | PostgreSQL persistence, migrations, endpoint contracts & OpenAPI, wire format, sessions, `BlobStorage` & staged uploads |
+| [ui-design-system.md](ui-design-system.md) | Shared design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |
+| [saas-multitenancy.md](saas-multitenancy.md) | Proposal: multi-tenancy, `CallContext`, PostgreSQL RLS, phased rollout |
 
 ## Module-Local Technical Docs
 
-Detailed capabilities, boundaries, and internal pipelines for individual bounded contexts live in their own folders:
-
-- **[modules/design/README.md](../../modules/design/README.md)** — Design Studio editor, print document model, die-cut stickers, sync & 3-stage manufacturing PDF renderer
-- **[modules/artwork/README.md](../../modules/artwork/README.md)** — Artwork lifecycle, preflight, `ArtworkStoragePolicy` & staged streaming upload protocol
-- **[modules/notifications/README.md](../../modules/notifications/README.md)** — Channel-agnostic outbox, templates, `EventBus` ACL & mail delivery
-- **[.claude/skills/platform-and-adapters/SKILL.md](../../.claude/skills/platform-and-adapters/SKILL.md)** — Backend layering checklist (`01-c-core` vs `02-*` adapters vs `platform`)
+- **[modules/design/README.md](../../modules/design/README.md)** — Design Studio, print document model, die-cut stickers, sync & manufacturing PDFs
+- **[modules/artwork/README.md](../../modules/artwork/README.md)** — artwork lifecycle, preflight, `ArtworkStoragePolicy` & staged streaming uploads
+- **[modules/notifications/README.md](../../modules/notifications/README.md)** — channel-agnostic outbox, templates, `EventBus` ACL & mail delivery
+- **[ui/kit/README.md](../../ui/kit/README.md)** — UI state primitives, components, theme and i18n API
+- **[.claude/skills/platform-and-adapters/SKILL.md](../../.claude/skills/platform-and-adapters/SKILL.md)** — where backend code goes (`01-c-core` vs `02-*` adapters vs `platform`)

@@ -1,0 +1,10 @@
+{
+  "name": "@mpb/web-demo-calculator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mpb/showcase": "workspace:*",
+    "@mpb/ui-calculator": "workspace:*"
+  }
+}

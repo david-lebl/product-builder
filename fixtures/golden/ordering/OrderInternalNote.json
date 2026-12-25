@@ -1,0 +1,8 @@
+[
+{"authorId":"emp-3","authorName":"Operations Manager","text":"Pack in rigid cardboard tubes for pickup.","createdAt":"2026-06-15T09:41:00Z"},
+{"authorId":"emp-2","authorName":"Prepress Specialist","text":"Checked fonts","createdAt":"2025-06-15T12:03:08Z"},
+{"authorId":"emp-1","authorName":"Admin Operator","text":"Customer happy","createdAt":"2025-06-15T12:03:30Z"},
+{"authorId":"emp-1","authorName":"Příliš žluťoučký kůň","text":"Příliš žluťoučký kůň","createdAt":"2025-06-15T12:00:00Z"},
+{"authorId":"emp-3","text":"Line 1\nLine \"2\"","createdAt":"2025-06-15T12:34:56.789Z"},
+{"authorId":"emp-1","authorName":"Line 1\nLine \"2\"","text":"Příliš žluťoučký kůň","createdAt":"2025-06-15T12:00:00Z"}
+]

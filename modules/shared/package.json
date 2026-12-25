@@ -1,0 +1,16 @@
+{
+  "name": "@mpb/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "decimal.js-light": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
+  }
+}

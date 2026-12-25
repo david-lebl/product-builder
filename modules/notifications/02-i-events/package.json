@@ -1,0 +1,19 @@
+{
+  "name": "@mpb/notifications-events",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/notifications-core": "workspace:*",
+    "@mpb/ordering-core": "workspace:*",
+    "@mpb/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*",
+    "@mpb/notifications-memory": "workspace:*"
+  }
+}

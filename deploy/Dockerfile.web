@@ -1,11 +1,11 @@
 # PrintCraft Studio — Static Frontend + Reverse Proxy Image (Caddy 2)
 #
 # Prerequisites (built on host or CI runner before `docker build`) — the production, HTTP-only bundles:
-#   ./scripts/dev.scala site-prod out/site-prod
-#     /            storefront (apps.web.storefront)
-#     /admin/      staff backoffice (apps.web.backoffice)
-#     /calculator/ embeddable price calculator (apps.web.calculator)
-#     /editor/     Design Studio (apps.web.studio)
+#   pnpm build:web prod   # → out/site-prod
+#     /            storefront (apps/web/storefront)
+#     /admin/      staff backoffice (apps/web/backoffice)
+#     /calculator/ embeddable price calculator (apps/web/calculator)
+#     /editor/     Design Studio (apps/web/studio)
 #
 # Build:
 #   docker build -f deploy/Dockerfile.web -t printcraft-web .

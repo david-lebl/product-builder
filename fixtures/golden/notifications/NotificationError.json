@@ -1,0 +1,8 @@
+[
+{"_tag":"UnsupportedChannel","channel":"Email"},
+{"_tag":"UnsupportedChannel","channel":"Sms"},
+{"_tag":"ChannelMismatch","expected":"Email","actual":"Email"},
+{"_tag":"ChannelMismatch","expected":"Sms","actual":"Sms"},
+{"_tag":"RenderFailed","channel":"Email","reason":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"RenderFailed","channel":"Sms","reason":"plain text"}
+]

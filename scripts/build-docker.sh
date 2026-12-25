@@ -2,8 +2,7 @@
 # Builds the PrintCraft Studio Docker images locally (`backend` + `web`).
 #
 # Usage:
-#   ./scripts/build-docker.sh          # Production Scala.js bundles (fullLinkJS) — matches CI
-#   ./scripts/build-docker.sh --fast   # Fast Scala.js bundles (fastLinkJS) — quicker local test
+#   ./scripts/build-docker.sh   # The same steps as the publish-images workflow
 #
 # Environment overrides:
 #   IMAGE_REGISTRY=local   (default: local)
@@ -15,14 +14,11 @@ cd "$ROOT_DIR"
 
 IMAGE_REGISTRY="${IMAGE_REGISTRY:-local}"
 IMAGE_TAG="${IMAGE_TAG:-local}"
-LINK_MODE="full"
 
 for arg in "$@"; do
   case "$arg" in
-    --fast) LINK_MODE="fast" ;;
-    --full) LINK_MODE="full" ;;
     -h|--help)
-      sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -32,15 +28,11 @@ for arg in "$@"; do
   esac
 done
 
-echo "[docker] 1/3 Building backend assembly JAR..."
-./mill apps.server.prod.assembly
+echo "[docker] 1/3 Bundling the backend server..."
+pnpm build:server
 
-echo "[docker] 2/3 Building production frontend bundles (mode=$LINK_MODE)..."
-if [[ "$LINK_MODE" == "full" ]]; then
-  ./scripts/dev.scala site-prod out/site-prod
-else
-  ./scripts/dev.scala site-prod out/site-prod --fast
-fi
+echo "[docker] 2/3 Building the production site..."
+pnpm build:web prod
 
 echo "[docker] 3/3 Building Docker images (${IMAGE_REGISTRY}/product-builder-{backend,web}:${IMAGE_TAG})..."
 docker build -f deploy/Dockerfile.backend -t "${IMAGE_REGISTRY}/product-builder-backend:${IMAGE_TAG}" .

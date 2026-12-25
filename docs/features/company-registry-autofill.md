@@ -8,7 +8,7 @@ economic subjects. Czech company identifiers are also validated on every write.
 
 | Rule | Where it is enforced |
 |---|---|
-| **IČO** = exactly 8 digits; the last one is the mod-11 check digit of the first seven (weights 8…2; remainder 0 → 1, 1 → 0, otherwise 11 − remainder). Whitespace is ignored. | `Ico` (customers core, cross-compiled) |
+| **IČO** = exactly 8 digits; the last one is the mod-11 check digit of the first seven (weights 8…2; remainder 0 → 1, 1 → 0, otherwise 11 − remainder). Whitespace is ignored. | `Ico` (`modules/customers/01-c-core`) |
 | **DIČ** = `CZ` + 8 digits (legal entity, equals `CZ` + IČO) or 9–10 digits (natural person, birth-number based). Upper-cased, whitespace removed. | `CzechBusinessIds` |
 | Rules apply only when the **billing country is `CZ`**; foreign registration / VAT numbers are only compacted (whitespace removed, upper-cased). | — |
 | Customer registration and profile edits normalise the ids and reject invalid Czech ones (`CustomerError.InvalidCompanyIdentifier`). | `CustomerService.register` / `updateProfile` |
@@ -18,19 +18,18 @@ The same pure functions run in the UI for instant feedback, so the user rarely m
 
 ## 2. Registry lookup
 
-`CompanyRegistry` (outbound port, `mpbuilder.customers`) looks a company up by IČO:
+`CompanyRegistry` (outbound port of `@mpb/customers-core`) looks a company up by IČO:
 
-```scala
-trait CompanyRegistry:
-  def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError])
+```ts
+type CompanyRegistry = { lookup(ico: Ico): AsyncResult<RegisteredCompany, CompanyLookupError> }
 
-final case class RegisteredCompany(
-    registrationNumber: NonEmptyString,
-    legalName: NonEmptyString,
-    vatId: Option[NonEmptyString],   // only for registered VAT payers
-    address: Option[Address],        // registered seat
-    active: Boolean,                 // false once dissolved (still returned, so forms can warn)
-)
+type RegisteredCompany = {
+  registrationNumber: NonEmptyString
+  legalName: NonEmptyString
+  vatId?: NonEmptyString   // only for registered VAT payers
+  address?: Address        // registered seat
+  active: boolean          // false once dissolved (still returned, so forms can warn)
+}
 ```
 
 `CompanyRegistry.parseQuery` accepts user input — an IČO (`270 74 358`) or a legal-entity DIČ (`cz27074358`).
@@ -50,7 +49,7 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 `Praha 4`), PSČ zero-padded to 5 digits, country = `kodStatu` (default `CZ`).
 
 **Combinators:** `CompanyRegistry.inMemory(companies)`, `orElse(primary, secondary)` (asks `secondary` only on
-`NotFound`), `cached(underlying, ttl = 6.hours, maxEntries = 1000)` (caches found / not-found answers, never outages).
+`NotFound`), `cached(underlying, ttl = 6 h, maxEntries = 1000)` (caches found / not-found answers, never outages).
 
 ### Entry points
 
@@ -63,16 +62,16 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 
 | Runtime | Registry |
 |---|---|
-| API server (`apps/server/prod`) | Production (`ProdMain`) always uses `CompanyRegistry.cached(AresCompanyRegistry())`; dev entrypoints read `COMPANY_REGISTRY=ares` (default) or `sample` (offline fixtures) |
-| `SampleShowcaseRuntime.make` (tests, default) | `SampleCompanyRegistry.registry` — the demo B2B accounts plus a few registry-only "prospects" (e.g. `28991125` Atelier Nova s.r.o., `11009918` dissolved) |
-| Static browser demo (GitHub Pages) | demo fixtures first, then the real ARES via `window.fetch` (`CompanyRegistry.orElse`) |
+| API server (`apps/server/prod`) | always `CompanyRegistry.cached(createAresCompanyRegistry())`; the dev servers (`apps/server/dev`) read `COMPANY_REGISTRY=ares` (default) or `sample` (offline fixtures) |
+| `createShowcaseRuntime` (tests, default) | `SampleCompanyRegistry.registry` — the demo B2B accounts plus a few registry-only "prospects" (e.g. `28991125` Atelier Nova s.r.o., `11009918` dissolved) |
+| Static browser demo (GitHub Pages) | demo fixtures first, then the real ARES via `fetch` (`CompanyRegistry.orElse`) |
 
 All demo IČOs have a valid check digit but are **not** registered in the real ARES, so demo companies never
 collide with real ones.
 
 ## 3. User experience
 
-Shared component `CompanyLookup` (`ui/shared`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
+Shared component `CompanyLookup` (`ui/shared`): an IČO input with a *Load from ARES* / *Načíst z ARES*
 button and a status line.
 
 - Typing a **complete, valid** IČO (8 digits) or legal-entity DIČ (`CZ` + 8 digits) starts the lookup by itself; the
@@ -95,12 +94,12 @@ button and a status line.
 **Both — with different responsibilities.**
 
 - **Format & checksum validation is enforced on the backend** (registration, profile edits, checkout), because
-  the HTTP API can be called without the UI. The same cross-compiled functions give the forms instant feedback.
+  the HTTP API can be called without the UI. The same functions give the forms instant feedback.
 - **The registry lookup is advisory, not a gate.** ARES data pre-fills the form; it never blocks registration
   or checkout: ARES can be down, foreign companies are not in it, and B2B accounts are approved by staff anyway
   (`PendingApproval`). The prefilled fields stay editable — the invoicing address often differs from the
   registered seat and names are formatted differently on invoices.
 - **The lookup goes through the facade port in every runtime**, so the UI code is identical everywhere. In server
   mode the backend proxies ARES (one mapping, caching, no browser dependency on a third-party origin, room for
-  rate limiting / verification later). The JS-only demo has no server, but ARES sends
+  rate limiting / verification later). The static demo has no server, but ARES sends
   `Access-Control-Allow-Origin: *`, so the in-browser runtime calls ARES directly with the same adapter code.

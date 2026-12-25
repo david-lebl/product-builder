@@ -1,0 +1,4 @@
+[
+[{"id":"pout-60","snapshotId":"dsnap-59","orderId":"ord-57","lineIndex":0,"componentKey":"main","artworkId":"art-50","profileId":"rip-rasterlink","profileName":"Mimaki RasterLink (Print + Cut)","ripProvider":"RasterLink","packaging":"CombinedPdf","status":{"_tag":"Queued"},"files":[],"createdAt":"2025-06-15T12:02:49Z","includeWhiteUnderprint":false}],
+[{"id":"pout-60","snapshotId":"dsnap-59","orderId":"ord-57","lineIndex":0,"componentKey":"main","artworkId":"art-50","profileId":"rip-rasterlink","profileName":"Mimaki RasterLink (Print + Cut)","ripProvider":"RasterLink","packaging":"CombinedPdf","status":{"_tag":"Ready"},"files":[{"role":"Combined","fileName":"ord-57-die-cut-logo-sticker-rip-rasterlink.pdf","blobKey":"production/ord-57/pout-60/combined.pdf","format":"pdf","size":1134,"sha256":"8270dd5bedf25d67ca9a130214b744ae15442540a0ffbec1f99b840b37984216"}],"createdAt":"2025-06-15T12:02:49Z","completedAt":"2025-06-15T12:02:53Z","includeWhiteUnderprint":false}]
+]

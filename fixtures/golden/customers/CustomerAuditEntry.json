@@ -1,0 +1,12 @@
+[
+{"action":"Registered","summary":"Account created (Gold, Active)","actor":{"_tag":"System"},"occurredAt":"2023-07-22T04:26:40Z"},
+{"action":"AddressesUpdated","summary":"Billing: Na Příkopě 22, Praha; 2 delivery address(es)","actor":{"_tag":"CustomerSelf","customerId":"cust-print-shop-pro","name":"Jan Novák"},"occurredAt":"2025-06-15T12:01:07Z"},
+{"action":"Registered","summary":"Account created (Standard, PendingApproval)","actor":{"_tag":"System"},"occurredAt":"2023-11-14T22:13:20Z"},
+{"action":"Registered","summary":"Account created (Standard, Active)","actor":{"_tag":"System"},"occurredAt":"2023-09-29T15:06:40Z"},
+{"action":"Registered","summary":"Account created (Standard, Active)","actor":{"_tag":"System"},"occurredAt":"2023-09-18T01:20:00Z"},
+{"action":"Registered","summary":"Account created (Gold, Active)","actor":{"_tag":"System"},"occurredAt":"2023-09-06T11:33:20Z"},
+{"action":"Approved","summary":"Status changed from PendingApproval to Active","actor":{"_tag":"Employee","employeeId":"emp-3","name":"Operations Manager"},"occurredAt":"2025-06-15T12:04:55Z"},
+{"action":"Příliš žluťoučký kůň \"úpěl\"","summary":"Příliš žluťoučký kůň \"úpěl\"","actor":{"_tag":"System"},"occurredAt":"2025-06-15T12:00:00Z"},
+{"action":"plain text","summary":"plain text","actor":{"_tag":"CustomerSelf","customerId":"cust-print-shop-pro","name":"Příliš žluťoučký kůň"},"occurredAt":"2025-06-15T12:34:56.789Z"},
+{"action":"Příliš žluťoučký kůň \"úpěl\"","summary":"Příliš žluťoučký kůň \"úpěl\"","actor":{"_tag":"CustomerSelf","customerId":"cust-mega-corp","name":"Line 1\nLine \"2\""},"occurredAt":"2025-06-15T12:00:00Z"}
+]

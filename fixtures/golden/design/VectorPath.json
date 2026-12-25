@@ -1,0 +1,4 @@
+[
+{"contours":[{"start":{"x":12.5,"y":12.5},"segments":[{"_tag":"LineTo","to":{"x":12.5,"y":12.5}},{"_tag":"LineTo","to":{"x":0.25,"y":0.25}}]},{"start":{"x":0.25,"y":0.25},"segments":[]}]},
+{"contours":[]}
+]

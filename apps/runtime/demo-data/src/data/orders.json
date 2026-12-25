@@ -1,0 +1,655 @@
+[
+  {
+    "id": "ord-seed-0901",
+    "orderNumber": "ORD-2026-0901",
+    "customer": {
+      "segment": "Individual",
+      "fullName": "Lukáš Dvořák",
+      "email": "lukas.dvorak@email.cz",
+      "phone": "+420 603 221 900",
+      "language": "Cs"
+    },
+    "billingAddress": {
+      "street": "Korunní 45",
+      "city": "Praha",
+      "postalCode": "12000",
+      "countryCode": "CZ"
+    },
+    "delivery": {
+      "_tag": "ShopPickup",
+      "locationId": "shop-prague"
+    },
+    "payment": {
+      "method": "BankTransferQR",
+      "status": "Pending"
+    },
+    "status": {
+      "_tag": "AwaitingPayment"
+    },
+    "lines": [
+      {
+        "lineId": "seed-line-1",
+        "product": {
+          "categoryId": "cat-business-cards",
+          "categoryName": {
+            "En": "Business Cards",
+            "Cs": "Vizitky"
+          },
+          "catalogVersion": "1.0",
+          "components": [
+            {
+              "key": "main",
+              "materialId": "mat-coated-350",
+              "materialName": {
+                "En": "Coated Silk 350g",
+                "Cs": "Křída matná 350g"
+              },
+              "printingMethodId": "pm-digital",
+              "ink": {
+                "front": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                },
+                "back": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                }
+              },
+              "finishes": [
+                {
+                  "finishId": "fin-matte-lamination",
+                  "name": {
+                    "En": "Matte Lamination",
+                    "Cs": "Matná laminace"
+                  },
+                  "finishType": "Lamination",
+                  "side": "Both"
+                },
+                {
+                  "finishId": "fin-round-corners",
+                  "name": {
+                    "En": "Rounded Corners",
+                    "Cs": "Zaoblené rohy"
+                  },
+                  "finishType": "RoundCorners",
+                  "params": {
+                    "_tag": "RoundCorners",
+                    "cornerCount": 4,
+                    "radiusMm": 3
+                  }
+                }
+              ],
+              "flatSize": {
+                "width": "90",
+                "height": "50"
+              },
+              "finishedSize": {
+                "width": "90",
+                "height": "50"
+              },
+              "sheetsUsed": 26
+            }
+          ],
+          "specs": {
+            "dimensions": {
+              "_tag": "Flat2D",
+              "size": {
+                "width": "90",
+                "height": "50"
+              }
+            },
+            "orientation": "Landscape",
+            "bleed": "3",
+            "deliveryFormat": {
+              "_tag": "CutSingles"
+            }
+          }
+        },
+        "runQuantity": 500,
+        "versionCount": 1,
+        "speed": "Standard",
+        "price": {
+          "quoteId": "q-seed-line-1",
+          "pricelistId": "pl-czk-sheet-2026",
+          "pricelistVersion": "1.0",
+          "currency": "CZK",
+          "netAmount": "690.00",
+          "taxRate": "21",
+          "taxAmount": "144.90",
+          "grossAmount": "834.90"
+        },
+        "artworkIds": {
+          "main": "art-seed-0901"
+        },
+        "copies": 1
+      }
+    ],
+    "totals": {
+      "linesNetTotal": "690.00",
+      "shippingNet": "0",
+      "taxTotal": "144.90",
+      "grandTotalGross": "834.90",
+      "currency": "CZK",
+      "promoDiscountNet": "0.00"
+    },
+    "customerNote": "Please double-check bleed on the logo edge.",
+    "placedAt": "2026-06-15T08:30:00Z",
+    "statusHistory": [
+      {
+        "to": {
+          "_tag": "AwaitingPayment"
+        },
+        "actor": {
+          "_tag": "Customer",
+          "name": "Lukáš Dvořák"
+        },
+        "note": "Please double-check bleed on the logo edge.",
+        "occurredAt": "2026-06-15T08:30:00Z"
+      }
+    ],
+    "internalNotes": [],
+    "accessKey": "demo-guest-order-0901"
+  },
+  {
+    "id": "ord-seed-0902",
+    "orderNumber": "ORD-2026-0902",
+    "customer": {
+      "customerId": "cust-print-shop-pro",
+      "segment": "Agency",
+      "fullName": "Jan Novák",
+      "email": "jan@printshoppro.cz",
+      "phone": "+420 123 456 789",
+      "companyName": "Print Shop Pro s.r.o.",
+      "companyRegNo": "12345601",
+      "vatId": "CZ12345601",
+      "language": "Cs"
+    },
+    "billingAddress": {
+      "street": "Vinohradská 10",
+      "city": "Praha",
+      "postalCode": "12000",
+      "countryCode": "CZ"
+    },
+    "delivery": {
+      "_tag": "Courier",
+      "serviceId": "courier-express",
+      "shippingAddress": {
+        "street": "Vinohradská 10",
+        "city": "Praha",
+        "postalCode": "12000",
+        "countryCode": "CZ"
+      },
+      "shippingFeeNet": "249.00",
+      "shippingTaxRate": "21"
+    },
+    "payment": {
+      "method": "InvoiceOnAccount",
+      "status": "Authorized"
+    },
+    "status": {
+      "_tag": "Confirmed"
+    },
+    "lines": [
+      {
+        "lineId": "seed-line-2",
+        "product": {
+          "categoryId": "cat-flyers",
+          "categoryName": {
+            "En": "Flyers",
+            "Cs": "Letáky"
+          },
+          "catalogVersion": "1.0",
+          "components": [
+            {
+              "key": "main",
+              "materialId": "mat-coated-170",
+              "materialName": {
+                "En": "Coated Silk 170g",
+                "Cs": "Křída matná 170g"
+              },
+              "printingMethodId": "pm-digital",
+              "ink": {
+                "front": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                },
+                "back": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                }
+              },
+              "finishes": [],
+              "flatSize": {
+                "width": "148",
+                "height": "210"
+              },
+              "finishedSize": {
+                "width": "148",
+                "height": "210"
+              },
+              "sheetsUsed": 260
+            }
+          ],
+          "specs": {
+            "dimensions": {
+              "_tag": "Flat2D",
+              "size": {
+                "width": "148",
+                "height": "210"
+              }
+            },
+            "orientation": "Portrait",
+            "bleed": "3",
+            "deliveryFormat": {
+              "_tag": "CutSingles"
+            }
+          }
+        },
+        "runQuantity": 1000,
+        "versionCount": 1,
+        "speed": "Express",
+        "price": {
+          "quoteId": "q-seed-line-2",
+          "pricelistId": "pl-czk-sheet-2026",
+          "pricelistVersion": "1.0",
+          "currency": "CZK",
+          "netAmount": "2450.00",
+          "taxRate": "21",
+          "taxAmount": "514.50",
+          "grossAmount": "2964.50"
+        },
+        "artworkIds": {
+          "main": "art-seed-0902"
+        },
+        "copies": 1,
+        "productionNote": "Logo side is the front. Please match the blue to Pantone 286 C as closely as possible."
+      }
+    ],
+    "totals": {
+      "linesNetTotal": "2450.00",
+      "shippingNet": "249.00",
+      "taxTotal": "566.79",
+      "grandTotalGross": "3265.79",
+      "currency": "CZK",
+      "promoDiscountNet": "0.00"
+    },
+    "customerNote": "Rush event on Friday morning.",
+    "placedAt": "2026-06-15T09:00:00Z",
+    "statusHistory": [
+      {
+        "to": {
+          "_tag": "Confirmed"
+        },
+        "actor": {
+          "_tag": "Customer",
+          "customerId": "cust-print-shop-pro",
+          "name": "Jan Novák"
+        },
+        "note": "Rush event on Friday morning.",
+        "occurredAt": "2026-06-15T09:00:00Z"
+      }
+    ],
+    "internalNotes": []
+  },
+  {
+    "id": "ord-seed-0903",
+    "orderNumber": "ORD-2026-0903",
+    "customer": {
+      "customerId": "cust-mega-corp",
+      "segment": "Agency",
+      "fullName": "Petr Dvořák",
+      "email": "petr@megacorp.cz",
+      "phone": "+420 111 222 333",
+      "companyName": "MegaCorp a.s.",
+      "companyRegNo": "11223341",
+      "vatId": "CZ11223341",
+      "language": "Cs"
+    },
+    "billingAddress": {
+      "street": "Wenceslas Square 1",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "delivery": {
+      "_tag": "ShopPickup",
+      "locationId": "shop-prague"
+    },
+    "payment": {
+      "method": "InvoiceOnAccount",
+      "status": "Authorized"
+    },
+    "status": {
+      "_tag": "Accepted"
+    },
+    "lines": [
+      {
+        "lineId": "seed-line-3",
+        "product": {
+          "categoryId": "cat-posters",
+          "categoryName": {
+            "En": "Posters",
+            "Cs": "Plakáty"
+          },
+          "catalogVersion": "1.0",
+          "components": [
+            {
+              "key": "main",
+              "materialId": "mat-coated-200",
+              "materialName": {
+                "En": "Coated Gloss 200g",
+                "Cs": "Křída lesklá 200g"
+              },
+              "printingMethodId": "pm-large-format",
+              "ink": {
+                "front": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                },
+                "back": {
+                  "process": {
+                    "_tag": "None"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                }
+              },
+              "finishes": [],
+              "flatSize": {
+                "width": "420",
+                "height": "594"
+              },
+              "finishedSize": {
+                "width": "420",
+                "height": "594"
+              },
+              "sheetsUsed": 50
+            }
+          ],
+          "specs": {
+            "dimensions": {
+              "_tag": "Flat2D",
+              "size": {
+                "width": "420",
+                "height": "594"
+              }
+            },
+            "orientation": "Portrait",
+            "bleed": "3",
+            "deliveryFormat": {
+              "_tag": "CutSingles"
+            }
+          }
+        },
+        "runQuantity": 50,
+        "versionCount": 1,
+        "speed": "Standard",
+        "price": {
+          "quoteId": "q-seed-line-3",
+          "pricelistId": "pl-czk-sheet-2026",
+          "pricelistVersion": "1.0",
+          "currency": "CZK",
+          "netAmount": "3120.00",
+          "taxRate": "21",
+          "taxAmount": "655.20",
+          "grossAmount": "3775.20"
+        },
+        "artworkIds": {
+          "main": "art-seed-0903"
+        },
+        "copies": 1
+      }
+    ],
+    "totals": {
+      "linesNetTotal": "3120.00",
+      "shippingNet": "0",
+      "taxTotal": "655.20",
+      "grandTotalGross": "3775.20",
+      "currency": "CZK",
+      "promoDiscountNet": "0.00"
+    },
+    "placedAt": "2026-06-15T09:30:00Z",
+    "statusHistory": [
+      {
+        "to": {
+          "_tag": "Confirmed"
+        },
+        "actor": {
+          "_tag": "Customer",
+          "customerId": "cust-mega-corp",
+          "name": "Petr Dvořák"
+        },
+        "occurredAt": "2026-06-15T09:30:00Z"
+      },
+      {
+        "from": {
+          "_tag": "Confirmed"
+        },
+        "to": {
+          "_tag": "Accepted"
+        },
+        "actor": {
+          "_tag": "Employee",
+          "employeeId": "emp-3",
+          "name": "Operations Manager"
+        },
+        "note": "Specs verified, artwork clean",
+        "occurredAt": "2026-06-15T09:40:00Z"
+      }
+    ],
+    "internalNotes": [
+      {
+        "authorId": "emp-3",
+        "authorName": "Operations Manager",
+        "text": "Pack in rigid cardboard tubes for pickup.",
+        "createdAt": "2026-06-15T09:41:00Z"
+      }
+    ]
+  },
+  {
+    "id": "ord-seed-0904",
+    "orderNumber": "ORD-2026-0904",
+    "customer": {
+      "customerId": "cust-graphic-design-co",
+      "segment": "Agency",
+      "fullName": "Marie Svobodová",
+      "email": "marie@graphicdesign.cz",
+      "phone": "+420 987 654 321",
+      "companyName": "Graphic Design Co.",
+      "companyRegNo": "87654326",
+      "vatId": "CZ87654326",
+      "language": "En"
+    },
+    "billingAddress": {
+      "street": "Národní 5",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "delivery": {
+      "_tag": "Courier",
+      "serviceId": "courier-standard",
+      "shippingAddress": {
+        "street": "Národní 5",
+        "city": "Praha",
+        "postalCode": "11000",
+        "countryCode": "CZ"
+      },
+      "shippingFeeNet": "0",
+      "shippingTaxRate": "21"
+    },
+    "payment": {
+      "method": "BankTransferQR",
+      "status": "Confirmed",
+      "externalReference": "BANK-TX-88412",
+      "confirmedAt": "2026-06-15T07:00:00Z"
+    },
+    "status": {
+      "_tag": "InProduction"
+    },
+    "lines": [
+      {
+        "lineId": "seed-line-4",
+        "product": {
+          "categoryId": "cat-brochures",
+          "categoryName": {
+            "En": "Brochures",
+            "Cs": "Brožury"
+          },
+          "catalogVersion": "1.0",
+          "components": [
+            {
+              "key": "main",
+              "materialId": "mat-coated-135",
+              "materialName": {
+                "En": "Coated Silk 135g",
+                "Cs": "Křída matná 135g"
+              },
+              "printingMethodId": "pm-offset",
+              "ink": {
+                "front": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                },
+                "back": {
+                  "process": {
+                    "_tag": "CMYK"
+                  },
+                  "spotColors": 0,
+                  "specialInks": []
+                }
+              },
+              "finishes": [],
+              "flatSize": {
+                "width": "210",
+                "height": "297"
+              },
+              "finishedSize": {
+                "width": "210",
+                "height": "297"
+              },
+              "sheetsUsed": 140
+            }
+          ],
+          "specs": {
+            "dimensions": {
+              "_tag": "Flat2D",
+              "size": {
+                "width": "210",
+                "height": "297"
+              }
+            },
+            "orientation": "Portrait",
+            "bleed": "3",
+            "deliveryFormat": {
+              "_tag": "CutSingles"
+            }
+          }
+        },
+        "runQuantity": 250,
+        "versionCount": 1,
+        "speed": "Economy",
+        "price": {
+          "quoteId": "q-seed-line-4",
+          "pricelistId": "pl-czk-sheet-2026",
+          "pricelistVersion": "1.0",
+          "currency": "CZK",
+          "netAmount": "4850.00",
+          "taxRate": "21",
+          "taxAmount": "1018.50",
+          "grossAmount": "5868.50"
+        },
+        "artworkIds": {
+          "main": "art-seed-0904"
+        },
+        "copies": 1
+      }
+    ],
+    "totals": {
+      "linesNetTotal": "4850.00",
+      "shippingNet": "0.00",
+      "taxTotal": "1018.50",
+      "grandTotalGross": "5868.50",
+      "currency": "CZK",
+      "promoDiscountNet": "0.00"
+    },
+    "placedAt": "2026-06-15T06:30:00Z",
+    "statusHistory": [
+      {
+        "to": {
+          "_tag": "AwaitingPayment"
+        },
+        "actor": {
+          "_tag": "Customer",
+          "customerId": "cust-graphic-design-co",
+          "name": "Marie Svobodová"
+        },
+        "occurredAt": "2026-06-15T06:30:00Z"
+      },
+      {
+        "from": {
+          "_tag": "AwaitingPayment"
+        },
+        "to": {
+          "_tag": "Confirmed"
+        },
+        "actor": {
+          "_tag": "Employee",
+          "employeeId": "emp-1",
+          "name": "Admin Operator"
+        },
+        "note": "Payment confirmed (BANK-TX-88412)",
+        "occurredAt": "2026-06-15T07:00:00Z"
+      },
+      {
+        "from": {
+          "_tag": "Confirmed"
+        },
+        "to": {
+          "_tag": "Accepted"
+        },
+        "actor": {
+          "_tag": "Employee",
+          "employeeId": "emp-1",
+          "name": "Admin Operator"
+        },
+        "note": "Payment matched, accepted for print",
+        "occurredAt": "2026-06-15T07:06:40Z"
+      },
+      {
+        "from": {
+          "_tag": "Accepted"
+        },
+        "to": {
+          "_tag": "InProduction"
+        },
+        "actor": {
+          "_tag": "Employee",
+          "employeeId": "emp-3",
+          "name": "Operations Manager"
+        },
+        "note": "Started on Heidelberg press",
+        "occurredAt": "2026-06-15T07:30:00Z"
+      }
+    ],
+    "internalNotes": []
+  }
+]

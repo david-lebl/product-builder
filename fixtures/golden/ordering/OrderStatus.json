@@ -1,0 +1,16 @@
+[
+{"_tag":"AwaitingPayment"},
+{"_tag":"Confirmed"},
+{"_tag":"Accepted"},
+{"_tag":"InProduction"},
+{"_tag":"OnHold","reason":"Confirming paper finish"},
+{"_tag":"ReadyForDispatch"},
+{"_tag":"Dispatched"},
+{"_tag":"Completed"},
+{"_tag":"Cancelled","reason":"Duplicate order"},
+{"_tag":"Placed"},
+{"_tag":"OnHold","reason":"Příliš žluťoučký kůň"},
+{"_tag":"OnHold","reason":"Line 1\nLine \"2\""},
+{"_tag":"Cancelled","reason":"Příliš žluťoučký kůň"},
+{"_tag":"Cancelled","reason":"Line 1\nLine \"2\""}
+]

@@ -1,0 +1,7 @@
+[
+{"_tag":"Queued"},
+{"_tag":"Ready"},
+{"_tag":"Generating"},
+{"_tag":"Failed","reason":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"Failed","reason":"plain text"}
+]

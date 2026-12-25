@@ -1,0 +1,17 @@
+[
+{"_tag":"Scoring","creaseCount":1},
+{"_tag":"Grommets","spacingMm":500},
+{"_tag":"LinearLength","lengthMeters":"6"},
+{"_tag":"RoundCorners","cornerCount":4,"radiusMm":5},
+{"_tag":"RoundCorners","cornerCount":2,"radiusMm":2},
+{"_tag":"RoundCorners","cornerCount":1,"radiusMm":1},
+{"_tag":"FoilStamping","color":"Gold"},
+{"_tag":"FoilStamping","color":"Silver"},
+{"_tag":"Grommets","spacingMm":2},
+{"_tag":"Grommets","spacingMm":1},
+{"_tag":"Perforation","pitchMm":2},
+{"_tag":"Perforation","pitchMm":1},
+{"_tag":"LinearLength","lengthMeters":"12.50"},
+{"_tag":"LinearLength","lengthMeters":"0.0425"},
+{"_tag":"Scoring","creaseCount":2}
+]

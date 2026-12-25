@@ -1,0 +1,10 @@
+[
+{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"},
+{"street":"Průmyslová 45, Sklad B","city":"Praha 10","postalCode":"10200","countryCode":"CZ"},
+{"street":"Korunní 2569/108","city":"Praha 10","postalCode":"10100","countryCode":"CZ"},
+{"street":"Na Příkopě 22","city":"Praha","postalCode":"12000","countryCode":"CZ"},
+{"street":"Křižíkova 10","city":"Praha","postalCode":"18600","countryCode":"CZ"},
+{"street":"Masarykova 5","city":"Brno","postalCode":"60200","countryCode":"CZ"},
+{"street":"Příliš žluťoučký kůň","city":"Příliš žluťoučký kůň","postalCode":"Příliš žluťoučký kůň","countryCode":"Příliš žluťoučký kůň"},
+{"street":"Line 1\nLine \"2\"","city":"Line 1\nLine \"2\"","postalCode":"Line 1\nLine \"2\"","countryCode":"Line 1\nLine \"2\""}
+]

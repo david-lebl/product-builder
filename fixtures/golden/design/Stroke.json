@@ -1,0 +1,8 @@
+[
+{"color":"#9ca3af","widthMm":0.35,"dash":"Dashed"},
+{"color":"#ffffff","widthMm":0.7,"dash":"Dashed"},
+{"color":"#166534","widthMm":0.8,"dash":"Solid"},
+{"color":"#1a2b3c","widthMm":12.5,"dash":"Solid"},
+{"color":"#ffffff","widthMm":0.25,"dash":"Dashed"},
+{"color":"#1a2b3c","widthMm":12.5,"dash":"Dotted"}
+]

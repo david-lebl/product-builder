@@ -1,0 +1,8 @@
+[
+{"key":"main","materialId":"mat-coated-glossy-170gsm","printingMethodId":"pm-digital","inkConfiguration":{"front":{"process":{"_tag":"CMYK"},"spotColors":0,"specialInks":[]},"back":{"process":{"_tag":"CMYK"},"spotColors":0,"specialInks":[]}},"finishes":[]},
+{"key":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-digital","inkConfiguration":{"front":{"process":{"_tag":"CMYK"},"spotColors":0,"specialInks":[]},"back":{"process":{"_tag":"None"},"spotColors":0,"specialInks":[]}},"finishes":[]},
+{"key":"main","materialId":"mat-adhesive-stock","printingMethodId":"pm-digital","inkConfiguration":{"front":{"process":{"_tag":"CMYK"},"spotColors":0,"specialInks":[]},"back":{"process":{"_tag":"None"},"spotColors":0,"specialInks":[]}},"finishes":[{"finishId":"fin-kiss-cut"}]},
+{"key":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-digital","inkConfiguration":{"front":{"process":{"_tag":"None"},"spotColors":2,"specialInks":["White","MetallicGold"]},"back":{"process":{"_tag":"None"},"spotColors":2,"specialInks":["White","MetallicGold"]}},"finishes":[{"finishId":"fin-matte-lamination","requestedSide":"Front","params":{"_tag":"RoundCorners","cornerCount":2,"radiusMm":2}},{"finishId":"fin-scoring"}]},
+{"key":"cover","materialId":"mat-kraft","finishes":[]},
+{"key":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-offset","inkConfiguration":{"front":{"process":{"_tag":"Grayscale"},"spotColors":1,"specialInks":[]},"back":{"process":{"_tag":"Grayscale"},"spotColors":1,"specialInks":[]}},"finishes":[{"finishId":"fin-matte-lamination","requestedSide":"Front","params":{"_tag":"RoundCorners","cornerCount":2,"radiusMm":2}},{"finishId":"fin-scoring"}]}
+]

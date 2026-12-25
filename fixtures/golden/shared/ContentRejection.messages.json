@@ -1,0 +1,13 @@
+[
+{"value":{"_tag":"UnsupportedFormat","allowed":["tiff","png","pdf","jpeg","svg"]},"message":"File type unknown is not accepted (allowed: jpeg, pdf, png, svg, tiff)","status":415},
+{"value":{"_tag":"SizeMismatch","declared":54,"received":44},"message":"Expected 54 bytes but received 44","status":400},
+{"value":{"_tag":"Empty"},"message":"The file is empty","status":400},
+{"value":{"_tag":"TooLarge","max":2048},"message":"The file exceeds the maximum of 2.kib","status":413},
+{"value":{"_tag":"TooLarge","max":8388608},"message":"The file exceeds the maximum of 8.mib","status":413},
+{"value":{"_tag":"SizeMismatch","declared":2048,"received":2048},"message":"Expected 2048 bytes but received 2048","status":400},
+{"value":{"_tag":"SizeMismatch","declared":8388608,"received":8388608},"message":"Expected 8388608 bytes but received 8388608","status":400},
+{"value":{"_tag":"UnsupportedFormat","detected":"pdf","allowed":["pdf","tiff"]},"message":"File type pdf is not accepted (allowed: pdf, tiff)","status":415},
+{"value":{"_tag":"UnsupportedFormat","allowed":[]},"message":"File type unknown is not accepted (allowed: )","status":415},
+{"value":{"_tag":"UnsafeContent","reason":"Příliš žluťoučký kůň \"úpěl\""},"message":"File rejected: Příliš žluťoučký kůň \"úpěl\"","status":422},
+{"value":{"_tag":"UnsafeContent","reason":"plain text"},"message":"File rejected: plain text","status":422}
+]

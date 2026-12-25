@@ -1,0 +1,21 @@
+{
+  "name": "@mpb/web-demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mpb/customers-ares": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/demo-data": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/notifications-templates": "workspace:*",
+    "@mpb/showcase": "workspace:*",
+    "@mpb/ui-backoffice": "workspace:*",
+    "@mpb/ui-configurator": "workspace:*",
+    "@mpb/ui-files": "workspace:*",
+    "@mpb/ui-kit": "workspace:*",
+    "@mpb/ui-shared": "workspace:*",
+    "@mpb/ui-storefront": "workspace:*",
+    "solid-js": "catalog:"
+  }
+}

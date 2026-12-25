@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, typescript]
   push:
-    branches: [main, develop]
+    branches: [main, develop, typescript]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Docs-only changes (Markdown, docs/, alternatives/, .claude/) skip the Scala jobs. The filtering happens
+  # Docs-only changes (Markdown, docs/, alternatives/, .claude/) skip the other jobs. The filtering happens
   # here rather than with a workflow-level `paths-ignore`: a skipped job counts as passed for required status
   # checks, whereas a workflow that never starts leaves a required check pending forever.
   changes:
@@ -45,28 +45,27 @@ jobs:
               - '!alternatives/**'
               - '!.claude/**'
 
-  # Formatting check (scalafmt, configured in .scalafmt.conf).
-  # REPORT-ONLY until the one-shot reformat of the code base lands
-  # (see docs/analysis/ci-optimization-plan.md, section 2.1). Afterwards delete `continue-on-error`.
   format:
-    name: Format (scalafmt)
+    name: Format & lint (Biome)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
         with:
-          java-version: '25'
-          distribution: 'temurin'
+          node-version: '24'
+          cache: 'pnpm'
 
-      - uses: coursier/cache-action@v9
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Check formatting
-        run: ./mill mill.scalalib.scalafmt/checkFormatAll
+      - name: Check formatting and lint rules
+        run: pnpm lint
 
   build:
     name: Compile, test & link
@@ -77,44 +76,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
-        with:
-          java-version: '25'
-          distribution: 'temurin'
+      - uses: pnpm/action-setup@v4
 
-      # Caches the Coursier dependency cache and the Mill launcher download (~/.cache/mill),
-      # keyed on build.mill / .mill-version.
-      - uses: coursier/cache-action@v9
-
-      # Node.js + jsdom for the Scala.js Laminar UI test suites (`ui.*.test`).
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'npm'
+          cache: 'pnpm'
 
-      - name: Install JS test dependencies (jsdom)
-        run: npm ci
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      # Module-graph layering rules (docs/analysis/module-layout-restructure.md §4): no compilation, fails fast.
+      # Layering rules and undeclared imports: no compilation, fails fast.
       - name: Verify module dependency rules
-        run: ./mill verifyDeps
+        run: pnpm verify-deps
 
-      - name: Compile (JVM + Scala.js, incl. test sources)
-        run: ./mill __.compile
+      - name: Typecheck (browser and Node code, incl. tests)
+        run: pnpm typecheck
 
       # Includes the PostgreSQL contract suites (Testcontainers uses the runner's Docker daemon).
       - name: Test
-        run: ./mill __.test
+        run: pnpm test --reporter=default --reporter=junit --outputFile.junit=out/test-report.xml
 
-      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio.
-      - name: Link Scala.js bundles
-        run: ./mill 'apps.web._.fastLinkJS'
+      # Every app of both sites: demo (Pages) and prod (Docker).
+      - name: Bundle web sites
+        run: pnpm build:web
+
+      - name: Bundle server
+        run: pnpm build:server
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: test-reports
-          path: out/**/test-report.xml
+          path: out/test-report.xml
           if-no-files-found: ignore
           retention-days: 7

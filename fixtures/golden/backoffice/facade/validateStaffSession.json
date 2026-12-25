@@ -1,0 +1,3 @@
+[
+{"session":{"token":"sess-token-1043","subject":{"_tag":"Authenticated","principal":{"_tag":"Employee","employeeId":"emp-2","displayName":"Prepress Specialist","email":"prepress@printshop.cz","roles":["Prepress"]},"method":"Password"},"issuedAt":"2025-06-15T12:03:03Z","expiresAt":"2025-06-16T12:03:03Z"},"employee":{"employeeId":"emp-2","displayName":"Prepress Specialist","email":"prepress@printshop.cz","roles":["Prepress"]}}
+]

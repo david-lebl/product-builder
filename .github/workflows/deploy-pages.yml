@@ -26,20 +26,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@v6
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          java-version: '25'
-          distribution: 'temurin'
+          node-version: '24'
+          cache: 'pnpm'
 
-      - uses: coursier/cache-action@v9
-
-      - name: Set up Scala CLI
-        uses: VirtusLab/scala-cli-setup@v1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       # Static demo set (in-memory showcase): demo (+ #/admin), demo calculator, studio, /admin/ redirect.
       - name: Build & assemble site
-        run: ./scripts/dev.scala site out/site
+        run: pnpm build:web demo
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
