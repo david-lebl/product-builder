@@ -1,6 +1,6 @@
 package mpbuilder.editor.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -8,8 +8,10 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.{LinkedField, Rule}
+import mpbuilder.ui.kit.i18n.AppI18n
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
 object EditorView:
@@ -34,7 +36,8 @@ object EditorView:
     headerTag(
       cls := "ve-topbar",
       button(
-        cls := "mp-btn mp-btn-ghost mp-btn-sm ve-back",
+        typ := "button",
+        cls := "mp-btn mp-btn-ghost mp-btn-sm",
         onClick.run(if ctrl.host.onClose.isDefined then ctrl.close else ctrl.goHome),
         Icons(Icon.ArrowLeft, 16),
         span(
@@ -42,16 +45,7 @@ object EditorView:
           child.text <-- ctrl.i18n.t(if ctrl.host.onClose.isDefined then "ve-back-to-shop" else "ve-my-designs")
         )
       ),
-      child <-- ctrl.session.map({
-        case None    => (emptyNode: Node)
-        case Some(s) =>
-          input(
-            cls        := "ve-name-input",
-            aria.label := "Design name",
-            value      := s.name,
-            onChange.mapToValue.runWith(v => ctrl.rename(v))
-          )
-      }),
+      child.maybe <-- ctrl.session.mapDistinct(_.isDefined).map(Option.when(_)(nameField(ctrl))),
       saveIndicator(ctrl),
       uploadIndicator(ctrl),
       child <-- ctrl.doc
@@ -63,15 +57,11 @@ object EditorView:
           )
         }),
       div(cls := "ve-topbar-spacer"),
-      child <-- ctrl.canUndo
-        .combineLatest(ctrl.canRedo)
-        .map({ case (u, r) =>
-          div(
-            cls := "ve-row ve-row-tight",
-            toolButton(Icon.ArrowLeft, "Undo (Ctrl+Z)", ctrl.undo, disabled = !u),
-            toolButton(Icon.ArrowRight, "Redo (Ctrl+Shift+Z)", ctrl.redo, disabled = !r)
-          )
-        }),
+      div(
+        cls := "ve-row ve-row-tight",
+        toolButton(Icon.ArrowLeft, "Undo (Ctrl+Z)", ctrl.undo, disabled = ctrl.canUndo.map(!_)),
+        toolButton(Icon.ArrowRight, "Redo (Ctrl+Shift+Z)", ctrl.redo, disabled = ctrl.canRedo.map(!_))
+      ),
       child <-- ctrl.zoom
         .combineLatest(ctrl.zoomMode)
         .map({ case (z, mode) =>
@@ -79,6 +69,7 @@ object EditorView:
             cls := "ve-zoom ve-hide-sm",
             toolButton(Icon.Minus, "Zoom out", ctrl.zoomBy(1 / 1.2)),
             button(
+              typ := "button",
               cls := (if mode == ZoomMode.Fit then "ve-zoom-value ve-zoom-fit" else "ve-zoom-value"),
               onClick.run(ctrl.applyFit),
               s"${math.round(z / 3.7795 * 100)} %"
@@ -86,17 +77,21 @@ object EditorView:
             toolButton(Icon.Plus, "Zoom in", ctrl.zoomBy(1.2))
           )
         }),
-      child <-- ctrl.showGuides.map({ g =>
-        iconToggle(Icon.Ruler, "Guides", g, ctrl.showGuides.set(!g))
-      }),
-      button(
-        cls := "mp-btn mp-btn-primary ve-done",
-        onClick.run(ctrl.openReview),
-        Icons(Icon.Check, 16),
-        span(child.text <-- ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey
-        else "ve-preview"))
-      )
+      iconToggle(Icon.Ruler, "Guides", ctrl.showGuides.signal, ctrl.showGuides.update(!_)),
+      Button(
+        ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey else "ve-preview"),
+        ctrl.openReview
+      ).primary.icon(Icon.Check).ui
     )
+
+  private def nameField(ctrl: EditorController): HtmlElement =
+    given AppI18n[Language] = ctrl.i18n
+    val name                = LinkedField.onCommit[String](
+      "ve-name",
+      ctrl.session.mapDistinct(_.fold("")(_.name)),
+      Rule.required.map(_.take(120))
+    )(ctrl.rename)
+    TextField.linked(name).ariaLabel(ctrl.i18n.t("ve-name-label")).autoComplete("off").small.extraClass("ve-name").ui
 
   private def saveIndicator(ctrl: EditorController): Node =
     div(
@@ -136,6 +131,7 @@ object EditorView:
           )
         case AssetUploadStatus.Failed(count) =>
           button(
+            typ := "button",
             cls := "ve-status ve-status-failed",
             onClick.run(ctrl.retryFailedAssetUploads),
             child.text <-- ctrl.i18n.t("ve-photos-failed", Map("count" -> count.toString))
@@ -158,6 +154,7 @@ object EditorView:
             d.pages.toList.map { page =>
               val active = page.id == pid
               button(
+                typ        := "button",
                 cls        := (if active then "ve-thumb ve-thumb-active" else "ve-thumb"),
                 aria.label := DesignSvg.pageLabel(d, page, lang),
                 onClick.run(ctrl.selectPage(page.id)),
@@ -220,12 +217,7 @@ object EditorView:
                     div(
                       cls := "ve-review-head",
                       h2(cls := "ve-review-title", child.text <-- ctrl.i18n.t("ve-review-title")),
-                      button(
-                        cls        := "mp-icon-btn mp-icon-btn-sm",
-                        aria.label := "Close",
-                        onClick.run(ctrl.reviewOpen.set(false)),
-                        Icons(Icon.Close, 16)
-                      )
+                      Button.icon(Icon.Close, "Close", ctrl.reviewOpen.set(false)).small.ui
                     ),
                     p(cls := "ve-hint", child.text <-- ctrl.i18n.t("ve-review-subtitle")),
                     div(
@@ -255,26 +247,17 @@ object EditorView:
                     p(cls := "ve-hint", child.text <-- ctrl.i18n.t("ve-review-colour-note")),
                     div(
                       cls := "ve-review-actions",
-                      button(
-                        cls                             := "mp-btn mp-btn-secondary",
-                        dataAttr("ve-download-preview") := "1",
-                        Icons(Icon.Download, 15),
-                        span(child.text <-- ctrl.i18n.t("ve-review-download"))
-                      ),
+                      Button(ctrl.i18n.t("ve-review-download"), ZIO.unit)
+                        .icon(Icon.Download)
+                        .mods(dataAttr("ve-download-preview") := "1")
+                        .ui,
                       div(cls := "ve-topbar-spacer"),
-                      button(
-                        cls := "mp-btn mp-btn-secondary",
-                        onClick.run(ctrl.reviewOpen.set(false)),
-                        child.text <-- ctrl.i18n.t("ve-review-back")
-                      ),
+                      Button(ctrl.i18n.t("ve-review-back"), ctrl.reviewOpen.set(false)).ui,
                       if ctrl.host.onComplete.isDefined then
-                        button(
-                          cls := "mp-btn mp-btn-primary",
-                          onClick.run(ctrl.complete),
-                          Icons(Icon.Check, 16),
-                          span(child.text <-- ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway"
-                          else ctrl.host.completeLabelKey))
-                        )
+                        Button(
+                          ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey),
+                          ctrl.complete
+                        ).primary.icon(Icon.Check).ui
                       else emptyNode
                     )
                   )

@@ -1,6 +1,6 @@
 package mpbuilder.editor.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -8,7 +8,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.Icons.Icon
 
@@ -48,12 +48,7 @@ object HomeView:
         ),
         ctrl.host.onClose match
           case Some(cb) =>
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(cb()),
-              Icons(Icon.ArrowLeft, 15),
-              span(child.text <-- ctrl.i18n.t("ve-back-to-shop"))
-            )
+            Button(ctrl.i18n.t("ve-back-to-shop"), cb()).small.icon(Icon.ArrowLeft).ui
           case None => Controls.languageSwitch(ctrl.i18n, Languages.switchOptions, l => ctrl.i18n.setLanguage(l))
       ),
       launchFormatBanner(ctrl),
@@ -102,6 +97,7 @@ object HomeView:
                   div(
                     cls := "ve-design-card",
                     button(
+                      typ        := "button",
                       cls        := "ve-design-open",
                       aria.label := pr.name,
                       onClick.run(ctrl.openDesign(pr.id)),
@@ -160,6 +156,7 @@ object HomeView:
                 kinds.map { case (k, icon) =>
                   val active = k == kind
                   button(
+                    typ          := "button",
                     cls          := (if active then "ve-kind ve-kind-active" else "ve-kind"),
                     aria.pressed := active.toString,
                     onClick.run(ctrl.homeKind.set(Some(k))),
@@ -183,6 +180,7 @@ object HomeView:
                   )
                 )
                 button(
+                  typ := "button",
                   cls := "ve-template-tile",
                   onClick.run(ctrl.createFromTemplate(Some(t.key), kind)),
                   pageArt(
@@ -198,6 +196,7 @@ object HomeView:
                 )
               },
               button(
+                typ := "button",
                 cls := "ve-template-tile ve-template-blank",
                 onClick.run(ctrl.createFromTemplate(None, kind)),
                 div(cls  := "ve-blank-art", Icons(Icon.Plus, 28)),

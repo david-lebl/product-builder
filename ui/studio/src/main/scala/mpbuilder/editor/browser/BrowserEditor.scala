@@ -84,6 +84,14 @@ object BrowserEditor:
         tag == "input" || tag == "textarea" || tag == "select" || el.isContentEditable
       case _ => false
 
+  /** Ends the edit of a panel input before the canvas changes the selection: the browser moves the focus only after
+    * `pointerdown`, when the input's element is no longer the selected one.
+    */
+  private def commitFocusedInput(): Unit =
+    dom.document.activeElement match
+      case el: dom.HTMLElement if isEditable(el) => el.blur()
+      case _                                     => ()
+
   private def editing(ctrl: EditorController): Boolean =
     dom.document.querySelector(".ve-workspace") != null && evalSync(ctrl.screen.get) == EditorScreen.Editing
 
@@ -703,6 +711,7 @@ object BrowserEditor:
                           case Some(el) => Some(CanvasTarget.Element(ElementId.unsafe(el.getAttribute("data-ve-el"))))
                           case None     => Some(CanvasTarget.Background)
                     target.foreach { t =>
+                      commitFocusedInput()
                       evalSync(ctrl.pointerDown(t, point, ev.shiftKey))
                       if evalSync(ctrl.gestureActive) then
                         drag = Some(Drag(ev.pointerId, Map.empty))

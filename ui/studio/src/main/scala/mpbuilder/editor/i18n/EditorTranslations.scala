@@ -16,6 +16,7 @@ object EditorTranslations:
 
   val editorEnFtl: String =
     """# Visual Editor — shell
+      |ve-name-label = Design name
       |ve-back-to-shop = Back to shop
       |ve-my-designs = My designs
       |ve-preview = Preview
@@ -230,6 +231,7 @@ object EditorTranslations:
 
   val editorCsFtl: String =
     """# Vizuální editor — rámec
+      |ve-name-label = Název návrhu
       |ve-back-to-shop = Zpět do obchodu
       |ve-my-designs = Moje návrhy
       |ve-preview = Náhled
