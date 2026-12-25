@@ -18,11 +18,14 @@ object `package` extends Module {
 
     object jvm extends UiJvmModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       object test extends UiTests
     }
 
+    /** `KitDom` is the only source that differs per platform. */
     object js extends UiJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
     }
   }
 

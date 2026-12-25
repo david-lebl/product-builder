@@ -51,6 +51,14 @@ Kyo sources.
 | 28 | kyo-ui | **Gap** | JVM render tests can't see Scala.js-only failures (an ES2015 regex froze a form, all tests green) | Medium |
 | 29 | kyo-cats | **Gap** | kyo-cats is not published for 1.0.0-RC7 (last: RC5); calling cats-effect code needs a hand-written bridge, with #22's footgun | Medium |
 | 30 | kernel / combinators | **DX** | Kyo's extension methods apply to every value, so next to cats syntax `*>` / `orPanic` on an `EitherT` pick Kyo's or become ambiguous | Low |
+| 31 | kyo-ui | **Bug** | A reactive attribute replaces the focused input: undo is lost and a false `blur` fires | High |
+| 32 | kyo-ui | **Bug** | A render that arrives late overwrites text typed since, so fast typing loses characters | High |
+| 33 | kyo-ui | **Bug** | An event inside a reactive region skips the handlers of the static elements between it and the enclosing region | High |
+| 34 | kyo-ui | **Bug** | Every `button` submits its form, also with `type=button`; no way to declare another kind | High |
+| 35 | kyo-core | **Bug** | Observers of `combineLatest` / `switchMap` signals can miss a change for one second | High |
+| 36 | kyo-ui | **Gap** | Inputs lack `autocomplete`, `name`, `maxlength`, `inputmode`; forms lack `novalidate`; nothing focuses an element by id | Medium |
+| 37 | kyo-ui | **Bug** | A focused checkbox keeps its old tick when the state changes | Low |
+| 38 | kyo-ui | **Bug** | With `onKeyDown` anywhere above a button, Enter runs its `onClick` twice | Medium |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -412,6 +420,68 @@ a cats `EitherT`. In UI test files that import both `kyo.*` and cats syntax, `ei
 (wrapping the `EitherT` as a pure value, a type error further down) and `eitherT.orPanic` was ambiguous between our
 cats helper and Kyo's. **Workaround:** `flatMap` / `valueOrF`, or exclude the clashing names from one import.
 **Suggestion:** none really; worth a line in a "using Kyo with cats-effect / ZIO" page.
+
+---
+
+*#31–#38 were found while building the UI kit's form fields ([plan](../../docs/architecture/ui-component-catalog.md)).
+`scripts/kit-browser-check.scala` guards the workarounds in Chrome and Firefox.*
+
+## 31. kyo-ui: a reactive attribute replaces the focused input — **Bug** (measured in Chrome)
+
+`disabled(signal)` and similar setters wrap the element in a region. When that region renders while the input has the
+focus, the DOM node is replaced: undo history is lost and the browser fires a `blur` although the user is still
+typing. The same happens with `state.render(s => input.value(ref)…)`.
+**Workaround:** one region with exactly one element and plain values: `ref.combineLatest(state).render((v, s) =>
+input.value(v)…)`. kyo-ui then patches the element in place.
+**Suggestion:** patch attributes in place, and always keep a focused element.
+
+## 32. kyo-ui: a late render overwrites typed text — **Bug** (seen in Firefox)
+
+A render writes the state's value into the focused input. When the user has typed on since that state, the new
+characters are removed and the caret moves: `jana@example.com` became `jana@exaple.com`.
+**Workaround:** the kit's `InputGuard` ignores writes of values that are older than the typed text.
+**Suggestion:** skip the write while input events of that element are still waiting to be handled.
+
+## 33. kyo-ui: handlers between a region and its event are skipped — **Bug** (verified in source and Chrome)
+
+An event inside a reactive region goes straight to the root element of the enclosing region. Handlers on static
+elements in between never run: in `form.onSubmit(save)(busy.render(b => button("Save")))` the button does not submit.
+**Workaround:** `EventRoot(element)` puts the element with the handler into a constant region of its own.
+**Suggestion:** walk every ancestor element, static or not.
+
+## 34. kyo-ui: every button submits its form — **Bug** (verified in source)
+
+kyo's `button` has no `type`, so the browser's default button of a form can be "Clear" instead of "Save". Setting the
+DOM property to `button` is not enough: kyo-ui also emulates a submit for a click on any `Button` in a form.
+**Workaround:** `notSubmit` sets the property and stops the propagation of the click.
+**Suggestion:** a `button.submit` / `button.plain` distinction, respected by the emulation.
+
+## 35. kyo-core: derived signals can miss a change for a second — **Bug** (verified in source)
+
+An observer reads the value and then waits for the next one. For `combineLatest` and `switchMap` a change between the
+two is lost, and only `Signal.defaultRepairInterval` (1 s) brings it back: an error message or a button state appears
+a second late. A `SignalRef` and its `map`s are exact.
+**Workaround:** `SignalOps.prompt` checks again after 10 ms.
+**Suggestion:** compare the current value once the wait is registered.
+
+## 36. kyo-ui: missing input attributes and focus — **Gap** (verified in source)
+
+There is no `autocomplete`, `name`, `maxlength`, `inputmode` or `novalidate`, and no way to focus an element by id.
+`jsProp` is `private[kyo]` and lower-cases names, so it cannot set `maxLength`.
+**Workaround:** `kyo.mpkit.DomProps` for `autocomplete`; `KitDom` for focus and for silencing the browser's own
+validation messages.
+**Suggestion:** a public `attr(name, value)`.
+
+## 37. kyo-ui: a focused checkbox keeps its old tick — **Bug** (measured in Chrome)
+
+A render changes the `checked` attribute only, which the browser ignores after the user has clicked the box.
+**Workaround:** set the `checked` property.
+
+## 38. kyo-ui: Enter clicks a button twice — **Bug** (verified in source)
+
+When any element in the chain declares `onKeyDown`, kyo-ui emulates a click for Enter and does not stop the browser's
+own click. Enter in an input can submit twice the same way. It matters for dialogs that close on Escape.
+**Suggestion:** emulate only where the browser does nothing itself.
 
 ---
 

@@ -1,0 +1,17 @@
+# UI kit: form fields, forms and the component catalog
+
+Step 1 of the [component catalog plan](../architecture/ui-component-catalog.md).
+
+**Added**
+- `ui/kit`: `form` package (`Rule`, `FormField`, `Form`), `TextField` on the common `FieldChrome`, `Tooltip`, `FormLayout.form`.
+- `apps/web/kit-catalog`: live catalog, published at `/kit/` with the GitHub Pages site (`./scripts/dev.scala frontend --app kit`).
+- `scripts/kit-browser-check.scala`: types and clicks in Chrome (CI) or Firefox. JVM tests see none of these problems.
+
+**Decisions**
+- The input is one region with plain values; nothing above it re-renders while the user types. Anything else replaces the focused input.
+- kyo-ui's private `jsProp` is used in one file only, `kyo.mpkit.DomProps`.
+- An error shows after the user leaves the field or submits, never while typing for the first time.
+
+The kyo-ui problems found on the way are #31–#38 in the [findings](../../alternatives/findings/kyo-ecosystem-findings.md).
+
+**Not checked:** Safari, and autocorrect of mobile keyboards.

@@ -52,7 +52,7 @@ This project uses **Mill** (`build.mill`).
 ./mill mill.scalalib.scalafmt/reformatAll
 
 # Assemble a site locally (fullLinkJS, one bundle per Mill invocation; add --fast for fastLinkJS)
-./scripts/dev.scala site        # GitHub Pages demo set → out/site/ (demo, demo-calculator, studio, /admin/ → /#/admin redirect)
+./scripts/dev.scala site        # GitHub Pages demo set → out/site/ (demo, demo-calculator, studio, kit catalog, /admin/ → /#/admin redirect)
 ./scripts/dev.scala site-prod   # Docker image set → out/site-prod/ (storefront, backoffice, calculator, studio)
 
 # Run local dev server (zero-copy serving from apps/web/*/src/main/resources & out/; supports --watch)
@@ -72,6 +72,7 @@ DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run 
 ./mill apps.web.storefront.fastLinkJS       # Docker: storefront over HTTP
 ./mill apps.web.backoffice.fastLinkJS       # Docker: staff backoffice over HTTP (/admin/)
 ./mill apps.web.calculator.fastLinkJS       # Docker: calculator widget over HTTP (/calculator/)
+./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala  # UI kit catalog + its check in Chrome (or `firefox`)
 ./mill apps.web.studio.fastLinkJS           # Both sites: Design Studio (/editor/)
 ./mill apps.web.storefront.fullLinkJS       # …same modules with fullLinkJS for production-sized bundles
 ./mill ui.studio.jvm.test   # Editor controller/view tests
@@ -130,7 +131,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 ### Kyo UI Libraries (`ui/`) & Web Bundles (`apps/web/`)
 
-- **`ui/kit`** (`ui.kit.jvm`, `ui.kit.js`) — **Domain-free** Kyo UI components, meant to be publishable as open-source: depends ONLY on kyo-ui / kyo-i18n (no `modules.*`, not even `modules.shared`). Packages `mpbuilder.ui.kit.{components,theme,i18n,task}`: generic components (`ActionMenu`, `Badges`, `ComboBox`, `ConfirmDialog`, `Controls`, `DataTable`, `DropZoneRegistry`, `Icons`, `LoadingIndicators`, `NetworkActivity`, `QrCodeVisual`, `SignalOps`, `SplitRatio`, `TabBar`, `ToastState`), `KitTheme` (palette tokens, style helpers, kit `stylesheet`, `bodyStylesheet`, `documentCss`), `ThemeController`, `AppI18n[L]` (generic in the host's language type) + `I18nBundles.compose`, `KitLabels` (built-in EN/CS copy of the kit components, picked by `Locale`), and `Loaders`.
+- **`ui/kit`** (`ui.kit.jvm`, `ui.kit.js`) — **Domain-free** Kyo UI components, meant to be publishable as open-source: depends ONLY on kyo-ui / kyo-i18n (no `modules.*`, not even `modules.shared`). Packages `mpbuilder.ui.kit.{components,theme,i18n,task}`: generic components (`ActionMenu`, `Badges`, `ComboBox`, `ConfirmDialog`, `Controls`, `DataTable`, `DropZoneRegistry`, `Icons`, `LoadingIndicators`, `NetworkActivity`, `QrCodeVisual`, `SignalOps`, `SplitRatio`, `TabBar`, `ToastState`), `KitTheme` (palette tokens, style helpers, kit `stylesheet`, `bodyStylesheet`, `documentCss`), `ThemeController`, `AppI18n[L]` (generic in the host's language type) + `I18nBundles.compose`, `KitLabels` (built-in EN/CS copy of the kit components, picked by `Locale`), and `Loaders`. Form fields: `form` (`FormField`, `Rule`, `Form`) + `TextField`, `Tooltip`, `FormLayout`; use them instead of a raw `input`, and add missing options to the kit. Browser glue in `src/main/scala-js` (`KitDom`); `kyo.mpkit.DomProps` is the only place that uses kyo-ui's private `jsProp`. See [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md).
 - **`ui/shared`** (`ui.shared.jvm`, `ui.shared.js`) — Domain widgets used by more than one app (`mpbuilder.ui.shared.components`: `ArtworkComponents`, `FileDropRegistry`, `CommonComponents` domain labels/formatting, `CompanyLookup`, `LineSpecFormat`, `PriceMatrixView`, `ProductionNoteEditor`), the upload ports (`mpbuilder.ui.shared.files`: `UploadTransport.ofStorefront` / `ofBackoffice`, `UploadIssue`, `BlobLinks`, `PickedFiles`, `FileUploads`), `Languages` (`Language` ↔ `Locale`, `Languages.init(lang, bundles*)`), `SharedTranslations` and `SharedTheme`. Depends on the kit + BFF facades & domain cores.
 - **`ui/configurator`** (`mpbuilder.ui.configurator`) — Product configurator (`ConfiguratorState`, `ConfiguratorView`, `MaterialSearch`) + `ConfiguratorTheme` + `ConfiguratorTranslations`; shared by storefront & calculator.
 - **`ui/storefront`** (`mpbuilder.ui.storefront`) — Storefront state & views (`StorefrontApp`, catalog, product detail, cart, checkout, account) + `StorefrontTheme` (`pageStylesheet`, `pageDocumentCss`) + `StorefrontTranslations`; JVM UI tests in `StorefrontUiSpec.scala`. `mpbuilder.ui.storefront.assistant`: the assistant chat (`AssistantPort` → `AssistantController` → `AssistantPanel`, on catalog, product & builder pages) and the Phase 1 in-browser `ScriptedAssistant` (only `apps.web.demo` passes it via `StorefrontPorts.assistant` as an `AssistantSetup`, sign-in optional; see [docs/features/storefront-ai-assistant.md](docs/features/storefront-ai-assistant.md)).
@@ -156,6 +157,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
   | `apps.web.storefront` | Docker `/` | HTTP; "Admin" links `/admin/` | `mpbuilder.ui.StorefrontMain` |
   | `apps.web.backoffice` | Docker `/admin/` | HTTP | `mpbuilder.admin.AdminMain` |
   | `apps.web.calculator` | Docker `/calculator/` | HTTP (`apiBaseUrl` mount option) | `mpbuilder.calculator.CalculatorWidget` (`MPCalculator.mount`) |
+  | `apps.web.kit-catalog` | GitHub Pages `/kit/` | live catalog of `ui/kit` components; sees only `ui.kit` | `mpbuilder.kitcatalog.KitCatalogMain` |
   | `apps.web.studio` | both, `/editor/` | IndexedDB, + HTTP sync when given an API (`__API_BASE_URL__` / `?api=`) | `mpbuilder.editor.EditorMain` |
 
   Demo-only coupling (storefront ↔ backoffice switching, `refreshCatalog` on admin mutations, `demoOtpCode`, `BrowserBlobStore`, `ProductionPdfDispatcher.loop`) stays in `apps/web/demo`. The studio is never linked into the other bundles (Kyo UI node ids collide across runtimes; ES-module splitting disables Closure — see [modules/design/README.md](modules/design/README.md)); the storefront embeds it in an iframe via `EmbedProtocol` (query params in, `postMessage` out).

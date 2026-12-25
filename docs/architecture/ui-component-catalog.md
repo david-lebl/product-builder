@@ -57,21 +57,26 @@ The false `blur` matters most: it would mark a field as visited while the user i
 
 **Rule 2: nothing above the input re-renders on field or form state.** The box gets its colours from the input's attributes with CSS: `.mp-input-box:has([aria-invalid="true"])`, `:has(:disabled)`, `:has([readonly])`. The clear button and the footer are separate regions.
 
-**Rule 3: a `Field` is created once in the page's state or session, never inside a render function.**
+**Rule 3: a `FormField` is created once in the page's state or session, never inside a render function.**
 
 ### 3.2 Gaps and workarounds
 
 | Problem | Workaround |
 |---|---|
-| Every kyo `button` is `type="submit"`. In a form with a clearable field, the browser's default button was "Clear", so Enter would clear instead of save. | Set the `type` property to `button` on every kit button except the submit button |
+| Every kyo `button` is `type="submit"`. In a form with a clearable field, the browser's default button was "Clear", so Enter would clear instead of save. | `notSubmit` on every kit button except the submit button: `type` property `button`, and the click does not propagate, because kyo-ui itself submits the form for any button |
 | No API for `autocomplete` or `name` | Set them as DOM properties (checked for `autocomplete`). `maxLength` and `inputMode` **cannot** be set this way (names are lower-cased), so length is a counter plus a rule |
 | A focused checkbox keeps its old tick when the state changes | Set the `checked` property (`""` means unticked) |
 | `select.value(x)` does not select after a re-render (finding #24) | `SelectField` sets `selected` on the option |
+| A late render overwrites text typed since | `InputGuard` (in `scala-js`) ignores writes of values older than the typed text |
+| An event in a region skips the handlers of static elements above it, up to the enclosing region | `EventRoot(element)`; `FormLayout.form` uses it |
+| `combineLatest` signals can show a change one second late | `SignalOps.prompt`, put after all combining |
+| The browser shows its own message for an invalid e-mail | `KitDom.silenceNativeValidation` for `.mp-form` |
+| `onKeyDown` above a button makes Enter click it twice | Open; to solve with the dialogs of wave 3 |
 | No way to focus an element by id | `KitDom.focus(id)` in `ui/kit/src/main/scala-js`, a no-op in `scala-jvm` |
 
 The property workarounds use kyo-ui's `jsProp`, which is `private[kyo]`. The kit reaches it from one small file in a `kyo.*` package. That may break on a Kyo upgrade, so everything goes through that file and is covered by the browser check in section 4.7.
 
-**Not tested yet:** text composition (dead keys, mobile autocorrect), Safari and Firefox. These are part of step 1's acceptance, because Czech keyboards rely on dead keys.
+**Browsers:** Chrome passes everything, including dead keys, which Czech keyboards rely on. Firefox passes too, but its headless window on macOS sends no focus events and cannot compose text, so those checks are skipped there. Safari and mobile autocorrect still need a check by hand.
 
 ## 4. Wave 1 — fields, forms and buttons
 
@@ -91,7 +96,7 @@ type Rule[-Raw, +A] = Raw => Result[FieldIssue, A]
 ```
 
 - **`Rule`**: `text`, `required`, `optional(rule)`, `email`, `phone`, `int(min, max)`, `decimal(min, max)`, `maxLength`, and `to` for chaining.
-- **`Field[Raw, A]`**: `id`, `raw`, `rule` (a `Signal`, so the DIČ rule can depend on the country), `issue`, `edit`, `blur`, `reset`, `fail(issue)` for server errors, and `valid: A < (Async & Abort[FormInvalid])`.
+- **`FormField[Raw, A]`** (`kyo.Field` is taken): `id`, `raw`, `rule` (a `Signal`, so the DIČ rule can depend on the country), `issue`, `edit`, `blur`, `reset`, `fail(issue)` for server errors, and `valid: A < (Async & Abort[FormInvalid])`.
 - **`Form(fields*)`**: `submit`, `issues`, `isDirty`, `busy`, `reset`.
 
 ```scala
@@ -118,7 +123,7 @@ form.submit(for n <- name.valid; e <- email.valid yield RegisterCmd(n, e))(cmd =
 
 | Capability | Behaviour |
 |---|---|
-| Label, required `*` | Always linked to the input. With no visible label, `ariaLabel` is mandatory |
+| Label, required `*` | Always linked to the input. The label is a constructor argument; `hideLabel` keeps it for screen readers |
 | Placeholder | An example only, never a replacement for the label |
 | Leading icon, prefix, suffix, trailing action | `Icon.Mail`, `+420`, `mm`, "Load from ARES" |
 | Clear button | Only when non-empty and editable; keeps focus in the input; Escape also clears `SearchField` |
@@ -133,8 +138,7 @@ form.submit(for n <- name.valid; e <- email.valid yield RegisterCmd(n, e))(cmd =
 | Footer height | `Md` reserves one line, so an error appearing on blur cannot move the Save button away from the pointer |
 
 ```scala
-TextField(session.email)
-  .label(t("checkout-email")).required
+TextField(session.email, t("checkout-email")).required
   .placeholder("jan@example.com")
   .icon(Icon.Mail).clearable
   .help(t("checkout-email-help"))
@@ -168,7 +172,7 @@ The built-in EN/CS copy goes to `KitLabels`; colours and rules go to `KitTheme`.
 
 | # | PR | Contents | Done when |
 |---|---|---|---|
-| 1 | Foundations | `form` package, `FieldChrome`, `TextField`, `Tooltip`, `KitDom`, the property file, catalog app with the TextField page, browser check | Section 3.1 passes in Chrome; Safari, Firefox and dead keys checked by hand |
+| 1 | Foundations | `form` package, `FieldChrome`, `TextField`, `Tooltip`, `KitDom`, the property file, catalog app with the TextField page, browser check | The browser check passes in Chrome and Firefox |
 | 2 | All fields | Remaining field components, `FormLayout`, `ErrorSummary` | Catalog shows every state of every field |
 | 3 | Buttons | `Button`, `IconButton`, `ButtonGroup`; convert the existing kit components | No hand-written `mp-btn` left in `ui/kit` |
 | 4 | Storefront | `AuthModal`, `CheckoutView`, `AccountView`, `CompanyLookup`, `CartDrawer` | Checkout marks each invalid field; no field helper left in the storefront |
@@ -186,7 +190,7 @@ Step 6 adds a CI check that fails when `"mp-input"` or `"mp-btn"` appears in `ui
 ### 4.7 Tests
 
 - **`ui.kit.jvm.test`**: rules, when errors show, typed submit, label / `aria-*` wiring, EN and CS text.
-- **Browser check** (new): headless Chrome runs a script against the built catalog and asserts section 3 — same node, caret, undo, no false blur, default button, checkbox sync. JVM tests cannot see any of these.
+- **Browser check**: `./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala [chrome|firefox]` drives the built catalog with real key and mouse input and asserts section 3 — same node, caret, undo, no false blur, default button. CI runs it in Chrome. JVM tests cannot see any of these.
 - **Existing suites**: `StorefrontUiSpec`, `BackofficeUiSpec`, `ui.e2e.test`.
 
 ## 5. Full catalog
@@ -227,4 +231,4 @@ Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of over
 2. **The catalog is published on GitHub Pages at `/kit/`**, as in the ZIO branch.
 3. **`Button` is part of wave 1.** Fields and forms need it, and it is the most duplicated control.
 
-Step 1 also records the four new kyo-ui problems (false blur on re-render, submit-only buttons, stale focused checkbox, missing input attributes) in [kyo-ecosystem-findings.md](../../alternatives/findings/kyo-ecosystem-findings.md) for reporting upstream.
+The kyo-ui problems found on the way are #31–#38 in [kyo-ecosystem-findings.md](../../alternatives/findings/kyo-ecosystem-findings.md).
