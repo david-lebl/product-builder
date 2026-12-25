@@ -3,7 +3,7 @@ package mpbuilder.ui.kit.components
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.form.{Field, Rule}
+import mpbuilder.ui.kit.form.{Field, LinkedField, Rule}
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.reactive.*
 import org.scalajs.dom
@@ -73,6 +73,7 @@ final case class NumberField private (
         filter.modifier,
         controlled(value <-- binding.value, onInput.mapToValue.runWith(binding.set)),
         onBlur.run(binding.blur),
+        onKeyDown.filter(_.key == "Enter").run(binding.commit),
         onKeyDown.filter(ev => ev.key == "ArrowUp" || ev.key == "ArrowDown").preventDefault.runWith { ev =>
           stepBy(if ev.key == "ArrowUp" then 1 else -1)
         },
@@ -118,7 +119,7 @@ final case class NumberField private (
       case None    => low.getOrElse(BigDecimal(0))
     val fromLow = low.fold(next)(next.max)
     val inRange = upper.unsafeCurrent.fold(fromLow)(fromLow.min)
-    ZIO.unlessDiscard(blocked)(binding.set(format(inRange)))
+    ZIO.unlessDiscard(blocked)(binding.set(format(inRange)) *> binding.commit)
 
   private def format(n: BigDecimal): String =
     val text = n.bigDecimal.stripTrailingZeros.toPlainString
@@ -127,6 +128,7 @@ final case class NumberField private (
 object NumberField:
 
   def apply(field: Field[String, ?]): NumberField      = new NumberField(Binding.field(field))
+  def linked(link: LinkedField[?]): NumberField        = new NumberField(Binding.linked(link)).mods(link.follow)
   def of(ref: VarRef[String], id: String): NumberField = new NumberField(Binding.ref(ref, id))
   def controlled(value: Signal[String], onEdit: String => UIO[Unit], id: String): NumberField =
     new NumberField(Binding(id, value, onEdit))

@@ -3,7 +3,7 @@ package mpbuilder.ui.kit.components
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.form.{Field, FieldIssue}
+import mpbuilder.ui.kit.form.{Field, FieldIssue, LinkedField}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
 import zio.*
@@ -23,18 +23,24 @@ enum FieldSize derives CanEqual:
     case Md => ""
     case Lg => "-lg"
 
-/** What a form control edits: where its value comes from, where edits go, and the issue to show. */
+/** What a form control edits: where its value comes from, where edits go, and the issue to show. `commit` runs when an
+  * edit is complete without leaving the control (Enter, a step of a number).
+  */
 final case class Binding[V](
     id: String,
     value: Signal[V],
     set: V => UIO[Unit],
     blur: UIO[Unit] = ZIO.unit,
-    issue: Signal[Option[FieldIssue]] = Val(None)
+    issue: Signal[Option[FieldIssue]] = Val(None),
+    commit: UIO[Unit] = ZIO.unit
 )
 
 object Binding:
   def field[V](field: Field[V, ?]): Binding[V] =
     Binding(field.id, field.raw.signal, field.set, field.touch, field.visibleIssue)
+
+  def linked(link: LinkedField[?]): Binding[String] =
+    Binding(link.field.id, link.field.raw.signal, link.edit, link.leave, link.field.visibleIssue, link.commit)
 
   def ref[V](ref: VarRef[V], id: String): Binding[V] = Binding(id, ref.signal, ref.set)
 
