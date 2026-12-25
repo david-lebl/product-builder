@@ -2,15 +2,30 @@ package mpbuilder.ui.configurator
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
-import mpbuilder.ui.kit.i18n.KitLabels
+import kyo.Style.{Prop as _, *}
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.files.{BlobLinks, UploadZone}
-import mpbuilder.ui.kit.components.{ComboBox, Controls, LoadingIndicators}
+import mpbuilder.ui.kit.components.{
+  Button,
+  ButtonSize,
+  ButtonTone,
+  ComboBox,
+  Controls,
+  FormLayout,
+  IconButton,
+  LoadingIndicators,
+  NumberField,
+  SelectField,
+  TextArea
+}
+import mpbuilder.ui.kit.components.SignalOps.*
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort, Rule, to}
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.shared.components.{ArtworkComponents, CommonComponents, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -57,19 +72,11 @@ object ConfiguratorView:
       host: ConfiguratorHost,
       showHeader: Boolean = true
   ): UI =
-    val combined =
-      ctrl.draft
-        .combineLatest(ctrl.catalogRef)
-        .combineLatest(ctrl.i18n.language)
-        .combineLatest(ctrl.compatibleFinishesMap)
-        .combineLatest(ctrl.finishLimitsMap)
-
     val quoteCombined =
       ctrl.quoteStatus
         .combineLatest(ctrl.draft)
         .combineLatest(ctrl.displayCurrency)
         .combineLatest(ctrl.i18n.language)
-        .combineLatest(ctrl.cartFeedback)
 
     div.style(Style.column.gap(20.px).width(100.pct))(
       if showHeader then
@@ -82,33 +89,40 @@ object ConfiguratorView:
       div.cssClass("mp-split-layout")(
         // Left: 5-step configuration & artwork form
         div.cssClass("mp-split-main")(
-          combined.render { case ((((d, catalog), lang), finMap), limMap) =>
-            ctrl.currentCategory(d, catalog) match
-              case None =>
+          ctrl.catalogRef.combineLatest(ctrl.i18n.language).prompt.render { (catalog, lang) =>
+            region(ctrl)(ctrl.currentCategory(_, catalog).isDefined) {
+              case false =>
                 alertBanner(
                   BadgeTone.Rose,
                   span(if lang == Language.Cs then "Produkt není dostupný" else "Product Unavailable"),
                   List(if lang == Language.Cs then "Žádná aktivní kategorie produktu není momentálně k dispozici."
                   else "No active product category is currently available.")
                 )
-              case Some(cat) =>
+              case true =>
                 div.style(Style.column.gap(20.px))(
-                  renderProductAndPresetCard(ctrl, catalog, cat, d, lang),
-                  renderComponentsCard(ctrl, catalog, cat, d, finMap, limMap, lang),
-                  renderSpecsCard(ctrl, cat, d, lang),
-                  renderSpeedCard(ctrl, d, host, lang),
-                  host match
-                    case sf: ConfiguratorHost.Storefront =>
-                      renderArtworkCard(ctrl, cat, d, sf, lang)
-                    case _: ConfiguratorHost.Calculator =>
-                      UI.empty
+                  renderProductAndPresetCard(ctrl, catalog, lang),
+                  region(ctrl)(ctrl.currentCategory(_, catalog)) {
+                    _.fold[UI](UI.empty) { cat =>
+                      UI.fragment(
+                        renderComponentsCard(ctrl, catalog, cat, lang),
+                        renderSpecsCard(ctrl, cat, lang),
+                        renderSpeedCard(ctrl, host, lang),
+                        host match
+                          case sf: ConfiguratorHost.Storefront =>
+                            renderArtworkCard(ctrl, cat, sf, lang)
+                          case _: ConfiguratorHost.Calculator =>
+                            UI.empty
+                      )
+                    }
+                  }
                 )
+            }
           }
         ),
         // Right: Sticky Live Price Summary (replaced by the price dock at <= 960px)
         div.cssClass("mp-split-aside mp-dock-aside")(
-          quoteCombined.render { case ((((status, d), cur), lang), feedback) =>
-            renderQuoteSidebar(ctrl, status, d, cur, lang, host, feedback)
+          quoteCombined.render { case (((status, d), cur), lang) =>
+            renderQuoteSidebar(ctrl, status, d, cur, lang, host)
           }
         )
       ),
@@ -118,15 +132,20 @@ object ConfiguratorView:
       renderPriceMatrixModal(ctrl)
     )
 
+  /** A part of the page that renders again only when its `slice` of the draft changes. Every accepted keystroke changes
+    * the draft, so a region with a field inside must not depend on what that field edits.
+    */
+  private def region[A](ctrl: ConfiguratorController)(slice: DraftConfig => A)(build: A => UI): UI =
+    ctrl.draft.mapDistinct(slice).render(build)
+
   // ── Step 1: Product Category & Quick-Start Presets ─────────────────────────
 
   private def renderProductAndPresetCard(
       ctrl: ConfiguratorController,
       catalog: ProductCatalog,
-      cat: ProductCategory,
-      d: DraftConfig,
       lang: Language
   ): UI =
+    given AppI18n[?]                             = ctrl.i18n
     val orderedCategories: List[ProductCategory] =
       val showcases = catalog.showcases
       catalog.categories.values.toList
@@ -135,34 +154,42 @@ object ConfiguratorView:
           showcases.get(c.id).map(_.sortOrder).getOrElse(999)
         }
 
-    val availablePresets = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
+    def forCategory(build: ProductCategory => UI): UI =
+      region(ctrl)(ctrl.currentCategory(_, catalog))(_.fold(UI.empty)(build))
 
     div.cssClass("mp-card")(
       div.style(rowBetween)(
         h2(ctrl.i18n.t("cfg-section-product")).style(sectionTitle.margin(0.px)),
-        catalog.showcases
-          .get(cat.id)
-          .map(sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand))
-          .getOrElse(UI.empty)
+        forCategory { cat =>
+          catalog.showcases
+            .get(cat.id)
+            .map(sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand))
+            .getOrElse(UI.empty)
+        }
       ),
-      div.cssClass("mp-field")(
-        label.style(labelStyle)(ctrl.i18n.t("cfg-category-label")),
-        select
-          .cssClass("mp-input")
-          .value(d.categoryId.value)
-          .onChange(v => ctrl.selectCategory(CategoryId.unsafe(v)))(
-            orderedCategories.map { c =>
-              option.value(c.id.value).selected(c.id == d.categoryId)(c.name(lang))
-            }*
-          )
-      ),
-      cat.description.map(desc => p(desc(lang)).style(mutedText.margin(0.px))).getOrElse(UI.empty),
-      if availablePresets.nonEmpty then
+      SelectField(
+        FieldPort.of("mp-cfg-category", ctrl.draft.mapDistinct(_.categoryId), ctrl.selectCategory),
+        ctrl.i18n.t("cfg-category-label")
+      )(orderedCategories.map(_.id))(id => catalog.categories.get(id).fold(id.value)(_.name(lang))).compact.ui,
+      forCategory(cat => cat.description.map(desc => p(desc(lang)).style(mutedText.margin(0.px))).getOrElse(UI.empty)),
+      forCategory(renderPresets(ctrl, catalog, _, lang))
+    )
+
+  private def renderPresets(
+      ctrl: ConfiguratorController,
+      catalog: ProductCatalog,
+      cat: ProductCategory,
+      lang: Language
+  ): UI =
+    val availablePresets = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
+    if availablePresets.isEmpty then UI.empty
+    else
+      region(ctrl)(_.activePresetId) { activeId =>
         div.style(Style.column.gap(8.px))(
           label.style(labelStyle)(ctrl.i18n.t("cfg-presets-label")),
           div.cssClass("mp-option-grid")(
             availablePresets.map { preset =>
-              val isActive = d.activePresetId.contains(preset.id)
+              val isActive = activeId.contains(preset.id)
               val cls      = if isActive then "mp-option-card-active" else "mp-option-card"
               button
                 .cssClass(cls)
@@ -179,8 +206,7 @@ object ConfiguratorView:
             }*
           )
         )
-      else UI.empty
-    )
+      }
 
   // ── Step 2: Material, Printing Method, Ink & Compatible Finishes ───────────
 
@@ -188,53 +214,41 @@ object ConfiguratorView:
       ctrl: ConfiguratorController,
       catalog: ProductCatalog,
       cat: ProductCategory,
-      d: DraftConfig,
-      finMap: Map[ComponentKey, List[Finish]],
-      limMap: Map[ComponentKey, Map[FinishType, BigDecimal]],
       lang: Language
   ): UI =
-    val activeComp = d.components.find(_.key == d.activeComponentKey).orElse(d.components.headOption)
-
     div.cssClass("mp-card")(
       h2(ctrl.i18n.t("cfg-section-components")).style(sectionTitle.margin(0.px)),
       if cat.isMultiComponent then
-        div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
-          cat.components.toList.map { tpl =>
-            val isActive = tpl.key == d.activeComponentKey
-            button
-              .cssClass(if isActive then "mp-pill-active" else "mp-pill")
-              .onClick(ctrl.selectComponentTab(tpl.key))(
-                tpl.label(lang)
-              )
-          }*
-        )
-      else UI.empty,
-      activeComp match
-        case None       => UI.empty
-        case Some(comp) =>
-          val tplOpt = cat.templateFor(comp.key)
-          renderComponentEditor(
-            ctrl,
-            catalog,
-            cat,
-            tplOpt,
-            comp,
-            finMap.getOrElse(comp.key, Nil),
-            limMap.getOrElse(comp.key, Map.empty),
-            lang
+        region(ctrl)(_.activeComponentKey) { activeKey =>
+          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
+            cat.components.toList.map { tpl =>
+              button
+                .cssClass(if tpl.key == activeKey then "mp-pill-active" else "mp-pill")
+                .onClick(ctrl.selectComponentTab(tpl.key))(
+                  tpl.label(lang)
+                )
+            }*
           )
+        }
+      else UI.empty,
+      region(ctrl)(d => d.components.find(_.key == d.activeComponentKey).orElse(d.components.headOption).map(_.key))(
+        _.fold(UI.empty)(key => renderComponentEditor(ctrl, catalog, cat, key, lang))
+      )
     )
 
   private def renderComponentEditor(
       ctrl: ConfiguratorController,
       catalog: ProductCatalog,
       cat: ProductCategory,
-      tplOpt: Option[ComponentTemplate],
-      comp: DraftComponent,
-      compatibleFinishes: List[Finish],
-      paramLimits: Map[FinishType, BigDecimal],
+      key: ComponentKey,
       lang: Language
   ): UI =
+    val tplOpt = cat.templateFor(key)
+
+    /** The component without its finishes, whose parameters are edited in fields. */
+    def forComponent(build: DraftComponent => UI): UI =
+      region(ctrl)(_.component(key).map(_.copy(finishes = Nil)))(_.fold(UI.empty)(build))
+
     val allowedMaterials: List[Material] =
       val ids = tplOpt.map(_.allowedMaterialIds).getOrElse(catalog.materials.keySet)
       ids.toList.flatMap(catalog.materials.get).filter(_.enabled).sortBy(_.name(lang))
@@ -248,11 +262,9 @@ object ConfiguratorView:
         val pool = if ids.nonEmpty then ids else catalog.printingMethods.keySet
         pool.toList.flatMap(catalog.printingMethods.get).filter(_.enabled).sortBy(_.name(lang))
 
-    val activeMethod = comp.printingMethodId.flatMap(catalog.printingMethods.get).filter(_.enabled)
-
     div.style(Style.column.gap(18.px))(
       // Material selector: searchable rich combo box + one-click weight variants
-      renderMaterialPicker(ctrl, allowedMaterials, comp, lang),
+      forComponent(renderMaterialPicker(ctrl, allowedMaterials, _, lang)),
 
       // Printing method & Ink configuration
       if !isPrintable then
@@ -260,47 +272,56 @@ object ConfiguratorView:
           ctrl.i18n.t("cfg-non-printable")
         )
       else
-        div.style(Style.column.gap(16.px))(
-          div.style(Style.column.gap(8.px))(
-            label.style(labelStyle)(ctrl.i18n.t("cfg-component-print-method")),
-            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
-              allowedMethods.map { pm =>
-                val isSel = comp.printingMethodId.contains(pm.id)
-                button
-                  .cssClass(if isSel then "mp-pill-active" else "mp-pill")
-                  .onClick(ctrl.updatePrintingMethod(comp.key, pm.id))(
-                    pm.name(lang)
-                  )
-              }*
+        forComponent { comp =>
+          val activeMethod = comp.printingMethodId.flatMap(catalog.printingMethods.get).filter(_.enabled)
+          div.style(Style.column.gap(16.px))(
+            div.style(Style.column.gap(8.px))(
+              label.style(labelStyle)(ctrl.i18n.t("cfg-component-print-method")),
+              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
+                allowedMethods.map { pm =>
+                  val isSel = comp.printingMethodId.contains(pm.id)
+                  button
+                    .cssClass(if isSel then "mp-pill-active" else "mp-pill")
+                    .onClick(ctrl.updatePrintingMethod(comp.key, pm.id))(
+                      pm.name(lang)
+                    )
+                }*
+              )
+            ),
+            div.style(Style.column.gap(8.px))(
+              label.style(labelStyle)(ctrl.i18n.t("cfg-component-ink")),
+              renderInkSelector(ctrl, comp, activeMethod, lang)
             )
-          ),
-          div.style(Style.column.gap(8.px))(
-            label.style(labelStyle)(ctrl.i18n.t("cfg-component-ink")),
-            renderInkSelector(ctrl, comp, activeMethod, lang)
           )
-        )
+        }
       ,
 
       // Compatible Finishes grouped by FinishCategory
       div.style(Style.column.gap(10.px))(
         label.style(labelStyle)(ctrl.i18n.t("cfg-component-finishes")),
-        if compatibleFinishes.isEmpty then div.style(mutedText)(ctrl.i18n.t("cfg-no-finishes"))
-        else
-          val grouped = compatibleFinishes.groupBy(_.finishType.category).toList.sortBy(_._1.ordinal)
-          div.style(Style.column.gap(14.px))(
-            grouped.map { case (fCat, finishes) =>
-              div.style(Style.column.gap(8.px))(
-                div.style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted).letterSpacing(0.4.px))(
-                  finishCategoryLabel(fCat, lang).toUpperCase
-                ),
-                div.cssClass("mp-option-grid")(
-                  finishes.sortBy(_.name(lang)).map { fin =>
-                    renderFinishCard(ctrl, comp, fin, paramLimits.get(fin.finishType), lang)
-                  }*
-                )
+        ctrl.compatibleFinishesMap
+          .combineLatest(ctrl.finishLimitsMap)
+          .mapDistinct((finishes, limits) => (finishes.getOrElse(key, Nil), limits.getOrElse(key, Map.empty)))
+          .prompt
+          .render { (compatible, limits) =>
+            if compatible.isEmpty then div.style(mutedText)(ctrl.i18n.t("cfg-no-finishes"))
+            else
+              val grouped = compatible.groupBy(_.finishType.category).toList.sortBy(_._1.ordinal)
+              div.style(Style.column.gap(14.px))(
+                grouped.map { case (fCat, finishes) =>
+                  div.style(Style.column.gap(8.px))(
+                    div.style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted).letterSpacing(0.4.px))(
+                      finishCategoryLabel(fCat, lang).toUpperCase
+                    ),
+                    div.cssClass("mp-option-grid")(
+                      finishes.sortBy(_.name(lang)).map { fin =>
+                        renderFinishCard(ctrl, key, fin, limits.get(fin.finishType), lang)
+                      }*
+                    )
+                  )
+                }*
               )
-            }*
-          )
+          }
       )
     )
 
@@ -408,39 +429,36 @@ object ConfiguratorView:
 
   private def renderFinishCard(
       ctrl: ConfiguratorController,
-      comp: DraftComponent,
+      compKey: ComponentKey,
       finish: Finish,
       limitOpt: Option[BigDecimal],
       lang: Language
   ): UI =
-    val selectionOpt = comp.finishes.find(_.finishId == finish.id)
-    val isSelected   = selectionOpt.isDefined
-
-    div.cssClass(if isSelected then "mp-option-card-active" else "mp-option-card")(
-      div
-        .style(rowBetween.cursor(Cursor.pointer))
-        .onClick(ctrl.toggleFinish(comp.key, finish))(
-          div.style(Style.column.gap(2.px))(
-            div.style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink))(finish.name(lang)),
-            finish.description.map(desc => div.style(smallText)(desc(lang))).getOrElse(UI.empty)
+    region(ctrl)(_.finish(compKey, finish.id).isDefined) { isSelected =>
+      div.cssClass(if isSelected then "mp-option-card-active" else "mp-option-card")(
+        div
+          .style(rowBetween.cursor(Cursor.pointer))
+          .onClick(ctrl.toggleFinish(compKey, finish))(
+            div.style(Style.column.gap(2.px))(
+              div.style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink))(finish.name(lang)),
+              finish.description.map(desc => div.style(smallText)(desc(lang))).getOrElse(UI.empty)
+            ),
+            span.style(
+              Style.row
+                .align(Alignment.center)
+                .justify(Justification.center)
+                .width(24.px)
+                .height(24.px)
+                .flexShrink(0.0)
+                .rounded(999.px)
+                .bg(if isSelected then brand else surfaceAlt)
+                .color(if isSelected then Color.white else inkMuted)
+                .border(1.px, if isSelected then brand else Palette.border)
+                .transition(TransitionProperty.all, 140, Easing.easeOut)
+            )(Icons(if isSelected then Icons.Icon.Check else Icons.Icon.Plus, 14, 2.4))
           ),
-          span.style(
-            Style.row
-              .align(Alignment.center)
-              .justify(Justification.center)
-              .width(24.px)
-              .height(24.px)
-              .flexShrink(0.0)
-              .rounded(999.px)
-              .bg(if isSelected then brand else surfaceAlt)
-              .color(if isSelected then Color.white else inkMuted)
-              .border(1.px, if isSelected then brand else Palette.border)
-              .transition(TransitionProperty.all, 140, Easing.easeOut)
-          )(Icons(if isSelected then Icons.Icon.Check else Icons.Icon.Plus, 14, 2.4))
-        ),
-      selectionOpt match
-        case None      => UI.empty
-        case Some(sel) =>
+        if !isSelected then UI.empty
+        else
           div.style(
             Style.column
               .gap(8.px)
@@ -453,467 +471,389 @@ object ConfiguratorView:
               case FinishSidePolicy.Selectable(allowed, _) =>
                 div.style(Style.column.gap(4.px))(
                   div.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-finish-side")),
-                  div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-                    allowed.toList.sortBy(_.ordinal).map { side =>
-                      val activeSide = sel.requestedSide.contains(side)
-                      button
-                        .cssClass(if activeSide then "mp-pill-active" else "mp-pill")
-                        .style(Style.padding(4.px, 10.px).fontSize(12.px))
-                        .onClick(ctrl.updateFinishSide(comp.key, finish.id, side))(
-                          finishSideLabel(side, lang)
-                        )
-                    }*
-                  )
+                  pills(ctrl)(
+                    _.finish(compKey, finish.id).flatMap(_.requestedSide),
+                    allowed.toList.sortBy(_.ordinal).map(side => Some(side) -> finishSideLabel(side, lang))
+                  )(_.fold(Kyo.unit: Unit < Async)(ctrl.updateFinishSide(compKey, finish.id, _)))
                 )
               case _ => UI.empty
             },
 
             // Parameter editor based on FinishParamSchema
-            renderFinishParamEditor(ctrl, comp.key, finish, sel, limitOpt, lang)
+            renderFinishParamEditor(ctrl, compKey, finish, limitOpt, lang)
           )
-    )
+      )
+    }
+
+  /** A row of small pills over one value of the draft. */
+  private def pills[A](ctrl: ConfiguratorController)(current: DraftConfig => A, options: List[(A, String)])(
+      onSelect: A => Unit < Async
+  ): UI =
+    region(ctrl)(current) { now =>
+      div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+        options.map { (value, text) =>
+          button
+            .cssClass(if value == now then "mp-pill-active" else "mp-pill")
+            .style(Style.padding(4.px, 10.px).fontSize(12.px))
+            .onClick(onSelect(value))(text)
+        }*
+      )
+    }
 
   private def renderFinishParamEditor(
       ctrl: ConfiguratorController,
       compKey: ComponentKey,
       finish: Finish,
-      sel: FinishSelection,
       limitOpt: Option[BigDecimal],
       lang: Language
   ): UI =
+    given AppI18n[?] = ctrl.i18n
+
+    def paramsOf(d: DraftConfig): Option[FinishParams]       = d.finish(compKey, finish.id).flatMap(_.params)
+    def update(params: FinishParams): Unit < Async           = ctrl.updateFinishParams(compKey, finish.id, params)
+    def param[A](read: Option[FinishParams] => A): Signal[A] = ctrl.draft.mapDistinct(d => read(paramsOf(d)))
+    def titled(key: String)(content: UI): UI                 =
+      div.style(Style.column.gap(4.px))(
+        div.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t(key)),
+        content
+      )
+    def number[A: Numeric](labelKey: String, value: Signal[A], rule: Rule[String, A])(onChange: A => Unit < Async) =
+      NumberField(
+        ctrl.numbers(s"mp-cfg-${compKey.value}-${finish.id.value}", value, rule)(onChange),
+        ctrl.i18n.t(labelKey)
+      ).small
+
     finish.paramSchema match
       case FinishParamSchema.NoParams => UI.empty
 
       case FinishParamSchema.RoundCornersSchema(allowedCounts, minR, maxR) =>
-        val (curCount, curRad) = sel.params match
+        val counts                                            = allowedCounts.toList.sorted
+        def corners(params: Option[FinishParams]): (Int, Int) = params match
           case Some(FinishParams.RoundCorners(c, r)) => (c, r)
-          case _                                     => (allowedCounts.toList.sorted.lastOption.getOrElse(4), minR)
-        div.style(Style.column.gap(6.px))(
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px).align(Alignment.center))(
-            span(ctrl.i18n.t("cfg-param-corners")).style(smallText.fontWeight(FontWeight.w600)),
-            UI.fragment(
-              allowedCounts.toList.sorted.map { c =>
-                button
-                  .cssClass(if c == curCount then "mp-pill-active" else "mp-pill")
-                  .style(Style.padding(3.px, 9.px).fontSize(12.px))
-                  .onClick(ctrl.updateFinishParams(compKey, finish.id, FinishParams.RoundCorners(c, curRad)))(
-                    c.toString
-                  )
-              }*
-            )
+          case _                                     => (counts.lastOption.getOrElse(4), minR)
+        def change(f: (Int, Int) => (Int, Int)): Unit < Async =
+          ctrl.draft.get.map { d =>
+            val (count, radius) = f.tupled(corners(paramsOf(d)))
+            update(FinishParams.RoundCorners(count, radius))
+          }
+        div.style(Style.column.gap(8.px))(
+          titled("cfg-param-corners")(
+            pills(ctrl)(d => corners(paramsOf(d))._1, counts.map(c => c -> c.toString))(c => change((_, r) => (c, r)))
           ),
-          div.style(Style.row.gap(8.px).align(Alignment.center))(
-            span(ctrl.i18n.t("cfg-param-radius")).style(smallText.fontWeight(FontWeight.w600)),
-            bindIntInput(
-              input.cssClass("mp-input").style(Style.width(84.px).padding(5.px, 8.px)),
-              current = curRad,
-              minVal = minR,
-              maxVal = maxR
-            )(r => ctrl.updateFinishParams(compKey, finish.id, FinishParams.RoundCorners(curCount, r)))
-          )
+          number("cfg-param-radius", param(corners(_)._2), Rule.int(Some(minR), Some(maxR)))(r =>
+            change((c, _) => (c, r))
+          ).whole.suffix("mm").ui
         )
 
       case FinishParamSchema.FoilColorSchema(allowedColors) =>
-        val curColor = sel.params match
-          case Some(FinishParams.FoilStamping(c)) => c
-          case _                                  => allowedColors.headOption.getOrElse(FoilColor.Gold)
-        div.style(Style.column.gap(4.px))(
-          div.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-param-foil-color")),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            allowedColors.toList.sortBy(_.ordinal).map { c =>
-              button
-                .cssClass(if c == curColor then "mp-pill-active" else "mp-pill")
-                .style(Style.padding(3.px, 9.px).fontSize(12.px))
-                .onClick(ctrl.updateFinishParams(compKey, finish.id, FinishParams.FoilStamping(c)))(
-                  foilColorLabel(c, lang)
-                )
-            }*
-          )
+        titled("cfg-param-foil-color")(
+          pills(ctrl)(
+            d =>
+              paramsOf(d) match
+                case Some(FinishParams.FoilStamping(c)) => c
+                case _                                  => allowedColors.headOption.getOrElse(FoilColor.Gold)
+            ,
+            allowedColors.toList.sortBy(_.ordinal).map(c => c -> foilColorLabel(c, lang))
+          )(c => update(FinishParams.FoilStamping(c)))
         )
 
       case FinishParamSchema.GrommetSpacingSchema(spacings) =>
-        val curSpacing = sel.params match
-          case Some(FinishParams.Grommets(s)) => s
-          case _                              => spacings.toList.sorted.headOption.getOrElse(500)
-        div.style(Style.column.gap(4.px))(
-          div.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-param-spacing")),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            spacings.toList.sorted.map { s =>
-              button
-                .cssClass(if s == curSpacing then "mp-pill-active" else "mp-pill")
-                .style(Style.padding(3.px, 9.px).fontSize(12.px))
-                .onClick(ctrl.updateFinishParams(compKey, finish.id, FinishParams.Grommets(s)))(s"${s} mm")
-            }*
-          )
+        val sorted = spacings.toList.sorted
+        titled("cfg-param-spacing")(
+          pills(ctrl)(
+            d =>
+              paramsOf(d) match
+                case Some(FinishParams.Grommets(s)) => s
+                case _                              => sorted.headOption.getOrElse(500)
+            ,
+            sorted.map(s => s -> s"$s mm")
+          )(s => update(FinishParams.Grommets(s)))
         )
 
       case FinishParamSchema.PerforationSchema(minP, maxP) =>
-        val effMax = limitOpt.map(_.toInt.min(maxP)).getOrElse(maxP)
-        val curP   = sel.params match
+        val effMax  = limitOpt.map(_.toInt.min(maxP)).getOrElse(maxP)
+        val current = param {
           case Some(FinishParams.Perforation(p)) => p
           case _                                 => math.max(minP, 50)
-        div.style(Style.row.gap(8.px).align(Alignment.center))(
-          span(ctrl.i18n.t("cfg-param-pitch")).style(smallText.fontWeight(FontWeight.w600)),
-          bindIntInput(
-            input.cssClass("mp-input").style(Style.width(90.px).padding(5.px, 8.px)),
-            current = curP,
-            minVal = minP,
-            maxVal = effMax
-          )(p => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Perforation(p)))
-        )
+        }
+        number("cfg-param-pitch", current, Rule.int(Some(minP), Some(effMax)))(p =>
+          update(FinishParams.Perforation(p))
+        ).whole.suffix("mm").ui
 
       case FinishParamSchema.LinearLengthSchema(minM, maxM) =>
-        val effMax = limitOpt.map(_.min(maxM)).getOrElse(maxM)
-        val curM   = sel.params match
+        val effMax  = limitOpt.map(_.min(maxM)).getOrElse(maxM)
+        val current = param {
           case Some(FinishParams.LinearLength(m)) => m
           case _                                  => minM.max(BigDecimal(1))
-        div.style(Style.row.gap(8.px).align(Alignment.center))(
-          span(ctrl.i18n.t("cfg-param-length")).style(smallText.fontWeight(FontWeight.w600)),
-          bindDecimalInput(
-            input.cssClass("mp-input").style(Style.width(90.px).padding(5.px, 8.px)),
-            current = curM,
-            accept = m => m >= minM && m <= effMax
-          )(m => ctrl.updateFinishParams(compKey, finish.id, FinishParams.LinearLength(m)))
-        )
+        }
+        number("cfg-param-length", current, Rule.decimal(Some(minM), Some(effMax)))(m =>
+          update(FinishParams.LinearLength(m))
+        ).suffix("m").ui
 
       case FinishParamSchema.CreaseCountSchema(minC, maxC) =>
-        val effMax = limitOpt.map(_.toInt.min(maxC)).getOrElse(maxC)
-        val curC   = sel.params match
+        val effMax  = limitOpt.map(_.toInt.min(maxC)).getOrElse(maxC)
+        val current = param {
           case Some(FinishParams.Scoring(c)) => c
           case _                             => minC
-        div.style(Style.row.gap(8.px).align(Alignment.center))(
-          span(ctrl.i18n.t("cfg-param-creases")).style(smallText.fontWeight(FontWeight.w600)),
-          bindIntInput(
-            input.cssClass("mp-input").style(Style.width(84.px).padding(5.px, 8.px)),
-            current = curC,
-            minVal = minC,
-            maxVal = effMax
-          )(c => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Scoring(c))),
-          span(ctrl.i18n.t("cfg-param-max-hint", Dict("max" -> effMax.toString))).style(smallText)
-        )
+        }
+        number("cfg-param-creases", current, Rule.int(Some(minC), Some(effMax)))(c =>
+          update(FinishParams.Scoring(c))
+        ).whole
+          .help(ctrl.i18n.t("cfg-param-max-hint", Dict("max" -> effMax.toString)))
+          .ui
 
   // ── Step 3: Dimensions, Quantity, Versions, Orientation, Binding & Delivery ─
 
-  private def renderSpecsCard(
-      ctrl: ConfiguratorController,
-      cat: ProductCategory,
-      d: DraftConfig,
-      lang: Language
-  ): UI =
-    val specs = d.specs
+  private def renderSpecsCard(ctrl: ConfiguratorController, cat: ProductCategory, lang: Language): UI =
+    given AppI18n[?] = ctrl.i18n
+
+    val quantity =
+      ctrl.numbers("mp-cfg-quantity", ctrl.draft.map(_.specs.quantity.value), Rule.int(Some(1), Some(1000000)))(q =>
+        ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q)))
+      )
+    val versions =
+      ctrl.numbers("mp-cfg-versions", ctrl.draft.map(_.specs.versionCount.value), Rule.int(Some(1), Some(50)))(v =>
+        ctrl.updateSpecs(_.copy(versionCount = VersionCount.unsafe(v)))
+      )
+
     div.cssClass("mp-card")(
       h2(ctrl.i18n.t("cfg-section-specs")).style(sectionTitle.margin(0.px)),
 
       // Dimensions editor (archetype-aware)
-      renderDimensionsEditor(ctrl, specs.dimensions, lang),
+      renderDimensionsEditor(ctrl, lang),
 
       // Quantity pills + custom input + Artwork Versions
       div.style(Style.column.gap(8.px))(
         div.style(rowBetween.flexWrap(FlexWrap.wrap))(
           label.style(labelStyle)(ctrl.i18n.t("cfg-quantity-label")),
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-matrix-trigger")
-            .onClick(ctrl.openPriceMatrix)(
-              Icons(Icons.Icon.Percent, 14),
-              span(ctrl.i18n.t("matrix-open-btn"))
-            )
+          Button(ctrl.i18n.t("matrix-open-btn")).ghost.small
+            .icon(Icons.Icon.Percent)
+            .layout("mp-matrix-trigger")
+            .onClick(ctrl.openPriceMatrix)
+            .ui
         ),
-        div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-          UI.fragment(
-            standardQuantities.map { q =>
-              val active = specs.quantity.value == q
-              button
-                .cssClass(if active then "mp-pill-active" else "mp-pill")
-                .style(Style.padding(6.px, 12.px))
-                .onClick(ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q))))(q.toString)
-            }*
-          ),
-          if !standardQuantities.contains(specs.quantity.value) then
-            span
-              .cssClass("mp-pill-active")
-              .style(Style.padding(6.px, 12.px).cursor(Cursor.defaultCursor))(
-                ctrl.i18n.t("cfg-custom-option")
-              )
-          else UI.empty
-        ),
-        div.cssClass("mp-field-row")(
-          div.cssClass("mp-field")(
-            label.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-quantity-label")),
-            bindIntInput(
-              input.cssClass("mp-input"),
-              current = specs.quantity.value,
-              minVal = 1,
-              maxVal = 1000000
-            )(q => ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q))))
-          ),
-          div.cssClass("mp-field")(
-            label.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-versions-label")),
-            bindIntInput(
-              input.cssClass("mp-input"),
-              current = specs.versionCount.value,
-              minVal = 1,
-              maxVal = 50
-            )(vc => ctrl.updateSpecs(_.copy(versionCount = VersionCount.unsafe(vc)))),
-            span(ctrl.i18n.t("cfg-versions-hint")).style(smallText)
+        region(ctrl)(_.specs.quantity.value) { current =>
+          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+            UI.fragment(
+              standardQuantities.map { q =>
+                button
+                  .cssClass(if current == q then "mp-pill-active" else "mp-pill")
+                  .style(Style.padding(6.px, 12.px))
+                  .onClick(quantity.reset.andThen(ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q)))))(q.toString)
+              }*
+            ),
+            if standardQuantities.contains(current) then UI.empty else customPill(ctrl, Style.padding(6.px, 12.px))
           )
+        },
+        FormLayout.row(
+          NumberField(quantity, ctrl.i18n.t("cfg-quantity-label")).whole.compact.ui,
+          NumberField(versions, ctrl.i18n.t("cfg-versions-label")).whole.compact
+            .help(ctrl.i18n.t("cfg-versions-hint"))
+            .ui
         )
       ),
 
       // Orientation (when required or present)
-      if cat.specRequirements.requiresOrientation || specs.orientation.isDefined then
-        val curOrient = specs.orientation.getOrElse(Orientation.Portrait)
-        div.style(Style.column.gap(6.px))(
-          label.style(labelStyle)(ctrl.i18n.t("cfg-orientation-label")),
-          div.style(Style.row.gap(8.px))(
-            button
-              .cssClass(if curOrient == Orientation.Portrait then "mp-pill-active" else "mp-pill")
-              .onClick(ctrl.updateSpecs(_.copy(orientation = Some(Orientation.Portrait))))(
-                ctrl.i18n.t("cfg-orientation-portrait")
-              ),
-            button
-              .cssClass(if curOrient == Orientation.Landscape then "mp-pill-active" else "mp-pill")
-              .onClick(ctrl.updateSpecs(_.copy(orientation = Some(Orientation.Landscape))))(
-                ctrl.i18n.t("cfg-orientation-landscape")
-              )
-          )
-        )
-      else UI.empty,
-
-      // Binding (when required or present)
-      if cat.specRequirements.requiresBinding || specs.binding.isDefined then
-        val curBind = specs.binding.getOrElse(BindingSpec(BindingMethod.SaddleStitch, 16))
-        div.style(Style.column.gap(10.px).padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-          label.style(labelStyle)(ctrl.i18n.t("cfg-binding-method")),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            BindingMethod.values.toList.map { bm =>
-              button
-                .cssClass(if bm == curBind.method then "mp-pill-active" else "mp-pill")
-                .onClick(ctrl.updateSpecs(_.copy(binding = Some(curBind.copy(method = bm)))))(
-                  bindingMethodLabel(bm, lang)
-                )
-            }*
-          ),
-          div.cssClass("mp-field-row")(
-            div.cssClass("mp-field")(
-              label.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-binding-pages")),
-              bindIntInput(
-                input.cssClass("mp-input"),
-                current = curBind.totalPages,
-                minVal = 4,
-                maxVal = 1000
-              )(p => ctrl.updateSpecs(_.copy(binding = Some(curBind.copy(totalPages = p)))))
-            ),
-            div.style(Style.row.align(Alignment.center).gap(8.px).padding(18.px, 0.px, 0.px, 0.px))(
-              checkbox
-                .checked(curBind.selfCover)
-                .onChange(checked => ctrl.updateSpecs(_.copy(binding = Some(curBind.copy(selfCover = checked))))),
-              span(ctrl.i18n.t("cfg-binding-self-cover")).style(Style.fontSize(13.px).color(inkSecondary))
+      region(ctrl)(d =>
+        (cat.specRequirements.requiresOrientation || d.specs.orientation.isDefined, d.specs.orientation)
+      ) {
+        case (false, _)      => UI.empty
+        case (true, current) =>
+          val curOrient = current.getOrElse(Orientation.Portrait)
+          div.style(Style.column.gap(6.px))(
+            label.style(labelStyle)(ctrl.i18n.t("cfg-orientation-label")),
+            div.style(Style.row.gap(8.px))(
+              List(
+                Orientation.Portrait  -> "cfg-orientation-portrait",
+                Orientation.Landscape -> "cfg-orientation-landscape"
+              ).map { (orientation, key) =>
+                button
+                  .cssClass(if curOrient == orientation then "mp-pill-active" else "mp-pill")
+                  .onClick(ctrl.updateSpecs(_.copy(orientation = Some(orientation))))(ctrl.i18n.t(key))
+              }*
             )
           )
-        )
-      else UI.empty,
+      },
+
+      // Binding (when required or present)
+      region(ctrl)(d => cat.specRequirements.requiresBinding || d.specs.binding.isDefined) {
+        case false => UI.empty
+        case true  => renderBindingEditor(ctrl, lang)
+      },
 
       // Delivery Format
-      div.style(Style.column.gap(6.px))(
-        label.style(labelStyle)(ctrl.i18n.t("cfg-delivery-format")),
+      region(ctrl)(_.specs.deliveryFormat) { current =>
+        div.style(Style.column.gap(6.px))(
+          label.style(labelStyle)(ctrl.i18n.t("cfg-delivery-format")),
+          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+            List(
+              DeliveryFormat.CutSingles,
+              DeliveryFormat.KissCutSheets,
+              DeliveryFormat.RollLabels(76, 1),
+              DeliveryFormat.PackedUnits
+            ).map { df =>
+              button
+                .cssClass(if current == df then "mp-pill-active" else "mp-pill")
+                .onClick(ctrl.updateSpecs(_.copy(deliveryFormat = df)))(deliveryFormatLabel(df, lang))
+            }*
+          )
+        )
+      }
+    )
+
+  /** Marks a value that is none of the standard ones. */
+  private def customPill(ctrl: ConfiguratorController, style: Style): UI =
+    span
+      .cssClass("mp-pill-active")
+      .style(style.cursor(Cursor.defaultCursor))(ctrl.i18n.t("cfg-custom-option"))
+
+  private def renderBindingEditor(ctrl: ConfiguratorController, lang: Language): UI =
+    given AppI18n[?] = ctrl.i18n
+
+    def binding(specs: ProductSpecs): BindingSpec = specs.binding.getOrElse(BindingSpec(BindingMethod.SaddleStitch, 16))
+    def update(f: BindingSpec => BindingSpec): Unit < Async =
+      ctrl.updateSpecs(specs => specs.copy(binding = Some(f(binding(specs)))))
+    val pages =
+      ctrl.numbers("mp-cfg-pages", ctrl.draft.map(d => binding(d.specs).totalPages), Rule.int(Some(4), Some(1000)))(p =>
+        update(_.copy(totalPages = p))
+      )
+
+    div.style(Style.column.gap(10.px).padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
+      label.style(labelStyle)(ctrl.i18n.t("cfg-binding-method")),
+      region(ctrl)(d => binding(d.specs).method) { method =>
         div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-          List(
-            DeliveryFormat.CutSingles,
-            DeliveryFormat.KissCutSheets,
-            DeliveryFormat.RollLabels(76, 1),
-            DeliveryFormat.PackedUnits
-          ).map { df =>
-            val isSel = specs.deliveryFormat == df
+          BindingMethod.values.toList.map { bm =>
             button
-              .cssClass(if isSel then "mp-pill-active" else "mp-pill")
-              .onClick(ctrl.updateSpecs(_.copy(deliveryFormat = df)))(deliveryFormatLabel(df, lang))
+              .cssClass(if bm == method then "mp-pill-active" else "mp-pill")
+              .onClick(update(_.copy(method = bm)))(bindingMethodLabel(bm, lang))
           }*
+        )
+      },
+      FormLayout.row(
+        NumberField(pages, ctrl.i18n.t("cfg-binding-pages")).whole.compact.ui,
+        div.style(Style.row.align(Alignment.center).gap(8.px).padding(18.px, 0.px, 0.px, 0.px))(
+          region(ctrl)(d => binding(d.specs).selfCover) { selfCover =>
+            checkbox.checked(selfCover).onChange(checked => update(_.copy(selfCover = checked)))
+          },
+          span(ctrl.i18n.t("cfg-binding-self-cover")).style(Style.fontSize(13.px).color(inkSecondary))
         )
       )
     )
 
-  private def renderDimensionsEditor(
-      ctrl: ConfiguratorController,
-      dims: ProductDimensions,
-      lang: Language
-  ): UI =
-    dims match
-      case ProductDimensions.Flat2D(size) =>
-        val isCustomSize = !standardSizes.exists(_._2 == size)
-        div.style(Style.column.gap(8.px))(
-          label.style(labelStyle)(ctrl.i18n.t("cfg-dimensions-label")),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            UI.fragment(
-              standardSizes.map { case (lbl, dim) =>
-                val active = size == dim
-                button
-                  .cssClass(if active then "mp-pill-active" else "mp-pill")
-                  .style(Style.padding(5.px, 10.px).fontSize(12.px))
-                  .onClick(ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(dim))))(lbl)
-              }*
-            ),
-            if isCustomSize then
-              span
-                .cssClass("mp-pill-active")
-                .style(Style.padding(5.px, 10.px).fontSize(12.px).cursor(Cursor.defaultCursor))(
-                  ctrl.i18n.t("cfg-custom-option")
-                )
-            else UI.empty
-          ),
-          div.cssClass("mp-field-row")(
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value) { w =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(Dimension2D(w, size.height))))
-            },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value) { h =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(Dimension2D(size.width, h))))
-            }
-          )
-        )
+  /** One editable measure of the product's dimensions; the name is its i18n key. */
+  private enum Measure(val key: String):
+    case Length   extends Measure("cfg-length")
+    case Width    extends Measure("cfg-width")
+    case Height   extends Measure("cfg-height")
+    case Diameter extends Measure("cfg-diameter")
 
-      case ProductDimensions.Folded2D(size, foldType) =>
-        val foldedSizes  = standardSizes.filter(e => e._1.startsWith("A") || e._1 == "DL")
-        val isCustomSize = !foldedSizes.exists(_._2 == size)
-        div.style(Style.column.gap(10.px))(
+    /** `None` when the dimensions have no such measure. */
+    def of(dims: ProductDimensions): Option[PositiveMm] = (this, dims) match
+      case (Length, ProductDimensions.Box3D(box, _)) => Some(box.length)
+      case (Width, ProductDimensions.Box3D(box, _))  => Some(box.width)
+      case (Height, ProductDimensions.Box3D(box, _)) => Some(box.height)
+      case (Diameter, ProductDimensions.Circular(d)) => Some(d)
+      case (Width, other)                            => sizeOf(other).map(_.width)
+      case (Height, other)                           => sizeOf(other).map(_.height)
+      case _                                         => None
+
+    def set(dims: ProductDimensions, mm: PositiveMm): ProductDimensions = (this, dims) match
+      case (Length, ProductDimensions.Box3D(box, blank)) => ProductDimensions.Box3D(box.copy(length = mm), blank)
+      case (Width, ProductDimensions.Box3D(box, blank))  => ProductDimensions.Box3D(box.copy(width = mm), blank)
+      case (Height, ProductDimensions.Box3D(box, blank)) => ProductDimensions.Box3D(box.copy(height = mm), blank)
+      case (Diameter, ProductDimensions.Circular(_))     => ProductDimensions.Circular(mm)
+      case (Width, other)                                => resize(other)(_.copy(width = mm))
+      case (Height, other)                               => resize(other)(_.copy(height = mm))
+      case _                                             => dims
+
+  /** The finished size of everything flat. */
+  private def sizeOf(dims: ProductDimensions): Option[Dimension2D] = dims match
+    case ProductDimensions.Flat2D(size)       => Some(size)
+    case ProductDimensions.Folded2D(size, _)  => Some(size)
+    case ProductDimensions.PrintArea(size, _) => Some(size)
+    case _                                    => None
+
+  private def resize(dims: ProductDimensions)(f: Dimension2D => Dimension2D): ProductDimensions = dims match
+    case ProductDimensions.Flat2D(size)          => ProductDimensions.Flat2D(f(size))
+    case ProductDimensions.Folded2D(size, fold)  => ProductDimensions.Folded2D(f(size), fold)
+    case ProductDimensions.PrintArea(size, name) => ProductDimensions.PrintArea(f(size), name)
+    case other                                   => other
+
+  private val positiveMm: Rule[String, PositiveMm] =
+    Rule.decimal().to(DomainRules.of(PositiveMm(_), FieldIssue.App("cfg-error-positive")))
+
+  private def renderDimensionsEditor(ctrl: ConfiguratorController, lang: Language): UI =
+    given AppI18n[?] = ctrl.i18n
+
+    def update(f: ProductDimensions => ProductDimensions): Unit < Async =
+      ctrl.updateSpecs(specs => specs.copy(dimensions = f(specs.dimensions)))
+
+    // Which fields and presets there are, but not their values: the fields must survive typing.
+    region(ctrl) { d =>
+      val dims    = d.specs.dimensions
+      val presets = dims match
+        case _: ProductDimensions.Flat2D   => standardSizes
+        case _: ProductDimensions.Folded2D => standardSizes.filter(e => e._1.startsWith("A") || e._1 == "DL")
+        case _                             => Nil
+      (Measure.values.toList.filter(_.of(dims).isDefined), presets, dims.foldTypeOpt.isDefined)
+    } { (measures, presets, isFolded) =>
+      val fields = measures.map { m =>
+        // The fallback is never seen: without this measure the fields around it are replaced.
+        val value = ctrl.draft.map(d => m.of(d.specs.dimensions).getOrElse(PositiveMm.unsafe(1)))
+        m -> ctrl.numbers.of(s"mp-${m.key}", value, positiveMm, _.value)(mm => update(m.set(_, mm)))
+      }
+      val dropTyped = Kyo.foreachDiscard(fields)(_._2.reset)
+
+      div.style(Style.column.gap(10.px))(
+        div.style(rowBetween)(
           label.style(labelStyle)(ctrl.i18n.t("cfg-dimensions-label")),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            UI.fragment(
-              foldedSizes.map { case (lbl, dim) =>
-                val active = size == dim
-                button
-                  .cssClass(if active then "mp-pill-active" else "mp-pill")
-                  .style(Style.padding(5.px, 10.px).fontSize(12.px))
-                  .onClick(ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(dim, foldType))))(lbl)
-              }*
-            ),
-            if isCustomSize then
-              span
-                .cssClass("mp-pill-active")
-                .style(Style.padding(5.px, 10.px).fontSize(12.px).cursor(Cursor.defaultCursor))(
-                  ctrl.i18n.t("cfg-custom-option")
-                )
-            else UI.empty
-          ),
-          div.cssClass("mp-field-row")(
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value) { w =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(Dimension2D(w, size.height), foldType)))
-            },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value) { h =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(Dimension2D(size.width, h), foldType)))
-            }
-          ),
+          region(ctrl)(_.specs.dimensions match
+            case ProductDimensions.PrintArea(_, variant) => variant
+            case _                                       => None)(_.fold(UI.empty)(badge(_, BadgeTone.Brand)))
+        ),
+        if presets.isEmpty then UI.empty
+        else
+          region(ctrl)(d => sizeOf(d.specs.dimensions)) { size =>
+            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+              UI.fragment(
+                presets.map { (name, dim) =>
+                  button
+                    .cssClass(if size.contains(dim) then "mp-pill-active" else "mp-pill")
+                    .style(Style.padding(5.px, 10.px).fontSize(12.px))
+                    .onClick(dropTyped.andThen(update(resize(_)(_ => dim))))(name)
+                }*
+              ),
+              if presets.exists((_, dim) => size.contains(dim)) then UI.empty
+              else customPill(ctrl, Style.padding(5.px, 10.px).fontSize(12.px))
+            )
+          }
+        ,
+        FormLayout.row(
+          fields.map((m, port) => NumberField(port, ctrl.i18n.t(m.key)).suffix("mm").compact.ui)*
+        ),
+        if !isFolded then UI.empty
+        else
           div.style(Style.column.gap(6.px))(
             label.style(smallText.fontWeight(FontWeight.w600))(ctrl.i18n.t("cfg-fold-type")),
-            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-              FoldType.values.toList.map { ft =>
-                button
-                  .cssClass(if ft == foldType then "mp-pill-active" else "mp-pill")
-                  .style(Style.padding(5.px, 10.px).fontSize(12.px))
-                  .onClick(ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(size, ft))))(
-                    foldTypeLabel(ft, lang)
-                  )
-              }*
-            )
-          )
-        )
-
-      case ProductDimensions.Box3D(box, customBlank) =>
-        div.style(Style.column.gap(8.px))(
-          label.style(labelStyle)(ctrl.i18n.t("cfg-dimensions-label")),
-          div.cssClass("mp-field-row")(
-            mmInputField(ctrl.i18n.t("cfg-length-mm"), box.length.value) { l =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(length = l), customBlank)))
-            },
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), box.width.value) { w =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(width = w), customBlank)))
-            },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), box.height.value) { h =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(height = h), customBlank)))
+            pills(ctrl)(
+              _.specs.dimensions.foldTypeOpt,
+              FoldType.values.toList.map(ft => Some(ft) -> foldTypeLabel(ft, lang))
+            ) {
+              case Some(ft) =>
+                update {
+                  case ProductDimensions.Folded2D(size, _) => ProductDimensions.Folded2D(size, ft)
+                  case other                               => other
+                }
+              case None => Kyo.unit
             }
           )
-        )
-
-      case ProductDimensions.Circular(diameter) =>
-        div.style(Style.column.gap(8.px))(
-          label.style(labelStyle)(ctrl.i18n.t("cfg-dimensions-label")),
-          div.cssClass("mp-field-row")(
-            mmInputField(ctrl.i18n.t("cfg-diameter-mm"), diameter.value) { d =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Circular(d)))
-            }
-          )
-        )
-
-      case ProductDimensions.PrintArea(area, variantOpt) =>
-        div.style(Style.column.gap(8.px))(
-          div.style(rowBetween)(
-            label.style(labelStyle)(ctrl.i18n.t("cfg-dimensions-label")),
-            variantOpt.map(v => badge(v, BadgeTone.Brand)).getOrElse(UI.empty)
-          ),
-          div.cssClass("mp-field-row")(
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), area.width.value) { w =>
-              ctrl.updateSpecs(
-                _.copy(dimensions = ProductDimensions.PrintArea(Dimension2D(w, area.height), variantOpt))
-              )
-            },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), area.height.value) { h =>
-              ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.PrintArea(Dimension2D(area.width, h), variantOpt)))
-            }
-          )
-        )
-
-  // Numeric fields are rendered as text inputs (with a digit / decimal keystroke filter) rather than
-  // `<input type="number">`: every accepted keystroke updates the draft, which re-renders the whole
-  // configurator, and Kyo UI can only restore the caret on inputs exposing `selectionStart`. Number
-  // inputs don't, so the refocused field came back fully selected and the next digit overwrote it.
-  private def bindIntInput(
-      inp: UI.Ast.Input,
-      current: Int,
-      minVal: Int,
-      maxVal: Int
-  )(onValid: Int => Unit < Async): UI =
-    def applyInt(raw: String): Unit < Async =
-      raw.trim.toIntOption match
-        case Some(n) if n >= minVal && n <= maxVal && n != current => onValid(n)
-        case _                                                     => Kyo.unit
-    inp
-      .value(current.toString)
-      .inputFilter(InputFilter.Digits)
-      .onInput(applyInt)
-      .onChange(applyInt)
-
-  private def bindDecimalInput(
-      inp: UI.Ast.Input,
-      current: BigDecimal,
-      accept: BigDecimal => Boolean
-  )(onValid: BigDecimal => Unit < Async): UI =
-    def applyBd(raw: String): Unit < Async =
-      scala.util.Try(BigDecimal(raw.trim.replace(',', '.'))).toOption match
-        case Some(bd) if accept(bd) && bd != current => onValid(bd)
-        case _                                       => Kyo.unit
-    inp
-      .value(current.bigDecimal.stripTrailingZeros.toPlainString)
-      .inputFilter(InputFilter.Decimal)
-      .onInput(applyBd)
-      .onChange(applyBd)
-
-  private def mmInputField(lbl: Signal[String], value: BigDecimal)(onValid: PositiveMm => Unit < Async): UI =
-    div.cssClass("mp-field")(
-      label.style(smallText.fontWeight(FontWeight.w600))(lbl),
-      bindDecimalInput(
-        input.cssClass("mp-input"),
-        current = value,
-        accept = _ > BigDecimal(0)
-      ) { bd =>
-        PositiveMm(bd).toOption match
-          case Some(mm) => onValid(mm)
-          case None     => Kyo.unit
-      }
-    )
+      )
+    }
 
   // ── Step 4: Production Speed Tiers ─────────────────────────────────────────
 
   private def renderSpeedCard(
       ctrl: ConfiguratorController,
-      d: DraftConfig,
       host: ConfiguratorHost,
       lang: Language
   ): UI =
@@ -923,7 +863,7 @@ object ConfiguratorView:
 
     div.cssClass("mp-card")(
       h2(ctrl.i18n.t("cfg-section-speed")).style(sectionTitle.margin(0.px)),
-      ctrl.quoteStatus.render { status =>
+      ctrl.quoteStatus.combineLatest(ctrl.draft.map(_.speed)).prompt.render { (status, speed) =>
         val options: List[SpeedTierOption] = status match
           case QuoteStatus.Ready(res) if res.speedOptions.nonEmpty => res.speedOptions
           case _                                                   =>
@@ -956,7 +896,7 @@ object ConfiguratorView:
 
         div.cssClass("mp-option-grid")(
           options.map { opt =>
-            val isSel    = d.speed == opt.speed
+            val isSel    = speed == opt.speed
             val cls      = if isSel then "mp-option-card-active" else "mp-option-card"
             val pct      = opt.surchargePercent.setScale(0, BigDecimal.RoundingMode.HALF_UP)
             val pctBadge =
@@ -1023,6 +963,22 @@ object ConfiguratorView:
   private def renderArtworkCard(
       ctrl: ConfiguratorController,
       cat: ProductCategory,
+      sf: ConfiguratorHost.Storefront,
+      lang: Language
+  ): UI =
+    // The note is outside the region of the uploads, which change while it is being written.
+    region(ctrl)(_.components.exists(c => cat.templateFor(c.key).forall(_.printable))) {
+      case false => UI.empty
+      case true  =>
+        div.cssClass("mp-card")(
+          ctrl.draft.render(renderArtworkUploads(ctrl, cat, _, sf, lang)),
+          productionNoteField(ctrl)
+        )
+    }
+
+  private def renderArtworkUploads(
+      ctrl: ConfiguratorController,
+      cat: ProductCategory,
       d: DraftConfig,
       sf: ConfiguratorHost.Storefront,
       lang: Language
@@ -1031,154 +987,141 @@ object ConfiguratorView:
     val expectedTrim   = d.specs.dimensions.finishedBoundingBox
     val printableComps = d.components.filter(c => cat.templateFor(c.key).forall(_.printable))
 
-    if printableComps.isEmpty then UI.empty
-    else
-      div.cssClass("mp-card")(
-        div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-          div.style(stackXs)(
-            h2(ctrl.i18n.t("cfg-section-artwork")).style(sectionTitle.margin(0.px)),
-            p(ctrl.i18n.t("cfg-artwork-subtitle")).style(smallText.margin(0.px))
-          ),
-          if d.artworks.nonEmpty then
-            reactiveBadge(
-              ctrl.i18n.t("cfg-artwork-attached-badge", Dict("count" -> d.artworks.size.toString)),
-              BadgeTone.Emerald
-            )
-          else badge(if isCs then "Volitelné" else "Optional", BadgeTone.Neutral)
+    UI.fragment(
+      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+        div.style(stackXs)(
+          h2(ctrl.i18n.t("cfg-section-artwork")).style(sectionTitle.margin(0.px)),
+          p(ctrl.i18n.t("cfg-artwork-subtitle")).style(smallText.margin(0.px))
         ),
-        div.style(stackMd)(
-          printableComps.map { comp =>
-            val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)
-            val zoneId    = s"cfg-art-${d.categoryId.value}-${comp.key.value}"
-            val upload    = sf.artworkUpload(comp.key)
+        if d.artworks.nonEmpty then
+          reactiveBadge(
+            ctrl.i18n.t("cfg-artwork-attached-badge", Dict("count" -> d.artworks.size.toString)),
+            BadgeTone.Emerald
+          )
+        else badge(if isCs then "Volitelné" else "Optional", BadgeTone.Neutral)
+      ),
+      div.style(stackMd)(
+        printableComps.map { comp =>
+          val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)
+          val zoneId    = s"cfg-art-${d.categoryId.value}-${comp.key.value}"
+          val upload    = sf.artworkUpload(comp.key)
 
-            div.style(stackSm.padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-              if printableComps.size > 1 then
-                div.style(rowBetween)(
-                  span(compLabel).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                  badge(formatDimension(expectedTrim), BadgeTone.Neutral)
-                )
-              else UI.empty,
+          div.style(stackSm.padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
+            if printableComps.size > 1 then
+              div.style(rowBetween)(
+                span(compLabel).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                badge(formatDimension(expectedTrim), BadgeTone.Neutral)
+              )
+            else UI.empty,
 
-              designOnlineAction(ctrl, sf, cat, d, comp, compLabel),
-              d.artworks.get(comp.key) match
-                case Some(art) =>
-                  val rev    = art.latestRevision
-                  val issues = rev.preflight.toList.flatMap(_.checks).collect {
-                    case ch if ch.outcome.isInstanceOf[CheckOutcome.Failed] =>
-                      ("rose", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Failed].detail)
-                    case ch if ch.outcome.isInstanceOf[CheckOutcome.Warning] =>
-                      ("amber", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Warning].detail)
-                  }
-                  div.style(stackSm)(
-                    div.style(
-                      Style.row
-                        .align(Alignment.center)
-                        .justify(Justification.spaceBetween)
-                        .gap(12.px)
-                        .flexWrap(FlexWrap.wrap)
-                        .padding(10.px, 12.px)
-                        .rounded(10.px)
-                        .bg(surface)
-                        .border(1.px, Palette.border)
-                    )(
-                      div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
-                        ArtworkComponents.renderThumbnail(
-                          rev,
-                          sf.blobLinks,
-                          sizePx = 56,
-                          onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+            designOnlineAction(ctrl, sf, cat, d, comp, compLabel),
+            d.artworks.get(comp.key) match
+              case Some(art) =>
+                val rev    = art.latestRevision
+                val issues = rev.preflight.toList.flatMap(_.checks).collect {
+                  case ch if ch.outcome.isInstanceOf[CheckOutcome.Failed] =>
+                    ("rose", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Failed].detail)
+                  case ch if ch.outcome.isInstanceOf[CheckOutcome.Warning] =>
+                    ("amber", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Warning].detail)
+                }
+                div.style(stackSm)(
+                  div.style(
+                    Style.row
+                      .align(Alignment.center)
+                      .justify(Justification.spaceBetween)
+                      .gap(12.px)
+                      .flexWrap(FlexWrap.wrap)
+                      .padding(10.px, 12.px)
+                      .rounded(10.px)
+                      .bg(surface)
+                      .border(1.px, Palette.border)
+                  )(
+                    div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
+                      ArtworkComponents.renderThumbnail(
+                        rev,
+                        sf.blobLinks,
+                        sizePx = 56,
+                        onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+                      ),
+                      div.style(stackXs.minWidth(0.px))(
+                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                          span(rev.file.fileName.value)
+                            .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                          artworkStatusBadge(art.status, lang)
                         ),
-                        div.style(stackXs.minWidth(0.px))(
-                          div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                            span(rev.file.fileName.value)
-                              .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                            artworkStatusBadge(art.status, lang)
-                          ),
-                          div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                            span(ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
-                            badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                            badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                            badge(
-                              s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
-                              BadgeTone.Neutral
-                            )
+                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                          span(ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
+                          badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
+                          badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
+                          badge(
+                            s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
+                            BadgeTone.Neutral
                           )
                         )
-                      ),
-                      div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                        button
-                          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                          .onClick(sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))(
-                            ctrl.i18n.t("cfg-artwork-preview")
-                          ),
-                        ArtworkComponents.downloadButton(rev, sf.blobLinks, lang),
-                        ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
-                        button
-                          .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                          .onClick(ctrl.removeDraftArtwork(comp.key).andThen(sf.onArtworkRemoved()))(
-                            ctrl.i18n.t("cfg-artwork-remove")
-                          )
                       )
                     ),
-                    if issues.nonEmpty then
-                      div.style(stackXs)(
-                        issues.map { case (tone, kind, msg) =>
-                          div.style(
-                            Style
-                              .padding(6.px, 10.px)
-                              .rounded(8.px)
-                              .bg(if tone == "rose" then roseSoft else amberSoft)
-                              .color(if tone == "rose" then roseInk else amberInk)
-                              .border(1.px, if tone == "rose" then roseBorder else amberBorder)
-                              .fontSize(12.px)
-                          )(s"⚠ $kind: $msg")
-                        }*
-                      )
-                    else UI.empty,
-                    ArtworkComponents.dropZone(
-                      zoneId = zoneId,
-                      expectedTrim = expectedTrim,
-                      componentKey = comp.key,
-                      lang = lang,
-                      upload = upload,
-                      titleOpt =
-                        Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
-                      compact = true,
-                      showDemoQuickAttach = true
+                    div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                      Button(ctrl.i18n.t("cfg-artwork-preview")).small
+                        .onClick(sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+                        .ui,
+                      ArtworkComponents.downloadButton(rev, sf.blobLinks, lang),
+                      ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
+                      Button(ctrl.i18n.t("cfg-artwork-remove")).danger.small
+                        .onClick(ctrl.removeDraftArtwork(comp.key).andThen(sf.onArtworkRemoved()))
+                        .ui
                     )
-                  )
-
-                case None =>
+                  ),
+                  if issues.nonEmpty then
+                    div.style(stackXs)(
+                      issues.map { case (tone, kind, msg) =>
+                        div.style(
+                          Style
+                            .padding(6.px, 10.px)
+                            .rounded(8.px)
+                            .bg(if tone == "rose" then roseSoft else amberSoft)
+                            .color(if tone == "rose" then roseInk else amberInk)
+                            .border(1.px, if tone == "rose" then roseBorder else amberBorder)
+                            .fontSize(12.px)
+                        )(s"⚠ $kind: $msg")
+                      }*
+                    )
+                  else UI.empty,
                   ArtworkComponents.dropZone(
                     zoneId = zoneId,
                     expectedTrim = expectedTrim,
                     componentKey = comp.key,
                     lang = lang,
                     upload = upload,
-                    compact = false,
+                    titleOpt =
+                      Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
+                    compact = true,
                     showDemoQuickAttach = true
                   )
-            )
-          }*
-        ),
-        productionNoteField(ctrl)
+                )
+
+              case None =>
+                ArtworkComponents.dropZone(
+                  zoneId = zoneId,
+                  expectedTrim = expectedTrim,
+                  componentKey = comp.key,
+                  lang = lang,
+                  upload = upload,
+                  compact = false,
+                  showDemoQuickAttach = true
+                )
+          )
+        }*
       )
+    )
 
   /** Optional free-text production instructions for this line (kept in its own ref so typing never re-renders the form). */
   private def productionNoteField(ctrl: ConfiguratorController): UI =
-    div.cssClass("mp-field mp-production-note")(
-      label
-        .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink))(ctrl.i18n.t("cfg-production-note-label")),
-      ctrl.i18n.t("cfg-production-note-placeholder").render { ph =>
-        textarea
-          .cssClass("mp-input")
-          .style(Style.minHeight(68.px))
-          .placeholder(ph)
-          .value(ctrl.productionNote)
-      },
-      span(ctrl.i18n.t("cfg-production-note-hint")).style(smallText)
-    )
+    given AppI18n[?] = ctrl.i18n
+    TextArea(FieldPort.over("mp-cfg-note", ctrl.productionNote), ctrl.i18n.t("cfg-production-note-label"))
+      .placeholder(ctrl.i18n.t("cfg-production-note-placeholder"))
+      .help(ctrl.i18n.t("cfg-production-note-hint"))
+      .compact
+      .ui
 
   /** "Design it online" call-to-action (or "Edit design" for an attached Visual Editor design). */
   private def designOnlineAction(
@@ -1224,12 +1167,10 @@ object ConfiguratorView:
                 span(ctrl.i18n.t("cfg-design-online-hint")).style(smallText)
               )
             ),
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .onClick(open(request))(
-                Icons(if existing.isDefined then Icons.Icon.Pencil else Icons.Icon.Wand, 15),
-                span(ctrl.i18n.t(if existing.isDefined then "cfg-design-edit" else "cfg-design-online"))
-              )
+            Button(ctrl.i18n.t(if existing.isDefined then "cfg-design-edit" else "cfg-design-online")).primary.small
+              .icon(if existing.isDefined then Icons.Icon.Pencil else Icons.Icon.Wand)
+              .onClick(open(request))
+              .ui
           )
 
   // ── Sticky Right Sidebar: Live Quote, B2B Savings, Breakdown & CTAs ────────
@@ -1240,8 +1181,7 @@ object ConfiguratorView:
       d: DraftConfig,
       currency: Currency,
       lang: Language,
-      host: ConfiguratorHost,
-      feedback: CartFeedback
+      host: ConfiguratorHost
   ): UI =
     div
       .cssClass("mp-card")
@@ -1259,7 +1199,7 @@ object ConfiguratorView:
             div.style(Style.column.gap(14.px))(
               renderPriceBlock(ctrl, res, lang),
               renderSavingsAndBadges(ctrl, res, d, lang),
-              renderCtas(ctrl, host, d, res, feedback),
+              renderCtas(ctrl, host, d, res),
               renderQuoteFootnotes(ctrl, res, lang)
             )
       )
@@ -1466,50 +1406,52 @@ object ConfiguratorView:
               div.style(Style.fontWeight(FontWeight.w700).fontSize(14.px))(ctrl.i18n.t(title)),
               div.style(Style.fontSize(13.px).lineHeight(1.4))(ctrl.i18n.t(desc))
             ),
-            button
-              .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-              .onClick(ctrl.leaveLineMode)(ctrl.i18n.t("cfg-line-cancel"))
+            Button(ctrl.i18n.t("cfg-line-cancel")).ghost.small.onClick(ctrl.leaveLineMode).ui
           )
     }
 
   /** Add-to-cart button with idle → adding → added ✓ feedback ("Save changes" while editing a cart line). */
   private def addToCartButton(
       ctrl: ConfiguratorController,
-      feedback: CartFeedback,
-      size: String,
-      compactLabel: Boolean,
+      inDock: Boolean,
       action: => Boolean < Async
   ): UI =
-    ctrl.lineMode.render { mode =>
-      val editing          = mode.exists(_.isInstanceOf[CartLineMode.Edit])
-      val (cls, icon, key) = (feedback, editing) match
-        case (CartFeedback.Idle, false) =>
-          ("mp-btn-primary", Icons.Icon.Cart, if compactLabel then "cfg-dock-add" else "cfg-btn-add-cart")
-        case (CartFeedback.Idle, true) =>
-          ("mp-btn-primary", Icons.Icon.Check, if compactLabel then "cfg-dock-save-line" else "cfg-btn-save-line")
-        case (CartFeedback.Adding, false) => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-adding")
-        case (CartFeedback.Adding, true)  => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-saving-line")
-        case (CartFeedback.Added, false)  => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-added")
-        case (CartFeedback.Added, true)   => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-saved-line")
-      button
-        .cssClass(s"mp-btn $cls $size")
-        .disabled(feedback == CartFeedback.Adding)
-        .aria("live", "polite")
-        .onClick(ctrl.runAddToCart(action))(Icons(icon, 18), span(ctrl.i18n.t(key)))
-    }
+    val look = ctrl.lineMode
+      .combineLatest(ctrl.cartFeedback)
+      .prompt
+      .render { (mode, feedback) =>
+        val editing           = mode.exists(_.isInstanceOf[CartLineMode.Edit])
+        val (tone, icon, key) = (feedback, editing) match
+          case (CartFeedback.Idle, false) =>
+            (ButtonTone.Primary, Icons.Icon.Cart, if inDock then "cfg-dock-add" else "cfg-btn-add-cart")
+          case (CartFeedback.Idle, true) =>
+            (ButtonTone.Primary, Icons.Icon.Check, if inDock then "cfg-dock-save-line" else "cfg-btn-save-line")
+          case (CartFeedback.Adding, false) => (ButtonTone.Primary, Icons.Icon.Cart, "cfg-btn-adding")
+          case (CartFeedback.Adding, true)  => (ButtonTone.Primary, Icons.Icon.Check, "cfg-btn-saving-line")
+          case (CartFeedback.Added, false)  => (ButtonTone.Success, Icons.Icon.Check, "cfg-btn-added")
+          case (CartFeedback.Added, true)   => (ButtonTone.Success, Icons.Icon.Check, "cfg-btn-saved-line")
+        cta(Button(ctrl.i18n.t(key)).tone(tone).icon(icon), inDock)
+          .busy(feedback == CartFeedback.Adding)
+          .onClick(ctrl.runAddToCart(action))
+          .ui
+      }
+    div.style(Style.flexShrink(0.0)).aria("live", "polite")(look)
+
+  /** The main action, full width in the summary or at the end of the dock's bar. */
+  private def cta(button: Button, inDock: Boolean): Button =
+    if inDock then button.large.layout("mp-dock-cta") else button.large.fullWidth
 
   /** "Quick Order" for a new product; hidden while a cart line is re-opened (it belongs in the cart). */
-  private def quickOrderButton(ctrl: ConfiguratorController, cls: String, iconSize: Int, action: => Unit < Async): UI =
+  private def quickOrderButton(ctrl: ConfiguratorController, size: ButtonSize, action: => Unit < Async): UI =
     ctrl.lineMode.render {
       case Some(_) => UI.empty
       case None    =>
-        button
-          .cssClass(s"mp-btn mp-btn-secondary $cls")
-          .style(Style.width(100.pct))
-          .onClick(ctrl.collapseDock.andThen(action))(
-            Icons(Icons.Icon.Zap, iconSize),
-            span(ctrl.i18n.t("cfg-btn-quick-order"))
-          )
+        Button(ctrl.i18n.t("cfg-btn-quick-order"))
+          .size(size)
+          .fullWidth
+          .icon(Icons.Icon.Zap)
+          .onClick(ctrl.collapseDock.andThen(action))
+          .ui
     }
 
   /** Host-specific call-to-action buttons (desktop sidebar & expanded mobile sheet). */
@@ -1517,19 +1459,22 @@ object ConfiguratorView:
       ctrl: ConfiguratorController,
       host: ConfiguratorHost,
       d: DraftConfig,
-      res: ProductBuilderQuoteResult,
-      feedback: CartFeedback
+      res: ProductBuilderQuoteResult
   ): UI =
     host match
       case sf: ConfiguratorHost.Storefront =>
         div.style(Style.column.gap(8.px))(
-          addToCartButton(ctrl, feedback, "mp-btn-lg mp-btn-full", compactLabel = false, sf.onAddToCart(d, res)),
-          quickOrderButton(ctrl, "mp-btn-lg mp-btn-full", 17, sf.onQuickOrder(d, res))
+          addToCartButton(ctrl, inDock = false, sf.onAddToCart(d, res)),
+          quickOrderButton(ctrl, ButtonSize.Lg, sf.onQuickOrder(d, res))
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
-        button
-          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
-          .onClick(onRequestEmailOrder(d, res))(Icons(Icons.Icon.Mail, 17), span(ctrl.i18n.t("cfg-btn-email-order")))
+        emailButton(ctrl, inDock = false, onRequestEmailOrder(d, res))
+
+  private def emailButton(ctrl: ConfiguratorController, inDock: Boolean, action: => Unit < Async): UI =
+    cta(Button(ctrl.i18n.t(if inDock then "cfg-dock-email" else "cfg-btn-email-order")).primary, inDock)
+      .icon(Icons.Icon.Mail)
+      .onClick(action)
+      .ui
 
   // ── Mobile / Tablet Price Dock ───────────────────────────────────────────
   //
@@ -1545,9 +1490,8 @@ object ConfiguratorView:
         .combineLatest(ctrl.displayCurrency)
         .combineLatest(ctrl.i18n.language)
         .combineLatest(ctrl.dockExpanded)
-        .combineLatest(ctrl.cartFeedback)
 
-    dockSignal.render { case (((((status, d), cur), lang), expanded), feedback) =>
+    dockSignal.render { case ((((status, d), cur), lang), expanded) =>
       val readyOpt = status match
         case QuoteStatus.Ready(res) => Some(res)
         case _                      => None
@@ -1559,7 +1503,7 @@ object ConfiguratorView:
           .cssClass(if expanded then "mp-dock mp-dock-open" else "mp-dock")
           .role("region")
           .aria("label", if lang == Language.Cs then "Cena" else "Price")(
-            if expanded then renderDockSheet(ctrl, status, d, cur, lang, host, feedback) else UI.empty,
+            if expanded then renderDockSheet(ctrl, status, d, cur, lang, host) else UI.empty,
             div.cssClass("mp-dock-bar")(
               button
                 .cssClass("mp-dock-toggle")
@@ -1575,18 +1519,14 @@ object ConfiguratorView:
                 case Some(res) =>
                   host match
                     case sf: ConfiguratorHost.Storefront =>
-                      addToCartButton(ctrl, feedback, "mp-dock-cta", compactLabel = true, sf.onAddToCart(d, res))
+                      addToCartButton(ctrl, inDock = true, sf.onAddToCart(d, res))
                     case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
-                      button
-                        .cssClass("mp-btn mp-btn-primary mp-dock-cta")
-                        .onClick(onRequestEmailOrder(d, res))(
-                          Icons(Icons.Icon.Mail, 17),
-                          span(ctrl.i18n.t("cfg-dock-email"))
-                        )
+                      emailButton(ctrl, inDock = true, onRequestEmailOrder(d, res))
                 case None =>
-                  button
-                    .cssClass("mp-btn mp-btn-primary mp-dock-cta")
-                    .disabled(true)(Icons(Icons.Icon.Cart, 18), span(ctrl.i18n.t("cfg-dock-add")))
+                  cta(Button(ctrl.i18n.t("cfg-dock-add")).primary, inDock = true)
+                    .icon(Icons.Icon.Cart)
+                    .disabled(true)
+                    .ui
             )
           )
       )
@@ -1641,8 +1581,7 @@ object ConfiguratorView:
       d: DraftConfig,
       cur: Currency,
       lang: Language,
-      host: ConfiguratorHost,
-      feedback: CartFeedback
+      host: ConfiguratorHost
   ): UI =
     div.cssClass("mp-dock-sheet")(
       div.cssClass("mp-dock-grabber"),
@@ -1650,10 +1589,7 @@ object ConfiguratorView:
         h2(ctrl.i18n.t("cfg-quote-title")).style(sectionTitle.margin(0.px).fontSize(16.px)),
         div.style(Style.row.align(Alignment.center).gap(6.px))(
           currencySwitch(ctrl, cur, lang),
-          button
-            .cssClass("mp-icon-btn mp-icon-btn-sm")
-            .aria("label", if lang == Language.Cs then "Zavřít" else "Close")
-            .onClick(ctrl.collapseDock)(Icons(Icons.Icon.Close, 16))
+          IconButton(Icons.Icon.Close, ctrl.i18n.locale.map(KitLabels.of(_).close)).small.onClick(ctrl.collapseDock).ui
         )
       ),
       status match
@@ -1669,7 +1605,7 @@ object ConfiguratorView:
             renderQuoteFootnotes(ctrl, res, lang),
             host match
               case sf: ConfiguratorHost.Storefront =>
-                quickOrderButton(ctrl, "", 16, sf.onQuickOrder(d, res))
+                quickOrderButton(ctrl, ButtonSize.Md, sf.onQuickOrder(d, res))
               case _: ConfiguratorHost.Calculator => UI.empty
           )
     )
