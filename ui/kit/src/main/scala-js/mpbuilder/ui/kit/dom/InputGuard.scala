@@ -30,6 +30,16 @@ private[dom] object InputGuard:
         case _ => ()
     Seq("focusin", "beforeinput").foreach(dom.document.addEventListener(_, guard, true))
 
+  /** Sets the value as if the user typed it: the guard does not take it for a late render. */
+  def typeInto(el: dom.html.Input, value: String): Unit =
+    val setter = js.Object
+      .getOwnPropertyDescriptor(
+        dom.window.asInstanceOf[js.Dynamic].HTMLInputElement.prototype.asInstanceOf[js.Object],
+        "value"
+      )
+      .set
+    val _ = setter.asInstanceOf[js.Dynamic].call(el, value)
+
   private final class Guard(el: dom.Element):
 
     /** Typed values that were not rendered yet, oldest first. */

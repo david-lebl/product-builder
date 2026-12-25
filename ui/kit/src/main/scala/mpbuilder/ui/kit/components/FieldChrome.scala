@@ -252,10 +252,10 @@ object FieldChrome:
     }
 
   /** A small button in the box. The input keeps the focus while it is clicked (see `KitDom.guardInputs`). */
-  private[components] def boxButton(icon: Icon, label: String, onClick: => Unit < Async): UI =
+  private[components] def boxButton(icon: Icon, label: String, onClick: => Unit < Async, cls: String = ""): UI =
     import kyo.mpkit.*
     button.notSubmit
-      .cssClass("mp-input-action")
+      .cssClass(s"mp-input-action $cls".trim)
       .tabIndex(-1)
       .aria("label", label)
       .onClick(onClick)(Icons(icon, 14))
@@ -278,7 +278,7 @@ object FieldChrome:
       }
       .prompt
       .render {
-        case Some(label) => boxButton(Icon.Close, label, port.edit("").andThen(KitDom.focus(port.id)))
+        case Some(label) => boxButton(Icon.Close, label, port.edit("").andThen(KitDom.focus(port.id)), "mp-input-clear")
         case None        => UI.empty
       }
 end FieldChrome
