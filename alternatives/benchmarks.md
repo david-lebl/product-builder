@@ -1,8 +1,9 @@
 # Stack Benchmarks & Comparison
 
-Comparison across the four complete full-stack Scala 3 stacks and the wire-compatible **Rust** backend alternative in
-[README.md](README.md): **Kyo** (`develop`), **ZIO + Laminar** (`zio`), **cats-effect + Laminar** (`cats`),
-**Ox + Tapir + Laminar** (`ox`), and **Rust (backend)** (`rust/`, unchanged Scala.js frontend), plus an attribution
+Comparison across the four complete full-stack Scala 3 stacks, the full-stack **TypeScript** alternative and the
+wire-compatible **Rust** backend alternative in [README.md](README.md): **Kyo** (`develop`), **ZIO + Laminar** (`zio`),
+**cats-effect + Laminar** (`cats`), **Ox + Tapir + Laminar** (`ox`), **TypeScript** (`typescript`, mostly in
+[section 7](#7-typescript-stack-measured-next-to-zio)), and **Rust (backend)** (`rust/`, unchanged Scala.js frontend), plus an attribution
 breakdown using the archived `laminar-ui` (Laminar + Kyo) snapshot to separate UI-library savings from effect-runtime
 savings.
 
@@ -13,6 +14,7 @@ savings.
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | cats-effect 3, http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Laminar 17 |
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) (PR [#333](https://github.com/david-lebl/product-builder/pull/333)) | Ox 1.1.3 (JDK 25 Loom), Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Laminar 17 + `Future` |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) (PR [#341](https://github.com/david-lebl/product-builder/pull/341), [rust.md](rust.md)) | Rust 1.100 (ed. 2024), tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre — **backend only** (PDF stubbed; unchanged Scala.js frontend) |
+| **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) (PR [#339](https://github.com/david-lebl/product-builder/pull/339)) | Node 24, TypeScript 7, Fastify 5, Zod 4, postgres.js, SolidJS 1.9, Vite 8, Vitest 5 |
 
 ---
 
@@ -72,7 +74,7 @@ Scala.js-only UI builds on Laminar cut UI compile time by ~81 % (see section 4).
 
 ## 3. Browser bundles (`fullLinkJS` and `fastLinkJS`)
 
-*(Full-stack Scala alternatives only — the Rust alternative is backend-only and serves the unchanged Scala.js HTTP
+*(Full-stack alternatives only — the Rust alternative is backend-only and serves the unchanged Scala.js HTTP
 bundles from `zio`.)*
 
 Decimal MB (`bytes / 1_000_000`) of `out/apps/web/<bundle>/fullLinkJS.dest/main.js`, formatted as
@@ -82,16 +84,18 @@ For `cats`, both the hand-rolled HTTP client ([#319](https://github.com/david-le
 shared cross-compiled Tapir + sttp4 client ([#321](https://github.com/david-lebl/product-builder/pull/321), tip of
 `cats`) are shown so the ~+70 KB/bundle cost of sharing Tapir endpoints is explicit.
 
-| Bundle | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (#319) | cats + Tapir (`cats`, #321 gz) | Ox + Tapir (`ox`) | `ox` vs Kyo (raw / gz / br) |
-|---|---|---|---|---|---|---|
-| `demo` (in-memory) | 8.52 / 1.64 / 1.13 | 3.35 / 0.84 / 0.63 | 3.14 / 0.81 / 0.61 | 0.77 | **2.78 / 0.72 / 0.54** | −67 % / −56 % / −52 % |
-| `demo-calculator` | 3.67 / 0.84 / 0.62 | 1.94 / 0.51 / 0.39 | 1.78 / 0.48 / 0.36 | 0.45 | **1.52 / 0.41 / 0.31** | −59 % / −51 % / −50 % |
-| `storefront` (HTTP) | 8.19 / 1.36 / 0.88 | 2.53 / 0.61 / 0.46 | 2.35 / **0.58** / **0.44** | 0.65 | 2.54 / 0.62 / 0.46 | −69 % / −54 % / −48 % |
-| `backoffice` (HTTP) | 9.23 / 1.49 / 0.96 | 2.86 / 0.70 / 0.53 | 2.58 / **0.63** / **0.47** | 0.67 | 2.72 / 0.66 / 0.50 | −71 % / −56 % / −48 % |
-| `calculator` (HTTP) | 5.36 / 0.95 / 0.63 | 1.82 / 0.46 / 0.35 | 1.70 / **0.43** / **0.33** | 0.54 | 2.17 / 0.53 / 0.39 | −60 % / −44 % / −38 % |
-| `studio` | 5.25 / 1.01 / 0.71 | 2.10 / 0.54 / 0.42 | 1.97 / **0.51** / **0.39** | 0.61 | 2.37 / 0.58 / 0.44 | −55 % / −43 % / −38 % |
-| **All six** | **40.2 / 7.29 / 4.94** | **14.60 / 3.65 / 2.77** | **13.5 / 3.44 / 2.61** | **3.73** | **14.09 / 3.51 / 2.65** | **−65 % / −52 % / −46 %** |
+| Bundle | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (#319) | cats + Tapir (`cats`, #321 gz) | Ox + Tapir (`ox`) | `ox` vs Kyo (raw / gz / br) | TypeScript (`typescript`) |
+|---|---|---|---|---|---|---|---|
+| `demo` (in-memory) | 8.52 / 1.64 / 1.13 | 3.35 / 0.84 / 0.63 | 3.14 / 0.81 / 0.61 | 0.77 | **2.78 / 0.72 / 0.54** | −67 % / −56 % / −52 % | **1.47 / 0.38 / 0.29** |
+| `demo-calculator` | 3.67 / 0.84 / 0.62 | 1.94 / 0.51 / 0.39 | 1.78 / 0.48 / 0.36 | 0.45 | **1.52 / 0.41 / 0.31** | −59 % / −51 % / −50 % | **0.91 / 0.23 / 0.18** |
+| `storefront` (HTTP) | 8.19 / 1.36 / 0.88 | 2.53 / 0.61 / 0.46 | 2.35 / **0.58** / **0.44** | 0.65 | 2.54 / 0.62 / 0.46 | −69 % / −54 % / −48 % | **0.73 / 0.21 / 0.17** |
+| `backoffice` (HTTP) | 9.23 / 1.49 / 0.96 | 2.86 / 0.70 / 0.53 | 2.58 / **0.63** / **0.47** | 0.67 | 2.72 / 0.66 / 0.50 | −71 % / −56 % / −48 % | **0.71 / 0.20 / 0.17** |
+| `calculator` (HTTP) | 5.36 / 0.95 / 0.63 | 1.82 / 0.46 / 0.35 | 1.70 / **0.43** / **0.33** | 0.54 | 2.17 / 0.53 / 0.39 | −60 % / −44 % / −38 % | **0.49 / 0.15 / 0.12** |
+| `studio` | 5.25 / 1.01 / 0.71 | 2.10 / 0.54 / 0.42 | 1.97 / **0.51** / **0.39** | 0.61 | 2.37 / 0.58 / 0.44 | −55 % / −43 % / −38 % | **0.55 / 0.17 / 0.14** |
+| **All six** | **40.2 / 7.29 / 4.94** | **14.60 / 3.65 / 2.77** | **13.5 / 3.44 / 2.61** | **3.73** | **14.09 / 3.51 / 2.65** | **−65 % / −52 % / −46 %** | **4.85 / 1.33 / 1.08** |
 
+- `typescript` bundles are Vite/Rolldown production builds (one classic script per app) of `out/site*/**/main.js`. Bold in the
+  older columns marks the smallest Scala bundle.
 - `fastLinkJS` (dev) `demo`: Kyo **50.4 / 4.68 MB** (raw / gzip) → ZIO + Laminar **20.8 / 2.20 MB** → Ox + Laminar **18.22 / 1.91 MB** (−64 % / −59 %).
 - On `cats` #321, the demo bundles shrank slightly (0.81 → 0.77 MB, 0.48 → 0.45 MB) thanks to the Scala.js 1.22 → 1.23
   upgrade, while the four HTTP bundles grew by ~+40…+110 KB gzip each (+0.29 MB total) for `tapir-sttp-client4` + sttp4.
@@ -153,7 +157,7 @@ and `BackofficeClient` async `Future` facades + `fromSync` adapters in `ui/files
 
 ## 6. Key takeaways
 
-- **Rust (backend)** wins **every server metric**: highest throughput on `/healthz` (**186.3 k/s**, p99 0.29 ms),
+- **Rust (backend)** wins **every server metric** of the 5-way session: highest throughput on `/healthz` (**186.3 k/s**, p99 0.29 ms),
   `catalog` (**79.0 k/s**, p99 1.32 ms), `preset-quote` (**123.1 k/s**, p99 0.72 ms), and 16 MiB uploads
   (**310 MiB/s**); **60×–90× faster startup** (**0.03 s**); **22× less idle RSS** (**16 MB**, **19 MB** post-load);
   and a **34.3 MB** native binary with no JRE. Tradeoffs: **backend only** (keeping the Scala.js frontend + in-browser
@@ -176,6 +180,55 @@ and `BackofficeClient` async `Future` facades + `fromSync` adapters in `ui/files
   fastest warm test suite with zero Node dependency (**22 s**), and typed CSS — at the cost of 2× larger browser
   bundles, highest idle server memory (**951 MB**), slower uploads (**87 MiB/s**), a 32.8 MB OpenAPI spec and pre-1.0
   rough edges.
+- **TypeScript (`typescript`)** has the smallest browser bundles (**1.33 MB gz** for all six) and the lowest startup time and
+  memory of the full stacks, but loses clearly on CPU-bound endpoints because one Node process uses one core (section 7). PDF
+  rendering is missing.
+
+## 7. TypeScript stack, measured next to ZIO
+
+Measured 2026-12-22 on a 12-core Apple M6 with 32 GB RAM, with the same Gatling runner and settings as section 1 (32 users,
+8 s warm-up + 20 s measured, 0 KO). `zio` @ `d39aca87` was the reference in the same session, both servers running and loaded
+one at a time.
+
+**This is a separate session from sections 1 and 2.** `zio` reached 166.6 k / 76.9 k / 110.2 k req/s here, against
+160.5 k / 68.5 k / 101.8 k there (4–12 % more), and its RSS after load differs much more (1 476 vs 358 MB). Within the table
+the comparison holds; against the other stacks, including Rust, treat it as approximate.
+
+| Metric | TypeScript (`typescript`) | ZIO + Laminar (`zio`) |
+|---|---|---|
+| `GET /healthz` | 168.3 k (0.37 ms) | 166.6 k (0.39 ms) |
+| `GET /api/v1/storefront/catalog` (~65 KB JSON) | 5.8 k (10.69 ms) | **76.9 k (1.35 ms)** |
+| `POST /api/v1/storefront/builder/preset-quote` | 23.0 k (2.67 ms) | **110.2 k (1.07 ms)** |
+| 16 MiB upload over HTTP, in-memory blob store (best of 5) | **0.018 s (874 MiB/s)** | 0.078 s (204 MiB/s) |
+| Start → first `/healthz` 200 (3 runs, alternating) | **0.25–0.48 s** | 2.35–2.44 s |
+| RSS 3 s after start | **177–178 MB** | 358–374 MB |
+| RSS right after load runs | **141 MB** | 1 476 MB |
+| `/openapi.json` | 0.28 MB (452 schemas, 135 ops) | 0.42 MB (600 schemas, 133 ops) |
+
+- **Node uses one core, the JVM can use all twelve.** The TypeScript server is one process, and it was at 99 % of one core during the
+  `/healthz` run. That endpoint is close to free, so it keeps up; serialising the catalog takes about 0.17 ms of CPU per
+  request, which caps one process at 5.8 k req/s.
+- `/healthz` was cross-checked with a second, raw-socket client: 171.8 k req/s, catalog 5.8 k. `zio`'s `/healthz` result is
+  almost the same, so the load generator may be the limit there.
+
+Build and test times on the same host (no Scala reference was run for these):
+
+| Metric | TypeScript |
+|---|---|
+| `pnpm typecheck` (everything, tests included; 3 runs) | 0.98–1.00 s |
+| `pnpm build:web` (both sites, 7 app builds incl. the studio twice; 3 runs) | 1.9–2.2 s |
+| `pnpm build:server` | 0.2 s, one 4.7 MB file (needs Node; no PDF engine) |
+| Docker image, backend / web (unpacked) | 255 / 91 MB |
+| `pnpm test` (all, with PostgreSQL containers; 2 runs) | 14.8 / 18.7 s |
+| Test cases (UI subset) | 3224 (316); many are generated from golden files, so not comparable with the Scala counts |
+| `ui` main lines (files) / test lines | 37,103 (250) / 7,620 |
+
+```bash
+# typescript checkout; the runner lives in scripts/backend-bench of the Scala branches
+echo 'exec node '"$PWD"'/apps/server/dev/src/memory-main.ts' > /tmp/ts-server.sh
+bench start /tmp/ts-server.sh 18091 /tmp/bench-ts /tmp/bench-ts.log   # then load / upload as below, purpose '"Original"'
+pnpm build:web && gzip -9 -c out/site-prod/main.js | wc -c
+```
 
 ---
 

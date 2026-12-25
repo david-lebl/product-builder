@@ -1,8 +1,9 @@
 # Stack Alternatives
 
 The same print-shop platform — identical bounded contexts, BFF contracts (`01-c-api`), module layout (`./mill verifyDeps`),
-URLs, error semantics, features, EN/CS copy and look — is implemented end to end on **four full Scala 3 stacks** plus a
-wire-compatible **Rust backend** alternative:
+URLs, error semantics, features, EN/CS copy and look — is implemented end to end on **four full Scala 3 stacks and one
+TypeScript stack**, each native to its own ecosystem from backend to frontend, plus a wire-compatible **Rust backend**
+alternative:
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status | Details |
 |---|---|---|---|---|---|
@@ -11,6 +12,7 @@ wire-compatible **Rust backend** alternative:
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Testcontainers) | Laminar 17 (Airstream + `IO`), Node + jsdom `CESpec` | Complete, all green (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | [cats.md](cats.md) |
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Testcontainers) | Laminar 17 (Airstream + `Future`, zero effect runtime in JS), Node + jsdom `OxSpec` | Complete, PR [#333](https://github.com/david-lebl/product-builder/pull/333) | [ox.md](ox.md) |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) | Rust 1.100 (tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre, Testcontainers; PDF stubbed) | Unchanged Scala.js frontend (`ui/` + `apps/web/` over `/api/v1`) | Complete backend, PR [#341](https://github.com/david-lebl/product-builder/pull/341) | [rust.md](rust.md) |
+| **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) | Node 24, plain `async`/`await` + `Result` (Fastify, Zod, postgres.js, Vitest, Testcontainers) | SolidJS 1.9, jsdom tests | Complete except PDF rendering (stub), PR [#339](https://github.com/david-lebl/product-builder/pull/339) | [typescript.md](typescript.md) |
 
 This folder documents, benchmarks and compares the stacks so that:
 - `develop` can switch stacks from measured facts rather than memory;
@@ -45,6 +47,21 @@ endpoints + sttp4 client (#321, tip of `cats`) totals **3.73 MB** gzip (~+70 KB 
 Netty/Tapir (3.1 GB log); in its 2026-12-19 standalone Gatling run without that overhead it reached 96.4 k `/healthz`,
 48.3 k `catalog`, and 86.0 k `preset-quote`.*
 
+### TypeScript, measured next to ZIO
+
+The `typescript` stack was not part of the 5-way session. It was measured in a separate one next to `zio`, whose throughput
+there was 4–12 % higher than in the table above. Compare these two columns with each other first ([details](benchmarks.md#7-typescript-stack-measured-next-to-zio)):
+
+| Metric | TypeScript (`typescript`) | ZIO + Laminar (`zio`), same session |
+|---|---:|---:|
+| `GET /healthz` (req/s, p99) | 168.3 k (0.37 ms) | 166.6 k (0.39 ms) |
+| `GET /storefront/catalog` ~65 KB JSON (req/s, p99) | 5.8 k (10.69 ms) | **76.9 k** (1.35 ms) |
+| `POST /builder/preset-quote` (req/s, p99) | 23.0 k (2.67 ms) | **110.2 k** (1.07 ms) |
+| 16 MiB HTTP upload | **874 MiB/s** | 204 MiB/s |
+| Server start → first `/healthz` 200 | **0.25–0.48 s** | 2.35–2.44 s |
+| Server RSS (idle / after load) | **0.18 / 0.14 GB** | 0.37 / 1.48 GB |
+| All 6 browser bundles (gzip, any host) | **1.33 MB** | 3.65 MB |
+
 ### In short
 
 - **Kyo (`develop`)**: one effect system end to end, lowest `/healthz` CPU/req (13.3 µs), fastest JVM startup (1.79 s)
@@ -66,11 +83,14 @@ Netty/Tapir (3.1 GB log); in its 2026-12-19 standalone Gatling run without that 
   (**3.51 MB gz**), shared cross-compiled Tapir endpoints + 0.29 MB OpenAPI, and jsoniter-scala speed. Costs: higher
   server RSS (547 / 850 MB), largest fat jar (151.3 MB), JVM-only Ox requires a `Future` facade adapter on Scala.js,
   Netty/Tapir DEBUG logging needs silencing, and JDK 21+ is required.
-- **Rust (backend)**: wire-compatible drop-in backend rewrite — wins **every server benchmark** (186.3 k/s `/healthz`,
+- **Rust (backend)**: wire-compatible drop-in backend rewrite — wins **every server benchmark** of the 5-way session (186.3 k/s `/healthz`,
   79.0 k/s catalog, 123.1 k/s quote, **310 MiB/s** uploads), **0.03 s** startup, **16 / 19 MB** RSS (22× less idle RAM
   than ZIO), **34.3 MB** native binary (no JRE), and compile-time Cargo DAG layering. Costs: **backend only** (keeping
   the Scala.js frontend + browser demo means dual-language domain maintenance), prepress PDF pipeline is stubbed,
   `/openapi.json` is a static snapshot, and backend code volume is ~1.5× Scala's.
+- **TypeScript (`typescript`)**: smallest browser bundles (1.33 MB gzip, −62 % vs `ox`), typecheck in 1 s, sub-second
+  start, lowest memory of the full stacks, one toolchain. Costs: one Node process uses one core, so the catalog is 13× and quotes 4.8× slower
+  than `zio`; weaker compile-time guarantees; no PDF rendering yet; commits from `develop` must be ported by hand.
 
 ## Library findings (for upstream OSS)
 
@@ -85,6 +105,7 @@ impact, reproduction/workaround and an upstream suggestion, followed by what wor
 | **Ox** (`ox-core`, `tapir-netty-server-sync`, `sttp4`, direct Magnum, `scala.util.boundary`, `munit`) | 6 | [findings/ox-ecosystem-findings.md](findings/ox-ecosystem-findings.md) | [`ox`](ox.md) |
 | **Rust** (`tokio`, `axum`, `sqlx`, `serde`, `rust_decimal`, `testcontainers-rs`, `async-trait`, PDF ecosystem) | 8 | [findings/rust-ecosystem-findings.md](findings/rust-ecosystem-findings.md) | [`rust`](rust.md) |
 | **Laminar** (`Laminar`, `Airstream`, `scalajs-env-jsdom-nodejs`, `jsdom`) | 9 | [findings/laminar-ecosystem-findings.md](findings/laminar-ecosystem-findings.md) | [`zio`](zio.md), [`cats`](cats.md), [`ox`](ox.md), [`laminar-ui`](archive/laminar-on-kyo.md) |
+| **TypeScript** (Node, `zod`, `fastify`, `solid-js`, `vite`, `pnpm`) | 10 | [findings/typescript-ecosystem-findings.md](findings/typescript-ecosystem-findings.md) | [`typescript`](typescript.md) |
 
 ## Archived diagnostic snapshot
 
@@ -104,15 +125,19 @@ impact, reproduction/workaround and an upstream suggestion, followed by what wor
 | 2026-12-10 | Laminar 17 over Kyo backend ([#310](https://github.com/david-lebl/product-builder/pull/310)) | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) (archived) |
 | 2026-12-19 | Ox 1.1.3 + Tapir Netty Sync + direct Magnum + jsoniter-scala + Laminar 17 ([#333](https://github.com/david-lebl/product-builder/pull/333)) | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) |
 | 2026-12-22 | Rust 1.100 + tokio + axum + sqlx + serde (wire-compatible backend only, PDF stubbed, [#341](https://github.com/david-lebl/product-builder/pull/341)) | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) |
+| 2026-12-22 | TypeScript: Node 24 + Fastify + Zod + postgres.js + SolidJS ([#339](https://github.com/david-lebl/product-builder/pull/339)) | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) |
 
 ## Rules & workflow
 
 - **Same platform, different toolkit.** Domain logic, BFF contracts (`01-c-api`), module layering (`./mill verifyDeps`),
   URLs, error semantics, CSS look and EN/CS copy stay the same across every stack so benchmarks and DX stay comparable.
 - **Done means green.** All tests pass (no fewer cases than `develop`), plus `./mill verifyDeps`, scalafmt, and all six
-  Scala.js web bundles linking with `fastLinkJS` and `fullLinkJS`.
+  Scala.js web bundles linking with `fastLinkJS` and `fullLinkJS`. `typescript` has its own equivalents (`pnpm verify-deps`,
+  `typecheck`, `lint`, `test`, `build:web`).
 - **One branch per full stack** (`zio`, `cats`, …), pushed, with its own `AGENTS.md` / `CLAUDE.md` describing that
   stack's conventions. Work happens as PRs targeting that branch (or stacked PRs while being built).
+- **`typescript` shares no code with the others.** Changes are ported, not merged, and checked against golden files recorded
+  from a Scala stack.
 - **Snapshots.** Alternative branches are not synced with `develop` automatically; each page records its `develop` base
   commit and how to refresh it.
 - **Switching `develop` to an alternative:** snapshot `develop` onto a `kyo` branch first, merge `develop` into the
