@@ -3,6 +3,7 @@ package mpbuilder.admin
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.ui.kit.components.IconButton
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
@@ -214,12 +215,10 @@ object BackofficeApp:
       div.style(rowSm.minWidth(0.px))(
         div.cssClass("mp-mobile-only")(
           state.mobileNavOpen.render { open =>
-            Controls.iconButton(
-              if open then Icon.Close else Icon.Menu,
-              "Menu",
-              state.mobileNavOpen.updateAndGet(!_).unit,
-              outlined = true
-            )
+            IconButton(if open then Icon.Close else Icon.Menu, "Menu").outlined
+              .expanded(open)
+              .onClick(state.mobileNavOpen.updateAndGet(!_))
+              .ui: UI
           }
         ),
         // Breadcrumb: Backoffice / <Section>
@@ -249,10 +248,12 @@ object BackofficeApp:
           Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
         ),
         Controls.themeToggle(state.theme, state.i18n),
-        state.i18n.language.render { lang =>
-          Controls
-            .iconButton(Icon.Refresh, if lang == Language.Cs then "Obnovit" else "Refresh", state.refreshCurrentRoute)
-        },
+        IconButton(
+          Icon.Refresh,
+          state.i18n.language.map(l => if l == Language.Cs then "Obnovit" else "Refresh")
+        ).tooltip
+          .onClick(state.refreshCurrentRoute)
+          .ui,
         div.style(Style.width(1.px).height(24.px).bg(Palette.border).margin(0.px, 4.px)).cssClass("mp-hide-sm"),
         button
           .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
@@ -276,7 +277,7 @@ object BackofficeApp:
             navItems.map { item =>
               val active = isActive(item, activeRoute)
               button
-                .cssClass(if active then "mp-btn mp-btn-nav-active" else "mp-btn mp-btn-ghost")
+                .cssClass(if active then "mp-btn mp-btn-on" else "mp-btn mp-btn-ghost")
                 .style(Style.justify(Justification.start).width(100.pct).padding(10.px, 12.px))
                 .onClick(state.mobileNavOpen.set(false).andThen(state.navigate(item.route)))(
                   Icons(item.icon, 18),

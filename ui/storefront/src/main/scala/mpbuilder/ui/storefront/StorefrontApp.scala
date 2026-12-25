@@ -3,6 +3,7 @@ package mpbuilder.ui.storefront
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.ui.kit.components.{Button, IconButton}
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -151,7 +152,7 @@ object StorefrontApp:
 
     def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => Unit < Async): UI =
       button
-        .cssClass(if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
+        .cssClass(if active then "mp-btn mp-btn-on mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
         .aria("current", if active then "page" else "false")
         .onClick(action)(Icons(icon, 16), span(state.i18n.t(labelKey)).cssClass("mp-nav-label"))
 
@@ -238,25 +239,21 @@ object StorefrontApp:
             ),
 
             // Cart
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .style(Style.padding(7.px, 12.px))
-              .aria("label", if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)")
-              .onClick(state.cartDrawerOpen.set(true))(
-                Icons(Icon.Cart, 16),
-                span(state.i18n.t("nav-cart")).cssClass("mp-hide-sm"),
-                Controls.countPill(cartCount)
-              ),
+            Button(state.i18n.t("nav-cart")).primary.small
+              .icon(Icon.Cart)
+              .iconOnPhone
+              .count(cartCount)
+              .spoken(if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)")
+              .onClick(state.cartDrawerOpen.set(true))
+              .ui,
 
             // Mobile menu toggle
             div.cssClass("mp-mobile-only")(
               state.mobileMenuOpen.render { open =>
-                Controls.iconButton(
-                  if open then Icon.Close else Icon.Menu,
-                  if isCs then "Menu" else "Menu",
-                  state.mobileMenuOpen.updateAndGet(!_).unit,
-                  outlined = true
-                )
+                IconButton(if open then Icon.Close else Icon.Menu, "Menu").outlined
+                  .expanded(open)
+                  .onClick(state.mobileMenuOpen.updateAndGet(!_))
+                  .ui: UI
               }
             )
           )

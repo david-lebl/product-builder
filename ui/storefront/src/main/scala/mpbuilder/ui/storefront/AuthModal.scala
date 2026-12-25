@@ -210,7 +210,7 @@ object AuthModal:
                               .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601")
                           ),
                           button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-lg")
+                            .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
                             .disabled(busy)
                             .onClick(requestOtp)(state.i18n.t("auth-send-otp"))
                         )
@@ -279,7 +279,7 @@ object AuthModal:
                         passwordInput.cssClass("mp-input").value(passwordRef).placeholder("••••••••")
                       ),
                       button
-                        .cssClass("mp-btn mp-btn-primary mp-btn-lg")
+                        .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
                         .disabled(busy)
                         .onClick(loginPassword)(state.i18n.t("auth-submit-password"))
                     )

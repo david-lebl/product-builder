@@ -196,10 +196,12 @@ final class Checks(tab: Tab, base: String):
       failures ::= name
       println(s"  FAIL  $name\n        $js\n        got $seen")
 
-  /** For what depends on focus and blur events: headless Firefox on macOS sends none, its page is never in front. */
+  /** For what needs a page in front: headless Firefox on macOS never is, so it sends no focus and blur events, and keys
+    * do not click buttons.
+    */
   private def checkFocus(name: String, js: String): Unit =
-    if tab.sendsFocusEvents then check(name, js)
-    else println(s"  skip  $name (this browser window gets no focus events)")
+    if tab.sendsFocusEvents then stays(name, js)
+    else println(s"  skip  $name (this browser window is never in front)")
 
   /** Passes when `js` is still true after a pause: for things that must NOT happen. */
   private def stays(name: String, js: String, actual: String = "null"): Unit =
@@ -233,6 +235,7 @@ final class Checks(tab: Tab, base: String):
     forms()
     composition()
     fields()
+    buttons()
     looks()
 
   private def typing(): Unit =
@@ -296,7 +299,7 @@ final class Checks(tab: Tab, base: String):
     click("#form-email")
     tab.typeText("eva@example.com")
     tab.press("Enter")
-    check("the button is disabled while saving", "el('form-save').disabled")
+    check("the button is busy while saving", "el('form-save').ariaBusy === 'true'")
     check("a server error lands on its field", "el('form-email-msg').textContent.includes('already has an account')")
     tab.typeText("x")
     check("and disappears on the next edit", s"${invalid("form-email")} === 'false'")
@@ -397,6 +400,18 @@ final class Checks(tab: Tab, base: String):
     tab.press("Enter")
     check("Enter submits", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
     stays("once", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+
+  private def buttons(): Unit =
+    println("Buttons")
+    page("button")
+    click("#btn-save")
+    check("a click makes the button busy", "el('btn-save').ariaBusy === 'true'")
+    check("which keeps the focus", s"$focused === 'btn-save'", focused)
+    click("#btn-save")
+    stays("and ignores clicks", "el('btn-clicks').textContent === '1 clicks'", "el('btn-clicks').textContent")
+    check("then it is ready again", s"el('btn-save').ariaBusy === null && $focused === 'btn-save'", focused)
+    tab.press("Enter")
+    checkFocus("Enter clicks it once", "el('btn-clicks').textContent === '2 clicks'")
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =

@@ -235,7 +235,7 @@ object CartDrawer:
               .style(Style.fontWeight(FontWeight.w800).fontSize(20.px).color(ink))
           ),
         button
-          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta")
+          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full mp-drawer-cta")
           .onClick(state.startCartCheckout)(state.i18n.t("cart-checkout-cta"))
       )
     )

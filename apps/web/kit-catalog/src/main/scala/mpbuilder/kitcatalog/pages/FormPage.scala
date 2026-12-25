@@ -2,7 +2,6 @@ package mpbuilder.kitcatalog.pages
 
 import kyo.*
 import kyo.UI.*
-import kyo.mpkit.*
 import mpbuilder.kitcatalog.*
 import mpbuilder.kitcatalog.Catalog.*
 import mpbuilder.ui.kit.components.*
@@ -56,16 +55,8 @@ object FormPage:
               TextField(email, t("email")).email.required.clearable.icon(Icon.Mail).autocomplete("email").ui,
               TextField(phone, t("phone")).phone.clearable.icon(Icon.Phone).autocomplete("tel").ui,
               div.cssClass("kit-row")(
-                form.busy.render(busy =>
-                  button
-                    .id("form-save")
-                    .cssClass("mp-btn mp-btn-primary")
-                    .disabled(busy)(t(if busy then "saving" else "save"))
-                ),
-                button.notSubmit
-                  .id("form-reset")
-                  .cssClass("mp-btn mp-btn-secondary")
-                  .onClick(form.reset.andThen(sent.set("")))(t("reset"))
+                Button(t("save")).primary.submit.busy(form.busy).id("form-save").ui,
+                Button(t("reset")).id("form-reset").onClick(form.reset.andThen(sent.set(""))).ui
               )
             )
           ),
@@ -106,10 +97,8 @@ object FormPage:
                 )
               ),
               FormLayout.actions(
-                button.id("long-save").cssClass("mp-btn mp-btn-primary")(t("save")),
-                button.notSubmit
-                  .cssClass("mp-btn mp-btn-secondary")
-                  .onClick(long.reset)(t("reset"))
+                Button(t("save")).primary.submit.busy(long.busy).id("long-save").ui,
+                Button(t("reset")).onClick(long.reset).ui
               )
             )
           ),
@@ -136,7 +125,7 @@ object FormPage:
               |      FormLayout.cell(1)(TextField(phone, t("phone")).phone.ui)
               |    )
               |  ),
-              |  FormLayout.actions(...)
+              |  FormLayout.actions(Button(t("save")).primary.submit.busy(form.busy).ui)
               |)""".stripMargin
           )
         )

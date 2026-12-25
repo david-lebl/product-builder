@@ -32,6 +32,7 @@ object ComboBox:
       emptyTrigger: Signal[String],
       noResults: Signal[String],
       clearSearch: Signal[String],
+      close: Signal[String],
       keyboardHint: Signal[String],
       resultCount: (Int, Int) => Signal[String]
   )
@@ -201,9 +202,7 @@ object ComboBox:
       if items.isEmpty then
         div.cssClass("mp-combo-empty")(
           span(labels.noResults),
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-            .onClick(handle.query.set("").andThen(handle.active.set(0)))(labels.clearSearch)
+          Button(labels.clearSearch).small.onClick(handle.query.set("").andThen(handle.active.set(0))).ui
         )
       else
         val indexed = items.zipWithIndex
@@ -271,10 +270,7 @@ object ComboBox:
                     .onInput(_ => handle.active.set(0))
                     .onKeyDown(onKey)
                 },
-                button
-                  .cssClass("mp-icon-btn mp-icon-btn-sm")
-                  .aria("label", "Close")
-                  .onClick(handle.close)(Icons(Icons.Icon.Close, 14))
+                IconButton(Icons.Icon.Close, labels.close).small.onClick(handle.close).ui
               ),
               div.cssClass("mp-combo-panel")(
                 handle.query.combineLatest(handle.active).render { case (q, a) => results(q, a) },

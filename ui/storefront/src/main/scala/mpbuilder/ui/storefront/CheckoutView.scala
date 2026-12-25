@@ -692,7 +692,7 @@ object CheckoutView:
                     prevOpt match
                       case Some(_) =>
                         button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-lg")
+                          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
                           .disabled(submitting)
                           .onClick(session.submitOrder(state))(
                             if submitting then state.i18n.t("checkout-placing")
