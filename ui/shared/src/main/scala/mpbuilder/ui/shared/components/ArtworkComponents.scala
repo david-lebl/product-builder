@@ -1,7 +1,7 @@
 package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -219,13 +219,11 @@ object ArtworkComponents:
     links.url(rev.file.original.key) match
       case None      => emptyNode
       case Some(url) =>
-        button(
-          cls := (if compact then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-secondary"),
-          dataAttr("mp-download-url")  := url,
-          dataAttr("mp-download-name") := rev.file.fileName.value,
-          Icons(Icons.Icon.Download, 15),
-          span(if lang == Language.Cs then "Stáhnout" else "Download")
-        )
+        Button(if lang == Language.Cs then "Stáhnout" else "Download", ZIO.unit)
+          .size(if compact then FieldSize.Sm else FieldSize.Md)
+          .icon(Icons.Icon.Download)
+          .mods(dataAttr("mp-download-url") := url, dataAttr("mp-download-name") := rev.file.fileName.value)
+          .ui
 
   /** Copy-link button (the browser listener writes the URL to the clipboard); hidden without a link. */
   def copyLinkButton(
@@ -238,13 +236,11 @@ object ArtworkComponents:
     links.url(rev.file.original.key) match
       case None      => emptyNode
       case Some(url) =>
-        button(
-          cls                     := (if compact then "mp-btn mp-btn-ghost mp-btn-sm" else "mp-btn mp-btn-ghost"),
-          dataAttr("mp-copy-url") := url,
-          onClick.run(onCopied(url)),
-          Icons(Icons.Icon.Link, 15),
-          span(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link")
-        )
+        Button(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link", onCopied(url)).ghost
+          .size(if compact then FieldSize.Sm else FieldSize.Md)
+          .icon(Icons.Icon.Link)
+          .mods(dataAttr("mp-copy-url") := url)
+          .ui
 
   /** Why an upload failed, translated. */
   def issueMessage(issue: UploadIssue, i18n: AppI18n[?]): Signal[String] = issue match
@@ -328,11 +324,7 @@ object ArtworkComponents:
                       div(cls := "mp-upload-fill", width := s"${progress.percent}%")
                     )
                   ),
-                  button(
-                    cls := "mp-btn mp-btn-ghost mp-btn-sm mp-upload-cancel",
-                    onClick.run(zone.cancel),
-                    child.text <-- i18n.t("upload-cancel")
-                  )
+                  Button(i18n.t("upload-cancel"), zone.cancel).ghost.small.mods(cls := "mp-upload-cancel").ui
                 )
               )
             case UploadState.Verifying =>
@@ -383,11 +375,7 @@ object ArtworkComponents:
                 border          := s"1px solid ${roseBorder}",
                 fontSize        := "12px",
                 span(child.text <-- issueMessage(issue, i18n)),
-                button(
-                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                  onClick.run(zone.cancel),
-                  child.text <-- i18n.t("upload-dismiss")
-                )
+                Button(i18n.t("upload-dismiss"), zone.cancel).ghost.small.ui
               )
         })
     )
@@ -461,6 +449,7 @@ object ArtworkComponents:
           alignItems := "center",
           span(fontSize := "11px", color := inkMuted, if isCs then "Ukázkový soubor:" else "Quick demo file:"),
           button(
+            typ      := "button",
             cls      := "mp-pill",
             padding  := "3px 9px",
             fontSize := "11px",
@@ -468,6 +457,7 @@ object ArtworkComponents:
             if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)"
           ),
           button(
+            typ      := "button",
             cls      := "mp-pill",
             padding  := "3px 9px",
             fontSize := "11px",
@@ -575,12 +565,7 @@ object ArtworkComponents:
                             s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
                         )
                       ),
-                      button(
-                        cls        := "mp-icon-btn mp-icon-btn-sm",
-                        aria.label := "Close",
-                        onClick.run(close),
-                        Icons(Icons.Icon.Close, 16)
-                      )
+                      Button.icon(Icons.Icon.Close, if isCs then "Zavřít" else "Close", close).small.ui
                     ),
 
                     // Revision selector bar (when multiple revisions exist)
@@ -591,6 +576,7 @@ object ArtworkComponents:
                         revs.reverse.map { r =>
                           val active = r.revisionNumber == rev.revisionNumber
                           button(
+                            typ      := "button",
                             cls      := (if active then "mp-pill-active" else "mp-pill"),
                             padding  := "3px 10px",
                             fontSize := "12px",
@@ -667,7 +653,7 @@ object ArtworkComponents:
                         downloadButton(rev, links, lang, compact = false),
                         copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false)
                       ),
-                      button(cls := "mp-btn mp-btn-secondary", onClick.run(close), if isCs then "Zavřít" else "Close")
+                      Button(if isCs then "Zavřít" else "Close", close).ui
                     )
                   )
                 )

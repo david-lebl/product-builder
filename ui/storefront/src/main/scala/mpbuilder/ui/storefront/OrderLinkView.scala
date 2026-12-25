@@ -1,13 +1,15 @@
 package mpbuilder.ui.storefront
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, TextArea as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
+import mpbuilder.artwork.ArtworkSubmissionView
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.Button
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -19,74 +21,74 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object OrderLinkView:
 
   def render(state: StorefrontState): Node =
+    val loaded = state.linkedOrder.map {
+      case LinkedOrder.Loaded(key, order, artworks) => Some((key, order, artworks))
+      case _                                        => None
+    }
     div(
       display.contents,
-      child <-- state.linkedOrder
-        .combineLatest(state.paymentModal)
-        .combineLatest(state.i18n.language)
-        .map({ case ((linked, payModal), lang) =>
-          linked match
-            case LinkedOrder.Loading =>
-              div(
-                cls        := "mp-card",
-                alignItems := "center",
-                padding    := "48px 24px",
-                p(mutedText, margin := "0", child.text <-- state.i18n.t("order-link-loading"))
-              )
+      child.maybe <-- state.linkedOrder.map {
+        case LinkedOrder.Loading =>
+          Some(
+            div(
+              cls        := "mp-card",
+              alignItems := "center",
+              padding    := "48px 24px",
+              p(mutedText, margin := "0", child.text <-- state.i18n.t("order-link-loading"))
+            )
+          )
+        case LinkedOrder.NotFound =>
+          Some(
+            div(
+              cls        := "mp-card mp-order-link-invalid",
+              alignItems := "center",
+              textAlign  := "center",
+              gap        := "12px",
+              padding    := "48px 24px",
+              h1(sectionTitle, margin := "0", child.text <-- state.i18n.t("order-link-invalid-title")),
+              p(mutedText, margin     := "0", child.text <-- state.i18n.t("order-link-invalid-text")),
+              Button(state.i18n.t("order-link-back"), state.openCatalog).primary.ui
+            )
+          )
+        case LinkedOrder.Failed(message) =>
+          Some(alertBanner(BadgeTone.Rose, span(child.text <-- state.i18n.t("order-link-failed")), List(message)))
+        case _: LinkedOrder.Loaded => None
+      },
+      // The page of one order stays mounted while the order is refreshed.
+      child.maybe <-- loaded.split(_._1)((key, _, linked) => orderPage(state, key, linked.map(_._2), linked.map(_._3)))
+    )
 
-            case LinkedOrder.NotFound =>
-              div(
-                cls        := "mp-card mp-order-link-invalid",
-                alignItems := "center",
-                textAlign  := "center",
-                gap        := "12px",
-                padding    := "48px 24px",
-                h1(sectionTitle, margin := "0", child.text <-- state.i18n.t("order-link-invalid-title")),
-                p(mutedText, margin     := "0", child.text <-- state.i18n.t("order-link-invalid-text")),
-                button(
-                  cls := "mp-btn mp-btn-primary",
-                  onClick.run(state.openCatalog),
-                  child.text <-- state.i18n.t("order-link-back")
-                )
-              )
-
-            case LinkedOrder.Failed(message) =>
-              alertBanner(
-                BadgeTone.Rose,
-                span(child.text <-- state.i18n.t("order-link-failed")),
-                List(message)
-              )
-
-            case LinkedOrder.Loaded(key, order, artworks) =>
-              div(
-                cls := "mp-order-link",
-                flexDirection.column,
-                gap   := "22px",
-                width := "100%",
-                h1(
-                  margin     := "0",
-                  fontSize   := "26px",
-                  fontWeight := "800",
-                  color      := ink,
-                  child.text <-- state.i18n.t("order-link-title", Map("number" -> order.orderNumber.value))
-                ),
-                alertBanner(
-                  BadgeTone.Brand,
-                  div(
-                    stackXs,
-                    span(fontWeight := "700", child.text <-- state.i18n.t("order-link-private-title")),
-                    span(child.text <-- state.i18n.t("order-link-private-text"))
-                  ),
-                  Nil
-                ),
-                details(state, order),
-                linkToAccountCard(state, key),
-                OrderCard.render(state, order, OrderAccess.Link(key), artworks, lang),
-                payModal match
-                  case Some((ord, instr)) => OrderCard.paymentModal(state, ord, instr, lang)
-                  case None               => emptyNode
-              )
-        })
+  private def orderPage(
+      state: StorefrontState,
+      key: OrderAccessKey,
+      order: Signal[OrderView],
+      artworks: Signal[List[ArtworkSubmissionView]]
+  ): HtmlElement =
+    div(
+      cls := "mp-order-link",
+      flexDirection.column,
+      gap   := "22px",
+      width := "100%",
+      h1(
+        margin     := "0",
+        fontSize   := "26px",
+        fontWeight := "800",
+        color      := ink,
+        child.text <-- state.i18n.t("order-link-title", Map("number" -> order.map(_.orderNumber.value)))
+      ),
+      alertBanner(
+        BadgeTone.Brand,
+        div(
+          stackXs,
+          span(fontWeight := "700", child.text <-- state.i18n.t("order-link-private-title")),
+          span(child.text <-- state.i18n.t("order-link-private-text"))
+        ),
+        Nil
+      ),
+      child <-- order.distinct.map(details(state, _)),
+      linkToAccountCard(state, key),
+      OrderCard.render(state, order, OrderAccess.Link(key), artworks),
+      OrderCard.paymentModal(state)
     )
 
   /** Lets a customer attach a guest order to their existing account: prompts to sign in when browsing as a guest,
@@ -109,11 +111,9 @@ object OrderLinkView:
               h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("order-link-claim-guest-title")),
               p(mutedText, margin     := "0", child.text <-- state.i18n.t("order-link-claim-guest-text"))
             ),
-            button(
-              cls := "mp-btn mp-btn-secondary mp-order-link-claim-btn",
-              onClick.run(state.authModalOpen.set(true)),
-              child.text <-- state.i18n.t("order-link-claim-sign-in")
-            )
+            Button(state.i18n.t("order-link-claim-sign-in"), state.authModalOpen.set(true))
+              .mods(cls := "mp-order-link-claim-btn")
+              .ui
           )
         case Some(cust) =>
           val name = s"${cust.contact.firstName.value} ${cust.contact.lastName.value}"
@@ -136,11 +136,9 @@ object OrderLinkView:
                 )
               )
             ),
-            button(
-              cls := "mp-btn mp-btn-primary mp-order-link-claim-btn",
-              onClick.run(state.linkGuestOrderToAccount(key)),
-              child.text <-- state.i18n.t("order-link-claim-btn")
-            )
+            Button(state.i18n.t("order-link-claim-btn"), state.linkGuestOrderToAccount(key)).primary
+              .mods(cls := "mp-order-link-claim-btn")
+              .ui
           )
       })
     )

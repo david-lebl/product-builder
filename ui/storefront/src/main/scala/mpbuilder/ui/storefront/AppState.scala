@@ -2,6 +2,7 @@ package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{Signal, StrictSignal}
 import zio.*
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -107,7 +108,8 @@ final class StorefrontState(
     val linkedOrder: VarRef[LinkedOrder],
     val paymentModal: VarRef[Option[(OrderView, PaymentInstructions)]],
     val artworkPreview: ArtworkComponents.PreviewModal.Handle,
-    val cartError: VarRef[Option[String]],
+    /** Why the last cart change was refused. */
+    val cartError: VarRef[Option[FieldIssue]],
     val checkoutSession: VarRef[Option[CheckoutSession]],
     /** Inline editor for cart / order line production instructions (one line edited at a time). */
     val noteEditor: ProductionNoteEditor.Handle,
@@ -553,15 +555,16 @@ final class StorefrontState(
       }
     yield ()
 
+  /** Saves the customer's addresses; returns whether it succeeded. */
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): UIO[Unit] =
+  ): UIO[Boolean] =
     for
       sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => ZIO.unit
+      saved   <- sessOpt match
+        case None       => ZIO.succeed(false)
         case Some(sess) =>
           (
             client
@@ -574,10 +577,10 @@ final class StorefrontState(
                   _   <- session.updateAndGet(_.copy(customer = Some(updated))).unit
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
-                yield ()
-              case Left(err) => showToast(err.message)
+                yield true
+              case Left(err) => showToast(err.message).as(false)
             }
-    yield ()
+    yield saved
 
   def openPaymentInstructions(order: OrderView, access: OrderAccess): UIO[Unit] =
     sessionToken.flatMap { token =>
@@ -643,7 +646,7 @@ final class StorefrontState(
   private def cartOp(op: SessionToken => IO[StorefrontError, Option[CartView]]): UIO[Boolean] =
     sessionToken.flatMap(tok => op(tok).either).flatMap {
       case Right(updated) => (cart.set(updated) *> cartError.set(None)).as(true)
-      case Left(err)      => cartError.set(Some(err.message)).as(false)
+      case Left(err)      => cartError.set(Some(StorefrontIssues.of(err))).as(false)
     }
 
   /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
@@ -898,7 +901,7 @@ object StorefrontState:
       artPrevH     <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
       draftUps     <- FileUploads.make[ComponentKey, DraftArtworkSlot](_.key)
       orderUps     <- FileUploads.make[OrderArtworkSlot, OrderArtworkSlot](identity)
-      cartErrRef   <- VarRef.make[Option[String]](None)
+      cartErrRef   <- VarRef.make[Option[FieldIssue]](None)
       checkoutRef  <- VarRef.make[Option[CheckoutSession]](None)
       noteEdH      <- ProductionNoteEditor.Handle.make
       loaders      <- Loaders.make

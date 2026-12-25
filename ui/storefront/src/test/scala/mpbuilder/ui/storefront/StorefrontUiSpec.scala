@@ -17,6 +17,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.{LoadingIndicators, NetworkActivity, SplitRatio}
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
@@ -540,9 +541,9 @@ object StorefrontUiSpec extends ZSpec:
           _        <- state.startCartCheckout
           sessOpt  <- state.checkoutSession.get
           sess     <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
-          _        <- sess.selectedPay.set(PaymentMethod.BankTransferQR)
+          _        <- sess.payment.set(PaymentMethod.BankTransferQR)
           _        <- sess.submitOrder(state)
-          confOpt  <- sess.confirmationRef.get
+          confOpt  <- sess.confirmation.get
           ui       <- ZIO.succeed(StorefrontApp.render(state))
           confHtml <- Dom.renderHtml(ui)
           _        <- state.openAccount
@@ -582,8 +583,8 @@ object StorefrontUiSpec extends ZSpec:
           _           <- state.startCartCheckout
           sessOpt     <- state.checkoutSession.get
           sess        <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
-          nameBefore  <- sess.fullNameRef.get
-          emailBefore <- sess.emailRef.get
+          nameBefore  <- sess.fullName.raw.get
+          emailBefore <- sess.email.raw.get
           ui          <- ZIO.succeed(StorefrontApp.render(state))
           guestHtml   <- Dom.renderHtml(ui)
           _           <- appI18n.setLanguage(Language.Cs)
@@ -595,11 +596,11 @@ object StorefrontUiSpec extends ZSpec:
           _          <- state.completeAuth(auth)
           _          <- state.settled
           sameSess   <- state.checkoutSession.get
-          name       <- sess.fullNameRef.get
-          email      <- sess.emailRef.get
-          ico        <- sess.icoRef.get
-          street     <- sess.billStreetRef.get
-          city       <- sess.billCityRef.get
+          name       <- sess.fullName.raw.get
+          email      <- sess.email.raw.get
+          ico        <- sess.ico.raw.get
+          street     <- sess.billing.street.raw.get
+          city       <- sess.billing.city.raw.get
           authedHtml <- Dom.renderHtml(ui)
         yield
           assert(nameBefore.isEmpty && emailBefore.isEmpty)
@@ -630,7 +631,7 @@ object StorefrontUiSpec extends ZSpec:
           sess       <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           ui         <- ZIO.succeed(StorefrontApp.render(state))
           personHtml <- Dom.renderHtml(ui)
-          _          <- sess.companyModeRef.set(true)
+          _          <- sess.companyMode.set(true)
           enHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.Cs)
           csHtml     <- Dom.renderHtml(ui)
@@ -640,19 +641,20 @@ object StorefrontUiSpec extends ZSpec:
           partial   <- sess.companyLookup.status.get
           _         <- sess.companyLookup.input("28991125")
           found     <- sess.companyLookup.status.get
-          company   <- sess.companyRef.get
-          dic       <- sess.dicRef.get
-          street    <- sess.billStreetRef.get
-          city      <- sess.billCityRef.get
+          company   <- sess.companyName.raw.get
+          dic       <- sess.dic.raw.get
+          street    <- sess.billing.street.raw.get
+          city      <- sess.billing.city.raw.get
           foundHtml <- Dom.renderHtml(ui)
           // A wrong check digit is reported immediately, and submit is blocked client-side
           _    <- sess.companyLookup.input("28991126")
           bad  <- sess.companyLookup.status.get
-          _    <- sess.fullNameRef.set("Tereza Králová")
-          _    <- sess.emailRef.set("tereza@ateliernova.cz")
+          _    <- sess.fullName.raw.set("Tereza Králová")
+          _    <- sess.email.raw.set("tereza@ateliernova.cz")
           _    <- sess.submitOrder(state)
-          err  <- sess.errorRef.get
-          conf <- sess.confirmationRef.get
+          err  <- sess.ico.visibleIssue.current
+          html <- Dom.renderHtml(ui)
+          conf <- sess.confirmation.get
         yield
           assert(!personHtml.contains("Load from ARES"))
           assert(enHtml.contains("Load from ARES") && enHtml.contains("Buying as"))
@@ -665,7 +667,8 @@ object StorefrontUiSpec extends ZSpec:
           assert(street == "Korunní 2569/108" && city == "Praha 10")
           assert(foundHtml.contains("filled in from ARES"))
           assert(bad.isInstanceOf[CompanyLookup.Status.Failed])
-          assert(err.exists(_.contains("Invalid IČO")))
+          assert(err.contains(FieldIssue.App("err-ico")))
+          assert(html.contains("""id="checkout-ico-error""""))
           assert(conf.isEmpty)
       }
     }
@@ -681,23 +684,23 @@ object StorefrontUiSpec extends ZSpec:
           _       <- state.startCartCheckout
           sessOpt <- state.checkoutSession.get
           sess    <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
-          before  <- sess.previewRef.get
+          before  <- sess.preview.get
           ui      <- ZIO.succeed(StorefrontApp.render(state))
           html    <- Dom.renderHtml(ui)
-          _       <- sess.promoOverride.set("SAVE10")
+          _       <- sess.promo.raw.set("SAVE10")
           _       <- sess.applyPromo(state)
-          after   <- sess.previewRef.get
+          after   <- sess.preview.get
           cart    <- state.cart.get
           // Re-entering checkout prefills the code already applied to the cart
           _        <- state.startCartCheckout
           sess2Opt <- state.checkoutSession.get
           sess2    <- ZIO.fromEither(sess2Opt.toRight("Expected CheckoutSession"))
-          prefill  <- sess2.promoOverride.get
+          prefill  <- sess2.promo.raw.get
           // Clearing the field removes the promo from the cart
-          _       <- sess2.promoOverride.set("")
+          _       <- sess2.promo.raw.set("")
           _       <- sess2.applyPromo(state)
           cleared <- state.cart.get
-          after2  <- sess2.previewRef.get
+          after2  <- sess2.preview.get
         yield
           assert(html.contains("Promo Code"))
           assert(before.exists(_.promoDiscountNet.value == BigDecimal(0)))
@@ -724,14 +727,14 @@ object StorefrontUiSpec extends ZSpec:
           _       <- state.startCartCheckout
           sessOpt <- state.checkoutSession.get
           sess    <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
-          opts    <- sess.optionsRef.get
+          opts    <- sess.options.get
           courier <- ZIO.fromEither(
             opts.flatMap(_.deliveryOptions.find(o => o.available && !o.isPickup)).toRight("Expected a courier option")
           )
-          _          <- sess.selectedDeliv.set(Some(courier))
-          saved      <- sess.savedShipRef.get
-          sameInit   <- sess.sameShipRef.get
-          streetInit <- sess.shipStreetRef.get
+          _          <- sess.delivery.set(Some(courier))
+          saved      <- sess.savedShipping.get
+          sameInit   <- sess.sameShipping.get
+          streetInit <- sess.shipping.street.raw.get
           ui         <- ZIO.succeed(StorefrontApp.render(state))
           enHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.Cs)
@@ -739,15 +742,15 @@ object StorefrontUiSpec extends ZSpec:
           _          <- appI18n.setLanguage(Language.En)
           // One click on the other saved address fills the shipping fields
           _        <- sess.selectSavedShipping(saved.find(!_.isDefault).get.address)
-          same2    <- sess.sameShipRef.get
-          street2  <- sess.shipStreetRef.get
-          city2    <- sess.shipCityRef.get
-          postal2  <- sess.shipPostalRef.get
-          country2 <- sess.shipCountryRef.get
+          same2    <- sess.sameShipping.get
+          street2  <- sess.shipping.street.raw.get
+          city2    <- sess.shipping.city.raw.get
+          postal2  <- sess.shipping.postalCode.raw.get
+          country2 <- sess.shipping.country.raw.get
           // "Different address" clears the fields for a one-off address
           _       <- sess.selectNewShipping
-          street3 <- sess.shipStreetRef.get
-          same3   <- sess.sameShipRef.get
+          street3 <- sess.shipping.street.raw.get
+          same3   <- sess.sameShipping.get
         yield
           assert(saved.map(_.address.street.value) == List("Průmyslová 45, Sklad B", "Vinohradská 10"))
           assert(saved.map(_.isDefault) == List(true, false))
@@ -1539,7 +1542,7 @@ object StorefrontUiSpec extends ZSpec:
           bare = cart3.get.lines.last
           _        <- state.startCartCheckout
           checkout <- state.checkoutSession.get
-          _        <- checkout.get.fullNameRef.set("Anna Nová")
+          _        <- checkout.get.fullName.raw.set("Anna Nová")
           chkHtml  <- Dom.renderHtml(appUi)
           _        <- state.editCartLine(bare.lineId, CartLineReturn.Checkout)
           _        <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
@@ -1547,7 +1550,7 @@ object StorefrontUiSpec extends ZSpec:
           _        <- state.addDraftToCart(draft4)
           backTo   <- state.route.get
           sameSess <- state.checkoutSession.get
-          keptName <- sameSess.get.fullNameRef.get
+          keptName <- sameSess.get.fullName.raw.get
           cart4    <- state.cart.get
         yield {
           assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))

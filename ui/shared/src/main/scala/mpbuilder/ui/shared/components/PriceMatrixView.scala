@@ -1,6 +1,6 @@
 package mpbuilder.ui.shared.components
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -98,12 +98,7 @@ object PriceMatrixView:
             ),
             p(smallText, margin := "0", child.text <-- subtitle)
           ),
-          button(
-            cls        := "mp-icon-btn mp-icon-btn-sm",
-            aria.label := (if lang == Language.Cs then "Zavřít" else "Close"),
-            onClick.run(onClose),
-            Icons(Icon.Close, 16)
-          )
+          Button.close(onClose)(using i18n).small.ui
         ),
         div(rowBetween, flexWrap := "wrap", span(smallText, child.text <-- i18n.t("matrix-unit-note"))),
         status match
@@ -239,6 +234,7 @@ object PriceMatrixView:
                     val unitCls =
                       if isActive then "mp-matrix-unit mp-matrix-unit-active" else "mp-matrix-unit"
                     button(
+                      typ          := "button",
                       cls          := btnCls,
                       aria.pressed := isActive.toString,
                       onClick.run(onSelect(row.quantity, cell.speed)),
@@ -254,6 +250,7 @@ object PriceMatrixView:
                     )
                   case Some(cell) =>
                     button(
+                      typ      := "button",
                       cls      := "mp-matrix-cell-btn mp-matrix-cell-disabled",
                       disabled := true,
                       cell.unavailableReason.map(r => dataAttr("tooltip") := r),
@@ -261,7 +258,12 @@ object PriceMatrixView:
                       span(cls      := "mp-matrix-total", child.text <-- i18n.t("matrix-unavailable"))
                     )
                   case None =>
-                    button(cls := "mp-matrix-cell-btn mp-matrix-cell-disabled", disabled := true, span("—"))
+                    button(
+                      typ      := "button",
+                      cls      := "mp-matrix-cell-btn mp-matrix-cell-disabled",
+                      disabled := true,
+                      span("—")
+                    )
               )
             }
           )

@@ -1,785 +1,451 @@
 package mpbuilder.ui.storefront
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, TextArea as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.customers.{CompanyLookupError, CzechBusinessIds, Ico, RegisteredCompany}
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldIssue
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.QrCodeVisual
 import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Effectfully initialized reactive state for a single Checkout session (FromCart or QuickSingleLine). */
-final class CheckoutSession(
-    val source: CheckoutSource,
-    val fullNameRef: VarRef[String],
-    val emailRef: VarRef[String],
-    val phoneRef: VarRef[String],
-    /** "Buying as a company": shows the company block (IČO first, ARES autofill) and sends its fields. */
-    val companyModeRef: VarRef[Boolean],
-    val companyLookup: CompanyLookup.Controller,
-    val companyRef: VarRef[String],
-    val icoRef: VarRef[String],
-    val dicRef: VarRef[String],
-    val billStreetRef: VarRef[String],
-    val billCityRef: VarRef[String],
-    val billPostalRef: VarRef[String],
-    val billCountryRef: VarRef[String],
-    val sameShipRef: VarRef[Boolean],
-    val shipStreetRef: VarRef[String],
-    val shipCityRef: VarRef[String],
-    val shipPostalRef: VarRef[String],
-    val shipCountryRef: VarRef[String],
-    val savedShipRef: VarRef[List[SavedShippingAddress]],
-    val optionsRef: VarRef[Option[CheckoutOptionsView]],
-    val selectedDeliv: VarRef[Option[DeliveryOptionQuote]],
-    val selectedPay: VarRef[PaymentMethod],
-    val promoOverride: VarRef[String],
-    val noteRef: VarRef[String],
-    val previewRef: VarRef[Option[CheckoutPreview]],
-    val errorRef: VarRef[Option[String]],
-    val submittingRef: VarRef[Boolean],
-    val confirmationRef: VarRef[Option[CheckoutConfirmation]],
-    val dockExpanded: VarRef[Boolean]
-):
+/** Checkout page and order confirmation of a [[CheckoutSession]]. The form mounts once; each section follows only the
+  * state it shows, so neither typing nor a re-priced order touches the inputs.
+  */
+object CheckoutView:
 
-  def toggleDock: UIO[Unit]   = dockExpanded.updateAndGet(!_).unit
-  def collapseDock: UIO[Unit] = dockExpanded.set(false)
+  def render(state: StorefrontState, session: CheckoutSession): Node =
+    div(
+      display.contents,
+      child <-- session.confirmation.map({
+        case None         => checkoutPage(state, session)
+        case Some(placed) =>
+          div(display.contents, child <-- state.i18n.language.map(renderConfirmation(state, placed, _)))
+      })
+    )
 
-  private def buildAddress(st: String, ci: String, po: String, co: String): Either[String, Address] =
-    for
-      s <- NonEmptyString(st.trim).toEither.left.map(_.mkString(", "))
-      c <- NonEmptyString(ci.trim).toEither.left.map(_.mkString(", "))
-      p <- NonEmptyString(po.trim).toEither.left.map(_.mkString(", "))
-      k <- NonEmptyString(co.trim.toUpperCase).toEither.left.map(_.mkString(", "))
-    yield Address(s, c, p, k)
+  private def checkoutPage(state: StorefrontState, session: CheckoutSession): Node =
+    given AppI18n[Language] = state.i18n
+    div(
+      flexDirection.column,
+      gap   := "20px",
+      width := "100%",
+      div(
+        rowBetween,
+        h1(
+          margin     := "0",
+          fontSize   := "26px",
+          fontWeight := "800",
+          color      := ink,
+          child.text <-- state.i18n.t("checkout-title")
+        ),
+        Button(state.i18n.t("checkout-back-catalog"), state.openCatalog).ghost.small.icon(Icon.ArrowLeft).ui
+      ),
+      session.source match
+        case _: CheckoutSource.QuickSingleLine =>
+          div(
+            padding         := "12px 14px",
+            borderRadius    := "12px",
+            backgroundColor := brandSoft,
+            border          := s"1px solid ${brandBorder}",
+            color           := brandDark,
+            fontSize        := "13px",
+            fontWeight      := "600",
+            child.text <-- state.i18n.t("checkout-quick-banner")
+          )
+        case CheckoutSource.FromCart => emptyNode
+      ,
+      FormLayout.issue(session.issue),
+      div(
+        cls := "mp-split-layout", // Left form steps
+        div(
+          cls := "mp-split-main",
+          contactCard(state, session),
+          deliveryCard(state, session),
+          paymentCard(state, session),
+          promoAndNoteCard(state, session)
+        ),
+        // Right Summary Sidebar (desktop; hidden <= 960px where the sticky bottom dock takes over)
+        div(
+          cls := "mp-split-aside mp-dock-aside",
+          card(
+            state,
+            "checkout-summary-title",
+            orderSummary(state, session),
+            placeOrderButton(state, session).large.fullWidth.ui
+          )
+        )
+      ),
+      // Mobile / tablet: sticky bottom checkout dock (hidden on desktop)
+      renderCheckoutDock(state, session)
+    )
 
-  private def buildDeliveryChoice(opt: DeliveryOptionQuote): UIO[Either[String, DeliveryOptionChoice]] =
-    if opt.isPickup then ZIO.succeed(Right(DeliveryOptionChoice.ShopPickup(opt.id)))
-    else
-      for
-        same       <- sameShipRef.get
-        addrEither <-
-          if same then
-            for
-              s <- billStreetRef.get
-              c <- billCityRef.get
-              p <- billPostalRef.get
-              k <- billCountryRef.get
-            yield buildAddress(s, c, p, k)
-          else
-            for
-              s <- shipStreetRef.get
-              c <- shipCityRef.get
-              p <- shipPostalRef.get
-              k <- shipCountryRef.get
-            yield buildAddress(s, c, p, k)
-      yield addrEither.map(addr => DeliveryOptionChoice.Courier(opt.id, addr))
+  private def card(state: StorefrontState, titleKey: String, content: Mod[HtmlElement]*): HtmlElement =
+    div(cls := "mp-card", h2(sectionTitle, margin := "0", child.text <-- state.i18n.t(titleKey)), content)
 
-  /** Overwrites contact, billing and shipping fields with the values the account provides (blank fields stay untouched). */
-  def applyPrefill(prefill: CheckoutPrefill): UIO[Unit] =
-    def put(ref: VarRef[String], v: Option[String]): UIO[Unit] =
-      v.filter(_.trim.nonEmpty).map(ref.set).getOrElse(ZIO.unit)
-    val cust    = prefill.customer
-    val bill    = prefill.billingAddress
-    val ship    = prefill.shippingAddresses.headOption.filterNot(a => bill.contains(a))
-    val default = cust.flatMap(_.defaultShippingAddress)
-    for
-      _ <- savedShipRef.set(prefill.shippingAddresses.map(a => SavedShippingAddress(a, default.contains(a))))
-      _ <- put(fullNameRef, cust.map(c => s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
-      _ <- put(emailRef, cust.map(_.contact.email.value))
-      _ <- put(phoneRef, cust.flatMap(_.contact.phone).map(_.value))
-      _ <- ZIO.foreachDiscard(cust.flatMap(_.company).toList)(_ => companyModeRef.set(true))
-      _ <- put(companyRef, cust.flatMap(_.company).map(_.legalName.value))
-      _ <- put(icoRef, cust.flatMap(_.company).map(_.registrationNumber.value))
-      _ <- put(dicRef, cust.flatMap(_.company).flatMap(_.vatId).map(_.value))
-      _ <- put(billStreetRef, bill.map(_.street.value))
-      _ <- put(billCityRef, bill.map(_.city.value))
-      _ <- put(billPostalRef, bill.map(_.postalCode.value))
-      _ <- put(billCountryRef, bill.map(_.countryCode.value))
-      _ <- ship match
-        case Some(a) => selectSavedShipping(a)
-        case None    => ZIO.unit
-    yield ()
+  private def placeOrderButton(state: StorefrontState, session: CheckoutSession): Button =
+    val text =
+      session.placing.flatMapSwitch(busy => state.i18n.t(if busy then "checkout-placing" else "checkout-place-order"))
+    Button(text, session.submitOrder(state)).primary
+      .loading(session.placing)
+      .disabled(session.preview.map(_.isEmpty))
 
-  /** One-click pick of a saved delivery address: ships separately from billing and fills the shipping fields. */
-  def selectSavedShipping(a: Address): UIO[Unit] =
-    for
-      _ <- sameShipRef.set(false)
-      _ <- shipStreetRef.set(a.street.value)
-      _ <- shipCityRef.set(a.city.value)
-      _ <- shipPostalRef.set(a.postalCode.value)
-      _ <- shipCountryRef.set(a.countryCode.value)
-    yield ()
+  // ── Step 1: Contact & Billing ──────────────────────────────────────────────
 
-  /** Switches to a one-off shipping address typed by hand (blank fields, country kept). */
-  def selectNewShipping: UIO[Unit] =
-    for
-      _ <- sameShipRef.set(false)
-      _ <- shipStreetRef.set("")
-      _ <- shipCityRef.set("")
-      _ <- shipPostalRef.set("")
-    yield ()
+  private def contactCard(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): HtmlElement =
+    card(
+      state,
+      "checkout-step-contact",
+      accountPrompt(state),
+      buyerBlock(state, session),
+      div(
+        cls := "mp-field-row",
+        TextField(session.fullName)
+          .label(state.i18n.t("checkout-full-name"))
+          .required
+          .placeholder("Jan Novák")
+          .autoComplete("name")
+          .ui,
+        TextField.email(session.email).label(state.i18n.t("checkout-email")).required.placeholder("jan@example.com").ui,
+        TextField.phone(session.phone).label(state.i18n.t("checkout-phone")).placeholder("+420 601 234 567").ui
+      ),
+      session.billing.ui("billing", ("Vodičkova 12", "Praha", "11000"))
+    )
 
-  /** Called after the customer signs in on the checkout page: pulls the account prefill and re-prices for the account. */
-  def applyAccountPrefill(state: StorefrontState): UIO[Unit] =
-    for
-      cur <- state.currency.get
-      tok <- state.sessionToken
-      res <- (state.client.getCheckoutOptions(tok, source, cur, None)).either
-      _   <- res match
-        case Right(opts) => applyPrefill(opts.prefill)
-        case _           => ZIO.unit
-      _ <- refreshPreview(state)
-    yield ()
+  /** "Buying as" switch; in company mode the IČO comes first and fills the rest from ARES. */
+  private def buyerBlock(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): Node =
+    div(
+      flexDirection.column,
+      gap := "12px",
+      div(
+        flexDirection.column,
+        gap := "6px",
+        span(labelStyle, child.text <-- state.i18n.t("checkout-buyer-type")),
+        child <-- session.companyMode.signal
+          .combineLatest(state.i18n.t("checkout-buyer-type"))
+          .map({ case (company, name) =>
+            Controls.segmented[Boolean](
+              options = List(
+                false -> span(child.text <-- state.i18n.t("checkout-buyer-person")),
+                true  -> span(child.text <-- state.i18n.t("checkout-buyer-company"))
+              ),
+              current = company,
+              onSelect = session.companyMode.set,
+              ariaLabel = name
+            )
+          })
+      ),
+      child.maybe <-- session.companyMode.map(Option.when(_)(companyBlock(state, session)))
+    )
 
-  /** Keeps the delivery / payment selections valid after the available options change (e.g. sign-in / sign-out). */
-  private def reconcileSelections(opts: CheckoutOptionsView): UIO[Unit] =
-    for
-      del <- selectedDeliv.get
-      _   <- selectedDeliv.set(
-        del
-          .flatMap(d => opts.deliveryOptions.find(o => o.id == d.id && o.available))
-          .orElse(opts.deliveryOptions.find(_.available))
+  private def companyBlock(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): HtmlElement =
+    div(
+      cls := "mp-checkout-company",
+      flexDirection.column,
+      gap := "10px",
+      span(smallText, child.text <-- state.i18n.t("checkout-buyer-company-hint")),
+      CompanyLookup.field(
+        state.i18n,
+        session.companyLookup,
+        state.i18n.t("checkout-ico"),
+        required = true,
+        issue = session.ico.visibleIssue,
+        id = session.ico.id,
+        onBlur = session.ico.touch
+      ),
+      div(
+        cls := "mp-field-row",
+        TextField(session.companyName)
+          .label(state.i18n.t("checkout-company"))
+          .required
+          .placeholder("Print Shop Pro s.r.o.")
+          .autoComplete("organization")
+          .ui,
+        TextField(session.dic).label(state.i18n.t("checkout-dic")).placeholder("CZ27074358").ui
       )
-      pay <- selectedPay.get
-      _   <-
-        if opts.paymentOptions.exists(o => o.method == pay && o.available) then ZIO.unit
-        else opts.paymentOptions.find(_.available).map(o => selectedPay.set(o.method)).getOrElse(ZIO.unit)
-    yield ()
+    )
 
-  def refreshPreview(state: StorefrontState): UIO[Unit] =
-    for
-      cNow    <- state.currency.get
-      tNow    <- state.sessionToken
-      promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- (state.client.getCheckoutOptions(tNow, source, cNow, promo)).either
-      _       <- optsRes.toOption match
-        case Some(o) => optionsRef.set(Some(o)) *> reconcileSelections(o)
-        case None    => ZIO.unit
-      delOpt <- selectedDeliv.get
-      choiceOpt = delOpt.map { opt =>
-        if opt.isPickup then DeliveryOptionChoice.ShopPickup(opt.id)
-        else
-          DeliveryOptionChoice.Courier(
-            opt.id,
-            Address(
-              NonEmptyString.unsafe("Preview Street 1"),
-              NonEmptyString.unsafe("Prague"),
-              NonEmptyString.unsafe("11000"),
-              NonEmptyString.unsafe("CZ")
+  /** Sign-in call-to-action for guests; a "signed in as" note once the customer is logged in. */
+  private def accountPrompt(state: StorefrontState): Node =
+    div(
+      display.contents,
+      child <-- state.authSession.distinct.map({
+        case None =>
+          div(
+            cls := "mp-checkout-login",
+            rowBetween,
+            flexWrap        := "wrap",
+            gap             := "10px",
+            padding         := "12px 14px",
+            borderRadius    := "12px",
+            backgroundColor := brandSoft,
+            border          := s"1px solid ${brandBorder}",
+            div(
+              flexDirection.column,
+              gap      := "2px",
+              flexGrow := 1.0,
+              minWidth := "200px",
+              span(
+                fontWeight := "700",
+                fontSize   := "14px",
+                color      := brandDark,
+                child.text <-- state.i18n.t("checkout-login-title")
+              ),
+              span(fontSize := "13px", color := brandDark, child.text <-- state.i18n.t("checkout-login-hint"))
+            ),
+            Button(state.i18n.t("checkout-login-cta"), state.authModalOpen.set(true)).primary.small.icon(Icon.LogIn).ui
+          )
+        case Some(sess) =>
+          div(
+            flexDirection.row,
+            alignItems      := "center",
+            gap             := "8px",
+            padding         := "10px 14px",
+            borderRadius    := "12px",
+            backgroundColor := emeraldSoft,
+            border          := s"1px solid ${emeraldBorder}",
+            span(
+              fontSize   := "13px",
+              fontWeight := "600",
+              color      := emeraldInk,
+              child.text <-- state.i18n.t("checkout-logged-in-as", Map("name" -> sess.displayName))
             )
           )
-      }
-      prevRes <- (
-        state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo)
-      ).either
-      _ <- prevRes match
-        case Right(prev) => previewRef.set(Some(prev)) *> errorRef.set(None)
-        case Left(err)   => errorRef.set(Some(err.message))
-    yield ()
+      })
+    )
 
-  /** Applies the typed promo code. Cart checkouts also persist it on the cart (or remove it when the field is
-    * cleared) so the cart drawer stays in sync; quick checkouts only use it as a per-order override.
-    */
-  def applyPromo(state: StorefrontState): UIO[Unit] =
-    source match
-      case CheckoutSource.FromCart =>
-        for
-          code <- promoOverride.get.map(_.trim)
-          _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
-          _    <- refreshPreview(state)
-        yield ()
-      case _ => refreshPreview(state)
+  // ── Step 2: Delivery ───────────────────────────────────────────────────────
 
-  def submitOrder(state: StorefrontState): UIO[Unit] =
-    for
-      _    <- errorRef.set(None)
-      _    <- submittingRef.set(true)
-      fn   <- fullNameRef.get
-      em   <- emailRef.get
-      ph   <- phoneRef.get
-      biz  <- companyModeRef.get
-      co   <- companyRef.get.map(v => if biz then v else "")
-      ico  <- icoRef.get.map(v => if biz then v else "")
-      dic  <- dicRef.get.map(v => if biz then v else "")
-      bs   <- billStreetRef.get
-      bc   <- billCityRef.get
-      bp   <- billPostalRef.get
-      bk   <- billCountryRef.get
-      delO <- selectedDeliv.get
-      payM <- selectedPay.get
-      pr   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      cust <- state.currentCustomer.current
-      tok  <- state.sessionToken
-      lang <- state.i18n.currentLanguage
+  private def deliveryCard(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): HtmlElement =
+    val field = session.delivery
+    card(
+      state,
+      "checkout-step-delivery",
+      optionsLoading(state, session),
+      div(
+        idAttr := field.id,
+        cls    := "mp-option-grid",
+        role   := "group",
+        aria.label <-- state.i18n.t("checkout-step-delivery"),
+        children <-- session.options.signal
+          .map(_.fold(Nil)(_.deliveryOptions))
+          .split(_.id)((id, _, option) => deliveryOption(state, session, id, option.distinct))
+      ),
+      FieldChrome.foot(field.id, FieldSettings(), field.visibleIssue, None),
+      div(
+        flexDirection.column,
+        gap       := "10px",
+        padding   := "10px 0 0 0",
+        borderTop := s"1px solid ${Palette.edge}",
+        hidden <-- field.raw.map(!_.exists(!_.isPickup)),
+        child <-- session.savedShipping.map({
+          case Nil   => sameShippingBox(state, session)
+          case saved => savedShippingPicker(state, session, saved)
+        }),
+        div(
+          flexDirection.column,
+          gap := "8px",
+          hidden <-- session.sameShipping,
+          span(labelStyle, child.text <-- state.i18n.t("checkout-shipping-title")),
+          session.shipping.ui("shipping", ("Doručovací 5", "Brno", "60200"))
+        )
+      )
+    )
 
-      valErrMsg <- state.i18n.now("checkout-validation-error")
-      icoErrMsg <- state.i18n.now("company-id-invalid-ico")
-      dicErrMsg <- state.i18n.now("company-id-invalid-dic")
-      czech      = CzechBusinessIds.isCzech(bk)
-      companyErr = CheckoutSession.companyError(biz, co, ico, dic, czech).map {
-        case CheckoutSession.CompanyFieldError.Missing    => valErrMsg
-        case CheckoutSession.CompanyFieldError.InvalidIco => icoErrMsg
-        case CheckoutSession.CompanyFieldError.InvalidDic => dicErrMsg
-      }
-
-      validated: Either[String, (OrderCustomerSnapshot, Address, DeliveryOptionChoice)] <-
-        (for
-          fullName <- NonEmptyString(fn.trim).toEither.left.map(_ => valErrMsg)
-          email    <- EmailAddress(em.trim).toEither.left.map(_ => valErrMsg)
-          billAddr <- buildAddress(bs, bc, bp, bk).left.map(_ => valErrMsg)
-          delOpt   <- delO.toRight(valErrMsg)
-          _        <- companyErr.toLeft(())
-        yield (fullName, email, billAddr, delOpt)) match
-          case Left(msg)                                  => ZIO.succeed(Left(msg))
-          case Right((fullName, email, billAddr, delOpt)) =>
-            buildDeliveryChoice(delOpt).map {
-              case Left(_)       => Left(valErrMsg)
-              case Right(choice) =>
-                val snap = OrderCustomerSnapshot(
-                  customerId = cust.map(_.id),
-                  segment = cust
-                    .map(_.segment)
-                    .getOrElse(
-                      if biz then CustomerSegment.Business else CustomerSegment.Individual
-                    ),
-                  fullName = fullName,
-                  email = email,
-                  phone = NonEmptyString(ph.trim).toOption,
-                  companyName = NonEmptyString(co.trim).toOption,
-                  companyRegNo = NonEmptyString(ico.trim).toOption,
-                  vatId = NonEmptyString(dic.trim).toOption,
-                  language = lang
-                )
-                Right((snap, billAddr, choice))
-            }
-
-      _ <- validated match
-        case Left(msg)                       => errorRef.set(Some(msg)) *> collapseDock
-        case Right((snap, billAddr, choice)) =>
-          val cmd = SubmitCheckoutCmd(
-            source = source,
-            customer = snap,
-            billingAddress = billAddr,
-            deliveryChoice = choice,
-            paymentMethod = payM,
-            promoCode = pr,
-            customerNote = nt
-          )
-          (state.client.submitCheckout(tok, cmd)).either.flatMap {
-            case Right(conf) =>
-              for
-                _ <- collapseDock
-                _ <- confirmationRef.set(Some(conf))
-                _ <- state.onOrderPlaced(source)
-              yield ()
-            case Left(err) => errorRef.set(Some(err.message)) *> collapseDock
-          }
-      _ <- submittingRef.set(false)
-    yield ()
-
-/** A delivery address saved on the signed-in account, offered as a one-click choice at checkout. */
-final case class SavedShippingAddress(address: Address, isDefault: Boolean)
-
-/** Which shipping choice the current form state corresponds to. */
-enum ShippingChoice:
-  case SameAsBilling
-  case Saved(index: Int)
-  case Other
-
-object ShippingChoice:
-  /** Derives the active choice from the form: a saved address is active while the shipping fields still match it. */
-  def of(
-      sameShip: Boolean,
-      saved: List[SavedShippingAddress],
-      street: String,
-      city: String,
-      postal: String,
-      country: String
-  ): ShippingChoice =
-    if sameShip then SameAsBilling
-    else
-      def norm(s: String) = s.trim
-      val idx             = saved.indexWhere { s =>
-        val a = s.address
-        norm(street) == a.street.value && norm(city) == a.city.value &&
-        norm(postal) == a.postalCode.value && norm(country).toUpperCase == a.countryCode.value.toUpperCase
-      }
-      if idx >= 0 then Saved(idx) else Other
-
-object CheckoutSession:
-
-  enum CompanyFieldError:
-    case Missing, InvalidIco, InvalidDic
-
-  /** Company-mode checks run before submit (the server enforces the same IČO / DIČ rules). */
-  def companyError(
-      companyMode: Boolean,
-      name: String,
-      ico: String,
-      dic: String,
-      czech: Boolean
-  ): Option[CompanyFieldError] =
-    if !companyMode then None
-    else if name.trim.isEmpty || ico.trim.isEmpty then Some(CompanyFieldError.Missing)
-    else if czech && Ico(ico).isLeft then Some(CompanyFieldError.InvalidIco)
-    else if czech && dic.trim.nonEmpty && CzechBusinessIds.validateDic(dic).isLeft then
-      Some(CompanyFieldError.InvalidDic)
-    else None
-
-  /** The storefront's registry lookup, its errors narrowed to lookup errors. */
-  def registryLookup(state: StorefrontState): CompanyLookup.Lookup = query =>
-    state.sessionToken.flatMap { tok =>
-      state.client.lookupCompany(tok, query).mapError {
-        case StorefrontError.CompanyLookupFailure(err) => err
-        case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
-      }
-    }
-
-  def init(state: StorefrontState, source: CheckoutSource): UIO[CheckoutSession] =
-    for
-      cur            <- state.currency.get
-      tok            <- state.sessionToken
-      initialOptsRes <- (state.client.getCheckoutOptions(tok, source, cur, None)).either
-      initOpts     = initialOptsRes.toOption
-      initDelivOpt = initOpts.flatMap(_.deliveryOptions.find(_.available))
-      initPayOpt   = initOpts
-        .flatMap(_.paymentOptions.find(_.available))
-        .map(_.method)
-        .getOrElse(PaymentMethod.BankTransferQR)
-
-      fullNameRef    <- VarRef.make("")
-      emailRef       <- VarRef.make("")
-      phoneRef       <- VarRef.make("")
-      companyModeRef <- VarRef.make(false)
-      companyRef     <- VarRef.make("")
-      icoRef         <- VarRef.make("")
-      dicRef         <- VarRef.make("")
-      billStreetRef  <- VarRef.make("")
-      billCityRef    <- VarRef.make("")
-      billPostalRef  <- VarRef.make("")
-      billCountryRef <- VarRef.make("CZ")
-      // A registry hit fills the company and its registered seat as the billing address (all still editable).
-      companyLookup = CompanyLookup.Controller.over(
-        icoRef,
-        registryLookup(state),
-        (c: RegisteredCompany) =>
-          for
-            _ <- companyRef.set(c.legalName.value)
-            _ <- dicRef.set(c.vatId.map(_.value).getOrElse(""))
-            _ <- ZIO.foreachDiscard(c.address.toList) { a =>
-              ((billStreetRef
-                .set(a.street.value) *> billCityRef.set(a.city.value)) *> billPostalRef.set(
-                a.postalCode.value
-              )) *> billCountryRef.set(a.countryCode.value)
-            }
-          yield ()
+  private def optionsLoading(state: StorefrontState, session: CheckoutSession): Mod[HtmlElement] =
+    child.maybe <-- session.options
+      .mapDistinct(_.isEmpty)
+      .map(
+        Option.when(_)(span(mutedText, child.text <-- state.i18n.t("checkout-options-loading")))
       )
 
-      sameShipRef    <- VarRef.make(true)
-      shipStreetRef  <- VarRef.make("")
-      shipCityRef    <- VarRef.make("")
-      shipPostalRef  <- VarRef.make("")
-      shipCountryRef <- VarRef.make("CZ")
-      savedShipRef   <- VarRef.make[List[SavedShippingAddress]](Nil)
+  /** A selectable card. It stays mounted while its content is re-priced, so it keeps the keyboard focus. */
+  private def optionCard(active: Signal[Boolean], extraClass: String, onPick: => UIO[Unit])(
+      content: Mod[HtmlElement]*
+  ): HtmlElement =
+    button(
+      typ := "button",
+      cls <-- active.map(on => s"${if on then "mp-option-card-active" else "mp-option-card"} $extraClass".trim),
+      attr("aria-pressed") <-- active.map(_.toString),
+      onClick.run(onPick),
+      content
+    )
 
-      optionsRef    <- VarRef.make[Option[CheckoutOptionsView]](initOpts)
-      selectedDeliv <- VarRef.make[Option[DeliveryOptionQuote]](initDelivOpt)
-      selectedPay   <- VarRef.make[PaymentMethod](initPayOpt)
-      cartPromo     <- source match
-        case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
-        case _                       => ZIO.succeed("")
-      promoOverride   <- VarRef.make(cartPromo)
-      noteRef         <- VarRef.make("")
-      previewRef      <- VarRef.make[Option[CheckoutPreview]](None)
-      errorRef        <- VarRef.make[Option[String]](None)
-      submittingRef   <- VarRef.make(false)
-      confirmationRef <- VarRef.make[Option[CheckoutConfirmation]](None)
-      dockExpanded    <- VarRef.make(false)
+  private val optionTitle: Mod[HtmlElement] = Seq(fontWeight := "700", fontSize := "14px", color := ink)
 
-      session = new CheckoutSession(
-        source,
-        fullNameRef,
-        emailRef,
-        phoneRef,
-        companyModeRef,
-        companyLookup,
-        companyRef,
-        icoRef,
-        dicRef,
-        billStreetRef,
-        billCityRef,
-        billPostalRef,
-        billCountryRef,
-        sameShipRef,
-        shipStreetRef,
-        shipCityRef,
-        shipPostalRef,
-        shipCountryRef,
-        savedShipRef,
-        optionsRef,
-        selectedDeliv,
-        selectedPay,
-        promoOverride,
-        noteRef,
-        previewRef,
-        errorRef,
-        submittingRef,
-        confirmationRef,
-        dockExpanded
-      )
-      _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(ZIO.unit)
-      _ <- session.refreshPreview(state)
-    yield session
+  private def unavailable(reason: Signal[Option[String]]): Mod[HtmlElement] =
+    child.maybe <-- reason.map(_.map(text => div(fontSize := "12px", color := roseInk, text)))
 
-/** Pure Checkout & Order Confirmation UI rendering a `CheckoutSession`. */
-object CheckoutView:
+  private def deliveryOption(
+      state: StorefrontState,
+      session: CheckoutSession,
+      id: DeliveryOptionId,
+      option: Signal[DeliveryOptionQuote]
+  ): HtmlElement =
+    val lang = state.i18n.language.signal
+    optionCard(
+      session.delivery.raw.mapDistinct(_.exists(_.id == id)),
+      "",
+      option.current.flatMap(quote => session.delivery.set(Some(quote))) *> session.refreshPreview(state)
+    )(
+      disabled <-- option.map(!_.available),
+      div(
+        rowBetween,
+        span(optionTitle, child.text <-- option.combineWithFn(lang)(_.name(_))),
+        child <-- option.combineWithFn(lang)((quote, language) =>
+          if quote.freeShippingApplied || quote.feeGross.value == BigDecimal(0) then
+            reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
+          else badge(formatMoney(quote.feeGross, quote.currency, language), BadgeTone.Neutral)
+        )
+      ),
+      div(smallText, child.text <-- option.combineWithFn(lang)(_.description(_))),
+      unavailable(option.map(_.unavailableReason))
+    )
+
+  private def sameShippingBox(state: StorefrontState, session: CheckoutSession): HtmlElement =
+    label(
+      flexDirection.row,
+      alignItems := "center",
+      gap        := "8px",
+      cursor     := "pointer",
+      input(
+        idAttr := "checkout-same-shipping",
+        typ    := "checkbox",
+        checked <-- session.sameShipping.signal,
+        onChange.mapToChecked --> session.sameShipping.writer
+      ),
+      span(fontSize := "13px", color := inkSecondary, child.text <-- state.i18n.t("checkout-same-shipping"))
+    )
 
   /** One-click picker over the account's saved delivery addresses, plus "same as billing" and "different address". */
   private def savedShippingPicker(
       state: StorefrontState,
       session: CheckoutSession,
-      saved: List[SavedShippingAddress],
-      sameShip: Boolean
-  ): Node =
-    val fields =
-      session.shipStreetRef
-        .combineLatest(session.shipCityRef)
-        .combineLatest(session.shipPostalRef)
-        .combineLatest(session.shipCountryRef)
+      saved: List[SavedShippingAddress]
+  ): HtmlElement =
+    val to     = session.shipping
+    val choice = session.sameShipping.signal
+      .combineWithFn(to.street.raw.signal, to.city.raw.signal, to.postalCode.raw.signal, to.country.raw.signal)(
+        ShippingChoice.of(_, saved, _, _, _, _)
+      )
+      .distinct
+    def pick(option: ShippingChoice, onPick: UIO[Unit])(title: Mod[HtmlElement], desc: Mod[HtmlElement]) =
+      optionCard(choice.map(_ == option), "mp-ship-choice", onPick *> session.refreshPreview(state))(
+        title,
+        div(smallText, desc)
+      )
     div(
       flexDirection.column,
       gap := "8px",
       span(labelStyle, child.text <-- state.i18n.t("checkout-ship-to")),
-      child <-- fields.map({ case (((street, city), postal), country) =>
-        val choice     = ShippingChoice.of(sameShip, saved, street, city, postal, country)
-        val titleStyle = Seq(fontWeight := "700", fontSize := "14px", color := ink)
-        def card(active: Boolean, onPick: UIO[Unit], title: Node, desc: Node) =
-          button(
-            cls := (if active then "mp-option-card-active mp-ship-choice" else "mp-option-card mp-ship-choice"),
-            onClick.run(onPick *> session.refreshPreview(state)),
-            title,
-            desc
-          )
-        val billingCard = card(
-          choice == ShippingChoice.SameAsBilling,
-          session.sameShipRef.set(true),
-          span(titleStyle, child.text <-- state.i18n.t("checkout-ship-same-billing")),
-          div(smallText, child.text <-- state.i18n.t("checkout-ship-same-billing-desc"))
-        )
-        val savedCards = saved.zipWithIndex.map { case (s, idx) =>
-          card(
-            choice == ShippingChoice.Saved(idx),
-            session.selectSavedShipping(s.address),
+      div(
+        cls := "mp-option-grid",
+        pick(ShippingChoice.SameAsBilling, session.sameShipping.set(true))(
+          span(optionTitle, child.text <-- state.i18n.t("checkout-ship-same-billing")),
+          child.text <-- state.i18n.t("checkout-ship-same-billing-desc")
+        ),
+        saved.zipWithIndex.map { case (SavedShippingAddress(address, isDefault), index) =>
+          pick(ShippingChoice.Saved(index), session.selectSavedShipping(address))(
             div(
               rowBetween,
-              span(titleStyle, s.address.street.value),
-              if s.isDefault then reactiveBadge(state.i18n.t("account-default-badge"), BadgeTone.Emerald) else emptyNode
+              span(optionTitle, address.street.value),
+              if isDefault then reactiveBadge(state.i18n.t("account-default-badge"), BadgeTone.Emerald) else emptyNode
             ),
-            div(smallText, s"${s.address.postalCode.value} ${s.address.city.value}, ${s.address.countryCode.value}")
+            s"${address.postalCode.value} ${address.city.value}, ${address.countryCode.value}"
           )
-        }
-        val newCard = card(
-          choice == ShippingChoice.Other,
-          session.selectNewShipping,
-          span(titleStyle, child.text <-- state.i18n.t("checkout-ship-new")),
-          div(smallText, child.text <-- state.i18n.t("checkout-ship-new-desc"))
+        },
+        pick(ShippingChoice.Other, session.selectNewShipping)(
+          span(optionTitle, child.text <-- state.i18n.t("checkout-ship-new")),
+          child.text <-- state.i18n.t("checkout-ship-new-desc")
         )
-        val cards: Seq[Node] =
-          (billingCard :: savedCards ::: List(newCard)).map(c => c: Node)
-        div(cls := "mp-option-grid", cards)
-      })
+      )
     )
 
-  def render(state: StorefrontState, session: CheckoutSession): Node =
-    val combined =
-      session.confirmationRef
-        .combineLatest(session.optionsRef)
-        .combineLatest(session.selectedDeliv)
-        .combineLatest(session.selectedPay)
-        .combineLatest(session.previewRef)
-        .combineLatest(session.errorRef)
-        .combineLatest(session.submittingRef)
-        .combineLatest(session.sameShipRef)
-        .combineLatest(state.i18n.language)
+  // ── Step 3: Payment ────────────────────────────────────────────────────────
 
+  private def paymentCard(state: StorefrontState, session: CheckoutSession): HtmlElement =
+    card(
+      state,
+      "checkout-step-payment",
+      optionsLoading(state, session),
+      div(
+        cls  := "mp-option-grid",
+        role := "group",
+        aria.label <-- state.i18n.t("checkout-step-payment"),
+        children <-- session.options.signal
+          .map(_.fold(Nil)(_.paymentOptions))
+          .split(_.method)((method, _, option) => paymentOption(state, session, method, option.distinct))
+      )
+    )
+
+  private def paymentOption(
+      state: StorefrontState,
+      session: CheckoutSession,
+      method: PaymentMethod,
+      option: Signal[PaymentOption]
+  ): HtmlElement =
+    val key = method match
+      case PaymentMethod.BankTransferQR   => "checkout-pay-qr"
+      case PaymentMethod.Card             => "checkout-pay-card"
+      case PaymentMethod.InvoiceOnAccount => "checkout-pay-invoice"
+    val dueDays = option.combineWithFn(session.options.signal)((payment, all) =>
+      Option
+        .when(method == PaymentMethod.InvoiceOnAccount && payment.available)(all.flatMap(_.prefill.invoiceDueDays))
+        .flatten
+    )
+    optionCard(session.payment.mapDistinct(_ == method), "", session.payment.set(method))(
+      disabled <-- option.map(!_.available),
+      div(
+        rowBetween,
+        span(optionTitle, child.text <-- state.i18n.t(key)),
+        child.maybe <-- dueDays.distinct.map(
+          _.map(days => reactiveBadge(state.i18n.t("checkout-pay-due", Map("days" -> days)), BadgeTone.Emerald))
+        )
+      ),
+      div(smallText, child.text <-- state.i18n.t(s"$key-desc")),
+      unavailable(option.map(_.unavailableReason))
+    )
+
+  // ── Step 4: Promo Override & Order Note ────────────────────────────────────
+
+  private def promoAndNoteCard(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): HtmlElement =
+    card(
+      state,
+      "checkout-step-note",
+      div(
+        cls := "mp-promo-row",
+        TextField(session.promo)
+          .label(state.i18n.t("cart-promo-label"))
+          .placeholder(state.i18n.t("cart-promo-placeholder"))
+          .autoComplete("off")
+          .clearable
+          .onEnter(session.applyPromo(state))
+          .ui,
+        Button(state.i18n.t("cart-promo-apply"), session.applyPromo(state)).ui
+      ),
+      TextArea(session.note)
+        .label(state.i18n.t("checkout-note-label"))
+        .placeholder(state.i18n.t("checkout-note-placeholder"))
+        .ui
+    )
+
+  // ── Order Summary ──────────────────────────────────────────────────────────
+
+  private def orderSummary(state: StorefrontState, session: CheckoutSession): Node =
     div(
       display.contents,
-      child <-- combined.map({
-        case ((((((((confOpt, optsOpt), delOpt), payMethod), prevOpt), errOpt), submitting), sameShip), lang) =>
-          confOpt match
-            case Some(confirmation) =>
-              renderConfirmation(state, confirmation, lang)
-            case None =>
-              val isQuick = session.source match
-                case _: CheckoutSource.QuickSingleLine => true
-                case _                                 => false
-
-              div(
-                flexDirection.column,
-                gap   := "20px",
-                width := "100%",
-                div(
-                  rowBetween,
-                  h1(
-                    margin     := "0",
-                    fontSize   := "26px",
-                    fontWeight := "800",
-                    color      := ink,
-                    child.text <-- state.i18n.t("checkout-title")
-                  ),
-                  button(
-                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                    onClick.run(state.openCatalog),
-                    "← ",
-                    child.text <-- state.i18n.t("checkout-back-catalog")
-                  )
-                ),
-                if isQuick then
-                  div(
-                    padding         := "12px 14px",
-                    borderRadius    := "12px",
-                    backgroundColor := brandSoft,
-                    border          := s"1px solid ${brandBorder}",
-                    color           := brandDark,
-                    fontSize        := "13px",
-                    fontWeight      := "600",
-                    child.text <-- state.i18n.t("checkout-quick-banner")
-                  )
-                else emptyNode,
-                errOpt.map(msg => alertBanner(BadgeTone.Rose, span("Error"), List(msg))).getOrElse(emptyNode),
-
-                div(
-                  cls := "mp-split-layout", // Left form steps
-                  div(
-                    cls := "mp-split-main", // Step 1: Contact & Billing
-                    div(
-                      cls := "mp-card",
-                      h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-step-contact")),
-                      accountPrompt(state),
-                      buyerBlock(state, session),
-                      div(
-                        cls := "mp-field-row",
-                        textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
-                        div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("checkout-email")),
-                          input(
-                            typ := "email",
-                            cls := "mp-input",
-                            value <-- session.emailRef.signal,
-                            onInput.mapToValue --> session.emailRef.writer,
-                            placeholder := "jan@example.com"
-                          )
-                        ),
-                        div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("checkout-phone")),
-                          input(
-                            typ := "tel",
-                            cls := "mp-input",
-                            value <-- session.phoneRef.signal,
-                            onInput.mapToValue --> session.phoneRef.writer,
-                            placeholder := "+420 601 234 567"
-                          )
-                        )
-                      ),
-                      div(
-                        cls := "mp-field-row",
-                        textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
-                        textField(state.i18n.t("checkout-city"), session.billCityRef, "Praha"),
-                        textField(state.i18n.t("checkout-postal"), session.billPostalRef, "11000"),
-                        textField(state.i18n.t("checkout-country"), session.billCountryRef, "CZ")
-                      )
-                    ),
-
-                    // Step 2: Delivery Method
-                    div(
-                      cls := "mp-card",
-                      h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-step-delivery")),
-                      optsOpt match
-                        case None       => span(mutedText, "Loading delivery options...")
-                        case Some(opts) =>
-                          div(
-                            cls := "mp-option-grid",
-                            opts.deliveryOptions.map { dOpt =>
-                              val isSel = delOpt.exists(_.id == dOpt.id)
-                              button(
-                                cls      := (if isSel then "mp-option-card-active" else "mp-option-card"),
-                                disabled := !dOpt.available,
-                                onClick.run(session.selectedDeliv.set(Some(dOpt)) *> session.refreshPreview(state)),
-                                div(
-                                  rowBetween,
-                                  span(fontWeight := "700", fontSize := "14px", color := ink, dOpt.name(lang)),
-                                  if dOpt.freeShippingApplied || dOpt.feeGross.value == BigDecimal(0) then
-                                    reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
-                                  else badge(formatMoney(dOpt.feeGross, dOpt.currency, lang), BadgeTone.Neutral)
-                                ),
-                                div(smallText, dOpt.description(lang)),
-                                dOpt.unavailableReason
-                                  .map(r => div(fontSize := "12px", color := roseInk, r))
-                                  .getOrElse(emptyNode)
-                              )
-                            }
-                          ),
-                      if delOpt.exists(!_.isPickup) then
-                        div(
-                          flexDirection.column,
-                          gap       := "10px",
-                          padding   := "10px 0 0 0",
-                          borderTop := s"1px solid ${Palette.edge}",
-                          child <-- session.savedShipRef.map({ saved =>
-                            if saved.isEmpty then
-                              div(
-                                flexDirection.row,
-                                alignItems := "center",
-                                gap        := "8px",
-                                input(
-                                  typ := "checkbox",
-                                  checked <-- session.sameShipRef.signal,
-                                  onChange.mapToChecked --> session.sameShipRef.writer
-                                ),
-                                span(
-                                  fontSize := "13px",
-                                  color    := inkSecondary,
-                                  child.text <-- state.i18n.t("checkout-same-shipping")
-                                )
-                              )
-                            else savedShippingPicker(state, session, saved, sameShip)
-                          }),
-                          if !sameShip then
-                            div(
-                              flexDirection.column,
-                              gap := "8px",
-                              span(labelStyle, child.text <-- state.i18n.t("checkout-shipping-title")),
-                              div(
-                                cls := "mp-field-row",
-                                textField(state.i18n.t("checkout-street"), session.shipStreetRef, "Doručovací 5"),
-                                textField(state.i18n.t("checkout-city"), session.shipCityRef, "Brno"),
-                                textField(state.i18n.t("checkout-postal"), session.shipPostalRef, "60200"),
-                                textField(state.i18n.t("checkout-country"), session.shipCountryRef, "CZ")
-                              )
-                            )
-                          else emptyNode
-                        )
-                      else emptyNode
-                    ),
-
-                    // Step 3: Payment Method
-                    div(
-                      cls := "mp-card",
-                      h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-step-payment")),
-                      optsOpt match
-                        case None       => span(mutedText, "Loading payment options...")
-                        case Some(opts) =>
-                          div(
-                            cls := "mp-option-grid",
-                            opts.paymentOptions.map { pOpt =>
-                              val isSel               = payMethod == pOpt.method
-                              val (titleKey, descKey) = pOpt.method match
-                                case PaymentMethod.BankTransferQR   => ("checkout-pay-qr", "checkout-pay-qr-desc")
-                                case PaymentMethod.Card             => ("checkout-pay-card", "checkout-pay-card-desc")
-                                case PaymentMethod.InvoiceOnAccount =>
-                                  ("checkout-pay-invoice", "checkout-pay-invoice-desc")
-                              button(
-                                cls      := (if isSel then "mp-option-card-active" else "mp-option-card"),
-                                disabled := !pOpt.available,
-                                onClick.run(session.selectedPay.set(pOpt.method)),
-                                div(
-                                  rowBetween,
-                                  span(
-                                    fontWeight := "700",
-                                    fontSize   := "14px",
-                                    color      := ink,
-                                    child.text <-- state.i18n.t(titleKey)
-                                  ),
-                                  if pOpt.method == PaymentMethod.InvoiceOnAccount && pOpt.available then
-                                    opts.prefill.invoiceDueDays
-                                      .map(d => badge(s"Net $d", BadgeTone.Emerald))
-                                      .getOrElse(emptyNode)
-                                  else emptyNode
-                                ),
-                                div(smallText, child.text <-- state.i18n.t(descKey)),
-                                pOpt.unavailableReason
-                                  .map(r => div(fontSize := "12px", color := roseInk, r))
-                                  .getOrElse(emptyNode)
-                              )
-                            }
-                          )
-                    ),
-
-                    // Step 4: Promo Override & Order Note
-                    div(
-                      cls := "mp-card",
-                      h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-step-note")),
-                      div(
-                        flexDirection.row,
-                        gap        := "8px",
-                        alignItems := "flex-end",
-                        div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("cart-promo-label")),
-                          input(
-                            cls := "mp-input",
-                            value <-- session.promoOverride.signal,
-                            onInput.mapToValue --> session.promoOverride.writer,
-                            placeholder := "SAVE10, FREESHIP..."
-                          )
-                        ),
-                        button(
-                          cls := "mp-btn mp-btn-secondary",
-                          onClick.run(session.applyPromo(state)),
-                          child.text <-- state.i18n.t("cart-promo-apply")
-                        )
-                      ),
-                      div(
-                        cls := "mp-field",
-                        textArea(
-                          cls := "mp-input",
-                          value <-- session.noteRef.signal,
-                          onInput.mapToValue --> session.noteRef.writer,
-                          placeholder := "Delivery instructions or PO reference...",
-                          minHeight   := "76px"
-                        )
-                      )
-                    )
-                  ),
-
-                  // Right Summary Sidebar (desktop; hidden <= 960px where the sticky bottom dock takes over)
-                  div(
-                    cls := "mp-split-aside mp-dock-aside",
-                    div(
-                      cls := "mp-card",
-                      h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-summary-title")),
-                      renderOrderSummary(state, session, prevOpt, lang),
-                      prevOpt match
-                        case Some(_) =>
-                          button(
-                            cls      := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
-                            disabled := submitting,
-                            onClick.run(session.submitOrder(state)),
-                            child.text <-- (if submitting then state.i18n.t("checkout-placing")
-                                            else state.i18n.t("checkout-place-order"))
-                          )
-                        case None => emptyNode
-                    )
-                  )
-                ),
-
-                // Mobile / tablet: sticky bottom checkout dock (hidden on desktop)
-                renderCheckoutDock(state, session, prevOpt, errOpt, submitting, lang)
-              )
-      })
+      child <-- session.preview.signal.combineWithFn(state.i18n.language.signal)(
+        renderOrderSummary(state, session, _, _)
+      )
     )
 
   private def renderOrderSummary(
@@ -882,77 +548,65 @@ object CheckoutView:
   // expands into a sheet with the full order summary. Any validation error is echoed right above
   // the bar so tapping Place Order mid-form gives immediate feedback without scrolling up.
 
-  private def renderCheckoutDock(
-      state: StorefrontState,
-      session: CheckoutSession,
-      prevOpt: Option[CheckoutPreview],
-      errOpt: Option[String],
-      submitting: Boolean,
-      lang: Language
-  ): Node =
+  private def renderCheckoutDock(state: StorefrontState, session: CheckoutSession)(using AppI18n[Language]): Node =
+    val expanded = session.dockExpanded.signal
     div(
       display.contents,
-      child <-- session.dockExpanded.map({ expanded =>
-        div(
-          display.contents,
-          if expanded then div(cls := "mp-dock-backdrop", aria.hidden := true, onClick.run(session.collapseDock))
-          else emptyNode,
-          div(
-            cls        := (if expanded then "mp-dock mp-dock-open" else "mp-dock"),
-            role       := "region",
-            aria.label := (if lang == Language.Cs then "Shrnutí objednávky" else "Order Summary"),
-            if expanded then
-              div(
-                cls := "mp-dock-sheet",
-                div(cls := "mp-dock-grabber"),
-                div(
-                  rowBetween,
-                  gap := "10px",
-                  h2(
-                    sectionTitle,
-                    margin   := "0",
-                    fontSize := "16px",
-                    child.text <-- state.i18n.t("checkout-summary-title")
-                  ),
-                  button(
-                    cls        := "mp-icon-btn mp-icon-btn-sm",
-                    aria.label := (if lang == Language.Cs then "Zavřít" else "Close"),
-                    onClick.run(session.collapseDock),
-                    Icons(Icons.Icon.Close, 16)
-                  )
-                ),
-                renderOrderSummary(state, session, prevOpt, lang)
-              )
-            else emptyNode,
-            errOpt
-              .map { msg =>
-                div(cls := "mp-dock-error", role := "alert", Icons(Icons.Icon.AlertTriangle, 15), span(msg))
-              }
-              .getOrElse(emptyNode),
+      child.maybe <-- expanded.map(
+        Option.when(_)(div(cls := "mp-dock-backdrop", aria.hidden := true, onClick.run(session.collapseDock)))
+      ),
+      div(
+        cls := "mp-dock",
+        cls("mp-dock-open") <-- expanded,
+        role := "region",
+        aria.label <-- state.i18n.t("checkout-summary-title"),
+        child.maybe <-- expanded.map(
+          Option.when(_)(
             div(
-              cls := "mp-dock-bar",
-              button(
-                cls           := "mp-dock-toggle",
-                aria.expanded := expanded,
-                aria.label    := (if lang == Language.Cs then "Zobrazit shrnutí objednávky" else "Show order summary"),
-                onClick.run(session.toggleDock),
-                renderDockTotal(state, prevOpt, lang),
-                span(
-                  cls := "mp-dock-chevron",
-                  Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)
-                )
+              cls := "mp-dock-sheet",
+              div(cls := "mp-dock-grabber"),
+              div(
+                rowBetween,
+                gap := "10px",
+                h2(
+                  sectionTitle,
+                  margin   := "0",
+                  fontSize := "16px",
+                  child.text <-- state.i18n.t("checkout-summary-title")
+                ),
+                Button.close(session.collapseDock).small.ui
               ),
-              button(
-                cls      := "mp-btn mp-btn-primary mp-dock-cta",
-                disabled := (submitting || prevOpt.isEmpty),
-                onClick.run(session.submitOrder(state)),
-                child.text <-- (if submitting then state.i18n.t("checkout-placing")
-                                else state.i18n.t("checkout-place-order"))
-              )
+              orderSummary(state, session)
             )
           )
+        ),
+        // Announced by the banner on top of the page.
+        child.maybe <-- session.issue.map(
+          _.map(issue =>
+            div(
+              cls := "mp-dock-error",
+              Icons(Icon.AlertTriangle, 15),
+              span(child.text <-- FieldIssue.text(issue))
+            )
+          )
+        ),
+        div(
+          cls := "mp-dock-bar",
+          button(
+            typ := "button",
+            cls := "mp-dock-toggle",
+            attr("aria-expanded") <-- expanded.map(_.toString),
+            aria.label <-- state.i18n.t("checkout-dock-toggle"),
+            onClick.run(session.toggleDock),
+            child <-- session.preview.signal.combineWithFn(state.i18n.language.signal)(renderDockTotal(state, _, _)),
+            span(
+              cls := "mp-dock-chevron",
+              child <-- expanded.map(open => Icons(if open then Icon.ChevronDown else Icon.ChevronUp, 18))
+            )
+          ),
+          placeOrderButton(state, session).mods(cls := "mp-dock-cta").ui
         )
-      })
+      )
     )
 
   private def renderDockTotal(state: StorefrontState, prevOpt: Option[CheckoutPreview], lang: Language): Node =
@@ -998,6 +652,8 @@ object CheckoutView:
             )
           )
     )
+
+  // ── Confirmation ───────────────────────────────────────────────────────────
 
   private def renderConfirmation(
       state: StorefrontState,
@@ -1146,25 +802,13 @@ object CheckoutView:
           gap       := "10px",
           padding   := "12px 0 0 0",
           borderTop := s"1px solid ${Palette.edge}",
-          button(
-            cls := "mp-btn mp-btn-primary",
-            onClick.run(state.openBuilder()),
-            child.text <-- state.i18n.t("confirm-btn-new")
-          ),
+          Button(state.i18n.t("confirm-btn-new"), state.openBuilder()).primary.ui,
           // A guest follows the order through its own page (the link e-mailed with it), customers in their account.
           conf.order.accessKey match
             case Some(key) =>
-              button(
-                cls := "mp-btn mp-btn-secondary",
-                onClick.run(state.navigate(AppRoute.OrderLink(key))),
-                child.text <-- state.i18n.t("confirm-btn-order-link")
-              )
+              Button(state.i18n.t("confirm-btn-order-link"), state.navigate(AppRoute.OrderLink(key))).ui
             case None =>
-              button(
-                cls := "mp-btn mp-btn-secondary",
-                onClick.run(state.openAccount),
-                child.text <-- state.i18n.t("confirm-btn-orders")
-              )
+              Button(state.i18n.t("confirm-btn-orders"), state.openAccount).ui
         ),
         if conf.order.accessKey.isDefined then
           p(mutedText, margin := "0", child.text <-- state.i18n.t("confirm-order-link-note"))
@@ -1173,113 +817,6 @@ object CheckoutView:
       conf.order.accessKey match
         case Some(key) => OrderLinkView.linkToAccountCard(state, key)
         case None      => emptyNode
-    )
-
-  /** Sign-in call-to-action for guests; a "signed in as" note once the customer is logged in. */
-  private def accountPrompt(state: StorefrontState): Node =
-    div(
-      display.contents,
-      child <-- state.authSession.map({
-        case None =>
-          div(
-            cls := "mp-checkout-login",
-            rowBetween,
-            flexWrap        := "wrap",
-            gap             := "10px",
-            padding         := "12px 14px",
-            borderRadius    := "12px",
-            backgroundColor := brandSoft,
-            border          := s"1px solid ${brandBorder}",
-            div(
-              flexDirection.column,
-              gap      := "2px",
-              flexGrow := 1.0,
-              minWidth := "200px",
-              span(
-                fontWeight := "700",
-                fontSize   := "14px",
-                color      := brandDark,
-                child.text <-- state.i18n.t("checkout-login-title")
-              ),
-              span(fontSize := "13px", color := brandDark, child.text <-- state.i18n.t("checkout-login-hint"))
-            ),
-            button(
-              cls := "mp-btn mp-btn-primary mp-btn-sm",
-              onClick.run(state.authModalOpen.set(true)),
-              Icons(Icons.Icon.LogIn, 15),
-              span(child.text <-- state.i18n.t("checkout-login-cta"))
-            )
-          )
-        case Some(sess) =>
-          div(
-            flexDirection.row,
-            alignItems      := "center",
-            gap             := "8px",
-            padding         := "10px 14px",
-            borderRadius    := "12px",
-            backgroundColor := emeraldSoft,
-            border          := s"1px solid ${emeraldBorder}",
-            span(
-              fontSize   := "13px",
-              fontWeight := "600",
-              color      := emeraldInk,
-              child.text <-- state.i18n.t("checkout-logged-in-as", Map("name" -> sess.displayName))
-            )
-          )
-      })
-    )
-
-  /** "Buying as" switch; in company mode the IČO comes first and fills the rest from ARES. */
-  private def buyerBlock(state: StorefrontState, session: CheckoutSession): Node =
-    div(
-      display.contents,
-      child <-- session.companyModeRef.map({ biz =>
-        div(
-          flexDirection.column,
-          gap := "12px",
-          div(
-            flexDirection.column,
-            gap := "6px",
-            label(labelStyle, child.text <-- state.i18n.t("checkout-buyer-type")),
-            Controls.segmented[Boolean](
-              options = List(
-                false -> span(child.text <-- state.i18n.t("checkout-buyer-person")),
-                true  -> span(child.text <-- state.i18n.t("checkout-buyer-company"))
-              ),
-              current = biz,
-              onSelect = v => session.companyModeRef.set(v),
-              ariaLabel = "Buyer type"
-            )
-          ),
-          if !biz then emptyNode
-          else
-            div(
-              cls := "mp-checkout-company",
-              flexDirection.column,
-              gap := "10px",
-              span(smallText, child.text <-- state.i18n.t("checkout-buyer-company-hint")),
-              CompanyLookup.field(
-                state.i18n,
-                session.companyLookup,
-                span(child.text <-- state.i18n.t("checkout-ico")),
-                placeholder = "27074358",
-                required = true
-              ),
-              div(
-                cls := "mp-field-row",
-                textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ27074358")
-              )
-            )
-        )
-      })
-    )
-
-  private def textField(lbl: Signal[String], ref: VarRef[String], ph: String): Node =
-    div(
-      cls := "mp-field",
-      label(labelStyle, child.text <-- lbl),
-      input(cls := "mp-input", value <-- ref.signal, onInput.mapToValue --> ref.writer, placeholder := ph)
     )
 
   private def kvRow(lbl: Signal[String], valueText: String): Node =

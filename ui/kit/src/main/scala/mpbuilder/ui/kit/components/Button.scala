@@ -3,6 +3,7 @@ package mpbuilder.ui.kit.components
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Button as _, *}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.reactive.*
 import zio.*
 
@@ -111,6 +112,10 @@ object Button:
   /** A square button showing only an icon, named `ariaLabel`. Borderless unless a variant is set. */
   def icon(icon: Icon, ariaLabel: Text, onClick: => UIO[Unit]): Button =
     new Button(None, Some(() => onClick), Variant.Ghost, leading = Some(icon), name = Some(Live.signal(ariaLabel)))
+
+  /** The × of a dialog, drawer or panel, named "Close" in the current language. */
+  def close(onClick: => UIO[Unit])(using i18n: AppI18n[?]): Button =
+    icon(Icon.Close, i18n.locale.map(KitLabels.of(_).close), onClick)
 
 /** Buttons joined into one strip. */
 object ButtonGroup:

@@ -1,7 +1,7 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -9,7 +9,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -84,8 +84,14 @@ object StorefrontApp:
       // Main Content
       mainTag(
         cls := "mp-container mp-main",
-        child <-- state.route
-          .combineLatest(state.checkoutSession)
+        // The open checkout matters only on its own page: elsewhere a change of it must not remount the page.
+        child <-- state.route.signal
+          .combineWithFn(state.checkoutSession.signal)((route, open) =>
+            route match
+              case _: AppRoute.Checkout => (route, open)
+              case _                    => (route, None)
+          )
+          .distinct
           .map({ case (currentRoute, checkoutOpt) =>
             currentRoute match
               case AppRoute.Catalog              => catalogUI
@@ -167,6 +173,7 @@ object StorefrontApp:
 
     def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => UIO[Unit]): Node =
       button(
+        typ          := "button",
         cls          := (if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
         aria.current := (if active then "page" else "false"),
         onClick.run(action),
@@ -181,6 +188,7 @@ object StorefrontApp:
       div(
         cls := "mp-header-inner", // Brand
         button(
+          typ        := "button",
           cls        := "mp-btn mp-btn-ghost",
           padding    := "4px 8px 4px 4px",
           gap        := "10px",
@@ -252,6 +260,7 @@ object StorefrontApp:
               sessOpt match
                 case Some(sess) =>
                   button(
+                    typ          := "button",
                     cls          := "mp-btn mp-btn-secondary mp-btn-sm",
                     padding      := "3px 10px 3px 3px",
                     gap          := "8px",
@@ -270,16 +279,12 @@ object StorefrontApp:
                       case None    => emptyNode
                   )
                 case None =>
-                  button(
-                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                    onClick.run(state.authModalOpen.set(true)),
-                    Icons(Icon.LogIn, 15),
-                    span(cls := "mp-nav-label", child.text <-- state.i18n.t("nav-sign-in"))
-                  )
+                  Button(state.i18n.t("nav-sign-in"), state.authModalOpen.set(true)).small.icon(Icon.LogIn).ui
             ),
 
             // Cart
             button(
+              typ        := "button",
               cls        := "mp-btn mp-btn-primary mp-btn-sm",
               padding    := "7px 12px",
               aria.label := (if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)"),
@@ -314,6 +319,7 @@ object StorefrontApp:
   ): Node =
     def item(icon: Icon, labelNode: Node, action: => UIO[Unit]): Node =
       button(
+        typ            := "button",
         cls            := "mp-btn mp-btn-ghost",
         justifyContent := "flex-start",
         width          := "100%",
@@ -349,13 +355,12 @@ object StorefrontApp:
                       )
                     )
                   case None =>
-                    button(
-                      cls   := "mp-btn mp-btn-primary",
-                      width := "100%",
-                      onClick.run(state.mobileMenuOpen.set(false) *> state.authModalOpen.set(true)),
-                      Icons(Icon.LogIn, 16),
-                      span(child.text <-- state.i18n.t("nav-sign-in"))
-                    ),
+                    Button(
+                      state.i18n.t("nav-sign-in"),
+                      state.mobileMenuOpen.set(false) *> state.authModalOpen.set(true)
+                    ).primary.fullWidth
+                      .icon(Icon.LogIn)
+                      .ui,
                 navTag(
                   flexDirection.column,
                   gap := "2px",
