@@ -17,6 +17,7 @@ import mpbuilder.ui.kit.components.{
   TabBar,
   ToastState
 }
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.kit.reactive.*
 import zio.*
 
@@ -250,9 +251,10 @@ object ComponentsSection extends CatalogSection:
     val state = DataTable.makeState[Int](pageSize = 5)
     Demo(
       "components-table",
-      """DataTable.render("catalog.products", rows, _.id, columns, state, "Search…",
+      """DataTable.render("catalog.products", rows.signal, _.id, columns, state, i18n.t("search"),
         |  (row, query) => row.name.toLowerCase.contains(query),
-        |  filterGroups = groups, renderDetail = Some(row => detail(row)), locale = locale)""",
+        |  filterGroups = groups, renderDetail = Some((id, row) => detail(row)))
+        |// mounts once: columns and filters are signals, the search box stays while rows come and go""",
       Some(
         state.signal.map(s =>
           s"search=\"${s.search}\"  sort=${s.sort.fold("-")(o => o.columnId)}  selected=${s.selectedKey.fold("-")(_.toString)}"
@@ -260,51 +262,59 @@ object ComponentsSection extends CatalogSection:
       ),
       Some("components-table-note")
     )(
-      child <-- i18n.locale.map { locale =>
-        def text(key: String): String = i18n.lookup(locale, key)
-        DataTable.render[Product, Int](
-          tableId = "catalog.products",
-          rows = Samples.products,
-          rowKey = _.id,
-          columns = List(
-            DataTable.Column[Product]("name", text("table-name"), p => span(p.name), sortKey = Some(_.name)),
-            DataTable.Column[Product](
-              "price",
-              text("table-price"),
-              p => span(s"${p.price} Kč"),
-              numericSortKey = Some(p => BigDecimal(p.price)),
-              alignRight = true
-            ),
-            DataTable.Column[Product](
-              "status",
-              text("table-status"),
-              p =>
-                Badges.badge(
-                  text(if p.active then "table-active" else "table-inactive"),
-                  if p.active then BadgeTone.Emerald else BadgeTone.Neutral
-                )
-            )
-          ),
-          state = state,
-          searchPlaceholder = text("table-search"),
-          matchesSearch = (p, query) => p.name.toLowerCase.contains(query),
-          title = Some(span(text("table-title"))),
-          filterGroups = List(
-            DataTable.FilterGroup[Product](
-              "status",
-              text("table-status"),
-              List(
-                DataTable.FilterOption[Product]("active", text("table-active"), _.active),
-                DataTable.FilterOption[Product]("inactive", text("table-inactive"), !_.active)
-              )
-            )
-          ),
-          renderDetail = Some(p => div(cls := "kc-stack", span(p.name), span(s"${p.price} Kč"))),
-          detailTitle = Some(_.name),
-          emptyMessage = text("table-empty"),
-          locale = locale
+      DataTable.render[Product, Int](
+        tableId = "catalog.products",
+        rows = Val(Samples.products),
+        rowKey = _.id,
+        columns = i18n.locale.map(tableColumns),
+        state = state,
+        searchPlaceholder = i18n.t("table-search"),
+        matchesSearch = (p, query) => p.name.toLowerCase.contains(query),
+        title = Some(i18n.t("table-title")),
+        filterGroups = i18n.locale.map(tableFilters),
+        renderDetail = Some((_, product) =>
+          div(
+            cls := "kc-stack",
+            span(child.text <-- product.map(_.name)),
+            span(child.text <-- product.map(p => s"${p.price} Kč"))
+          )
+        ),
+        detailTitle = Some(_.name),
+        emptyMessage = i18n.t("table-empty")
+      )
+    )
+
+  private def tableColumns(locale: Locale)(using i18n: I18n): List[DataTable.Column[Product]] =
+    List(
+      DataTable.Column("name", i18n.lookup(locale, "table-name"), p => span(p.name), sortKey = Some(_.name)),
+      DataTable.Column(
+        "price",
+        i18n.lookup(locale, "table-price"),
+        p => span(s"${p.price} Kč"),
+        numericSortKey = Some(p => BigDecimal(p.price)),
+        alignRight = true
+      ),
+      DataTable.Column(
+        "status",
+        i18n.lookup(locale, "table-status"),
+        p =>
+          Badges.badge(
+            i18n.lookup(locale, if p.active then "table-active" else "table-inactive"),
+            if p.active then BadgeTone.Emerald else BadgeTone.Neutral
+          )
+      )
+    )
+
+  private def tableFilters(locale: Locale)(using i18n: I18n): List[DataTable.FilterGroup[Product]] =
+    List(
+      DataTable.FilterGroup(
+        "status",
+        i18n.lookup(locale, "table-status"),
+        List(
+          DataTable.FilterOption("active", i18n.lookup(locale, "table-active"), _.active),
+          DataTable.FilterOption("inactive", i18n.lookup(locale, "table-inactive"), !_.active)
         )
-      }
+      )
     )
 
   private def loading(using i18n: I18n): HtmlElement =

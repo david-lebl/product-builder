@@ -1,6 +1,6 @@
 package mpbuilder.admin.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -9,7 +9,7 @@ import mpbuilder.ordering.OrderStatus
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -17,7 +17,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 /** Live Operations Dashboard with intake KPI cards, urgent order intake queue, and pending B2B customer approvals. */
 object DashboardView:
 
-  def render(state: BackofficeState): Node =
+  def render(state: BackofficeState): HtmlElement =
     val combined =
       state.dashboard
         .combineLatest(state.auth)
@@ -33,7 +33,7 @@ object DashboardView:
           case None =>
             div(
               cls := "mp-card",
-              span(mutedText, if lang == Language.Cs then "Načítání přehledu..." else "Loading dashboard...")
+              span(mutedText, child.text <-- state.i18n.t("adm-dash-loading"))
             )
 
           case Some(d) =>
@@ -48,12 +48,9 @@ object DashboardView:
                   h1(cls              := "mp-page-title", child.text <-- state.i18n.t("adm-dash-title")),
                   p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-dash-subtitle"))
                 ),
-                button(
-                  cls := "mp-btn mp-btn-primary mp-btn-sm",
-                  onClick.run(state.navigate(AdminRoute.Orders)),
-                  Icons(Icon.Inbox, 15),
-                  span(child.text <-- state.i18n.t("adm-dash-view-all-orders"))
-                )
+                Button(state.i18n.t("adm-dash-view-all-orders"), state.navigate(AdminRoute.Orders)).primary.small
+                  .icon(Icon.Inbox)
+                  .ui
               ),
 
               // KPI Stat Grids — order pipeline, then business health
@@ -187,20 +184,17 @@ object DashboardView:
                                 whiteSpace := "nowrap",
                                 formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
                               ),
-                              if canIntake && needsAccept then
-                                button(
-                                  cls := "mp-btn mp-btn-primary mp-btn-sm",
-                                  onClick.run(state.acceptOrder(ord.id)),
-                                  Icons(Icon.Check, 15),
-                                  span(child.text <-- state.i18n.t("adm-od-accept"))
-                                )
-                              else emptyNode,
-                              button(
-                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                                onClick.run(state.navigate(AdminRoute.OrderDetail(ord.id))),
-                                span(child.text <-- state.i18n.t("adm-orders-open")),
-                                Icons(Icon.ChevronRight, 15)
-                              )
+                              Option.when(canIntake && needsAccept)(
+                                Button(state.i18n.t("adm-od-accept"), state.acceptOrder(ord.id)).primary.small
+                                  .icon(Icon.Check)
+                                  .ui
+                              ),
+                              Button(
+                                state.i18n.t("adm-orders-open"),
+                                state.navigate(AdminRoute.OrderDetail(ord.id))
+                              ).small
+                                .iconEnd(Icon.ChevronRight)
+                                .ui
                             )
                           )
                         }
@@ -252,20 +246,14 @@ object DashboardView:
                             ),
                             div(
                               rowSm,
-                              if canManage then
-                                button(
-                                  cls := "mp-btn mp-btn-primary mp-btn-sm",
-                                  onClick.run(state.approveCustomer(cust.id).unit),
-                                  Icons(Icon.Check, 15),
-                                  span(child.text <-- state.i18n.t("adm-cust-approve"))
-                                )
-                              else emptyNode,
-                              button(
-                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                                onClick.run(state.openCustomer(cust.id)),
-                                span(child.text <-- state.i18n.t("adm-orders-open")),
-                                Icons(Icon.ChevronRight, 15)
-                              )
+                              Option.when(canManage)(
+                                Button(state.i18n.t("adm-cust-approve"), state.approveCustomer(cust.id)).primary.small
+                                  .icon(Icon.Check)
+                                  .ui
+                              ),
+                              Button(state.i18n.t("adm-orders-open"), state.openCustomer(cust.id)).small
+                                .iconEnd(Icon.ChevronRight)
+                                .ui
                             )
                           )
                         }
@@ -291,6 +279,7 @@ object DashboardView:
       case BadgeTone.Rose    => (rose, roseSoft)
       case BadgeTone.Neutral => (inkSecondary, surfaceAlt)
     button(
+      typ := "button",
       cls := "mp-kpi-card",
       onClick.run(onClickAction()),
       div(

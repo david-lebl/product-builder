@@ -1,70 +1,103 @@
 package mpbuilder.admin
 
-import zio.*
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.testkit.Dom
-import mpbuilder.ui.kit.reactive.*
-
+import mpbuilder.admin.TestPages.*
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
-import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
-import mpbuilder.admin.views.AgreementEditorView
+import mpbuilder.admin.views.pricing.{AgreementEditor, AgreementForm, AgreementJson}
+import mpbuilder.admin.views.pricing.AgreementForm.{RateKind, Section, TargetKind}
 import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.SampleAgreements
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import zio.NonEmptyChunk
-import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.kit.form.FieldIssue
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.testkit.Dom
+import zio.*
 
 object AgreementEditorSpec extends ZSpec:
 
+  private def loaded(agreement: CustomerPriceAgreement): UIO[AgreementForm] =
+    val form = AgreementForm("agreement")
+    form.load(agreement).as(form)
+
+  private def discount(form: AgreementForm, section: Section, item: Option[String], percent: String): UIO[Unit] =
+    form.addDiscount(section) *>
+      form.discounts(section).get.map(_.last).flatMap(row => row.item.set(item) *> row.percent.set(percent))
+
+  private def rate(form: AgreementForm, material: String, kind: RateKind, amount: String): UIO[Unit] =
+    form.addRate *> form.rates.get
+      .map(_.last)
+      .flatMap(row => row.material.set(Some(material)) *> row.kind.set(kind) *> row.amount.set(amount))
+
+  /** An editor of the sample agreement with custom volume curves. */
+  private def withEditor[A](
+      f: (BackofficeState, CustomerPriceAgreement, AgreementEditor, Ref[Boolean]) => ZIO[Scope, Any, A]
+  ): ZIO[Scope, Any, A] =
+    for
+      rt <- SampleShowcaseRuntime.make()
+      client = rt.backoffice
+      i18n <- AdminTranslations.init(Language.En)
+      bo   <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
+      _    <- bo.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+      agrs <- bo.agreements.get
+      original = agrs.find(_.customVolumeCurves.isDefined).get
+      done   <- Ref.make(false)
+      editor <- ZIO.succeed(AgreementEditor(bo, "agreement-edit", original, Some(original), done.set(true)))
+      result <- f(bo, original, editor, done)
+    yield result
+
   "B2B agreement editor" - {
-    "every sample agreement round-trips through the form draft" in {
-      val results = SampleAgreements.all.map(a => AgreementDraft.from(a).toAgreement)
-      assert(results.zip(SampleAgreements.all).forall { case (r, a) => r == Right(a) })
+    "every sample agreement round-trips through the form" in {
+      for results <- ZIO.foreach(SampleAgreements.all)(loaded(_).map(_.result))
+      yield assert(results == SampleAgreements.all.map(Right(_)))
     }
 
-    "draft builds category, material, finish discounts and fixed rates" in {
-      val draft = AgreementDraft(
-        targetKind = TargetKind.Customer,
-        customerId = "cust-mega-corp",
-        currency = Currency.USD,
-        globalDiscount = "7,5",
-        minimumOrder = "250",
-        categoryDiscounts = Vector(DiscountRow("business-cards", "20")),
-        materialDiscounts = Vector(DiscountRow("mat-coated-300", "12.5")),
-        finishDiscounts = Vector(DiscountRow("fin-matte-lam", "30")),
-        fixedMaterialRates = Vector(FixedRateRow("mat-vinyl", RateKind.PerSqMeter, "4.20"))
-      )
-      val agr = draft.toAgreement
-      assert(agr.isRight)
-      val a = agr.toOption.get
-      assert(a.target == AgreementTarget.SpecificCustomer(CustomerId.unsafe("cust-mega-corp")))
-      assert(a.globalDiscount.map(_.value).contains(BigDecimal("7.5")))
-      assert(a.minimumOrderOverride.map(_.value).contains(BigDecimal(250)))
-      assert(a.categoryDiscounts == Map(CategoryId.unsafe("business-cards") -> Percentage.unsafe(BigDecimal(20))))
-      assert(a.materialDiscounts == Map(MaterialId.unsafe("mat-coated-300") -> Percentage.unsafe(BigDecimal("12.5"))))
-      assert(a.finishDiscounts == Map(FinishId.unsafe("fin-matte-lam") -> Percentage.unsafe(BigDecimal(30))))
-      assert(a.fixedMaterialRates == Map(MaterialId.unsafe("mat-vinyl") -> RateModel.PerSqMeter(Money("4.20"))))
+    "the form builds category, material, finish discounts and fixed rates" in {
+      val form = AgreementForm("agreement")
+      for
+        _ <- form.targetKind.set(TargetKind.Customer)
+        _ <- form.customer.set(Some(CustomerId.unsafe("cust-mega-corp")))
+        _ <- form.currency.set(Currency.USD)
+        _ <- form.globalDiscount.set("7,5")
+        _ <- form.minimumOrder.set("250")
+        _ <- discount(form, Section.Category, Some("business-cards"), "20")
+        _ <- discount(form, Section.Material, Some("mat-coated-300"), "12.5")
+        _ <- discount(form, Section.Finish, Some("fin-matte-lam"), "30")
+        _ <- rate(form, "mat-vinyl", RateKind.PerSqMeter, "4.20")
+      yield
+        assert(form.result.isRight)
+        val a = form.result.toOption.get
+        assert(a.target == AgreementTarget.SpecificCustomer(CustomerId.unsafe("cust-mega-corp")))
+        assert(a.currency == Currency.USD)
+        assert(a.globalDiscount.map(_.value).contains(BigDecimal("7.5")))
+        assert(a.minimumOrderOverride.map(_.value).contains(BigDecimal(250)))
+        assert(a.categoryDiscounts == Map(CategoryId.unsafe("business-cards") -> Percentage.unsafe(BigDecimal(20))))
+        assert(a.materialDiscounts == Map(MaterialId.unsafe("mat-coated-300") -> Percentage.unsafe(BigDecimal("12.5"))))
+        assert(a.finishDiscounts == Map(FinishId.unsafe("fin-matte-lam") -> Percentage.unsafe(BigDecimal(30))))
+        assert(a.fixedMaterialRates == Map(MaterialId.unsafe("mat-vinyl") -> RateModel.PerSqMeter(Money("4.20"))))
     }
 
-    "draft validation reports every problem at once" in {
-      val draft = AgreementDraft(
-        targetKind = TargetKind.Customer,
-        customerId = "",
-        globalDiscount = "120",
-        minimumOrder = "abc",
-        categoryDiscounts = Vector(DiscountRow("flyers", "10"), DiscountRow("flyers", "5"), DiscountRow("", "3")),
-        fixedMaterialRates = Vector(FixedRateRow("mat-a", RateKind.PerSheet, "-1"))
-      )
-      val issues = draft.toAgreement.left.toOption.getOrElse(Nil).map(_.en)
-      assert(issues.exists(_.contains("Select a customer")))
-      assert(issues.exists(_.contains("between 0 and 100")))
-      assert(issues.exists(_.contains("'abc' is not a number")))
-      assert(issues.exists(_.contains("'flyers' is listed more than once")))
-      assert(issues.exists(_.contains("row 3: select an item")))
-      assert(issues.exists(_.contains("must not be negative")))
+    "every problem is reported at once, at its field" in {
+      val form = AgreementForm("agreement")
+      for
+        _ <- form.targetKind.set(TargetKind.Customer)
+        _ <- form.globalDiscount.set("120")
+        _ <- form.minimumOrder.set("abc")
+        _ <- discount(form, Section.Category, Some("flyers"), "10")
+        _ <- discount(form, Section.Category, Some("flyers"), "5")
+        _ <- discount(form, Section.Category, None, "3")
+        _ <- rate(form, "mat-a", RateKind.PerSheet, "-1")
+      yield
+        val found = issues(form.fields)
+        assert(found("agreement-customer") == FieldIssue.Required)
+        assert(found("agreement-global-discount") == FieldIssue.OutOfRange(Some(BigDecimal(0)), Some(BigDecimal(100))))
+        assert(found("agreement-minimum-order") == FieldIssue.NotANumber)
+        assert(found("agreement-category-2-item") == FieldIssue.App("err-agr-duplicate"))
+        assert(found("agreement-category-3-item") == FieldIssue.Required)
+        assert(found.contains("agreement-rate-1-amount"))
+        assert(found.size == 6, found)
+        assert(form.result.isLeft)
     }
 
     "advanced rate models are preserved by the form" in {
@@ -74,12 +107,13 @@ object AgreementEditorSpec extends ZSpec:
         currency = Currency.CZK,
         fixedMaterialRates = Map(MaterialId.unsafe("mat-vinyl") -> tiered)
       )
-      val d = AgreementDraft.from(a)
-      assert(d.fixedMaterialRates.head.kind == RateKind.Advanced)
-      assert(d.toAgreement == Right(a))
+      for form <- loaded(a)
+      yield
+        assert(form.rates.now().head.advanced.contains(tiered))
+        assert(form.result == Right(a))
     }
 
-    "JSON mode round-trips every sample agreement and validates values" in {
+    "JSON round-trips every sample agreement and validates values" in {
       assert(SampleAgreements.all.forall(a => AgreementJson.decode(AgreementJson.encode(a)) == Right(a)))
       val pretty = AgreementJson.encode(SampleAgreements.all.find(_.customVolumeCurves.isDefined).get)
       assert(pretty.contains("\n  \"globalDiscount\": \"15\""))
@@ -90,64 +124,44 @@ object AgreementEditorSpec extends ZSpec:
       assert(AgreementJson.decode("").isLeft)
     }
 
-    "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
-      SampleShowcaseRuntime.make().map { rt =>
-        val client = rt.backoffice
+    "renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
+      withEditor { (bo, original, editor, done) =>
         for
-          i18n    <- AdminTranslations.init(Language.En)
-          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- bo.login("admin@printshop.cz", "staff1234")
-          catalog <- bo.catalog.get
-          custs   <- bo.customers.get
-          agrs    <- bo.agreements.get
-          original = agrs.find(_.customVolumeCurves.isDefined).get
-          session <- ZIO.succeed(AgreementEditorView.Session.of(AgreementDraft.from(original)))
-          ui = AgreementEditorView.render(
-            bo,
-            session,
-            catalog,
-            custs,
-            agrs,
-            Some(original),
-            None,
-            Language.En,
-            () => ZIO.unit
-          )
-          formEn <- Dom.renderHtml(ui)
-          uiCs = AgreementEditorView.render(
-            bo,
-            session,
-            catalog,
-            custs,
-            agrs,
-            Some(original),
-            None,
-            Language.Cs,
-            () => ZIO.unit
-          )
-          formCs <- Dom.renderHtml(uiCs)
-          _      <- session.json.set(AgreementJson.encode(original))
-          _      <- session.mode.set(AgreementEditorView.Mode.Json)
-          jsonEn <- Dom.renderHtml(ui)
+          page <- Dom.mount(editor.ui)
+          catalog  = bo.catalog.now().get
+          customer = original.target.asInstanceOf[AgreementTarget.SpecificCustomer].customerId
+          formEn   = page.html
+          target   = page.selectedText("#agreement-edit-target")
+          who      = page.selectedText("#agreement-edit-customer")
+          money    = page.selectedText("#agreement-edit-currency")
+          items    = page.all("select").map(s => page.selectedText(s"#${s.id}"))
+          _ <- bo.setLanguage(Language.Cs)
+          formCs = page.html
+          _ <- bo.setLanguage(Language.En)
+          _ <- editor.switchTo(AgreementEditor.Mode.Json)
+          jsonEn = page.html
+          json   = editor.json.raw.now()
           // Re-target to the GBP currency through the form and save: the old agreement is replaced
-          _        <- session.mode.set(AgreementEditorView.Mode.Form)
-          _        <- session.draft.updateAndGet(_.copy(currency = Currency.GBP, globalDiscount = "22"))
-          resolved <- AgreementEditorView.resolve(session, None)
-          ok       <- bo.replaceAgreement(Some((original.target, original.currency)), resolved.toOption.get)
-          after    <- bo.agreements.get
+          _     <- editor.switchTo(AgreementEditor.Mode.Form)
+          _     <- editor.fields.currency.set(Currency.GBP)
+          _     <- page.fill("#agreement-edit-global-discount", "22")
+          _     <- page.click("button[type=submit]")
+          after <- bo.agreements.get
+          ok    <- done.get
         yield
           assert(formEn.contains("Product category discounts"))
           assert(formEn.contains("Fixed material rates"))
           assert(formEn.contains("Custom volume curves"))
-          // Every select re-renders with the draft's value marked `selected` (no snap-back to option 1)
-          val sel = (v: String) => s"""value="$v" selected"""
-          assert(formEn.contains(sel("Customer")) && !formEn.contains(sel("Tier")))
-          assert(formEn.contains(sel(original.target.asInstanceOf[AgreementTarget.SpecificCustomer].customerId.value)))
-          assert(formEn.contains(sel(original.currency.toString)))
-          original.categoryDiscounts.keys.foreach(k => assert(formEn.contains(sel(k.value))))
-          original.fixedMaterialRates.keys.foreach(k => assert(formEn.contains(sel(k.value))))
+          // Every select shows the agreement's value
+          assert(target == "Customer" || target.contains("customer"), target)
+          assert(who.contains(customer.value))
+          assert(money == original.currency.toString)
+          original.categoryDiscounts.keys.foreach(k => assert(items.exists(_.endsWith(s"· ${k.value}")), items))
+          original.fixedMaterialRates.keys.foreach(k => assert(items.exists(_.endsWith(s"· ${k.value}")), items))
+          assert(catalog.categories.nonEmpty)
           assert(formCs.contains("Slevy na kategorie produktů"))
           assert(jsonEn.contains("<textarea"))
+          assert(json == AgreementJson.encode(original))
           assert(!formEn.contains("‹") && !formCs.contains("‹") && !jsonEn.contains("‹"))
           assert(ok)
           assert(!after.exists(a => a.target == original.target && a.currency == original.currency))
@@ -156,7 +170,49 @@ object AgreementEditorSpec extends ZSpec:
               a.target == original.target && a.currency == Currency.GBP && a.globalDiscount.exists(_.value == 22)
             )
           )
-        end for
+      }
+    }
+
+    "stays in the JSON mode while the text is not an agreement, and refuses to overwrite another agreement" in {
+      withEditor { (bo, original, editor, done) =>
+        val other = bo.agreements.now().find(AgreementForm.keyOf(_) != AgreementForm.keyOf(original)).get
+        for
+          page   <- Dom.mount(editor.ui)
+          _      <- editor.switchTo(AgreementEditor.Mode.Json)
+          _      <- page.fill("#agreement-edit-json", "{ not json")
+          _      <- editor.switchTo(AgreementEditor.Mode.Form)
+          mode   <- editor.mode.get
+          issue  <- Dom.current(editor.json.visibleIssue)
+          _      <- editor.json.set(AgreementJson.encode(other))
+          _      <- editor.save
+          clash  <- Dom.current(editor.form.issue)
+          after  <- bo.agreements.get
+          closed <- done.get
+        yield
+          assert(mode == AgreementEditor.Mode.Json)
+          assert(issue.exists { case FieldIssue.App("err-agr-json", _) => true; case _ => false })
+          assert(clash.contains(FieldIssue.App("err-agr-exists")))
+          assert(after.contains(original) && after.contains(other))
+          assert(!closed)
+      }
+    }
+
+    "typing keeps the row's input while rows come and go" in {
+      withEditor { (_, _, editor, _) =>
+        for
+          page <- Dom.mount(editor.ui)
+          _    <- editor.fields.addDiscount(Section.Finish)
+          _    <- editor.fields.addDiscount(Section.Finish)
+          rows <- editor.fields.discounts(Section.Finish).get
+          last  = rows.last
+          input = page.get(s"#${last.percent.id}")
+          _ <- page.fill(s"#${last.percent.id}", "12")
+          _ <- editor.fields.removeDiscount(rows.head)
+          _ <- editor.fields.currency.set(Currency.USD)
+          _ <- page.fill(s"#${last.percent.id}", "12,5")
+        yield
+          assert(page.get(s"#${last.percent.id}") eq input)
+          assert(last.percent.result.map(_.value) == Right(BigDecimal("12.5")))
       }
     }
   }

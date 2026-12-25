@@ -1,420 +1,135 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
-import mpbuilder.admin.state.BackofficeState
-import mpbuilder.admin.views.customers.CustomerDrafts.*
+import com.raquo.laminar.api.L.{Button as _, *}
+import mpbuilder.admin.state.{BackofficeState, StaffIssue}
 import mpbuilder.admin.views.customers.CustomerUi.*
+import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
-import mpbuilder.ui.shared.components.CompanyLookup
+import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.form.FieldIssue
+import mpbuilder.ui.kit.form.{Field, FieldIssue, Form, Rule}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import zio.*
 
-/** Customer registration form (rendered in the DataTable create pane).
-  *
-  * Rendering model: the form tree is static, every input is bound to its own `SignalRef[String]` (`.value(ref)` +
-  * `.onInput(ref.set)`), and only small regions are reactive — the segment-dependent blocks, per-field error
-  * messages and the generated-ID preview. Typing therefore never re-renders the form. Validation (required fields,
-  * email format, duplicate email / ID) runs on submit against the customers loaded at that moment; errors then show
-  * inline and in a summary box.
+/** Customer registration form (the create pane of the customer table). The company part applies to business and agency
+  * accounts only; an empty customer ID is generated from the names.
   */
-private[views] object CustomerCreateForm:
+private[views] final class CustomerCreateForm(state: BackofficeState):
+  private given i18n: AppI18n[Language] = state.i18n
 
-  final class Refs(
-      val segment: VarRef[CustomerSegment],
-      val companyName: VarRef[String],
-      val regNo: VarRef[String],
-      val vatId: VarRef[String],
-      val firstName: VarRef[String],
-      val lastName: VarRef[String],
-      val email: VarRef[String],
-      val phone: VarRef[String],
-      val role: VarRef[String],
-      val street: VarRef[String],
-      val city: VarRef[String],
-      val postalCode: VarRef[String],
-      val countryCode: VarRef[String],
-      val customId: VarRef[String],
-      val errors: VarRef[Errors],
-      val busy: VarRef[Boolean],
-      /** ARES autofill over `regNo`: fills company name, VAT id and the billing address from the registered seat. */
-      val companyLookup: CompanyLookup.Controller
-  ):
-    private def texts: List[VarRef[String]] =
-      List(companyName, regNo, vatId, firstName, lastName, email, phone, role, street, city, postalCode, customId)
+  val segment: VarRef[CustomerSegment] = VarRef(CustomerSegment.Business)
+  private val isB2b: Signal[Boolean]   = segment.mapDistinct(_.isB2b)
 
-    def draft: UIO[RegisterDraft] =
-      for
-        seg <- segment.get
-        co  <- companyName.get
-        reg <- regNo.get
-        vat <- vatId.get
-        fn  <- firstName.get
-        ln  <- lastName.get
-        em  <- email.get
-        ph  <- phone.get
-        rl  <- role.get
-        st  <- street.get
-        ci  <- city.get
-        pc  <- postalCode.get
-        cc  <- countryCode.get
-        id  <- customId.get
-      yield RegisterDraft(
-        segment = seg,
-        companyName = co,
-        regNo = reg,
-        vatId = vat,
-        contact = ContactDraft(fn, ln, em, ph, rl),
-        billing = AddressDraft(st, ci, pc, cc),
-        customId = id
-      )
+  val contact = ContactFields("customer-contact", None, state.customers.map(EmailOwners.of(_, except = None)))
+  val billing = AddressFields("customer-billing", None)
+  val company = CompanyFields(
+    "customer-company",
+    None,
+    billing.isCzech,
+    state.lookupCompany,
+    onFound = found => ZIO.foreachDiscard(found.address)(billing.fill)
+  )
 
-    def reset: UIO[Unit] =
-      for
-        _ <- ZIO.foreachDiscard(texts)(_.set(""))
-        _ <- companyLookup.reset()
-        _ <- segment.set(CustomerSegment.Business)
-        _ <- countryCode.set("CZ")
-        _ <- errors.set(Map.empty)
-        _ <- busy.set(false)
-      yield ()
-  end Refs
+  private val existingIds: Signal[Set[String]] = state.customers.map(_.map(_.id.value).toSet)
 
-  object Refs:
-    def apply(lookup: CompanyLookup.Lookup): Refs =
-      val seg = VarRef[CustomerSegment](CustomerSegment.Business)
-      val co  = VarRef("")
-      val reg = VarRef("")
-      val vat = VarRef("")
-      val fn  = VarRef("")
-      val ln  = VarRef("")
-      val em  = VarRef("")
-      val ph  = VarRef("")
-      val rl  = VarRef("")
-      val st  = VarRef("")
-      val ci  = VarRef("")
-      val pc  = VarRef("")
-      val cc  = VarRef("CZ")
-      val id  = VarRef("")
-      val err = VarRef[Errors](Map.empty)
-      val bsy = VarRef(false)
-      val ctl = CompanyLookup.Controller.over(
-        reg,
-        lookup,
-        (c: RegisteredCompany) =>
-          for
-            _ <- co.set(c.legalName.value)
-            _ <- vat.set(c.vatId.map(_.value).getOrElse(""))
-            _ <- ZIO.foreachDiscard(c.address.toList) { a =>
-              ((st.set(a.street.value) *> ci.set(a.city.value)) *> pc.set(a.postalCode.value)) *> cc.set(
-                a.countryCode.value
-              )
-            }
-          yield ()
-      )
-      new Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy, ctl)
-  end Refs
+  val customId = Field.dynamic(
+    "customer-id",
+    VarRef(""),
+    existingIds.map(taken =>
+      Rule.trimmed
+        .ensure(CustomerCommands.isValidId, FieldIssue.App("err-cust-id-format"))
+        .ensure(!taken.contains(_), FieldIssue.App("err-cust-id-taken"))
+        .map(CustomerId.unsafe)
+        .optional
+    )
+  )
 
-  def render(
-      state: BackofficeState,
-      refs: Refs,
-      lang: Language,
-      onCreated: CustomerId => UIO[Unit],
-      onCancel: UIO[Unit]
-  ): Node =
-    val isCs               = lang == Language.Cs
-    def t(k: String): Node = span(child.text <-- state.i18n.t(k))
-
-    /** Input bound to `ref`, with required marker and a reactive inline error (or hint). */
-    def boundField(
-        lbl: Node,
-        ref: VarRef[String],
-        key: String,
-        required: Boolean = false,
-        placeholder: String = "",
-        kind: FieldKind = FieldKind.Text,
-        hint: Option[String] = None
-    ): Node =
-      val control: Node = kind match
-        case FieldKind.Email =>
-          input(
-            typ := "email",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
+  /** The id an empty "Customer ID" field produces. */
+  val suggestedId: Signal[String] =
+    segment
+      .combineLatest(company.legalName.raw)
+      .combineWithFn(contact.firstName.raw.signal, contact.lastName.raw.signal, contact.email.raw.signal, existingIds) {
+        (kindAndCompany, first, last, email, taken) =>
+          val (kind, name) = kindAndCompany
+          CustomerCommands.suggestedId(
+            Option.when(kind.isB2b)(name).toList ++ List(s"$first $last", email.takeWhile(_ != '@')),
+            taken
           )
-        case FieldKind.Phone =>
-          input(
-            typ := "tel",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-        case FieldKind.Number =>
-          input(
-            typ := "number",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-        case FieldKind.Text =>
-          input(
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-      div(
-        cls := "mp-field",
-        label(
-          smallText,
-          fontWeight := "600",
-          color      := inkSecondary,
-          lbl,
-          if required then span(cls := "mp-field-required", " *") else emptyNode
-        ),
-        control,
-        child <-- refs.errors.map({ errs =>
-          errs.get(key) match
-            case Some(msg) => span(cls := "mp-field-error", msg)
-            case None      => hint.map(h => span(smallText, h)).getOrElse(emptyNode)
-        })
-      )
-
-    val submit: UIO[Unit] =
-      refs.busy.get.flatMap { busy =>
-        if busy then ZIO.unit
-        else
-          for
-            d   <- refs.draft
-            all <- state.customers.get
-            ids  = all.map(_.id.value).toSet
-            errs = validateRegister(d, ids, emailOwners(all, except = None), isCs)
-            _ <- refs.errors.set(errs)
-            _ <-
-              (
-                if errs.nonEmpty then ZIO.unit
-                else
-                  for
-                    _   <- refs.busy.set(true)
-                    res <- state.registerCustomer(registerCmd(d, ids))
-                    _   <- refs.busy.set(false)
-                    _   <- (res match
-                      case Some(id) => refs.reset *> onCreated(id)
-                      case None     => ZIO.unit
-                    ): UIO[Unit]
-                  yield ()
-              ): UIO[Unit]
-          yield ()
       }
 
-    val segmentBlock: Node =
+  val form: Form = Form.dynamic(
+    (if segment.now().isB2b then company.fields else Nil) ++ contact.fields ++ billing.fields :+ customId
+  )
+
+  def reset: UIO[Unit] = segment.set(CustomerSegment.Business) *>
+    ZIO.foreachDiscard(company.fields)(_.reset) *> company.registry.reset() *> form.reset
+
+  def command: Either[FieldIssue, RegisterCustomerCmd] =
+    val kind = segment.now()
+    for
+      identity <- if kind.isB2b then company.result.map(Some(_)) else Right(None)
+      person   <- contact.result
+      address  <- billing.result
+      id       <- customId.result
+    yield RegisterCustomerCmd(
+      id = id.getOrElse(CustomerId.unsafe(suggestedId.unsafeCurrent)),
+      segment = kind,
+      company = identity.map(_.profile(person)),
+      contact = if kind.isB2b then person else person.copy(roleTitle = None),
+      billingAddress = address
+    )
+
+  private def submit(onCreated: CustomerId => UIO[Unit]): UIO[Unit] =
+    form.submit(command)(cmd => state.registerCustomer(cmd).foldZIO(refused, id => reset *> onCreated(id)))
+
+  private def refused(error: BackofficeError): UIO[Unit] =
+    val issue = StaffIssue.of(error)
+    error match
+      case BackofficeError.CustomerFailure(CustomerError.EmailAlreadyRegistered(_))  => contact.email.reject(issue)
+      case BackofficeError.CustomerFailure(CustomerError.CustomerIdAlreadyExists(_)) => customId.reject(issue)
+      case _                                                                         => form.reject(issue)
+
+  def ui(onCreated: CustomerId => UIO[Unit], onCancel: UIO[Unit]): HtmlElement =
+    FormLayout.form(submit(onCreated))(
       div(
-        display.contents,
-        child <-- refs.segment.map({ seg =>
-          val b2b = seg.isB2b
-          div(
-            stackSm,
-            span(labelStyle, t("adm-cust-f-segment")),
+        stackSm,
+        span(labelStyle, child.text <-- i18n.t("adm-cust-f-segment")),
+        child <-- segment
+          .combineLatest(i18n.language)
+          .combineWithFn(i18n.t("adm-cust-f-segment")) { case ((current, lang), name) =>
             Controls.segmented[CustomerSegment](
-              options = List(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual).map(s =>
-                s -> span(segmentLabel(s, lang))
-              ),
-              current = seg,
-              onSelect = s => refs.segment.set(s),
+              options = List(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual)
+                .map(s => s -> span(segmentLabel(s, lang))),
+              current = current,
+              onSelect = segment.set,
               fullWidth = true,
-              ariaLabel = if isCs then "Typ zákazníka" else "Customer type"
-            ),
-            div(
-              cls := "mp-cust-inline-note",
-              Icons(Icon.Info, 14),
-              span(if b2b then
-                if isCs then
-                  "Firemní účet začíná ve stavu „Čeká na schválení“. Po schválení lze nastavit fakturu se splatností."
-                else "Business accounts start as Pending approval. Once approved you can grant invoice terms."
-              else if isCs then "Účet jednotlivce je aktivní ihned, platí vždy předem."
-              else "Individual accounts are active immediately and always pay upfront.")
+              ariaLabel = name
             )
-          )
-        })
-      )
-
-    val companyBlock: Node =
-      div(
-        display.contents,
-        child <-- refs.segment.map({ seg =>
-          if !seg.isB2b then emptyNode
-          else
-            div(
-              cls := "mp-cust-form-group",
-              span(cls := "mp-cust-form-legend", t("adm-cust-sec-company")),
-              // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
-              CompanyLookup.field(
-                state.i18n,
-                refs.companyLookup,
-                state.i18n.t("adm-cust-f-regno"),
-                placeholder = "28991125",
-                required = true,
-                issue = refs.errors.map(
-                  _.get("regNo").map(_ =>
-                    if refs.regNo.now().isBlank then FieldIssue.Required else FieldIssue.App("err-ico")
-                  )
-                ),
-                id = "customer-reg-no"
-              ),
-              div(
-                cls := "mp-field-row",
-                boundField(
-                  t("adm-cust-f-company"),
-                  refs.companyName,
-                  "companyName",
-                  required = true,
-                  placeholder = "Atelier Nova s.r.o."
-                ),
-                boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991125")
-              )
+          },
+        div(
+          cls := "mp-cust-inline-note",
+          Icons(Icon.Info, 14),
+          span(
+            child.text <-- isB2b.flatMapSwitch(b2b =>
+              i18n.t(if b2b then "adm-cust-b2b-note" else "adm-cust-individual-note")
             )
-        })
-      )
-
-    val roleField: Node =
-      div(
-        display.contents,
-        child <-- refs.segment.map({ seg =>
-          if seg.isB2b then
-            boundField(
-              t("adm-cust-f-role"),
-              refs.role,
-              "contact.roleTitle",
-              placeholder = if isCs then "Např. nákup" else "e.g. Purchasing"
-            )
-          else emptyNode
-        })
-      )
-
-    // Live preview of the ID that an empty "Customer ID" field will produce.
-    val idPreview: Node =
-      div(
-        display.contents,
-        child <-- refs.segment
-          .combineLatest(refs.companyName)
-          .combineLatest(refs.firstName)
-          .combineLatest(refs.lastName)
-          .combineLatest(refs.email)
-          .combineLatest(state.customers)
-          .map({ case (((((seg, co), fn), ln), em), all) =>
-            val d  = RegisterDraft(segment = seg, companyName = co, contact = ContactDraft(fn, ln, em, "", ""))
-            val id = suggestedId(d, all.map(_.id.value).toSet)
-            span(
-              smallText,
-              fontFamily := "monospace",
-              if isCs then s"Nepovinné — při prázdném poli se použije $id"
-              else s"Optional — leave empty to use $id"
-            )
-          })
-      )
-
-    div(
-      stackMd, // 1. Customer type
-      segmentBlock,
-      child <-- refs.errors.map(errs => if errs.isEmpty then emptyNode else errorSummary(errs.values, lang)),
-
-      // 2. Company (Business / Agency only)
-      companyBlock,
-
-      // 3. Primary contact
-      div(
-        cls := "mp-cust-form-group",
-        span(cls := "mp-cust-form-legend", if isCs then "Hlavní kontaktní osoba" else "Primary contact"),
-        div(
-          cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-first"),
-            refs.firstName,
-            "contact.firstName",
-            required = true,
-            placeholder = "Tereza"
-          ),
-          boundField(t("adm-cust-f-last"), refs.lastName, "contact.lastName", required = true, placeholder = "Králová")
-        ),
-        div(
-          cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-email"),
-            refs.email,
-            "contact.email",
-            required = true,
-            kind = FieldKind.Email,
-            placeholder = "tereza@ateliernova.cz"
-          ),
-          boundField(
-            t("adm-cust-f-phone"),
-            refs.phone,
-            "contact.phone",
-            kind = FieldKind.Phone,
-            placeholder = "+420 601 234 567"
-          ),
-          roleField
-        )
-      ),
-
-      // 4. Billing address
-      div(
-        cls := "mp-cust-form-group",
-        span(cls := "mp-cust-form-legend", t("adm-cust-billing")),
-        div(
-          cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-street"),
-            refs.street,
-            "billing.street",
-            required = true,
-            placeholder = "Vinohradská 12"
-          ),
-          boundField(t("adm-cust-f-city"), refs.city, "billing.city", required = true, placeholder = "Praha")
-        ),
-        div(
-          cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-postal"),
-            refs.postalCode,
-            "billing.postalCode",
-            required = true,
-            placeholder = "120 00"
-          ),
-          boundField(
-            t("adm-cust-f-country"),
-            refs.countryCode,
-            "billing.countryCode",
-            required = true,
-            placeholder = "CZ"
           )
         )
       ),
-
-      // 5. Customer ID (auto-generated unless overridden)
-      div(stackSm, boundField(t("adm-cust-f-id"), refs.customId, "customId", placeholder = "cust-…"), idPreview),
-      div(
-        cls := "mp-cust-form-actions",
-        button(
-          cls := "mp-btn mp-btn-primary mp-btn-sm",
-          onClick.run(submit),
-          Icons(Icon.Check, 14),
-          t("adm-cust-create-submit")
-        ),
-        button(cls := "mp-btn mp-btn-ghost mp-btn-sm", onClick.run(refs.reset *> onCancel), t("adm-cat-cancel"))
+      child.maybe <-- isB2b.map(Option.when(_)(FormLayout.section(i18n.t("adm-cust-sec-company"))(company.ui))),
+      FormLayout.section(i18n.t("adm-cust-primary-contact"))(contact.ui(withRole = isB2b)),
+      FormLayout.section(i18n.t("adm-cust-billing"))(billing.ui),
+      TextField(customId)
+        .label(i18n.t("adm-cust-f-id"))
+        .placeholder("cust-…")
+        .helper(suggestedId.distinct.flatMapSwitch(id => i18n.t("adm-cust-id-hint", Map("id" -> id))))
+        .ui,
+      FormLayout.issue(form.issue),
+      FormLayout.actions(
+        Button.submit(i18n.t("adm-cust-create-submit")).primary.small.icon(Icon.Check).loading(form.busy).ui,
+        Button(i18n.t("adm-cat-cancel"), reset *> onCancel).ghost.small.ui
       )
     )
-  end render
-
-end CustomerCreateForm

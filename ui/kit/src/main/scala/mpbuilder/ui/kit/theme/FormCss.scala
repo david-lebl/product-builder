@@ -34,6 +34,7 @@ private[theme] object FormCss:
       |.mp-input-action:focus-visible { box-shadow: 0 0 0 2px var(--mp-focus-ring); }
       |.mp-input-steps { flex-direction: row; align-items: center; gap: 2px; flex-shrink: 0; }
       |.mp-field-foot { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; min-height: 0; }
+      |.mp-field-foot:not(:has(.mp-field-counter, .mp-field-messages > :not([hidden]))) { display: none; }
       |.mp-field-helper { font-size: 12px; color: var(--mp-ink-muted); line-height: 1.4; flex-grow: 1; min-width: 0; }
       |.mp-field-error { flex-direction: row; align-items: flex-start; gap: 5px; font-size: 12px; font-weight: 600; color: var(--mp-rose-ink); line-height: 1.4; flex-grow: 1; min-width: 0; }
       |.mp-field-counter { font-size: 11px; font-weight: 600; color: var(--mp-ink-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; white-space: nowrap; }

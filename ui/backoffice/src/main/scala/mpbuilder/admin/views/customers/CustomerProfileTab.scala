@@ -1,567 +1,474 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
-import mpbuilder.admin.state.BackofficeState
-import mpbuilder.admin.views.customers.CustomerDrafts.*
+import com.raquo.laminar.api.L.{Button as _, *}
+import mpbuilder.admin.state.{BackofficeState, StaffIssue}
+import mpbuilder.admin.views.customers.CustomerCommands.*
 import mpbuilder.admin.views.customers.CustomerUi.*
+import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{ConfirmDialog, Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, ConfirmDialog, Controls, FormLayout, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.form.{Field, FieldIssue, Form}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import zio.*
 
-/** Profile tab: Company, Contacts, Addresses and Tags cards, each with its own Edit button and inline editor.
-  *
-  * Only one section is edited at a time. The editing section lives in `editingRef` (rarely changes, part of the
-  * parent render) while the keystroke-level draft lives in `draftRef`, rendered locally so typing only re-renders
-  * the open form.
+/** Profile tab: Company, Contacts, Addresses and Tags cards, each with its own Edit button and inline editor. One
+  * section is edited at a time; its form is created when editing starts and discarded with it.
   */
-private[views] object CustomerProfileTab:
+private[views] final class CustomerProfileTab(
+    state: BackofficeState,
+    id: CustomerId,
+    customer: Signal[CustomerView],
+    dialog: ConfirmDialog.Handle,
+    canManage: Signal[Boolean]
+):
+  import CustomerProfileTab.*
 
-  final case class Refs(
-      editing: VarRef[Option[(CustomerId, Section)]],
-      draft: VarRef[Option[ProfileDraft]]
-  )
+  private given i18n: AppI18n[Language] = state.i18n
 
-  def render(
-      state: BackofficeState,
-      c: CustomerView,
-      allCustomers: List[CustomerView],
-      editing: Option[Section],
-      refs: Refs,
-      dialog: ConfirmDialog.Handle,
-      canManage: Boolean,
-      lang: Language
-  ): Node =
-    val isCs               = lang == Language.Cs
-    val b2b                = c.segment.isB2b
-    val owners             = emailOwners(allCustomers, except = Some(c.id))
-    val canEdit            = canManage && c.status != CustomerStatus.Deactivated
-    def t(k: String): Node = span(child.text <-- state.i18n.t(k))
+  /** The section being edited. */
+  val editing: VarRef[Option[Editor]] = VarRef(None)
 
-    def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): UIO[Unit] =
-      refs.draft.set(Some(f(ProfileDraft.from(c, sec)))) *> refs.editing.set(Some(c.id -> sec))
+  private val canEdit: Signal[Boolean] =
+    customer.combineWithFn(canManage)((c, manages) => manages && c.status != CustomerStatus.Deactivated).distinct
 
-    val closeEdit: UIO[Unit] = refs.draft.set(None) *> refs.editing.set(None)
+  /** Edit and quick actions are offered while nothing is being edited. */
+  private val idle: Signal[Boolean] = canEdit.combineWithFn(editing.signal)(_ && _.isEmpty).distinct
 
-    def save(cmd: UpdateCustomerProfileCmd): UIO[Unit] =
-      state.updateCustomerProfile(cmd).flatMap(ok => if ok then closeEdit else ZIO.unit)
+  // ── Editors ────────────────────────────────────────────────────────────────
 
-    def confirmSave(title: String, message: String, confirmLabel: String, cmd: UpdateCustomerProfileCmd): UIO[Unit] =
-      dialog.open(
+  def edit(section: Section): UIO[Unit] = customer.current.flatMap { c =>
+    editing.set(Some(section match
+      case Section.Company   => CompanyEditor(c)
+      case Section.Contacts  => ContactsEditor(c)
+      case Section.Addresses => AddressesEditor(c)
+      case Section.Tags      => TagsEditor(c)))
+  }
+
+  private def editAnd(section: Section)(next: PartialFunction[Editor, UIO[Unit]]): UIO[Unit] =
+    edit(section) *> editing.get.flatMap(ZIO.foreachDiscard(_)(next.applyOrElse(_, _ => ZIO.unit)))
+
+  /** The form of one section. */
+  sealed abstract class Editor(val section: Section):
+    def form: Form
+    def content: HtmlElement
+
+    /** The change to the customer as it is now. */
+    def command(c: CustomerView): Either[FieldIssue, UpdateCustomerProfileCmd]
+
+    def refused(error: BackofficeError): UIO[Unit] = form.reject(StaffIssue.of(error))
+
+    final lazy val ui: HtmlElement =
+      FormLayout.form(
+        form.submit(command(customer.unsafeCurrent))(
+          state.updateCustomerProfile(_).foldZIO(refused, _ => editing.set(None))
+        )
+      )(
+        content,
+        FormLayout.issue(form.issue),
+        FormLayout.actions(
+          Button.submit(i18n.t("adm-cust-save")).primary.small.icon(Icon.Check).loading(form.busy).ui,
+          Button(i18n.t("adm-cat-cancel"), editing.set(None)).ghost.small.ui
+        )
+      )
+
+  final class CompanyEditor(initial: CustomerView) extends Editor(Section.Company):
+    val company = CompanyFields(
+      "customer-company",
+      initial.company,
+      Val(CzechBusinessIds.isCzech(initial.billingAddress.countryCode.value)),
+      state.lookupCompany
+    )
+    val form: Form                                                             = Form(company.fields*)
+    def content: HtmlElement                                                   = company.ui
+    def command(c: CustomerView): Either[FieldIssue, UpdateCustomerProfileCmd] = company.result.map(companyCmd(c, _))
+
+  final class ContactsEditor(initial: CustomerView) extends Editor(Section.Contacts):
+    private val owners = state.customers.map(EmailOwners.of(_, except = Some(id)))
+
+    val primary                                  = ContactFields("customer-contact-1", Some(initial.contact), owners)
+    val extras: VarRef[List[Row[ContactFields]]] = VarRef(Nil)
+    // The rows look at each other's emails, so they can only be made once `extras` exists.
+    extras.unsafeSet(initial.additionalContacts.zipWithIndex.map((contact, i) => row(i + 2, Some(contact))))
+
+    private def row(number: Int, contact: Option[ContactPerson]): Row[ContactFields] =
+      val before = extras.signal.flatMapSwitch(rows =>
+        Signal
+          .sequence((primary :: rows.takeWhile(_.number != number).map(_.fields)).map(_.email.raw.signal))
+          .map(_.map(_.trim.toLowerCase).filter(_.nonEmpty).toSet)
+      )
+      Row(number, ContactFields(s"customer-contact-$number", contact, owners, before))
+
+    val add: UIO[Unit] =
+      extras.update(rows => rows :+ row(Row.next(rows, 2), None)) *>
+        extras.get.flatMap(rows => ZIO.foreachDiscard(rows.lastOption)(_.fields.firstName.focus))
+
+    val form: Form = Form.dynamic(primary.fields ++ extras.now().flatMap(_.fields.fields))
+
+    def command(c: CustomerView): Either[FieldIssue, UpdateCustomerProfileCmd] =
+      for
+        main <- primary.result
+        more <- collect(extras.now())(_.result)
+      yield contactsCmd(c, main, more)
+
+    override def refused(error: BackofficeError): UIO[Unit] = error match
+      case BackofficeError.CustomerFailure(CustomerError.EmailAlreadyRegistered(taken)) =>
+        (primary :: extras.now().map(_.fields)).find(_.email.result.contains(taken)) match
+          case Some(contact) => contact.email.reject(StaffIssue.of(error))
+          case None          => super.refused(error)
+      case _ => super.refused(error)
+
+    def content: HtmlElement =
+      div(
+        stackMd,
+        div(
+          stackSm,
+          span(labelStyle, child.text <-- i18n.t("adm-cust-primary-contact")),
+          primary.ui()
+        ),
+        if initial.segment.isB2b then
+          div(
+            stackSm,
+            children <-- extras.signal.split(_.number)((number, row, _) =>
+              div(
+                cls := "mp-cust-subform",
+                div(
+                  rowBetween,
+                  span(labelStyle, child.text <-- i18n.t("adm-cust-contact-number", Map("number" -> number))),
+                  cardAction(
+                    Icon.Trash,
+                    i18n.t("adm-cust-remove"),
+                    extras.update(_.filterNot(_.number == number))
+                  ).mods(cls := "mp-cust-danger").ui
+                ),
+                row.fields.ui()
+              )
+            ),
+            div(rowSm, cardAction(Icon.Plus, i18n.t("adm-cust-add-contact-short"), add).secondary.ui)
+          )
+        else emptyHint(i18n.t("adm-cust-single-contact-note"))
+      )
+
+  final class AddressesEditor(initial: CustomerView) extends Editor(Section.Addresses):
+    val billing                                    = AddressFields("customer-billing", Some(initial.billingAddress))
+    val shipping: VarRef[List[Row[AddressFields]]] = VarRef(
+      initial.shippingAddresses.zipWithIndex.map((address, i) => shippingRow(i + 1, Some(address)))
+    )
+
+    /** The row orders are delivered to by default. */
+    val defaultRow: VarRef[Int] = VarRef(initial.defaultShippingIndex.getOrElse(0) + 1)
+
+    private def shippingRow(number: Int, address: Option[Address]): Row[AddressFields] =
+      Row(number, AddressFields(s"customer-shipping-$number", address))
+
+    val add: UIO[Unit] =
+      shipping.update(rows => rows :+ shippingRow(Row.next(rows, 1), None)) *>
+        shipping.get.flatMap(rows => ZIO.foreachDiscard(rows.lastOption)(_.fields.street.focus))
+
+    private def defaultIndex(rows: List[Row[AddressFields]], number: Int): Int =
+      rows.indexWhere(_.number == number).max(0)
+
+    val form: Form = Form.dynamic(billing.fields ++ shipping.now().flatMap(_.fields.fields))
+
+    def command(c: CustomerView): Either[FieldIssue, UpdateCustomerProfileCmd] =
+      for
+        invoice <- billing.result
+        rows = shipping.now()
+        delivery <- collect(rows)(_.result)
+      yield addressesCmd(c, invoice, delivery, defaultIndex(rows, defaultRow.now()))
+
+    def content: HtmlElement =
+      div(
+        stackMd,
+        div(stackSm, span(labelStyle, child.text <-- i18n.t("adm-cust-billing")), billing.ui),
+        div(
+          stackSm,
+          span(labelStyle, child.text <-- i18n.t("adm-cust-shipping")),
+          children <-- shipping.signal.split(_.number) { (number, row, _) =>
+            val position  = shipping.mapDistinct(_.indexWhere(_.number == number))
+            val isDefault = position.combineWithFn(shipping.signal, defaultRow.signal)((at, rows, chosen) =>
+              defaultIndex(rows, chosen) == at
+            )
+            div(
+              cls := "mp-cust-subform",
+              div(
+                rowBetween,
+                flexWrap := "wrap",
+                div(
+                  rowXs,
+                  span(labelStyle, child.text <-- position.map(at => s"#${at + 1}")),
+                  child <-- isDefault.distinct.map {
+                    case true  => defaultBadge
+                    case false =>
+                      Button(i18n.t("adm-cust-set-default"), defaultRow.set(number)).ghost.small
+                        .mods(cls := "mp-cust-card-btn")
+                        .ui
+                  }
+                ),
+                cardAction(
+                  Icon.Trash,
+                  i18n.t("adm-cust-remove"),
+                  shipping.update(_.filterNot(_.number == number))
+                ).mods(cls := "mp-cust-danger").ui
+              ),
+              row.fields.ui
+            )
+          },
+          div(
+            rowSm,
+            cardAction(Icon.Plus, i18n.t("adm-cust-add-address"), add).secondary.ui,
+            span(
+              smallText,
+              hidden <-- shipping.mapDistinct(_.nonEmpty),
+              child.text <-- i18n.t("adm-cust-no-shipping-note")
+            )
+          )
+        )
+      )
+
+  final class TagsEditor(initial: CustomerView) extends Editor(Section.Tags):
+    val tags       = Field.text("customer-tags", initial.tags.toList.sorted.mkString(", "))
+    val form: Form = Form(tags)
+
+    def command(c: CustomerView): Either[FieldIssue, UpdateCustomerProfileCmd] =
+      tags.result.map(raw => currentCmd(c).copy(tags = parseTags(raw)))
+
+    def content: HtmlElement =
+      TextField(tags)
+        .label(i18n.t("adm-cust-f-tags"))
+        .placeholder(i18n.t("adm-cust-f-tags-example"))
+        .helper(i18n.t("adm-cust-f-tags-hint"))
+        .ui
+
+  // ── Cards ──────────────────────────────────────────────────────────────────
+
+  private def save(cmd: UpdateCustomerProfileCmd): UIO[Unit] =
+    state.updateCustomerProfile(cmd).catchAll(state.showError)
+
+  private def confirmRemoval(kind: String, message: UIO[String], cmd: UpdateCustomerProfileCmd): UIO[Unit] =
+    for
+      title   <- i18n.now(s"adm-cust-remove-$kind-title")
+      text    <- message
+      confirm <- i18n.now("adm-cust-remove")
+      cancel  <- i18n.now("adm-cat-cancel")
+      _       <- dialog.open(
         ConfirmDialog.Config(
           title = title,
-          message = message,
-          confirmLabel = confirmLabel,
-          cancelLabel = if isCs then "Zrušit" else "Cancel",
+          message = text,
+          confirmLabel = confirm,
+          cancelLabel = cancel,
           tone = ConfirmDialog.DialogTone.Danger,
-          onConfirm = _ => state.updateCustomerProfile(cmd).unit
+          onConfirm = _ => save(cmd)
         )
       )
+    yield ()
 
-    /** Re-reads the company from ARES by the typed IČO / DIČ: fills name and VAT id (the address lives in its own
-      * section), the outcome is reported as a toast.
-      */
-    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => UIO[Unit]): UIO[Unit] =
-      (state.lookupCompany(regNo)).either.flatMap {
-        case Right(co) =>
-          for
-            _ <- upd(
-              _.copy(
-                companyName = co.legalName.value,
-                regNo = co.registrationNumber.value,
-                vatId = co.vatId.map(_.value).getOrElse("")
-              )
-            )
-            key = if co.active then "company-lookup-found" else "company-lookup-found-inactive"
-            msg <- state.i18n.now(key, Map("name" -> co.legalName.value))
-            _   <- state.showToast(msg)
-          yield ()
-        case Left(err) =>
-          val msg = err match
-            case CompanyLookupError.NotFound(ico) => state.i18n.now("company-lookup-not-found", Map("ico" -> ico))
-            case _: CompanyLookupError.InvalidIdentifier   => state.i18n.now("company-lookup-invalid")
-            case _: CompanyLookupError.NotResolvable       => state.i18n.now("company-lookup-person-dic")
-            case _: CompanyLookupError.RegistryUnavailable => state.i18n.now("company-lookup-unavailable")
-          msg.flatMap(state.showToast)
-      }
+  private def defaultBadge: HtmlElement =
+    span(display.contents, child <-- i18n.t("adm-cust-default").map(badge(_, BadgeTone.Emerald)))
 
-    /** Edit button in a card header — hidden while any section is being edited. */
-    def editButton(sec: Section): Node =
-      if canEdit && editing.isEmpty then iconAction(Icon.Pencil, t("adm-cust-edit"), startEdit(sec)) else emptyNode
-
-    /** Locally-rendered editor for one section (re-renders on each keystroke without touching the rest of the page). */
-    def editor(sec: Section)(body: (ProfileDraft, Errors, (ProfileDraft => ProfileDraft) => UIO[Unit]) => Node): Node =
-      div(
-        display.contents,
-        child <-- refs.draft.map({
-          case Some(d) if d.customerId == c.id && d.section == sec =>
-            val errs  = validateProfile(d, c.segment, owners, isCs)
-            val shown = if d.showErrors then errs else Map.empty[String, String]
-            def upd(f: ProfileDraft => ProfileDraft): UIO[Unit] = refs.draft.set(Some(f(d)))
-            div(
-              stackMd,
-              if d.showErrors then errorSummary(errs.values, lang) else emptyNode,
-              body(d, shown, upd),
-              formActions(
-                t("adm-cust-save"),
-                t("adm-cat-cancel"),
-                if errs.nonEmpty then upd(_.copy(showErrors = true)) else save(profileCmd(d, c)),
-                closeEdit
-              )
-            )
-          case _ => emptyNode
-        })
-      )
-
-    def contactFields(prefix: String, cd: ContactDraft, errs: Errors, set: ContactDraft => UIO[Unit]): Node =
-      div(
-        cls := "mp-field-row",
-        field(
-          t("adm-cust-f-first"),
-          cd.firstName,
-          v => set(cd.copy(firstName = v)),
-          errs.get(s"$prefix.firstName"),
-          required = true
-        ),
-        field(
-          t("adm-cust-f-last"),
-          cd.lastName,
-          v => set(cd.copy(lastName = v)),
-          errs.get(s"$prefix.lastName"),
-          required = true
-        ),
-        field(
-          t("adm-cust-f-email"),
-          cd.email,
-          v => set(cd.copy(email = v)),
-          errs.get(s"$prefix.email"),
-          required = true,
-          kind = FieldKind.Email
-        ),
-        field(
-          t("adm-cust-f-phone"),
-          cd.phone,
-          v => set(cd.copy(phone = v)),
-          kind = FieldKind.Phone,
-          placeholder = "+420 601 234 567"
-        ),
-        field(
-          t("adm-cust-f-role"),
-          cd.roleTitle,
-          v => set(cd.copy(roleTitle = v)),
-          placeholder = if isCs then "Např. nákup" else "e.g. Purchasing"
-        )
-      )
-
-    def addressFields(prefix: String, a: AddressDraft, errs: Errors, set: AddressDraft => UIO[Unit]): Node =
-      div(
-        cls := "mp-field-row",
-        field(
-          t("adm-cust-f-street"),
-          a.street,
-          v => set(a.copy(street = v)),
-          errs.get(s"$prefix.street"),
-          required = true
-        ),
-        field(t("adm-cust-f-city"), a.city, v => set(a.copy(city = v)), errs.get(s"$prefix.city"), required = true),
-        field(
-          t("adm-cust-f-postal"),
-          a.postalCode,
-          v => set(a.copy(postalCode = v)),
-          errs.get(s"$prefix.postalCode"),
-          required = true
-        ),
-        field(
-          t("adm-cust-f-country"),
-          a.countryCode,
-          v => set(a.copy(countryCode = v)),
-          errs.get(s"$prefix.countryCode"),
-          required = true,
-          placeholder = "CZ"
-        )
-      )
-
-    // ── Company ──────────────────────────────────────────────────────────────
-    val companyCard: Node =
-      if !b2b then emptyNode
-      else
-        val isEditing = editing.contains(Section.Company)
-        sectionCard(
-          Icon.Building,
-          t("adm-cust-sec-company"),
-          if isEditing then emptyNode else editButton(Section.Company),
-          isEditing
-        )(
-          if isEditing then
-            editor(Section.Company) { (d, errs, upd) =>
-              div(
-                stackSm,
-                div(
-                  cls := "mp-field-row",
-                  field(
-                    t("adm-cust-f-regno"),
-                    d.regNo,
-                    v => upd(_.copy(regNo = v)),
-                    errs.get("regNo"),
-                    required = true
-                  ),
-                  field(
-                    t("adm-cust-f-company"),
-                    d.companyName,
-                    v => upd(_.copy(companyName = v)),
-                    errs.get("companyName"),
-                    required = true
-                  ),
-                  field(
-                    t("adm-cust-f-vat"),
-                    d.vatId,
-                    v => upd(_.copy(vatId = v)),
-                    errs.get("vatId"),
-                    placeholder = "CZ12345601"
-                  )
-                ),
-                div(
-                  flexDirection.row,
-                  alignItems := "center",
-                  gap        := "8px",
-                  button(
-                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                    onClick.run(fillFromRegistry(d.regNo, upd)),
-                    Icons(Icon.Search, 14),
-                    t("company-lookup-button")
-                  ),
-                  span(smallText, t("company-lookup-hint"))
-                )
-              )
-            }
-          else
-            c.company match
-              case Some(comp) =>
-                div(
-                  cls := "mp-cust-kv",
-                  kv(t("adm-cust-f-company"), comp.legalName.value),
-                  kv(t("adm-cust-f-regno"), comp.registrationNumber.value),
-                  kv(t("adm-cust-f-vat"), comp.vatId.map(_.value).getOrElse("—"))
-                )
-              case None => emptyHint(if isCs then "Firemní údaje chybí." else "Company details missing.")
-        )
-
-    // ── Contacts ─────────────────────────────────────────────────────────────
-    val contactsCard: Node =
-      val isEditing   = editing.contains(Section.Contacts)
-      val headActions =
-        if isEditing || !canEdit || editing.nonEmpty then emptyNode
-        else
+  /** A card showing `view`, or the editor while its section is being edited. */
+  private def card(section: Section, icon: Icon, titleKey: String, extraActions: HtmlElement*)(
+      view: Signal[HtmlElement]
+  ): HtmlElement =
+    val editor = editing.mapDistinct(_.filter(_.section == section))
+    sectionCard(
+      icon,
+      i18n.t(titleKey),
+      child.maybe <-- idle.map(
+        Option.when(_)(
           div(
             display.contents,
-            if b2b then
-              iconAction(
-                Icon.Plus,
-                t("adm-cust-add-contact-short"),
-                startEdit(Section.Contacts, d => d.copy(extras = d.extras :+ ContactDraft.empty))
-              )
-            else emptyNode,
-            editButton(Section.Contacts)
+            extraActions,
+            cardAction(Icon.Pencil, i18n.t("adm-cust-edit"), edit(section)).ui
           )
+        )
+      ),
+      editor.map(_.isDefined)
+    )(child <-- editor.flatMapSwitch(_.fold(view)(open => Val(open.ui))))
 
-      def contactRow(cp: ContactPerson, primary: Boolean, actions: Node): Node =
+  private def ghostAction(textKey: String, onClick: => UIO[Unit]): Button =
+    Button(i18n.t(textKey), onClick).ghost.small.mods(cls := "mp-cust-card-btn")
+
+  private def contactRow(contact: ContactPerson, primary: Boolean, actions: Mod[HtmlElement]): HtmlElement =
+    div(
+      cls := (if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact"),
+      Controls.avatar(personName(contact), "sm"),
+      div(
+        flexDirection.column,
+        gap      := "2px",
+        minWidth := "0",
+        flexGrow := 1.0,
         div(
-          cls := (if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact"),
-          Controls.avatar(personName(cp), "sm"),
-          div(
-            flexDirection.column,
-            gap      := "2px",
-            minWidth := "0",
-            flexGrow := 1.0,
-            div(
-              rowXs,
-              flexWrap := "wrap",
-              span(fontWeight := "700", color := ink, personName(cp)),
-              if primary then badge(if isCs then "Hlavní kontakt" else "Primary", BadgeTone.Brand) else emptyNode,
-              cp.roleTitle.map(r => badge(r.value, BadgeTone.Neutral)).getOrElse(emptyNode)
-            ),
-            div(
-              rowXs,
-              flexWrap := "wrap",
-              span(color := inkMuted, Icons(Icon.Mail, 12)),
-              span(smallText, cp.email.value),
-              cp.phone
-                .map(ph =>
-                  div(
-                    display.contents,
-                    span(color := inkMuted, margin := "0 0 0 6px", Icons(Icon.Phone, 12)),
-                    span(smallText, ph.value)
-                  )
-                )
-                .getOrElse(emptyNode)
-            )
+          rowXs,
+          flexWrap := "wrap",
+          span(fontWeight := "700", color := ink, personName(contact)),
+          Option.when(primary)(
+            span(display.contents, child <-- i18n.t("adm-cust-primary").map(badge(_, BadgeTone.Brand)))
           ),
-          div(rowXs, flexShrink := 0.0, flexWrap := "wrap", actions)
+          contact.roleTitle.map(r => badge(r.value, BadgeTone.Neutral))
+        ),
+        div(
+          rowXs,
+          flexWrap := "wrap",
+          span(color := inkMuted, Icons(Icon.Mail, 12)),
+          span(smallText, contact.email.value),
+          contact.phone.map(phone =>
+            div(
+              display.contents,
+              span(color := inkMuted, margin := "0 0 0 6px", Icons(Icon.Phone, 12)),
+              span(smallText, phone.value)
+            )
+          )
         )
+      ),
+      div(rowXs, flexShrink := 0.0, flexWrap := "wrap", actions)
+    )
 
-      sectionCard(Icon.Users, t("adm-cust-contacts-title"), headActions, isEditing)(
-        if isEditing then
-          editor(Section.Contacts) { (d, errs, upd) =>
-            div(
-              stackMd,
-              div(
-                stackSm,
-                span(labelStyle, if isCs then "Hlavní kontaktní osoba" else "Primary contact"),
-                contactFields("primary", d.primary, errs, cd => upd(_.copy(primary = cd)))
-              ),
-              if b2b then
-                div(
-                  stackSm,
-                  d.extras.zipWithIndex.map { case (cd, i) =>
-                    div(
-                      cls := "mp-cust-subform",
-                      div(
-                        rowBetween,
-                        span(labelStyle, s"${if isCs then "Další kontakt" else "Contact"} #${i + 2}"),
-                        iconAction(
-                          Icon.Trash,
-                          t("adm-cust-remove"),
-                          upd(dd => dd.copy(extras = dd.extras.patch(i, Nil, 1))),
-                          "mp-btn-ghost mp-cust-danger"
-                        )
-                      ),
-                      contactFields(s"extras.$i", cd, errs, nc => upd(dd => dd.copy(extras = dd.extras.updated(i, nc))))
-                    )
-                  },
-                  div(
-                    rowSm,
-                    iconAction(
-                      Icon.Plus,
-                      t("adm-cust-add-contact-short"),
-                      upd(dd => dd.copy(extras = dd.extras :+ ContactDraft.empty)),
-                      "mp-btn-secondary"
-                    )
-                  )
+  private def removeButton(label: Signal[String], onClick: => UIO[Unit]): HtmlElement =
+    Button.icon(Icon.Trash, label, onClick).small.mods(cls := "mp-cust-danger").ui
+
+  private val companyCard: HtmlElement =
+    card(Section.Company, Icon.Building, "adm-cust-sec-company")(
+      customer.map(_.company match
+        case Some(company) =>
+          div(
+            cls := "mp-cust-kv",
+            kv("adm-cust-f-company", company.legalName.value),
+            kv("adm-cust-f-regno", company.registrationNumber.value),
+            kv("adm-cust-f-vat", company.vatId.fold("—")(_.value))
+          )
+        case None => emptyHint(i18n.t("adm-cust-no-company")))
+    )
+
+  private def contactsCard(b2b: Boolean): HtmlElement =
+    card(
+      Section.Contacts,
+      Icon.Users,
+      "adm-cust-contacts-title",
+      Option
+        .when(b2b)(
+          cardAction(
+            Icon.Plus,
+            i18n.t("adm-cust-add-contact-short"),
+            editAnd(Section.Contacts) { case contacts: ContactsEditor => contacts.add }
+          ).ui
+        )
+        .toSeq*
+    )(customer.combineWithFn(idle) { (c, actions) =>
+      div(
+        stackSm,
+        contactRow(c.contact, primary = true, emptyMod),
+        c.additionalContacts.zipWithIndex.map { (contact, i) =>
+          val name = Map("name" -> personName(contact))
+          contactRow(
+            contact,
+            primary = false,
+            Option.when(actions)(
+              Seq(
+                ghostAction("adm-cust-make-primary", ZIO.foreachDiscard(promoteContactCmd(c, i))(save))
+                  .icon(Icon.Star)
+                  .ui,
+                removeButton(
+                  i18n.t("adm-cust-remove-name", name),
+                  confirmRemoval("contact", i18n.now("adm-cust-remove-contact-text", name), removeContactCmd(c, i))
                 )
-              else
-                emptyHint(if isCs then "Účet jednotlivce má jedinou kontaktní osobu."
-                else "Individual accounts have a single contact person.")
-            )
-          }
-        else
-          div(
-            stackSm,
-            contactRow(c.contact, primary = true, emptyNode),
-            c.additionalContacts.zipWithIndex.map { case (cp, i) =>
-              contactRow(
-                cp,
-                primary = false,
-                if canEdit && editing.isEmpty then
-                  div(
-                    display.contents,
-                    button(
-                      cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
-                      onClick.run(promoteContactCmd(c, i).map(save).getOrElse(ZIO.unit)),
-                      Icons(Icon.Star, 13),
-                      t("adm-cust-make-primary")
-                    ),
-                    button(
-                      cls        := "mp-icon-btn mp-icon-btn-sm mp-cust-danger",
-                      aria.label := (if isCs then s"Odebrat ${personName(cp)}" else s"Remove ${personName(cp)}"),
-                      onClick.run(
-                        confirmSave(
-                          if isCs then "Odebrat kontaktní osobu" else "Remove contact person",
-                          if isCs then s"Odebrat „${personName(cp)}“ z kontaktů účtu?"
-                          else s"Remove “${personName(cp)}” from this account's contacts?",
-                          if isCs then "Odebrat" else "Remove",
-                          removeContactCmd(c, i)
-                        )
-                      ),
-                      Icons(Icon.Trash, 14)
-                    )
-                  )
-                else emptyNode
               )
-            },
-            if b2b && c.additionalContacts.isEmpty then
-              emptyHint(if isCs then "Žádné další kontaktní osoby." else "No additional contact persons yet.")
-            else emptyNode
+            )
           )
+        },
+        Option.when(b2b && c.additionalContacts.isEmpty)(emptyHint(i18n.t("adm-cust-no-contacts")))
       )
+    })
 
-    // ── Addresses ────────────────────────────────────────────────────────────
-    val addressesCard: Node =
-      val isEditing   = editing.contains(Section.Addresses)
-      val headActions =
-        if isEditing || !canEdit || editing.nonEmpty then emptyNode
-        else
-          div(
-            display.contents,
-            iconAction(
-              Icon.Plus,
-              t("adm-cust-add-address"),
-              startEdit(Section.Addresses, d => d.copy(shipping = d.shipping :+ AddressDraft.empty))
-            ),
-            editButton(Section.Addresses)
-          )
-      sectionCard(Icon.Truck, t("adm-cust-sec-addresses"), headActions, isEditing)(
-        if isEditing then
-          editor(Section.Addresses) { (d, errs, upd) =>
+  private val addressesCard: HtmlElement =
+    card(
+      Section.Addresses,
+      Icon.Truck,
+      "adm-cust-sec-addresses",
+      cardAction(
+        Icon.Plus,
+        i18n.t("adm-cust-add-address"),
+        editAnd(Section.Addresses) { case addresses: AddressesEditor => addresses.add }
+      ).ui
+    )(customer.combineWithFn(idle) { (c, actions) =>
+      div(
+        stackSm,
+        div(
+          cls := "mp-cust-address",
+          span(labelStyle, child.text <-- i18n.t("adm-cust-billing")),
+          span(fontSize := "13px", color := ink, formatAddress(c.billingAddress))
+        ),
+        div(
+          stackXs,
+          span(labelStyle, child.text <-- i18n.t("adm-cust-shipping")),
+          Option.when(c.shippingAddresses.isEmpty)(emptyHint(i18n.t("adm-cust-no-shipping"))),
+          c.shippingAddresses.zipWithIndex.map { (address, i) =>
+            val text = Map("name" -> formatAddress(address))
             div(
-              stackMd,
+              cls := "mp-cust-address-row",
+              span(fontSize := "13px", color := ink, flexGrow := 1.0, minWidth := "0", formatAddress(address)),
               div(
-                stackSm,
-                span(labelStyle, t("adm-cust-billing")),
-                addressFields("billing", d.billing, errs, a => upd(_.copy(billing = a)))
-              ),
-              div(
-                stackSm,
-                span(labelStyle, t("adm-cust-shipping")),
-                d.shipping.zipWithIndex.map { case (a, i) =>
-                  val isDef = d.defaultShipping == i
-                  div(
-                    cls := "mp-cust-subform",
-                    div(
-                      rowBetween,
-                      flexWrap := "wrap",
-                      div(
-                        rowXs,
-                        span(labelStyle, s"#${i + 1}"),
-                        if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
-                        else
-                          button(
-                            cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
-                            onClick.run(upd(_.copy(defaultShipping = i))),
-                            t("adm-cust-set-default")
-                          )
-                      ),
-                      iconAction(
-                        Icon.Trash,
-                        t("adm-cust-remove"),
-                        upd(dd =>
-                          dd.copy(
-                            shipping = dd.shipping.patch(i, Nil, 1),
-                            defaultShipping = if i < dd.defaultShipping then dd.defaultShipping - 1
-                            else if i == dd.defaultShipping then 0
-                            else dd.defaultShipping
-                          )
-                        ),
-                        "mp-btn-ghost mp-cust-danger"
-                      )
-                    ),
-                    addressFields(
-                      s"shipping.$i",
-                      a,
-                      errs,
-                      na => upd(dd => dd.copy(shipping = dd.shipping.updated(i, na)))
-                    )
+                rowXs,
+                flexShrink := 0.0,
+                if c.defaultShippingIndex.getOrElse(0) == i then Some(defaultBadge)
+                else Option.when(actions)(ghostAction("adm-cust-set-default", save(setDefaultShippingCmd(c, i))).ui),
+                Option.when(actions)(
+                  removeButton(
+                    i18n.t("adm-cust-remove-name", text),
+                    confirmRemoval("address", i18n.now("adm-cust-remove-address-text", text), removeShippingCmd(c, i))
                   )
-                },
-                div(
-                  rowSm,
-                  iconAction(
-                    Icon.Plus,
-                    t("adm-cust-add-address"),
-                    upd(dd => dd.copy(shipping = dd.shipping :+ AddressDraft.empty)),
-                    "mp-btn-secondary"
-                  ),
-                  if d.shipping.isEmpty then
-                    span(
-                      smallText,
-                      if isCs then "Bez doručovací adresy se použije fakturační."
-                      else "Without a delivery address, the billing address is used."
-                    )
-                  else emptyNode
                 )
               )
             )
           }
-        else
-          div(
-            stackSm,
-            div(
-              cls := "mp-cust-address",
-              span(labelStyle, t("adm-cust-billing")),
-              span(fontSize := "13px", color := ink, formatAddress(c.billingAddress))
-            ),
-            div(
-              stackXs,
-              span(labelStyle, t("adm-cust-shipping")),
-              (if c.shippingAddresses.isEmpty then
-                 emptyHint(if isCs then "Žádné doručovací adresy — použije se fakturační adresa."
-                 else "No delivery addresses — billing address is used.")
-               else
-                 div(
-                   display.contents,
-                   c.shippingAddresses.zipWithIndex.map { case (addr, i) =>
-                     val isDef = c.defaultShippingIndex.getOrElse(0) == i
-                     div(
-                       cls := "mp-cust-address-row",
-                       span(fontSize := "13px", color := ink, flexGrow := 1.0, minWidth := "0", formatAddress(addr)),
-                       div(
-                         rowXs,
-                         flexShrink := 0.0,
-                         if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
-                         else if canEdit && editing.isEmpty then
-                           button(
-                             cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
-                             onClick.run(save(setDefaultShippingCmd(c, i))),
-                             t("adm-cust-set-default")
-                           )
-                         else emptyNode,
-                         if canEdit && editing.isEmpty then
-                           button(
-                             cls        := "mp-icon-btn mp-icon-btn-sm mp-cust-danger",
-                             aria.label := (if isCs then "Odebrat adresu" else "Remove address"),
-                             onClick.run(
-                               confirmSave(
-                                 if isCs then "Odebrat doručovací adresu" else "Remove delivery address",
-                                 if isCs then s"Odebrat adresu „${formatAddress(addr)}“?"
-                                 else s"Remove address “${formatAddress(addr)}”?",
-                                 if isCs then "Odebrat" else "Remove",
-                                 removeShippingCmd(c, i)
-                               )
-                             ),
-                             Icons(Icon.Trash, 14)
-                           )
-                         else emptyNode
-                       )
-                     )
-                   }
-                 )
-              )
-            )
-          )
+        )
       )
+    })
 
-    // ── Tags ─────────────────────────────────────────────────────────────────
-    val tagsCard: Node =
-      val isEditing = editing.contains(Section.Tags)
-      sectionCard(
-        Icon.Tag,
-        t("adm-cust-sec-tags"),
-        if isEditing then emptyNode else editButton(Section.Tags),
-        isEditing
-      )(
-        if isEditing then
-          editor(Section.Tags) { (d, _, upd) =>
-            field(
-              t("adm-cust-f-tags"),
-              d.tags,
-              v => upd(_.copy(tags = v)),
-              placeholder = if isCs then "vip, pravidelný, agentura" else "vip, recurring, reseller",
-              hint = Some(if isCs then "Oddělte štítky čárkou." else "Separate tags with commas.")
-            )
-          }
-        else if c.tags.isEmpty then emptyHint(if isCs then "Bez štítků." else "No tags.")
+  private val tagsCard: HtmlElement =
+    card(Section.Tags, Icon.Tag, "adm-cust-sec-tags")(
+      customer.map(c =>
+        if c.tags.isEmpty then emptyHint(i18n.t("adm-cust-no-tags"))
         else div(rowWrap, c.tags.toList.sorted.map(tag => badge(tag, BadgeTone.Neutral)))
       )
+    )
 
-    div(stackMd, companyCard, contactsCard, addressesCard, tagsCard)
+  val ui: HtmlElement =
+    div(
+      stackMd,
+      children <-- customer
+        .map(_.segment.isB2b)
+        .distinct
+        .map(b2b => Option.when(b2b)(companyCard).toList ++ List(contactsCard(b2b), addressesCard, tagsCard))
+    )
 
-  private def kv(k: Node, v: String): Node =
-    div(cls := "mp-cust-kv-item", span(smallText, k), span(fontSize := "13px", fontWeight := "600", color := ink, v))
+  private def kv(key: String, value: String): HtmlElement =
+    div(
+      cls := "mp-cust-kv-item",
+      span(smallText, child.text <-- i18n.t(key)),
+      span(fontSize := "13px", fontWeight := "600", color := ink, value)
+    )
 
-end CustomerProfileTab
+private[views] object CustomerProfileTab:
+
+  enum Section derives CanEqual:
+    case Company, Contacts, Addresses, Tags
+
+  /** One of several contacts or addresses being edited. `number` names its fields and never changes while the others
+    * come and go.
+    */
+  final case class Row[F](number: Int, fields: F)
+
+  object Row:
+    def next(rows: List[Row[?]], first: Int): Int = rows.map(_.number + 1).maxOption.getOrElse(first)
+
+  /** The parsed rows, or the first issue among them. */
+  private def collect[F, A](rows: List[Row[F]])(parse: F => Either[FieldIssue, A]): Either[FieldIssue, List[A]] =
+    rows.foldRight[Either[FieldIssue, List[A]]](Right(Nil))((row, rest) =>
+      parse(row.fields).flatMap(value => rest.map(value :: _))
+    )

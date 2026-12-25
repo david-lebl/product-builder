@@ -13,6 +13,7 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.files.*
 import mpbuilder.ui.shared.files.*
@@ -80,8 +81,6 @@ final class BackofficeState(
     val auth: VarRef[Option[StaffAuthResult]],
     val dashboard: VarRef[Option[BackofficeDashboardSummary]],
     val orders: VarRef[List[OrderView]],
-    val orderStatusFilter: VarRef[Option[OrderStatusKind]],
-    val orderSearch: VarRef[String],
     val selectedOrder: VarRef[Option[OrderView]],
     val selectedOrderArtwork: VarRef[List[ArtworkSubmissionView]],
     val productionProfiles: VarRef[List[ProductionProfile]],
@@ -96,8 +95,6 @@ final class BackofficeState(
     val promoCodes: VarRef[List[PromoCode]],
     val costSheets: VarRef[List[ProductionCostSheet]],
     val customers: VarRef[List[CustomerView]],
-    val customerStatusFilter: VarRef[Option[CustomerStatus]],
-    val customerSearch: VarRef[String],
     val selectedCustomer: VarRef[Option[CustomerDetailView]],
     val staffMembers: VarRef[List[StaffMemberView]],
     val deliverySettings: VarRef[Option[StoreDeliverySettingsView]],
@@ -105,8 +102,8 @@ final class BackofficeState(
     val pricingFocusCustomerId: VarRef[Option[CustomerId]],
     val mobileNavOpen: VarRef[Boolean],
     val toast: ToastState,
-    val errorBanner: VarRef[Option[String]],
-    val busy: VarRef[Boolean],
+    /** What went wrong outside a form, shown above the page until dismissed. */
+    val errorBanner: VarRef[Option[FieldIssue]],
     val onRouteChange: AdminRoute => UIO[Unit],
     val onLanguagePersist: Language => UIO[Unit],
     val onDataMutated: () => UIO[Unit],
@@ -144,18 +141,30 @@ final class BackofficeState(
 
   // ── Internal Auth-Scoped Call Helper ───────────────────────────────────────
 
-  private def withToken[A](f: SessionToken => IO[BackofficeError, A]): UIO[Option[A]] =
+  /** Calls the facade in the staff session; a session it no longer accepts signs the user out. */
+  private def call[A](f: SessionToken => IO[BackofficeError, A]): IO[BackofficeError, A] =
     auth.get.flatMap {
-      case None            => ZIO.none
-      case Some(staffAuth) =>
-        (f(staffAuth.session.token)).either.flatMap {
-          case Right(v)                                                                                => ZIO.some(v)
-          case Left(err @ (BackofficeError.Unauthenticated(_) | BackofficeError.NotAnEmployeeSession)) =>
-            ((auth.set(None) *> onSessionPersist(None)) *> errorBanner.set(Some(err.message))).as(None)
-          case Left(err) =>
-            errorBanner.set(Some(err.message)).as(None)
+      case None        => ZIO.fail(BackofficeError.Unauthenticated())
+      case Some(staff) =>
+        f(staff.session.token).tapError {
+          case err @ (BackofficeError.Unauthenticated(_) | BackofficeError.NotAnEmployeeSession) =>
+            auth.set(None) *> onSessionPersist(None) *> showError(err)
+          case _ => ZIO.unit
         }
     }
+
+  /** [[call]] outside a form: a refusal goes to the [[errorBanner]]. Does nothing while signed out. */
+  private def withToken[A](f: SessionToken => IO[BackofficeError, A]): UIO[Option[A]] =
+    auth.get.flatMap {
+      case None    => ZIO.none
+      case Some(_) => call(f).foldZIO(err => showError(err).as(None), ZIO.some(_))
+    }
+
+  def showError(error: BackofficeError): UIO[Unit] = errorBanner.set(Some(StaffIssue.of(error)))
+
+  /** Confirms a change: reloads what shows it, tells the host (`publish`) and toasts. */
+  private def committed(reload: UIO[Unit], publish: Boolean = false, toast: String = "adm-toast-saved"): UIO[Unit] =
+    reload *> ZIO.when(publish)(onDataMutated()) *> i18n.now(toast).flatMap(showToast)
 
   /** Company registry (ARES) lookup for the customer forms; errors stay in the form (no error banner). */
   def lookupCompany(query: String): IO[CompanyLookupError, RegisteredCompany] =
@@ -182,31 +191,16 @@ final class BackofficeState(
 
   // ── Authentication ─────────────────────────────────────────────────────────
 
-  def login(emailRaw: String, passwordRaw: String): UIO[Either[String, StaffAuthResult]] =
+  def login(email: EmailAddress, password: NonEmptyString): IO[BackofficeError, StaffAuthResult] =
     for
-      _ <- errorBanner.set(None)
-      _ <- busy.set(true)
-      validated = (EmailAddress(emailRaw.trim).toEither, NonEmptyString(passwordRaw).toEither) match
-        case (Left(e), _)           => Left(e.mkString(", "))
-        case (_, Left(e))           => Left(e.mkString(", "))
-        case (Right(em), Right(pw)) => Right((em, pw))
-      res <- (validated match
-        case Left(msg) => ZIO.succeed(Left(msg): Either[String, StaffAuthResult]): UIO[Either[String, StaffAuthResult]]
-        case Right((em, pw)) =>
-          (client.loginStaff(em, pw)).either.flatMap {
-            case Right(staffAuth) =>
-              for
-                _   <- auth.set(Some(staffAuth))
-                _   <- onSessionPersist(Some(staffAuth.session.token))
-                _   <- refreshCurrentRoute
-                msg <- i18n.now("adm-toast-signed-in", Map("name" -> staffAuth.employee.displayName.value))
-                _   <- showToast(msg)
-              yield Right(staffAuth): Either[String, StaffAuthResult]
-            case Left(err) => ZIO.succeed(Left(err.message): Either[String, StaffAuthResult])
-          }
-      )
-      _ <- busy.set(false)
-    yield res
+      _     <- errorBanner.set(None)
+      staff <- client.loginStaff(email, password)
+      _     <- auth.set(Some(staff))
+      _     <- onSessionPersist(Some(staff.session.token))
+      _     <- refreshCurrentRoute
+      msg   <- i18n.now("adm-toast-signed-in", Map("name" -> staff.employee.displayName.value))
+      _     <- showToast(msg)
+    yield staff
 
   def logout: UIO[Unit] =
     for
@@ -384,12 +378,12 @@ final class BackofficeState(
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
     withToken(tok => client.markOrderPaymentStatus(tok, orderId, status, noteOpt)).flatMap(applyOrderUpdate)
 
-  def editOrderLine(cmd: EditOrderLineCmd): UIO[Unit] =
-    withToken(tok => client.editOrderLine(tok, cmd)).flatMap(applyOrderUpdate)
+  def editOrderLine(cmd: EditOrderLineCmd): IO[BackofficeError, Unit] =
+    call(client.editOrderLine(_, cmd)).flatMap(order => applyOrderUpdate(Some(order)))
 
   def putOrderOnHold(orderId: OrderId, reasonRaw: String): UIO[Unit] =
     NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please enter a reason to put this order on hold."))
+      case Left(_)       => errorBanner.set(Some(StaffIssue.ReasonMissing))
       case Right(reason) =>
         withToken(tok => client.putOrderOnHold(tok, orderId, reason)).flatMap(applyOrderUpdate)
 
@@ -403,60 +397,30 @@ final class BackofficeState(
 
   def cancelOrder(orderId: OrderId, reasonRaw: String): UIO[Unit] =
     NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please enter a cancellation reason."))
+      case Left(_)       => errorBanner.set(Some(StaffIssue.ReasonMissing))
       case Right(reason) =>
         withToken(tok => client.cancelOrder(tok, orderId, reason)).flatMap(applyOrderUpdate)
 
-  def addOrderNote(orderId: OrderId, textRaw: String): UIO[Unit] =
-    NonEmptyString(textRaw.trim).toEither match
-      case Left(_)     => errorBanner.set(Some("Note text must not be empty."))
-      case Right(text) =>
-        withToken(tok => client.addOrderInternalNote(tok, orderId, text)).flatMap(applyOrderUpdate)
+  def addOrderNote(orderId: OrderId, text: NonEmptyString): IO[BackofficeError, Unit] =
+    call(client.addOrderInternalNote(_, orderId, text)).flatMap(order => applyOrderUpdate(Some(order)))
+
+  private def artworkReview(orderId: OrderId, toast: String = "adm-toast-saved")(
+      f: SessionToken => IO[BackofficeError, Any]
+  ): UIO[Unit] =
+    withToken(f).flatMap(ZIO.foreachDiscard(_)(_ => committed(refreshOrderDetail(orderId), toast = toast)))
 
   def approveArtwork(orderId: OrderId, artworkId: ArtworkId, overrideFailures: Boolean): UIO[Unit] =
-    for
-      res <- withToken(tok => client.approveArtwork(tok, artworkId, overrideFailures))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshOrderDetail(orderId)
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    artworkReview(orderId)(client.approveArtwork(_, artworkId, overrideFailures))
 
   def requestArtworkChanges(orderId: OrderId, artworkId: ArtworkId, notesRaw: String): UIO[Unit] =
     NonEmptyString(notesRaw.trim).toEither match
-      case Left(_)      => errorBanner.set(Some("Please describe the required artwork changes."))
-      case Right(notes) =>
-        for
-          res <- withToken(tok => client.requestArtworkChanges(tok, artworkId, notes))
-          _   <- res match
-            case Some(_) =>
-              for
-                _   <- refreshOrderDetail(orderId)
-                msg <- i18n.now("adm-toast-saved")
-                _   <- showToast(msg)
-              yield ()
-            case None => ZIO.unit
-        yield ()
+      case Left(_)      => errorBanner.set(Some(StaffIssue.ReasonMissing))
+      case Right(notes) => artworkReview(orderId)(client.requestArtworkChanges(_, artworkId, notes))
 
   def rejectArtwork(orderId: OrderId, artworkId: ArtworkId, reasonRaw: String): UIO[Unit] =
     NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some("Please provide a rejection reason."))
-      case Right(reason) =>
-        for
-          res <- withToken(tok => client.rejectArtwork(tok, artworkId, reason))
-          _   <- res match
-            case Some(_) =>
-              for
-                _   <- refreshOrderDetail(orderId)
-                msg <- i18n.now("adm-toast-saved")
-                _   <- showToast(msg)
-              yield ()
-            case None => ZIO.unit
-        yield ()
+      case Left(_)       => errorBanner.set(Some(StaffIssue.ReasonMissing))
+      case Right(reason) => artworkReview(orderId)(client.rejectArtwork(_, artworkId, reason))
 
   private def staffToken: IO[UploadIssue, SessionToken] =
     auth.get.map(_.map(_.session.token)).someOrFail(UploadIssue.SignInRequired)
@@ -495,17 +459,7 @@ final class BackofficeState(
     yield ()
 
   def rerunArtworkPreflight(orderId: OrderId, artworkId: ArtworkId): UIO[Unit] =
-    for
-      res <- withToken(tok => client.rerunArtworkPreflight(tok, orderId, artworkId))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshOrderDetail(orderId)
-            msg <- i18n.now("adm-od-artwork-preflight-toast")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    artworkReview(orderId, "adm-od-artwork-preflight-toast")(client.rerunArtworkPreflight(_, orderId, artworkId))
 
   def notifyLinkCopied(url: String): UIO[Unit] =
     i18n.now("adm-od-artwork-link-copied").flatMap(showToast)
@@ -539,7 +493,7 @@ final class BackofficeState(
           case Right(bytes) =>
             onDownloadBytes(file.fileName.value, content.info.contentType.value, bytes)
           case Left(err) =>
-            errorBanner.set(Some(err.message))
+            showError(BackofficeError.DesignFailure(DesignError.StorageUnavailable(err.message)))
         }
     }
 
@@ -619,183 +573,81 @@ final class BackofficeState(
   def simulateMargin(cmd: MarginSimulationCmd): UIO[Option[MarginSimulationResult]] =
     withToken(tok => client.simulateMargin(tok, cmd))
 
-  def savePromoCode(promo: PromoCode): UIO[Unit] =
-    for
-      res <- withToken(tok => client.savePromoCode(tok, promo))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  private def pricingChange[A](toast: String = "adm-toast-saved")(
+      f: SessionToken => IO[BackofficeError, A]
+  ): IO[BackofficeError, Unit] =
+    call(f) *> committed(refreshPricing, publish = true, toast)
+
+  /** A pricing change made outside a form. */
+  private def pricingAction[A](toast: String = "adm-toast-saved")(
+      f: SessionToken => IO[BackofficeError, A]
+  ): UIO[Unit] = pricingChange(toast)(f).catchAll(showError)
+
+  def savePromoCode(promo: PromoCode): IO[BackofficeError, Unit] = pricingChange()(client.savePromoCode(_, promo))
 
   def togglePromoActive(id: DiscountCodeId, active: Boolean): UIO[Unit] =
-    for
-      res <- withToken(tok => client.setPromoCodeActive(tok, id, active))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    pricingAction()(client.setPromoCodeActive(_, id, active))
 
   def deletePromoCode(id: DiscountCodeId): UIO[Unit] =
-    for
-      res <- withToken(tok => client.deletePromoCode(tok, id))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-deleted")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
-
-  def saveAgreement(agr: CustomerPriceAgreement): UIO[Unit] =
-    for
-      res <- withToken(tok => client.saveAgreement(tok, agr))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    pricingAction("adm-toast-deleted")(client.deletePromoCode(_, id))
 
   /** Saves `agr`; when it replaces an agreement with a different target/currency (re-targeted in the
-    * editor), the previous one is deleted afterwards. Returns whether the save succeeded.
+    * editor), the previous one is deleted afterwards.
     */
-  def replaceAgreement(previous: Option[(AgreementTarget, Currency)], agr: CustomerPriceAgreement): UIO[Boolean] =
-    for
-      res <- withToken(tok => client.saveAgreement(tok, agr))
-      ok  <- res match
-        case Some(_) =>
-          val stale = previous.filter((t, c) => t != agr.target || c != agr.currency)
-          for
-            _ <- stale match
-              case Some((t, c)) => withToken(tok => client.deleteAgreement(tok, t, c)).unit
-              case None         => ZIO.unit
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield true
-        case None => ZIO.succeed(false)
-    yield ok
+  def replaceAgreement(
+      previous: Option[(AgreementTarget, Currency)],
+      agr: CustomerPriceAgreement
+  ): IO[BackofficeError, Unit] =
+    pricingChange()(token =>
+      client.saveAgreement(token, agr) *>
+        ZIO.foreachDiscard(previous.filter((target, currency) => target != agr.target || currency != agr.currency))(
+          client.deleteAgreement(token, _, _)
+        )
+    )
 
   def deleteAgreement(target: AgreementTarget, currency: Currency): UIO[Unit] =
-    for
-      res <- withToken(tok => client.deleteAgreement(tok, target, currency))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-deleted")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    pricingAction("adm-toast-deleted")(client.deleteAgreement(_, target, currency))
 
-  def savePricelist(pl: Pricelist): UIO[Unit] =
-    for
-      res <- withToken(tok => client.savePricelist(tok, pl))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  def savePricelist(pl: Pricelist): UIO[Unit] = pricingAction()(client.savePricelist(_, pl))
 
-  def saveCostSheet(sheet: ProductionCostSheet): UIO[Unit] =
-    for
-      res <- withToken(tok => client.saveCostSheet(tok, sheet))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshPricing
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  def saveCostSheet(sheet: ProductionCostSheet): IO[BackofficeError, Unit] =
+    call(client.saveCostSheet(_, sheet)) *> committed(refreshPricing)
 
   // ── Customer Mutations ─────────────────────────────────────────────────────
 
-  private def afterCustomerMutation(id: CustomerId): UIO[Unit] =
-    for
-      _   <- refreshCustomers
-      _   <- selectCustomer(id)
-      _   <- refreshDashboard
-      _   <- onDataMutated()
-      msg <- i18n.now("adm-toast-saved")
-      _   <- showToast(msg)
-    yield ()
+  private def customerChange(f: SessionToken => IO[BackofficeError, CustomerView]): IO[BackofficeError, CustomerView] =
+    call(f).tap(saved => committed(refreshCustomers *> selectCustomer(saved.id) *> refreshDashboard, publish = true))
 
-  /** Runs a customer mutation; on success refreshes lists + detail and returns `true` (editors close only then). */
-  private def customerMutation(id: CustomerId)(
-      f: SessionToken => IO[BackofficeError, CustomerView]
-  ): UIO[Boolean] =
-    withToken(f).flatMap {
-      case Some(_) => afterCustomerMutation(id).as(true)
-      case None    => ZIO.succeed(false)
-    }
+  /** A customer change made outside a form (menus, confirm dialogs). */
+  private def customerAction(f: SessionToken => IO[BackofficeError, CustomerView]): UIO[Unit] =
+    customerChange(f).foldZIO(showError, _ => ZIO.unit)
 
-  private def withReason(reasonRaw: String, missingMsg: String)(f: NonEmptyString => UIO[Boolean]): UIO[Boolean] =
-    NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_)       => errorBanner.set(Some(missingMsg)).as(false)
-      case Right(reason) => f(reason)
+  private def withReason(reasonRaw: String)(f: NonEmptyString => UIO[Unit]): UIO[Unit] =
+    NonEmptyString(reasonRaw).toEither.fold(_ => errorBanner.set(Some(StaffIssue.ReasonMissing)), f)
 
-  /** Registers a customer and returns its id on success (so the view can open the new record). */
-  def registerCustomer(cmd: RegisterCustomerCmd): UIO[Option[CustomerId]] =
-    withToken(tok => client.registerCustomer(tok, cmd)).flatMap {
-      case Some(c) => afterCustomerMutation(c.id).as(Some(c.id))
-      case None    => ZIO.none
-    }
+  /** Registers a customer and returns its id (so the view can open the new record). */
+  def registerCustomer(cmd: RegisterCustomerCmd): IO[BackofficeError, CustomerId] =
+    customerChange(client.registerCustomer(_, cmd)).map(_.id)
 
-  def approveCustomer(id: CustomerId): UIO[Boolean] =
-    customerMutation(id)(tok => client.approveCustomer(tok, id))
+  def approveCustomer(id: CustomerId): UIO[Unit] = customerAction(client.approveCustomer(_, id))
 
-  def suspendCustomer(id: CustomerId, reasonRaw: String): UIO[Boolean] =
-    withReason(reasonRaw, "Please enter a suspension reason.")(reason =>
-      customerMutation(id)(tok => client.suspendCustomer(tok, id, reason))
-    )
+  def suspendCustomer(id: CustomerId, reasonRaw: String): UIO[Unit] =
+    withReason(reasonRaw)(reason => customerAction(client.suspendCustomer(_, id, reason)))
 
-  def deactivateCustomer(id: CustomerId, reasonRaw: String): UIO[Boolean] =
-    withReason(reasonRaw, "Please enter a deactivation reason.")(reason =>
-      customerMutation(id)(tok => client.deactivateCustomer(tok, id, reason))
-    )
+  def deactivateCustomer(id: CustomerId, reasonRaw: String): UIO[Unit] =
+    withReason(reasonRaw)(reason => customerAction(client.deactivateCustomer(_, id, reason)))
 
-  def changeCustomerTier(id: CustomerId, tier: CustomerTier): UIO[Boolean] =
-    customerMutation(id)(tok => client.changeCustomerTier(tok, id, tier))
+  def changeCustomerTier(id: CustomerId, tier: CustomerTier): IO[BackofficeError, Unit] =
+    customerChange(client.changeCustomerTier(_, id, tier)).unit
 
-  def grantCustomerPaymentTerms(id: CustomerId, terms: PaymentTerms): UIO[Boolean] =
-    customerMutation(id)(tok => client.grantCustomerPaymentTerms(tok, id, terms))
+  def grantCustomerPaymentTerms(id: CustomerId, terms: PaymentTerms): IO[BackofficeError, Unit] =
+    customerChange(client.grantCustomerPaymentTerms(_, id, terms)).unit
 
-  def addCustomerNote(id: CustomerId, textRaw: String): UIO[Boolean] =
-    withReason(textRaw, "Note text must not be empty.")(text =>
-      customerMutation(id)(tok => client.addCustomerNote(tok, id, text))
-    )
+  def addCustomerNote(id: CustomerId, text: NonEmptyString): IO[BackofficeError, Unit] =
+    customerChange(client.addCustomerNote(_, id, text)).unit
 
-  def updateCustomerProfile(cmd: UpdateCustomerProfileCmd): UIO[Boolean] =
-    customerMutation(cmd.id)(tok => client.updateCustomerProfile(tok, cmd))
+  def updateCustomerProfile(cmd: UpdateCustomerProfileCmd): IO[BackofficeError, Unit] =
+    customerChange(client.updateCustomerProfile(_, cmd)).unit
 
   /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
   def openCustomer(id: CustomerId): UIO[Unit] =
@@ -803,116 +655,37 @@ final class BackofficeState(
 
   // ── Staff & Store Settings Mutations ───────────────────────────────────────
 
-  def createStaffMember(cmd: CreateStaffCmd): UIO[Unit] =
-    for
-      res <- withToken(tok => client.createStaffMember(tok, cmd))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  private def settingsChange[A](publish: Boolean = false)(
+      f: SessionToken => IO[BackofficeError, A]
+  ): IO[BackofficeError, Unit] = call(f) *> committed(refreshStaffAndSettings, publish)
+
+  def createStaffMember(cmd: CreateStaffCmd): IO[BackofficeError, Unit] =
+    settingsChange()(client.createStaffMember(_, cmd))
 
   def updateStaffRoles(id: EmployeeId, roles: Set[EmployeeRole]): UIO[Unit] =
-    if roles.isEmpty then errorBanner.set(Some("A staff member must have at least one role."))
-    else
-      for
-        res <- withToken(tok => client.updateStaffRoles(tok, id, roles))
-        _   <- res match
-          case Some(_) =>
-            for
-              _   <- refreshStaffAndSettings
-              msg <- i18n.now("adm-toast-saved")
-              _   <- showToast(msg)
-            yield ()
-          case None => ZIO.unit
-      yield ()
+    if roles.isEmpty then errorBanner.set(Some(FieldIssue.App("err-bo-last-role")))
+    else settingsChange()(client.updateStaffRoles(_, id, roles)).catchAll(showError)
 
   def setStaffActive(id: EmployeeId, active: Boolean): UIO[Unit] =
-    for
-      res <- withToken(tok => client.setStaffActive(tok, id, active))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    settingsChange()(client.setStaffActive(_, id, active)).catchAll(showError)
 
-  def upsertPickupLocation(loc: ShopPickupLocation): UIO[Unit] =
-    for
-      res <- withToken(tok => client.upsertPickupLocation(tok, loc))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  def upsertPickupLocation(loc: ShopPickupLocation): IO[BackofficeError, Unit] =
+    settingsChange(publish = true)(client.upsertPickupLocation(_, loc))
 
   def deletePickupLocation(id: DeliveryOptionId): UIO[Unit] =
-    for
-      res <- withToken(tok => client.deletePickupLocation(tok, id))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-deleted")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    deleteSetting(client.deletePickupLocation(_, id))
 
-  def upsertCourierOption(opt: CourierServiceOption): UIO[Unit] =
-    for
-      res <- withToken(tok => client.upsertCourierOption(tok, opt))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  def upsertCourierOption(opt: CourierServiceOption): IO[BackofficeError, Unit] =
+    settingsChange(publish = true)(client.upsertCourierOption(_, opt))
 
   def deleteCourierOption(currency: Currency, id: DeliveryOptionId): UIO[Unit] =
-    for
-      res <- withToken(tok => client.deleteCourierOption(tok, currency, id))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-deleted")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+    deleteSetting(client.deleteCourierOption(_, currency, id))
 
-  def upsertBankAccount(currency: Currency, account: BankAccountConfig): UIO[Unit] =
-    for
-      res <- withToken(tok => client.upsertBankAccount(tok, currency, account))
-      _   <- res match
-        case Some(_) =>
-          for
-            _   <- refreshStaffAndSettings
-            _   <- onDataMutated()
-            msg <- i18n.now("adm-toast-saved")
-            _   <- showToast(msg)
-          yield ()
-        case None => ZIO.unit
-    yield ()
+  def upsertBankAccount(currency: Currency, account: BankAccountConfig): IO[BackofficeError, Unit] =
+    settingsChange(publish = true)(client.upsertBankAccount(_, currency, account))
+
+  private def deleteSetting[A](f: SessionToken => IO[BackofficeError, A]): UIO[Unit] =
+    (call(f) *> committed(refreshStaffAndSettings, publish = true, "adm-toast-deleted")).catchAll(showError)
 
 object BackofficeState:
 
@@ -946,38 +719,33 @@ object BackofficeState:
         case (Some(_), None) => onSessionPersist(None)
         case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
         case (None, None)    => ZIO.unit
-      authRef     <- VarRef.make[Option[StaffAuthResult]](resumedAuth)
-      dashRef     <- VarRef.make[Option[BackofficeDashboardSummary]](None)
-      ordersRef   <- VarRef.make[List[OrderView]](Nil)
-      ordFiltRef  <- VarRef.make[Option[OrderStatusKind]](None)
-      ordSearch   <- VarRef.make("")
-      selOrdRef   <- VarRef.make[Option[OrderView]](None)
-      selArtRef   <- VarRef.make[List[ArtworkSubmissionView]](Nil)
-      profsRef    <- VarRef.make[List[ProductionProfile]](Nil)
-      snapsRef    <- VarRef.make[List[DesignSnapshot]](Nil)
-      outsRef     <- VarRef.make[List[ProductionOutput]](Nil)
-      genForRef   <- VarRef.make[Option[DesignSnapshotId]](None)
-      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
-      loaders     <- Loaders.make
-      staffUps    <- FileUploads.make[StaffArtworkSlot, StaffArtworkSlot](identity)
-      catRef      <- VarRef.make[Option[ProductCatalog]](None)
-      rulesRef    <- VarRef.make[Option[CompatibilityRuleset]](None)
-      plRef       <- VarRef.make[List[Pricelist]](Nil)
-      agrRef      <- VarRef.make[List[CustomerPriceAgreement]](Nil)
-      promoRef    <- VarRef.make[List[PromoCode]](Nil)
-      costRef     <- VarRef.make[List[ProductionCostSheet]](Nil)
-      custRef     <- VarRef.make[List[CustomerView]](Nil)
-      custFiltRef <- VarRef.make[Option[CustomerStatus]](None)
-      custSearch  <- VarRef.make("")
-      selCustRef  <- VarRef.make[Option[CustomerDetailView]](None)
-      staffRef    <- VarRef.make[List[StaffMemberView]](Nil)
-      delivRef    <- VarRef.make[Option[StoreDeliverySettingsView]](None)
-      priTabRef   <- VarRef.make("simulator")
-      priCustRef  <- VarRef.make[Option[CustomerId]](None)
-      mobNavRef   <- VarRef.make(false)
-      toastRef    <- ToastState.init()
-      errRef      <- VarRef.make[Option[String]](None)
-      busyRef     <- VarRef.make(false)
+      authRef    <- VarRef.make[Option[StaffAuthResult]](resumedAuth)
+      dashRef    <- VarRef.make[Option[BackofficeDashboardSummary]](None)
+      ordersRef  <- VarRef.make[List[OrderView]](Nil)
+      selOrdRef  <- VarRef.make[Option[OrderView]](None)
+      selArtRef  <- VarRef.make[List[ArtworkSubmissionView]](Nil)
+      profsRef   <- VarRef.make[List[ProductionProfile]](Nil)
+      snapsRef   <- VarRef.make[List[DesignSnapshot]](Nil)
+      outsRef    <- VarRef.make[List[ProductionOutput]](Nil)
+      genForRef  <- VarRef.make[Option[DesignSnapshotId]](None)
+      artPrevH   <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
+      loaders    <- Loaders.make
+      staffUps   <- FileUploads.make[StaffArtworkSlot, StaffArtworkSlot](identity)
+      catRef     <- VarRef.make[Option[ProductCatalog]](None)
+      rulesRef   <- VarRef.make[Option[CompatibilityRuleset]](None)
+      plRef      <- VarRef.make[List[Pricelist]](Nil)
+      agrRef     <- VarRef.make[List[CustomerPriceAgreement]](Nil)
+      promoRef   <- VarRef.make[List[PromoCode]](Nil)
+      costRef    <- VarRef.make[List[ProductionCostSheet]](Nil)
+      custRef    <- VarRef.make[List[CustomerView]](Nil)
+      selCustRef <- VarRef.make[Option[CustomerDetailView]](None)
+      staffRef   <- VarRef.make[List[StaffMemberView]](Nil)
+      delivRef   <- VarRef.make[Option[StoreDeliverySettingsView]](None)
+      priTabRef  <- VarRef.make("simulator")
+      priCustRef <- VarRef.make[Option[CustomerId]](None)
+      mobNavRef  <- VarRef.make(false)
+      toastRef   <- ToastState.init()
+      errRef     <- VarRef.make[Option[FieldIssue]](None)
       state = new BackofficeState(
         client,
         i18n,
@@ -985,8 +753,6 @@ object BackofficeState:
         authRef,
         dashRef,
         ordersRef,
-        ordFiltRef,
-        ordSearch,
         selOrdRef,
         selArtRef,
         profsRef,
@@ -1001,8 +767,6 @@ object BackofficeState:
         promoRef,
         costRef,
         custRef,
-        custFiltRef,
-        custSearch,
         selCustRef,
         staffRef,
         delivRef,
@@ -1011,7 +775,6 @@ object BackofficeState:
         mobNavRef,
         toastRef,
         errRef,
-        busyRef,
         onRouteChange,
         onLanguagePersist,
         onDataMutated,
