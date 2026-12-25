@@ -200,6 +200,11 @@ object AdminTranslations:
       |adm-pri-tab-pricelists = Pricelists
       |adm-pri-tab-costs = Cost Sheets
       |adm-pri-sim-run = Calculate Margin
+      |adm-pri-sim-category = Category
+      |adm-pri-sim-preset = Preset
+      |adm-pri-sim-tier = Customer Tier
+      |adm-pri-sim-tier-public = Public (Walk-in)
+      |adm-pri-sim-promo = Promo Code
       |adm-pri-sim-net = Selling Price (Net)
       |adm-pri-sim-gross = Selling Price (Gross)
       |adm-pri-sim-cost = Production Cost (Net)
@@ -208,6 +213,16 @@ object AdminTranslations:
       |adm-pri-sim-warnings = Margin Alerts
       |adm-pri-sim-healthy = Healthy margin — above production cost and threshold.
       |adm-pri-promo-create = Create Promo Code
+      |adm-pri-promo-f-code = Code
+      |adm-pri-promo-f-benefit = Benefit
+      |adm-pri-promo-f-percent = Percentage Off
+      |adm-pri-promo-f-fixed = Fixed Amount
+      |adm-pri-promo-f-free-delivery = Free Delivery
+      |adm-pri-promo-f-value = Value
+      |adm-pri-promo-f-max = Max Uses
+      |adm-pri-promo-f-unlimited = Unlimited
+      |adm-pri-promo-f-expires = Expires (YYYY-MM-DD)
+      |adm-pri-promo-date-format = Enter the date as YYYY-MM-DD, e.g. 2026-12-31.
       |adm-pri-promo-activate = Activate
       |adm-pri-promo-deactivate = Pause
       |adm-pri-promo-filter-lifecycle = Lifecycle
@@ -220,6 +235,7 @@ object AdminTranslations:
       |adm-pri-agr-edit-json = Edit as JSON
       |adm-pri-agr-rules = Agreement Rules
       |adm-pri-cost-save = Update Overhead Factor
+      |adm-pri-cost-factor = Overhead factor
       |
       |# Customer Manager
       |adm-cust-title = Customer Accounts & B2B Approvals
@@ -309,7 +325,7 @@ object AdminTranslations:
       |adm-cust-id-format = Use lowercase letters, digits and dashes.
       |adm-cust-regno-invalid = Enter an IČO of 8 digits with a valid check digit.
       |adm-cust-vat-invalid = Enter CZ followed by 8–10 digits.
-      |adm-cust-limit-positive = Enter an amount above zero.
+      |adm-form-amount-positive = Enter an amount above zero.
       |adm-cust-days = days
       |adm-cust-due-quick = Quick choice of due days:
       |adm-cust-terms-prepaid-note = The customer pays every order upfront (card or bank transfer), without credit.
@@ -328,6 +344,21 @@ object AdminTranslations:
       |adm-set-pickup-add = Save Pickup Location
       |adm-set-courier-add = Save Courier Option
       |adm-set-bank-save = Save Bank Account
+      |adm-set-f-name = Display Name
+      |adm-set-f-email = Work E-mail
+      |adm-set-f-email-used = A staff member with this e-mail already exists.
+      |adm-set-f-password = Initial Password
+      |adm-set-f-role = Primary Role
+      |adm-set-f-pickup-id = Location ID
+      |adm-set-f-courier-id = Courier ID
+      |adm-set-f-name-en = Name (EN)
+      |adm-set-f-name-cs = Name (CS)
+      |adm-set-f-address = Address
+      |adm-set-f-currency = Currency
+      |adm-set-f-fee = Net Fee
+      |adm-set-f-free-over = Free Over (Net)
+      |adm-set-f-holder = Account Holder
+      |adm-staff-role-required = A staff member needs at least one role.
       |
       |# Common Toasts
       |adm-toast-saved = Changes saved.
@@ -522,6 +553,11 @@ object AdminTranslations:
       |adm-pri-tab-pricelists = Ceníky
       |adm-pri-tab-costs = Nákladové listy
       |adm-pri-sim-run = Spočítat marži
+      |adm-pri-sim-category = Kategorie
+      |adm-pri-sim-preset = Šablona
+      |adm-pri-sim-tier = Cenová hladina
+      |adm-pri-sim-tier-public = Veřejná (Walk-in)
+      |adm-pri-sim-promo = Slevový kód
       |adm-pri-sim-net = Prodejní cena (bez DPH)
       |adm-pri-sim-gross = Prodejní cena (vč. DPH)
       |adm-pri-sim-cost = Výrobní náklady (bez DPH)
@@ -530,6 +566,16 @@ object AdminTranslations:
       |adm-pri-sim-warnings = Upozornění na marži
       |adm-pri-sim-healthy = Zdravá marže — nad výrobními náklady i prahem.
       |adm-pri-promo-create = Vytvořit slevový kód
+      |adm-pri-promo-f-code = Kód
+      |adm-pri-promo-f-benefit = Typ slevy
+      |adm-pri-promo-f-percent = Procentuální sleva
+      |adm-pri-promo-f-fixed = Pevná částka
+      |adm-pri-promo-f-free-delivery = Doprava zdarma
+      |adm-pri-promo-f-value = Hodnota
+      |adm-pri-promo-f-max = Max. použití
+      |adm-pri-promo-f-unlimited = Neomezeno
+      |adm-pri-promo-f-expires = Platnost do (RRRR-MM-DD)
+      |adm-pri-promo-date-format = Zadejte datum jako RRRR-MM-DD, např. 2026-12-31.
       |adm-pri-promo-activate = Aktivovat
       |adm-pri-promo-deactivate = Pozastavit
       |adm-pri-promo-filter-lifecycle = Stav kódu
@@ -542,6 +588,7 @@ object AdminTranslations:
       |adm-pri-agr-edit-json = Upravit jako JSON
       |adm-pri-agr-rules = Pravidla smlouvy
       |adm-pri-cost-save = Uložit režijní koeficient
+      |adm-pri-cost-factor = Režijní koeficient
       |
       |# Správa zákazníků
       |adm-cust-title = Zákaznické účty a schvalování B2B
@@ -631,7 +678,7 @@ object AdminTranslations:
       |adm-cust-id-format = Použijte malá písmena, číslice a pomlčky.
       |adm-cust-regno-invalid = Zadejte IČO s 8 číslicemi a platnou kontrolní číslicí.
       |adm-cust-vat-invalid = Zadejte CZ a 8–10 číslic.
-      |adm-cust-limit-positive = Zadejte kladnou částku.
+      |adm-form-amount-positive = Zadejte kladnou částku.
       |adm-cust-days = dní
       |adm-cust-due-quick = Rychlá volba splatnosti:
       |adm-cust-terms-prepaid-note = Zákazník platí objednávky předem (karta, převod), bez úvěru.
@@ -650,6 +697,21 @@ object AdminTranslations:
       |adm-set-pickup-add = Uložit odběrné místo
       |adm-set-courier-add = Uložit dopravce
       |adm-set-bank-save = Uložit bankovní účet
+      |adm-set-f-name = Jméno
+      |adm-set-f-email = Pracovní e-mail
+      |adm-set-f-email-used = Zaměstnanec s tímto e-mailem už existuje.
+      |adm-set-f-password = Počáteční heslo
+      |adm-set-f-role = Hlavní role
+      |adm-set-f-pickup-id = ID odběrného místa
+      |adm-set-f-courier-id = ID dopravce
+      |adm-set-f-name-en = Název (EN)
+      |adm-set-f-name-cs = Název (CS)
+      |adm-set-f-address = Adresa
+      |adm-set-f-currency = Měna
+      |adm-set-f-fee = Cena bez DPH
+      |adm-set-f-free-over = Zdarma od (bez DPH)
+      |adm-set-f-holder = Majitel účtu
+      |adm-staff-role-required = Zaměstnanec musí mít alespoň jednu roli.
       |
       |# Společná oznámení
       |adm-toast-saved = Změny uloženy.

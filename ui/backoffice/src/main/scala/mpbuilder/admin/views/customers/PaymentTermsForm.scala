@@ -2,6 +2,7 @@ package mpbuilder.admin.views.customers
 
 import kyo.*
 import kyo.UI.*
+import mpbuilder.admin.form.AdminRules
 import mpbuilder.admin.state.{BackofficeState, FieldErrors}
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
@@ -18,7 +19,7 @@ final private[views] class PaymentTermsForm private (
     state: BackofficeState,
     val kind: FormField[PaymentTermsForm.Kind, PaymentTermsForm.Kind],
     val dueDays: FormField[String, Int],
-    val limit: FormField[String, BigDecimal],
+    val limit: FormField[String, Money],
     val currency: FormField[Currency, Currency],
     val form: Form
 ):
@@ -54,12 +55,12 @@ final private[views] class PaymentTermsForm private (
           days   <- dueDays.valid
           amount <- limit.valid
           cur    <- currency.valid
-        yield PaymentTerms.NetInvoice(days, Price(Money(amount), cur))
+        yield PaymentTerms.NetInvoice(days, Price(amount, cur))
     }
 
   private val fieldErrors: FieldErrors =
     case BackofficeError.CustomerFailure(CustomerError.InvalidCreditTerms(_)) =>
-      limit.fail(FieldIssue.App("adm-cust-limit-positive"))
+      limit.fail(FieldIssue.App("adm-form-amount-positive"))
 
   /** Hidden invoice fields do not count as a change. */
   private val changed: Signal[Boolean] =
@@ -126,10 +127,7 @@ private[views] object PaymentTermsForm:
       kind <- FormField.init("cust-terms-kind", Kind.Prepaid, Rule.any[Kind])
       net = kind.raw.map(_ == Kind.Net)
       dueDays  <- FormField.text("cust-terms-days", Rule.int(min = Some(1), max = Some(90)), active = net)
-      limit    <- FormField.text("cust-terms-limit", positive, active = net)
+      limit    <- FormField.text("cust-terms-limit", AdminRules.positiveMoney, active = net)
       currency <- FormField.init("cust-terms-currency", Currency.CZK, Rule.any[Currency], net)
       form     <- Form.init(state.loaders)(kind, dueDays, limit, currency)
     yield PaymentTermsForm(state, kind, dueDays, limit, currency, form)
-
-  private val positive: Rule[String, BigDecimal] =
-    Rule.decimal().to(n => if n > 0 then Result.succeed(n) else Result.fail(FieldIssue.App("adm-cust-limit-positive")))

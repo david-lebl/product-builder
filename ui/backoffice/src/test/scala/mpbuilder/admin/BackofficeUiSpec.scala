@@ -237,39 +237,38 @@ class BackofficeUiSpec extends Test[Any]:
           // Pick a non-default category & its last preset, so a fallback to the first option would be visible.
           selCat = withPre.last
           selPre = selCat.presets.last
-          catRef   <- Signal.initRef(selCat.id.value)
-          preRef   <- Signal.initRef(selPre.id.value)
-          qtyRef   <- Signal.initRef("1200")
-          curRef   <- Signal.initRef[Currency](Currency.USD)
-          spdRef   <- Signal.initRef[ManufacturingSpeed](ManufacturingSpeed.Express)
-          tierRef  <- Signal.initRef("Gold")
-          promoRef <- Signal.initRef("")
-          resRef   <- Signal.initRef[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
-          ui = mpbuilder.admin.views.PricingManagerView.renderSimulator(
-            boState,
-            catOpt,
-            catRef,
-            preRef,
-            qtyRef,
-            curRef,
-            spdRef,
-            tierRef,
-            promoRef,
-            resRef,
-            Language.En
-          )
-          html <- renderHtml(ui, i18n)
+          sim  <- mpbuilder.admin.views.MarginSimulator.init(boState)
+          _    <- sim.chooseCategory(selCat.id)
+          _    <- sim.choosePreset(selPre.id)
+          _    <- sim.quantity.edit("1200")
+          _    <- sim.currency.set(Currency.USD)
+          _    <- sim.speed.set(ManufacturingSpeed.Express)
+          _    <- sim.tier.set(Some(CustomerTier.Gold))
+          html <- renderHtml(sim.ui, i18n)
+          _    <- I18n.let(i18n.handle)(sim.run)
+          _    <- boState.loaders.settled
+          res  <- sim.result.get
+          // An invalid quantity is marked and keeps the result; a changed choice runs again
+          _     <- sim.quantity.edit("0")
+          _     <- I18n.let(i18n.handle)(sim.run)
+          issue <- sim.quantity.issue.current
+          kept  <- sim.result.get
+          _     <- sim.quantity.edit("600")
+          _     <- I18n.let(i18n.handle)(sim.choosePreset(selCat.presets.head.id))
+          _     <- boState.loaders.settled
+          again <- sim.result.get
         yield {
           assert(withPre.size > 1)
-          assert(html.contains(s"""value="${selCat.id.value}" selected"""))
-          assert(html.contains(s"""value="${selPre.id.value}" selected"""))
-          assert(html.contains("""value="USD" selected"""))
-          assert(!html.contains("""value="CZK" selected"""))
-          assert(html.contains("""value="Express" selected"""))
-          assert(html.contains("""value="Gold" selected"""))
-          assert(!html.contains("""value="None" selected"""))
+          def selected(text: String) = html.contains(s"selected>$text</option>")
+          assert(selected(selCat.name(Language.En)) && selected(selPre.name(Language.En)))
+          assert(selected("USD") && !selected("CZK"))
+          assert(selected("Express"))
+          assert(selected("Gold") && !selected("Public (Walk-in)"))
           assert(html.contains("data-kyo-filter=\"digits\""))
           assert(!html.contains("type=\"number\""))
+          assert(res.exists(r => r.quote.quantity.value == 1200 && r.quote.currency == Currency.USD))
+          assert(issue.isDefined && kept == res)
+          assert(again.exists(_.quote.quantity.value == 600))
         }
       }
     }

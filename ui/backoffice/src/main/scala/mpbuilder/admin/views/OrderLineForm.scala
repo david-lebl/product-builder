@@ -2,6 +2,7 @@ package mpbuilder.admin.views
 
 import kyo.*
 import kyo.UI.*
+import mpbuilder.admin.form.AdminRules
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -77,14 +78,12 @@ end OrderLineForm
 
 private[views] object OrderLineForm:
 
-  private val quantity: Rule[String, Quantity] = Rule.int(min = Some(1)).to(n => Result.succeed(Quantity.unsafe(n)))
-
   def init(state: BackofficeState, prefix: String): OrderLineForm < Sync =
     for
       editing  <- Signal.initRef[Option[OrderLineId]](None)
-      quantity <- FormField.text(s"$prefix-quantity", OrderLineForm.quantity)
-      copies   <- FormField.text(s"$prefix-copies", OrderLineForm.quantity)
+      quantity <- FormField.text(s"$prefix-quantity", AdminRules.quantity)
+      copies   <- FormField.text(s"$prefix-copies", AdminRules.quantity)
       speed    <- FormField.init(s"$prefix-speed", ManufacturingSpeed.Standard, Rule.any[ManufacturingSpeed])
-      note     <- FormField.text(s"$prefix-spec-note", mpbuilder.admin.form.AdminRules.optionalText)
+      note     <- FormField.text(s"$prefix-spec-note", AdminRules.optionalText)
       form     <- Form.init(state.loaders)(quantity, copies, speed, note)
     yield OrderLineForm(state, editing, quantity, copies, speed, note, form)
