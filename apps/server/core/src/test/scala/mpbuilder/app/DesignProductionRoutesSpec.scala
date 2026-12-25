@@ -23,8 +23,6 @@ import mpbuilder.storefront.*
 import mpbuilder.storefront.http.api.*
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 
-import java.net.URI
-import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
 /** End-to-end HTTP tests for Design Studio session sync, private photo asset uploads, checkout snapshot freezing,
@@ -32,9 +30,9 @@ import java.nio.charset.StandardCharsets
   * and strict customer vs backoffice download isolation.
   */
 class DesignProductionRoutesSpec extends CESpec:
+  import TestHttpClient.{BodyPublishers, Reply, Req, ReqBuilder}
 
   private val policy = ArtworkStoragePolicy.default
-  private val client = JHttpClient.newBuilder().version(JHttpClient.Version.HTTP_1_1).build()
 
   /** Minimal valid 1x1 PNG bytes (sniffed as FileFormat.Png). */
   private val samplePng: Array[Byte] = Array[Byte](
@@ -109,30 +107,17 @@ class DesignProductionRoutesSpec extends CESpec:
     0x82.toByte
   )
 
-  private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
-    def text: String = new String(body, StandardCharsets.UTF_8)
+  private def send(req: Req): IO[Reply] = TestHttpClient.send(req)
 
-  private def send(req: JHttpRequest): IO[Reply] =
-    IO.blocking {
-      val res     = client.send(req, JHttpResponse.BodyHandlers.ofByteArray())
-      val headers = Map.from(
-        scala.jdk.CollectionConverters
-          .MapHasAsScala(res.headers().map())
-          .asScala
-          .map((k, v) => k.toLowerCase -> v.get(0))
-      )
-      Reply(res.statusCode(), res.body(), headers)
-    }
-
-  private def req(base: String, path: String, token: Option[String] = None): JHttpRequest.Builder =
-    val b = JHttpRequest.newBuilder(URI.create(base + path))
+  private def req(base: String, path: String, token: Option[String] = None): ReqBuilder =
+    val b = TestHttpClient.newBuilder(base + path)
     token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
 
   private def postJson(base: String, path: String, json: String, token: Option[String] = None): IO[Reply] =
     send(
       req(base, path, token)
         .header("Content-Type", "application/json")
-        .POST(JHttpRequest.BodyPublishers.ofString(json))
+        .POST(BodyPublishers.ofString(json))
         .build()
     )
 
@@ -140,7 +125,7 @@ class DesignProductionRoutesSpec extends CESpec:
     send(
       req(base, path, Some(token))
         .header("Content-Type", "application/json")
-        .PUT(JHttpRequest.BodyPublishers.ofString(json))
+        .PUT(BodyPublishers.ofString(json))
         .build()
     )
 
@@ -150,7 +135,7 @@ class DesignProductionRoutesSpec extends CESpec:
       server <- ApiHttpServer
         .serve(rt.storefront, rt.backoffice, rt.blobs, "memory", Effects.unit, HttpConfig("127.0.0.1", 0), policy)
         .scoped
-    yield (s"http://127.0.0.1:${server.address.getPort}", rt.production)
+    yield (s"http://127.0.0.1:${server.addressIp4s.port}", rt.production)
 
   private def uploadOnePart(
       base: String,
@@ -172,7 +157,7 @@ class DesignProductionRoutesSpec extends CESpec:
       putRes <- send(
         req(base, StorefrontApi.uploadPart(inst.uploadId, PartNumber.First), Some(token))
           .header("Content-Type", "application/octet-stream")
-          .PUT(JHttpRequest.BodyPublishers.ofByteArray(bytes))
+          .PUT(BodyPublishers.ofByteArray(bytes))
           .build()
       )
     yield
@@ -209,7 +194,7 @@ class DesignProductionRoutesSpec extends CESpec:
           (base, production) <- serve()
 
           // 1. Guest starts session, creates design, uploads photo via DesignAsset staged upload
-          guestRes <- send(req(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
+          guestRes <- send(req(base, StorefrontApi.path("session")).POST(BodyPublishers.noBody()).build())
           guestTok = JsonSupport.fromJsonUnsafe[ShopperSession](guestRes.text).token.value
 
           createRes <- postJson(

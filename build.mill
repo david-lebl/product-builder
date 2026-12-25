@@ -151,7 +151,18 @@ val httpNativeDeps = Seq(
 val httpClientDeps = Seq(
   mvn"org.http4s::http4s-ember-client::${http4sVersion}",
   mvn"org.typelevel::log4cats-slf4j::${log4catsVersion}",
+  mvn"org.typelevel::log4cats-noop::${log4catsVersion}",
   mvn"org.slf4j:slf4j-simple:2.0.17",
+)
+
+val httpClientNativeDeps = Seq(
+  mvn"org.http4s::http4s-ember-client::${http4sVersion}",
+  mvn"org.typelevel::log4cats-core::${log4catsVersion}",
+  mvn"org.typelevel::log4cats-noop::${log4catsVersion}",
+)
+
+val fs2IoDeps = Seq(
+  mvn"co.fs2::fs2-io::${fs2Version}",
 )
 
 // JVM-only database infrastructure: Doobie (JDBC) with its HikariCP transactor and PostgreSQL extensions.

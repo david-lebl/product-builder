@@ -3,16 +3,26 @@ package build.platform
 import mill.*
 import build.*
 
-/** Shared JVM infrastructure wrapping third-party libraries into cats-effect APIs + `*Config`.
+/** Shared infrastructure wrapping third-party libraries into cats-effect APIs + `*Config`.
   * Each submodule owns one external-system concern and pulls only its own third-party SDK.
   */
 object `package` extends Module {
 
   /** Composable, error-accumulating environment-variable reader (`EnvReader`, ciris `ConfigDecoder`s). */
-  object config extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ configDeps
-    object test extends CoreTests
+  object config extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.jvm)
+      def mvnDeps = backendCoreDeps ++ configDeps
+      object test extends CoreTests
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ configDeps
+      object test extends CoreTests
+    }
   }
 
   /** Doobie/Hikari PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
@@ -24,18 +34,42 @@ object `package` extends Module {
     }
   }
 
-  /** Filesystem (`LocalFileBlobStorage`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
-  object blob extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ gcsDeps
-    object test extends CoreTests
+  /** Filesystem (`LocalFileBlobStorage`, cross-compiled via `fs2-io`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
+  object blob extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def moduleDeps = Seq(build.modules.shared.jvm)
+      def mvnDeps = backendCoreDeps ++ fs2IoDeps ++ gcsDeps
+      object test extends CoreTests
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ fs2IoDeps
+      object test extends CoreTests
+    }
   }
 
   /** E-mail transport (`MailClient`, `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
-  object mail extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ smtpDeps
-    object test extends CoreTests
+  object mail extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def moduleDeps = Seq(build.modules.shared.jvm)
+      def mvnDeps = backendCoreDeps ++ smtpDeps
+      object test extends CoreTests {
+        def sources = Task.Sources(dir / "src" / "test" / "scala", dir / "src" / "test" / "scala-jvm")
+      }
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps
+      object test extends CoreTests
+    }
   }
 
   /** Manufacturing PDF engine primitives (PDFBox, Chromium HTML→PDF, Ghostscript CMYK/ICC). */

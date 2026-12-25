@@ -68,8 +68,17 @@ object `package` extends Module {
   object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
 
   /** Thin outbound email adapter translating `NotificationSender` calls onto `platform.mail`'s `MailClient`. */
-  object `02-o-email` extends BackendJvmModule {
-    def moduleDeps = Seq(`01-c-core`.jvm, build.platform.mail)
-    object test extends CoreTests
+  object `02-o-email` extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(`01-c-core`.jvm, build.platform.mail.jvm)
+      object test extends CoreTests
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(`01-c-core`.native, build.platform.mail.native)
+      object test extends CoreTests
+    }
   }
 }

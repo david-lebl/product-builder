@@ -82,13 +82,13 @@ object `package` extends Module {
     }
 
     /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port.
-      * Cross-compiled: http4s Ember client on the JVM (`scala-jvm`), `window.fetch` in the browser (`scala-js`).
+      * Cross-compiled: http4s Ember client on JVM & Native (`scala-server`), `window.fetch` in the browser (`scala-js`).
       */
     object `02-o-ares` extends Module {
       private def dir = moduleDir
       object jvm extends BackendJvmModule {
         def baseDir = dir
-        def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+        def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-server")
         def moduleDeps = Seq(customers.`01-c-core`.jvm)
         def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpClientDeps
         object test extends CoreTests
@@ -98,6 +98,13 @@ object `package` extends Module {
         def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
         def moduleDeps = Seq(customers.`01-c-core`.js)
         def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      }
+      object native extends BackendNativeModule {
+        def baseDir = dir
+        def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-server")
+        def moduleDeps = Seq(customers.`01-c-core`.native)
+        def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ jsonDeps ++ httpClientNativeDeps
+        object test extends CoreTests
       }
     }
   }

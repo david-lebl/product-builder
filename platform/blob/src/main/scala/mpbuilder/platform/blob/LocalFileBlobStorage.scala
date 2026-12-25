@@ -4,13 +4,15 @@ package blob
 import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
+import fs2.Stream
+import fs2.io.file.{CopyFlag, CopyFlags, Files as Fs2Files, Flags, Path as Fs2Path}
 import mpbuilder.shared.*
 
-import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path, StandardCopyOption, StandardOpenOption}
+import java.nio.file.{Files, Path}
 
-/** JVM local-filesystem [[BlobStorage]] adapter (default for dev & single-node deployments).
+/** Local-filesystem [[BlobStorage]] adapter (cross-compiled JVM & Scala Native via `fs2-io`; default for dev &
+  * single-node deployments).
   *
   * Layout: `<root>/<key>` holds the bytes, `<root>/<key>.meta` the content type (sizes come from the file). Keys are
   * resolved strictly inside `root`.
@@ -21,12 +23,37 @@ import java.nio.file.{Files, Path, StandardCopyOption, StandardOpenOption}
   * body, a defect or cancellation.
   */
 final class LocalFileBlobStorage(root: Path) extends BlobStorage:
-  import ByteChannels.{bracket, blocking, quietly}
 
   private val normalizedRoot = root.toAbsolutePath.normalize()
 
+  private def toFs2(p: Path): Fs2Path = Fs2Path.fromNioPath(p)
+
   private def io[A](thunk: => A): EitherT[IO, BlobError, A] =
-    blocking(LocalFileBlobStorage.toBlobError)(thunk)
+    EitherT(IO.blocking(thunk).attempt.flatMap {
+      case Right(a)           => IO.pure(Right(a))
+      case Left(e: Exception) => IO.pure(Left(LocalFileBlobStorage.toBlobError(e)))
+      case Left(other)        => IO.raiseError(other)
+    })
+
+  private def liftFs2[A](fa: IO[A]): EitherT[IO, BlobError, A] =
+    EitherT(fa.attempt.flatMap {
+      case Right(a)           => IO.pure(Right(a))
+      case Left(e: Exception) => IO.pure(Left(LocalFileBlobStorage.toBlobError(e)))
+      case Left(other)        => IO.raiseError(other)
+    })
+
+  private def quietly(fa: IO[Any]): IO[Unit] = fa.attempt.void
+
+  private def bracket[R, A](acquire: EitherT[IO, BlobError, R])(release: R => IO[Unit])(
+      use: R => EitherT[IO, BlobError, A]
+  ): EitherT[IO, BlobError, A] =
+    EitherT(acquire.value.bracket {
+      case Right(r) => use(r).value
+      case Left(e)  => IO.pure(Left(e))
+    } {
+      case Right(r) => release(r)
+      case Left(_)  => IO.unit
+    })
 
   private def resolve(key: BlobKey): EitherT[IO, BlobError, Path] =
     val p = normalizedRoot.resolve(key.value).normalize()
@@ -40,17 +67,30 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
     * `write`, so the type is in place before the bytes become visible and nothing is written for a failed body.
     */
   private def staged[A](target: Path)(write: Path => EitherT[IO, BlobError, A]): EitherT[IO, BlobError, A] =
-    bracket(io {
-      Files.createDirectories(target.getParent)
-      Files.createTempFile(target.getParent, ".upload-", ".tmp")
-    })(tmp => quietly(Files.deleteIfExists(tmp))) { tmp =>
+    val parent = toFs2(target.getParent)
+    bracket(
+      liftFs2(
+        Fs2Files[IO].createDirectories(parent) *>
+          Fs2Files[IO].createTempFile(Some(parent), ".upload-", ".tmp", None).map(_.toNioPath)
+      )
+    )(tmp => quietly(Fs2Files[IO].deleteIfExists(toFs2(tmp)))) { tmp =>
       write(tmp).flatMap(a =>
-        io(Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)).as(a)
+        liftFs2(
+          Fs2Files[IO].move(toFs2(tmp), toFs2(target), CopyFlags(CopyFlag.ReplaceExisting, CopyFlag.AtomicMove))
+        ).as(a)
       )
     }
 
   private def writeMeta(path: Path, contentType: MediaType): EitherT[IO, BlobError, Unit] =
-    staged(metaPath(path))(tmp => io(Files.writeString(tmp, contentType.value, UTF_8)).void)
+    staged(metaPath(path)) { tmp =>
+      liftFs2(
+        Stream
+          .emits(contentType.value.getBytes(UTF_8))
+          .through(Fs2Files[IO].writeAll(toFs2(tmp)))
+          .compile
+          .drain
+      )
+    }
 
   /** Stats an existing file (`None` when absent). */
   private def statPath(key: BlobKey, path: Path): EitherT[IO, BlobError, Option[BlobInfo]] =
@@ -58,7 +98,7 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
       if !Files.isRegularFile(path) then None
       else
         val mp  = metaPath(path)
-        val raw = if Files.isRegularFile(mp) then Some(Files.readString(mp, UTF_8)) else None
+        val raw = if Files.isRegularFile(mp) then Some(new String(Files.readAllBytes(mp), UTF_8)) else None
         Some((raw, Files.size(path)))
     }.flatMap {
       case None              => Effects.pure(None)
@@ -75,9 +115,22 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
     for
       path <- resolve(key)
       size <- staged(path) { tmp =>
-        bracket(io(FileChannel.open(tmp, StandardOpenOption.WRITE)))(ch => quietly(ch.close())) { ch =>
-          ByteChannels.drainInto(body, ch, LocalFileBlobStorage.toBlobError)
-        }.flatMap(n => writeMeta(path, contentType).as(n))
+        BlobStorage
+          .attempt(
+            IO.ref(0L).flatMap { count =>
+              body.chunks
+                .evalTap(c => count.update(_ + c.size))
+                .unchunks
+                .through(Fs2Files[IO].writeAll(toFs2(tmp)))
+                .compile
+                .drain
+                .adaptError {
+                  case e: BlobStreamError    => e
+                  case e: java.io.IOException => BlobStreamError(LocalFileBlobStorage.toBlobError(e))
+                } *> count.get
+            }
+          )
+          .flatMap(n => writeMeta(path, contentType).as(n))
       }
     yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
 
@@ -87,10 +140,14 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
   override def open(key: BlobKey): EitherT[IO, BlobError, Option[BlobContent]] =
     resolve(key).flatMap { path =>
       statPath(key, path).map(_.map { info =>
-        BlobContent(
-          info,
-          ByteChannels.readStream(io(FileChannel.open(path, StandardOpenOption.READ)), LocalFileBlobStorage.toBlobError)
-        )
+        val stream: ByteStream =
+          Fs2Files[IO]
+            .readAll(toFs2(path), LocalFileBlobStorage.ReadChunkSize, Flags.Read)
+            .adaptError {
+              case e: BlobStreamError    => e
+              case e: java.io.IOException => BlobStreamError(LocalFileBlobStorage.toBlobError(e))
+            }
+        BlobContent(info, stream)
       })
     }
 
@@ -99,7 +156,8 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
       (src, info) <- existing(from)
       dst         <- resolve(to)
       _           <- staged(dst)(tmp =>
-        io(Files.copy(src, tmp, StandardCopyOption.REPLACE_EXISTING)) *> writeMeta(dst, info.contentType)
+        liftFs2(Fs2Files[IO].copy(toFs2(src), toFs2(tmp), CopyFlags(CopyFlag.ReplaceExisting))) *>
+          writeMeta(dst, info.contentType)
       )
     yield info.copy(key = to)
 
@@ -108,21 +166,23 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
       (src, info) <- existing(from)
       dst         <- resolve(to)
       _           <- writeMeta(dst, contentType)
-      _           <- io {
+      _           <- liftFs2 {
         if src != dst then
-          Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-          val _ = Files.deleteIfExists(metaPath(src))
+          Fs2Files[IO].move(toFs2(src), toFs2(dst), CopyFlags(CopyFlag.ReplaceExisting, CopyFlag.AtomicMove)) *>
+            Fs2Files[IO].deleteIfExists(toFs2(metaPath(src))).void
+        else IO.unit
       }
     yield BlobInfo(to, contentType, info.size)
 
   override def delete(key: BlobKey): EitherT[IO, BlobError, Unit] =
     resolve(key).flatMap { path =>
-      io {
-        Files.deleteIfExists(path)
-        Files.deleteIfExists(metaPath(path))
-      }.void
+      liftFs2(
+        Fs2Files[IO].deleteIfExists(toFs2(path)) *> Fs2Files[IO].deleteIfExists(toFs2(metaPath(path))).void
+      )
     }
 
 object LocalFileBlobStorage:
+  val ReadChunkSize: Int = 64 * 1024
+
   private def toBlobError(e: Exception): BlobError =
     BlobError.StorageFailure(Option(e.getMessage).map(_.trim).filter(_.nonEmpty).getOrElse(e.getClass.getSimpleName))
