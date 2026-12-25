@@ -453,7 +453,7 @@ DOM property to `button` is not enough: kyo-ui also emulates a submit for a clic
 An observer reads the value and then waits for the next one. For `combineLatest` and `switchMap` a change between the
 two is lost, and only `Signal.defaultRepairInterval` (1 s) brings it back: an error message or a button state appears
 a second late. A `SignalRef` and its `map`s are exact.
-**Workaround:** `SignalOps.prompt` checks again after 10 ms.
+**Workaround:** `SignalOps.prompt` checks again after 10, 40 and 160 ms.
 **Suggestion:** compare the current value once the wait is registered.
 
 ## 36. kyo-ui: missing input attributes and focus — **Gap** (verified in source)

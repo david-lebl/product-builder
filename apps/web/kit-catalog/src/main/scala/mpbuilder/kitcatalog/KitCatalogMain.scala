@@ -13,7 +13,7 @@ object KitCatalogMain extends KyoApp:
   private val LangStorageKey = "mpbuilder.lang"
 
   /** In navigation order; the first page is the default one. */
-  private val pages: Seq[CatalogPage] = Seq(TextFieldPage.page, FormPage.page)
+  private val pages: Seq[CatalogPage] = TextFieldPage.page +: FieldPages.all :+ FormPage.page
 
   private def stored(key: String): Option[String] =
     try Option(dom.window.localStorage.getItem(key))

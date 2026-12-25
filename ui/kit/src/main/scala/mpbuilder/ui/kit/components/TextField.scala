@@ -82,7 +82,7 @@ final case class TextField private (
   private def finish[E <: Ast.Interactive { type Self = E }](element: E, s: ControlState[String]): UI =
     val wired  = FieldChrome.wire(element, port, options, s).onBlur(port.blur)
     val filled = autofill.fold(wired)(wired.domProp("autocomplete", _))
-    enterAction.fold(filled)(run => filled.onKeyDown(e => if e.key == Keyboard.Enter then run else Kyo.unit))
+    enterAction.fold(filled)(run => FieldChrome.onKeys(filled) { case Keyboard.Enter => run })
 
 object TextField:
 

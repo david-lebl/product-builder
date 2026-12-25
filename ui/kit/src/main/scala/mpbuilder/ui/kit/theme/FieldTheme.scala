@@ -104,6 +104,48 @@ object FieldTheme:
           .cursor(Cursor.pointer)
           .hover(Style.bg(surfaceHover).color(ink))
       )
+      .rule("mp-input-box-area", Style.align(Alignment.start))
+      .rule("mp-input-steps", Style.row.gap(2.px).flexShrink(0.0))
+      .rule("mp-input-chevron", Style.row.flexShrink(0.0).color(inkMuted))
+      // ── Form ───────────────────────────────────────────────────────────────
+      .rule("mp-form-row", Style.row.flexWrap(_.wrap).gap(14.px).width(100.pct))
+      .rule("mp-form-cell", Style.column.minWidth(0.px))
+      .rule(
+        "mp-form-section",
+        Style.column.gap(10.px).width(100.pct)
+      )
+      .rule("mp-form-section-title", Style.fontSize(15.px).fontWeight(FontWeight.w700).color(ink))
+      .rule("mp-form-section-note", Style.fontSize(13.px).lineHeight(1.5).color(inkSecondary))
+      .rule(
+        "mp-form-actions",
+        Style.row.flexWrap(_.wrap).align(Alignment.center).gap(10.px).margin(6.px, 0.px, 0.px, 0.px)
+      )
+      .rule(
+        "mp-error-summary",
+        Style.column
+          .gap(8.px)
+          .padding(12.px, 14.px)
+          .rounded(12.px)
+          .border(1.px, rose)
+          .bg(roseSoft)
+          .color(roseInk)
+          .fontSize(13.px)
+      )
+      .rule("mp-error-summary-title", Style.row.align(Alignment.center).gap(7.px).fontWeight(FontWeight.w700))
+      .rule("mp-error-summary-list", Style.column.gap(4.px).padding(0.px).margin(0.px))
+      .rule(
+        "mp-error-summary-link",
+        Style.row
+          .flexWrap(_.wrap)
+          .gap(6.px)
+          .padding(2.px, 0.px)
+          .border(0.px, BorderStyle.none, Color.transparent)
+          .bg(Color.transparent)
+          .color(roseInk)
+          .fontSize(13.px)
+          .cursor(Cursor.pointer)
+      )
+      .rule("mp-error-summary-name", Style.fontWeight(FontWeight.w700))
       // ── Footer ─────────────────────────────────────────────────────────────
       .rule("mp-field-foot", Style.row.align(Alignment.start).justify(Justification.spaceBetween).gap(8.px))
       .rule("mp-field-foot-reserved", Style.minHeight(17.px))
@@ -168,6 +210,17 @@ object FieldTheme:
     """.mp-input-native{outline:none;font-family:inherit}
       |.mp-field-count{font-variant-numeric:tabular-nums}
       |.mp-field-msg>.mp-icon{flex-shrink:0}
+      |.mp-form-row{row-gap:10px}
+      |.mp-form-row>*{flex:1 1 170px;min-width:0}
+      |.mp-error-summary-list{list-style:none}
+      |.mp-error-summary-link{text-align:left}
+      |.mp-error-summary-link:hover{text-decoration:underline}
+      |.mp-input-number{font-variant-numeric:tabular-nums}
+      |textarea.mp-input-native{resize:vertical;min-height:2.9em}
+      |select.mp-input-native{appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis;padding-right:26px;margin-right:-30px}
+      |select.mp-input-native option{background:var(--mp-surface);color:var(--mp-ink)}
+      |.mp-input-chevron{pointer-events:none}
+      |.mp-input-box-select:has([readonly]) .mp-input-chevron{display:none}
       |.mp-tooltip-bubble{width:max-content;max-width:min(260px,80vw);pointer-events:none}
       |.mp-spinner{width:14px;height:14px;flex-shrink:0;border-radius:50%;border:2px solid;border-color:currentColor transparent currentColor currentColor;opacity:.7;animation:mp-spin .8s linear infinite}
       |@keyframes mp-spin{to{transform:rotate(360deg)}}
