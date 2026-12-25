@@ -14,6 +14,7 @@ import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, Pro
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
 import mpbuilder.ui.storefront.assistant.{AssistantSetup, AssistantController, AssistantProposal}
@@ -564,15 +565,16 @@ final class StorefrontState(
       }
     yield ()
 
+  /** Saves the signed-in customer's addresses, reports it in a toast and returns whether they were saved. */
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): Unit < Async =
+  ): Boolean < Async =
     for
       sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => Kyo.unit
+      saved   <- sessOpt match
+        case None       => Kyo.lift(false)
         case Some(sess) =>
           Abort
             .run[StorefrontError](
@@ -584,11 +586,11 @@ final class StorefrontState(
                   _   <- session.updateAndGet(_.copy(customer = Some(updated))).unit
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
-                yield ()
-              case Result.Failure(err) => showToast(err.message)
-              case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+                yield true
+              case Result.Failure(err) => showToast(err.message).andThen(false)
+              case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error")).andThen(false)
             }
-    yield ()
+    yield saved
 
   def openPaymentInstructions(order: OrderView, access: OrderAccess): Unit < Async =
     sessionToken.map { token =>
@@ -654,11 +656,12 @@ final class StorefrontState(
     * it succeeded.
     */
   private def cartOp(op: SessionToken => Option[CartView] < (Async & Abort[StorefrontError])): Boolean < Async =
-    sessionToken.map(tok => Abort.run[StorefrontError](op(tok))).map {
-      case Result.Success(updated) => cart.set(updated).andThen(cartError.set(None)).andThen(true)
-      case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
-      case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
-    }
+    sessionToken.map(tok => Abort.run[StorefrontError](op(tok))).map(adoptCart)
+
+  private def adoptCart(result: Result[StorefrontError, Option[CartView]]): Boolean < Sync = result match
+    case Result.Success(updated) => cart.set(updated).andThen(cartError.set(None)).andThen(true)
+    case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
+    case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
 
   /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
   def addDraftToCart(d: DraftConfig): Boolean < Async =
@@ -824,10 +827,17 @@ final class StorefrontState(
       _     <- if ok then Kyo.foreachDiscard(lines)(configurator.onCartLineRemoved) else Kyo.unit
     yield ()
 
-  def applyCartPromo(code: String): Unit < Async =
+  /** Applies a promo code to the cart. Returns why the code is not accepted, for the field it was typed in; other errors
+    * show as the cart's.
+    */
+  def applyCartPromo(code: String): Option[FieldIssue] < Async =
     val trimmed = code.trim
-    if trimmed.isEmpty then Kyo.unit
-    else cartOp(client.applyCartPromo(_, trimmed).map(Some(_))).unit
+    if trimmed.isEmpty then None
+    else
+      sessionToken.map(tok => Abort.run[StorefrontError](client.applyCartPromo(tok, trimmed))).map {
+        case Result.Failure(err) if ServerIssues.promo(err).isDefined => ServerIssues.promo(err)
+        case other                                                    => adoptCart(other.map(Some(_))).andThen(None)
+      }
 
   def removeCartPromo: Unit < Async =
     cartOp(client.removeCartPromo).unit

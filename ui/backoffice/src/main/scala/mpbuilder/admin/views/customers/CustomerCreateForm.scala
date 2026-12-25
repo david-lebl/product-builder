@@ -9,6 +9,8 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
+import mpbuilder.ui.kit.task.Loaders
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -76,7 +78,7 @@ private[views] object CustomerCreateForm:
     def reset: Unit < Sync =
       for
         _ <- Kyo.foreachDiscard(texts)(_.set(""))
-        _ <- companyLookup.reset()
+        _ <- companyLookup.reset
         _ <- segment.set(CustomerSegment.Business)
         _ <- countryCode.set("CZ")
         _ <- errors.set(Map.empty)
@@ -85,7 +87,7 @@ private[views] object CustomerCreateForm:
   end Refs
 
   object Refs:
-    def make(lookup: CompanyLookup.Lookup): Refs < Sync =
+    def make(lookup: CompanyLookup.Lookup, loaders: Loaders): Refs < Sync =
       for
         seg <- Signal.initRef[CustomerSegment](CustomerSegment.Business)
         co  <- Signal.initRef("")
@@ -104,7 +106,9 @@ private[views] object CustomerCreateForm:
         err <- Signal.initRef[Errors](Map.empty)
         bsy <- Signal.initRef(false)
         ctl <- CompanyLookup.Controller.over(
-          reg,
+          FieldPort.of("cust-reg-no", reg, reg.set(_), err.map(_.get("regNo").map(FieldIssue.Message(_)))),
+          loaders
+        )(
           lookup,
           (c: RegisteredCompany) =>
             for
@@ -227,10 +231,9 @@ private[views] object CustomerCreateForm:
             CompanyLookup.field(
               state.i18n,
               refs.companyLookup,
-              t("adm-cust-f-regno"),
+              state.i18n.t("adm-cust-f-regno"),
               placeholder = "28991125",
-              required = true,
-              error = refs.errors.map(_.get("regNo"))
+              required = true
             ),
             div.cssClass("mp-field-row")(
               boundField(

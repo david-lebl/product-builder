@@ -2,12 +2,13 @@ package mpbuilder.ui.storefront
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.kit.components.Icons.Icon
@@ -24,6 +25,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   * everything.
   *
   * @param selectedPreset preset picked in the buy box (falls back to the first available preset)
+  * @param quantityDraft quantity being typed in the quick start; the page re-prices only once it is confirmed
   * @param onDesignInStudio opens the Design Studio on the chosen preset (storefront hosts that embed the editor)
   * @param designStudioHref plain link to the standalone Design Studio page (fallback when not embedded)
   */
@@ -33,6 +35,7 @@ object ProductDetailView:
       state: StorefrontState,
       categoryId: CategoryId,
       selectedPreset: SignalRef[Option[PresetId]],
+      quantityDraft: SignalRef[Option[String]],
       onDesignInStudio: Option[(ProductCategory, PresetId) => Unit < Async] = None,
       designStudioHref: Option[String] = None
   ): UI =
@@ -52,7 +55,7 @@ object ProductDetailView:
         case None =>
           div.cssClass("mp-card")(
             alertBanner(BadgeTone.Rose, span(state.i18n.t("detail-not-found-title")), List(categoryId.value)),
-            button.cssClass("mp-btn mp-btn-secondary").onClick(state.openCatalog)(state.i18n.t("detail-back"))
+            Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
           )
         case Some(cat) if !cat.enabled =>
           div.cssClass("mp-card")(
@@ -61,7 +64,7 @@ object ProductDetailView:
               span(state.i18n.t("detail-unavailable-title")),
               List(cat.name(lang))
             ),
-            button.cssClass("mp-btn mp-btn-secondary").onClick(state.openCatalog)(state.i18n.t("detail-back"))
+            Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
           )
         case Some(cat) =>
           val listingOpt       = catalog.showcases.get(categoryId)
@@ -69,7 +72,19 @@ object ProductDetailView:
           val activePreset     =
             selectedOpt.flatMap(id => availablePresets.find(_.id == id)).orElse(availablePresets.headOption)
           val ctx =
-            Ctx(state, catalog, cat, listingOpt, qtyMap, speedMap, cur, lang, onDesignInStudio, designStudioHref)
+            Ctx(
+              state,
+              catalog,
+              cat,
+              listingOpt,
+              qtyMap,
+              speedMap,
+              cur,
+              lang,
+              quantityDraft,
+              onDesignInStudio,
+              designStudioHref
+            )
 
           div.style(Style.column.gap(28.px).width(100.pct))(
             renderBreadcrumb(ctx),
@@ -104,6 +119,7 @@ object ProductDetailView:
       speeds: Map[PresetId, ManufacturingSpeed],
       currency: Currency,
       lang: Language,
+      quantityDraft: SignalRef[Option[String]],
       onDesignInStudio: Option[(ProductCategory, PresetId) => Unit < Async],
       designStudioHref: Option[String]
   ):
@@ -347,22 +363,27 @@ object ProductDetailView:
     def dist(q: Int): Double = math.abs(math.log(q.toDouble) - math.log(default.toDouble))
     (default :: ladder).distinct.sortBy(dist).take(6).sorted
 
-  private val MaxPresetQuantity = 1000000
+  private val quantityRule: Rule[String, Int] = Rule.int(min = Some(1), max = Some(1000000))
 
   private def renderQuantityPicker(c: Ctx, preset: CategoryPreset): UI =
     val current                      = c.qtyOf(preset)
     def setQty(q: Int): Unit < Async =
       if q == current then Kyo.unit else c.state.setPresetQuantity(c.cat.id, preset.id, Quantity.unsafe(q))
-    // Commit on change (blur / Enter) only: re-pricing re-renders the box, which would fight the caret while typing.
-    def applyRaw(raw: String): Unit < Async =
-      raw.trim.toIntOption match
-        case Some(n) if n >= 1 && n <= MaxPresetQuantity => setQty(n)
-        case _                                           => Kyo.unit
+    // Confirmed with Enter or by leaving the field: re-pricing re-renders the box, which would disturb the typing.
+    // What is not a quantity goes back to the current one.
+    def confirm: Unit < Async =
+      c.quantityDraft.getAndSet(None).map(_.flatMap(quantityRule(_).toMaybe.toOption).fold(Kyo.unit)(setQty))
+    val typed = FieldPort.of[String](
+      "detail-quantity",
+      c.quantityDraft.map(_.getOrElse(current.toString)),
+      raw => c.quantityDraft.set(Some(raw)),
+      onBlur = confirm
+    )
     val choices = quantityChoices(preset.defaultSpecs.quantity.value)
 
     div.cssClass("mp-pd-qty")(
       div.style(rowBetween)(
-        label.style(labelStyle)(c.t("detail-quantity-label")),
+        span(c.t("detail-quantity-label")).style(labelStyle),
         if current != preset.defaultSpecs.quantity.value then
           button
             .cssClass("mp-pd-link")
@@ -378,12 +399,11 @@ object ProductDetailView:
               .onClick(setQty(q))(q.toString)
           }*
         ),
-        input
-          .cssClass("mp-input mp-pd-qty-input")
-          .aria("label", if c.isCs then "Vlastní počet kusů" else "Custom quantity")
-          .value(current.toString)
-          .inputFilter(InputFilter.Digits)
-          .onChange(applyRaw)
+        div.cssClass("mp-pd-qty-input")(
+          NumberField(typed, c.t("detail-quantity-custom")).whole.small.hideLabel
+            .onEnter(confirm)
+            .ui(using c.state.i18n)
+        )
       )
     )
 
@@ -437,19 +457,18 @@ object ProductDetailView:
         else UI.empty
       ),
       div.style(Style.row.gap(8.px).flexWrap(FlexWrap.wrap))(
-        button
-          .cssClass("mp-btn mp-btn-secondary")
-          .style(Style.flexGrow(1.0).flexBasis(150.px))
-          .onClick(c.state.addPresetToCart(c.cat.id, preset.id))(Icons(Icon.Cart, 16), span(c.t("detail-add-cart"))),
+        Button(c.t("detail-add-cart"))
+          .icon(Icon.Cart)
+          .layout("mp-grow")
+          .onClick(c.state.addPresetToCart(c.cat.id, preset.id))
+          .ui,
         quote.render {
           case QuoteStatus.Ready(_) =>
-            button
-              .cssClass("mp-btn mp-btn-ghost")
-              .style(Style.flexGrow(1.0).flexBasis(130.px))
-              .onClick(c.state.startPresetQuickOrder(c.cat.id, preset.id))(
-                Icons(Icon.Zap, 15),
-                span(c.t("detail-quick-order"))
-              ): UI
+            Button(c.t("detail-quick-order")).ghost
+              .icon(Icon.Zap)
+              .layout("mp-grow")
+              .onClick(c.state.startPresetQuickOrder(c.cat.id, preset.id))
+              .ui: UI
           case _ => UI.empty: UI
         }
       )
@@ -549,10 +568,11 @@ object ProductDetailView:
                 case QuoteStatus.Failed(_) => span("—").style(mutedText)
                 case QuoteStatus.Loading => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 88, height = 20)
               },
-              button
-                .cssClass(if isActive then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
+              Button(c.t(if isActive then "detail-selected" else "detail-select")).small
+                .tone(if isActive then ButtonTone.Secondary else ButtonTone.Ghost)
                 .disabled(isActive)
-                .onClick(selectedRef.set(Some(preset.id)))(c.t(if isActive then "detail-selected" else "detail-select"))
+                .onClick(selectedRef.set(Some(preset.id)))
+                .ui
             )
           )
         }*
@@ -642,22 +662,19 @@ object ProductDetailView:
     val cta: UI =
       (c.onDesignInStudio, active) match
         case (Some(open), Some(preset)) =>
-          button
-            .cssClass("mp-btn mp-studio-cta")
-            .onClick(open(c.cat, preset.id))(
-              Icons(Icon.Palette, 17),
-              span(c.t("detail-design-studio-cta")),
-              Icons(Icon.ArrowRight, 16)
-            )
+          Button(c.t("detail-design-studio-cta")).primary.onColor.large
+            .icon(Icon.Palette)
+            .iconEnd(Icon.ArrowRight)
+            .onClick(open(c.cat, preset.id))
+            .ui
         case _ =>
           c.designStudioHref match
             case Some(href) =>
-              a.cssClass("mp-btn mp-studio-cta")
-                .href(UI.Href.Path(href))(
-                  Icons(Icon.Palette, 17),
-                  span(c.t("studio-open")),
-                  Icons(Icon.ArrowRight, 16)
-                )
+              Button(c.t("studio-open")).primary.onColor.large
+                .icon(Icon.Palette)
+                .iconEnd(Icon.ArrowRight)
+                .href(href)
+                .ui
             case None => UI.empty
     if c.onDesignInStudio.isEmpty && c.designStudioHref.isEmpty then UI.empty
     else StudioPromo.render(c.state, cta)

@@ -2,318 +2,333 @@ package mpbuilder.ui.storefront
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.identity.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
-import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.SignalOps.prompt
+import mpbuilder.ui.kit.form.*
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.shared.form.DomainRules
 
-/** Responsive Authentication Modal supporting Passwordless OTP (Email / IČO / DIČ + Demo Inbox) and Password login. */
-object AuthModal:
+/** State of the sign-in dialog: by a one-time code (sent for an e-mail, IČO or DIČ) or by a password. */
+final class SignInSession private (
+    state: StorefrontState,
+    val tab: SignalRef[SignInSession.Tab],
+    val idKind: SignalRef[SignInSession.IdKind],
+    val identifier: FormField[String, LoginIdentifier],
+    /** Asks for a code. */
+    val requestForm: Form,
+    /** The code sent last; the dialog asks for it. */
+    val challenge: SignalRef[Option[OtpChallengeView]],
+    /** Demo only: the sent code, shown in the dialog. */
+    val demoCode: SignalRef[Option[OtpCode]],
+    val code: FormField[String, OtpCode],
+    val verifyForm: Form,
+    val email: FormField[String, EmailAddress],
+    val password: FormField[String, NonEmptyString],
+    val passwordForm: Form,
+    /** An error no field explains. */
+    val alert: SignalRef[Option[FieldIssue]]
+):
+  import SignInSession.*
 
-  private enum AuthTab:
+  def showTab(next: Tab): Unit < Sync = tab.set(next).andThen(alert.set(None))
+
+  def chooseIdKind(kind: IdKind): Unit < Sync =
+    idKind.set(kind).andThen(identifier.load(kind.example)).andThen(alert.set(None))
+
+  /** Back from the code to the identifier. */
+  def changeIdentifier: Unit < Sync =
+    for
+      _ <- challenge.set(None)
+      _ <- demoCode.set(None)
+      _ <- verifyForm.reset
+      _ <- alert.set(None)
+    yield ()
+
+  def close: Unit < Sync =
+    for
+      _ <- changeIdentifier
+      _ <- requestForm.reset
+      _ <- passwordForm.reset
+      _ <- state.authModalOpen.set(false)
+    yield ()
+
+  def fillDemoAccount(account: DemoAccount): Unit < Sync =
+    for
+      _ <- email.load(account.email)
+      _ <- password.load(DemoPassword)
+      _ <- idKind.set(IdKind.Email)
+      _ <- identifier.load(account.email)
+      _ <- changeIdentifier
+    yield ()
+
+  def requestCode: Unit < Async =
+    alert
+      .set(None)
+      .andThen(requestForm.submit(identifier.valid) { id =>
+        state.i18n.currentLanguage
+          .map(lang => Abort.run[StorefrontError](state.client.requestCustomerOtp(id, lang)))
+          .map {
+            case Result.Success(sent) =>
+              state.demoOtpCode(sent.challengeId).map(demoCode.set).andThen(challenge.set(Some(sent)))
+            case Result.Failure(err) => report(err, identifier, ServerIssues.identifier)
+            case Result.Panic(_)     => alert.set(Some(Unexpected))
+          }
+      })
+
+  def verifyCode: Unit < Async =
+    val command =
+      for
+        typed <- code.valid
+        sent  <- challenge.get
+        id    <- sent match
+          case Some(c) => c.challengeId: OtpChallengeId < (Sync & Abort[FormInvalid])
+          case None    => code.reject(FieldIssue.App("auth-error-code-expired"))
+      yield (id, typed)
+    alert
+      .set(None)
+      .andThen(verifyForm.submit(command) { (id, typed) =>
+        signIn(state.client.verifyOtp(_, id, typed), code, ServerIssues.otpCode)
+      })
+
+  def signInWithPassword: Unit < Async =
+    val command = for e <- email.valid; p <- password.valid yield (e, p)
+    alert
+      .set(None)
+      .andThen(passwordForm.submit(command) { (e, p) =>
+        signIn(state.client.loginWithPassword(_, e, p), password, _ => None)
+      })
+
+  private def signIn(
+      attempt: SessionToken => SignedIn < (Async & Abort[StorefrontError]),
+      field: FormField[?, ?],
+      issueOf: StorefrontError => Option[FieldIssue]
+  ): Unit < Async =
+    state.sessionToken.map(token => Abort.run[StorefrontError](attempt(token))).map {
+      case Result.Success(signedIn) => state.completeAuth(signedIn).andThen(close)
+      case Result.Failure(err)      => report(err, field, issueOf)
+      case Result.Panic(_)          => alert.set(Some(Unexpected))
+    }
+
+  private def report(
+      err: StorefrontError,
+      field: FormField[?, ?],
+      issueOf: StorefrontError => Option[FieldIssue]
+  ): Unit < Sync =
+    issueOf(err).fold(alert.set(Some(ServerIssues.general(err))))(field.fail)
+end SignInSession
+
+object SignInSession:
+
+  enum Tab derives CanEqual:
     case Otp, Password
 
-  private enum IdKind:
-    case Email, Ico, Dic
+  /** What the customer asks for a code with. `example` is the demo company's, filled in when the kind is chosen. */
+  enum IdKind(val labelKey: String, val example: String) derives CanEqual:
+    case Email extends IdKind("auth-id-email", "jan@printshoppro.cz")
+    case Ico   extends IdKind("auth-id-ico", "12345601")
+    case Dic   extends IdKind("auth-id-dic", "CZ12345601")
 
-  private final case class DemoAccount(
-      label: String,
-      tier: String,
-      email: String,
-      ico: Option[String],
-      dic: Option[String]
+  final case class DemoAccount(label: String, tier: String, email: String)
+
+  val DemoPassword = "demo1234"
+
+  val demoAccounts: List[DemoAccount] = List(
+    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz"),
+    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz"),
+    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz"),
+    DemoAccount("Local Print", "Standard", "eva@localprint.cz")
   )
 
-  private val demoAccounts: List[DemoAccount] = List(
-    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345601"), Some("CZ12345601")),
-    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223341"), Some("CZ11223341")),
-    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654326"), Some("CZ87654326")),
-    DemoAccount("Local Print", "Standard", "eva@localprint.cz", None, None)
-  )
+  private val Unexpected = FieldIssue.App("auth-error-unexpected")
 
-  def render(state: StorefrontState): UI < Async =
+  private def identifierRule(kind: IdKind): Rule[String, LoginIdentifier] = kind match
+    case IdKind.Email => DomainRules.email.to(e => Result.succeed(LoginIdentifier.Email(e)))
+    case IdKind.Ico   => DomainRules.nonEmpty.to(id => Result.succeed(LoginIdentifier.CompanyRegNo(id)))
+    case IdKind.Dic   => DomainRules.nonEmpty.to(id => Result.succeed(LoginIdentifier.VatId(id)))
+
+  private val codeRule: Rule[String, OtpCode] =
+    Rule.required.to(DomainRules.of(OtpCode(_), FieldIssue.App("auth-error-code-format")))
+
+  def init(state: StorefrontState): SignInSession < Sync =
     for
-      tabRef       <- Signal.initRef[AuthTab](AuthTab.Otp)
-      idKindRef    <- Signal.initRef[IdKind](IdKind.Email)
-      idInputRef   <- Signal.initRef("jan@printshoppro.cz")
-      otpCodeRef   <- Signal.initRef("")
-      challengeRef <- Signal.initRef[Option[OtpChallengeView]](None)
-      demoOtpRef   <- Signal.initRef[Option[OtpCode]](None)
-      emailRef     <- Signal.initRef("jan@printshoppro.cz")
-      passwordRef  <- Signal.initRef("demo1234")
-      errorRef     <- Signal.initRef[Option[String]](None)
-      busyRef      <- Signal.initRef(false)
-    yield
-      def resetAndClose: Unit < Sync =
-        for
-          _ <- errorRef.set(None)
-          _ <- challengeRef.set(None)
-          _ <- demoOtpRef.set(None)
-          _ <- otpCodeRef.set("")
-          _ <- state.authModalOpen.set(false)
-        yield ()
+      tab         <- Signal.initRef(Tab.Otp)
+      idKind      <- Signal.initRef(IdKind.Email)
+      identifier  <- FormField.dynamic("auth-identifier", IdKind.Email.example, idKind.map(identifierRule))
+      requestForm <- Form.init(state.loaders)(identifier)
+      challenge   <- Signal.initRef[Option[OtpChallengeView]](None)
+      demoCode    <- Signal.initRef[Option[OtpCode]](None)
+      code        <- FormField.text("auth-code", codeRule)
+      verifyForm  <- Form.init(state.loaders)(code)
+      email       <- FormField.text("auth-email", DomainRules.email, demoAccounts.head.email)
+      password <- FormField.text("auth-password", DomainRules.of(NonEmptyString(_), FieldIssue.Required), DemoPassword)
+      passwordForm <- Form.init(state.loaders)(email, password)
+      alert        <- Signal.initRef[Option[FieldIssue]](None)
+    yield new SignInSession(
+      state,
+      tab,
+      idKind,
+      identifier,
+      requestForm,
+      challenge,
+      demoCode,
+      code,
+      verifyForm,
+      email,
+      password,
+      passwordForm,
+      alert
+    )
+end SignInSession
 
-      def requestOtp: Unit < Async =
-        for
-          _    <- errorRef.set(None)
-          _    <- busyRef.set(true)
-          kind <- idKindRef.get
-          raw  <- idInputRef.get.map(_.trim)
-          lang <- state.i18n.currentLanguage
-          idEither: Either[String, LoginIdentifier] = kind match
-            case IdKind.Email =>
-              EmailAddress(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.Email.apply)
-            case IdKind.Ico =>
-              NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.CompanyRegNo.apply)
-            case IdKind.Dic =>
-              NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.VatId.apply)
-          _ <- idEither match
-            case Left(msg)    => errorRef.set(Some(msg))
-            case Right(ident) =>
-              Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
-                case Result.Success(ch) =>
-                  for
-                    _       <- challengeRef.set(Some(ch))
-                    codeOpt <- state.demoOtpCode(ch.challengeId)
-                    _       <- demoOtpRef.set(codeOpt)
-                  yield ()
-                case Result.Failure(err) => errorRef.set(Some(err.message))
-                case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("OTP error")))
-              }
-          _ <- busyRef.set(false)
-        yield ()
+/** The sign-in dialog of an [[SignInSession]], with the demo inbox and demo accounts. */
+object AuthModal:
+  import SignInSession.*
 
-      def verifyOtp: Unit < Async =
-        for
-          _     <- errorRef.set(None)
-          _     <- busyRef.set(true)
-          chOpt <- challengeRef.get
-          raw   <- otpCodeRef.get.map(_.trim)
-          _     <- (chOpt, OtpCode(raw).toEither) match
-            case (None, _)               => errorRef.set(Some("No active OTP challenge"))
-            case (_, Left(errs))         => errorRef.set(Some(errs.mkString(", ")))
-            case (Some(ch), Right(code)) =>
-              Abort
-                .run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code)))
-                .flatMap {
-                  case Result.Success(res) =>
-                    for
-                      _ <- challengeRef.set(None)
-                      _ <- demoOtpRef.set(None)
-                      _ <- otpCodeRef.set("")
-                      _ <- state.completeAuth(res)
-                    yield ()
-                  case Result.Failure(err) => errorRef.set(Some(err.message))
-                  case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
-                }
-          _ <- busyRef.set(false)
-        yield ()
-
-      def loginPassword: Unit < Async =
-        for
-          _  <- errorRef.set(None)
-          _  <- busyRef.set(true)
-          em <- emailRef.get.map(_.trim)
-          pw <- passwordRef.get
-          _  <- (EmailAddress(em).toEither, NonEmptyString(pw).toEither) match
-            case (Left(e), _)                => errorRef.set(Some(e.mkString(", ")))
-            case (_, Left(e))                => errorRef.set(Some(e.mkString(", ")))
-            case (Right(email), Right(pass)) =>
-              Abort
-                .run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass)))
-                .flatMap {
-                  case Result.Success(res) => state.completeAuth(res)
-                  case Result.Failure(err) => errorRef.set(Some(err.message))
-                  case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
-                }
-          _ <- busyRef.set(false)
-        yield ()
-
-      val viewState =
-        tabRef
-          .combineLatest(idKindRef)
-          .combineLatest(challengeRef)
-          .combineLatest(demoOtpRef)
-          .combineLatest(errorRef)
-          .combineLatest(busyRef)
-
-      UI.when(state.authModalOpen)(
-        div.cssClass("mp-modal-backdrop")(
-          div.cssClass("mp-modal")(
-            // Modal header
-            div.style(rowBetween)(
-              div.style(Style.column.gap(2.px))(
-                h2(state.i18n.t("auth-title")).style(sectionTitle.margin(0.px)),
-                p(state.i18n.t("auth-subtitle")).style(smallText.margin(0.px))
-              ),
-              button
-                .cssClass("mp-icon-btn mp-icon-btn-sm")
-                .aria("label", "Close")
-                .onClick(resetAndClose)(Icons(Icons.Icon.Close, 16))
+  def render(state: StorefrontState, session: SignInSession): UI =
+    given i18n: AppI18n[Language] = state.i18n
+    UI.when(state.authModalOpen)(
+      div.cssClass("mp-modal-backdrop")(
+        div.cssClass("mp-modal")(
+          div.style(rowBetween)(
+            div.style(Style.column.gap(2.px))(
+              h2(i18n.t("auth-title")).style(sectionTitle.margin(0.px)),
+              p(i18n.t("auth-subtitle")).style(smallText.margin(0.px))
             ),
-
-            viewState.render { case (((((tab, idKind), chOpt), demoCodeOpt), errOpt), busy) =>
-              div.style(Style.column.gap(16.px))(
-                // Mode Tabs
-                div.style(Style.row.gap(8.px))(
-                  button
-                    .cssClass(if tab == AuthTab.Otp then "mp-pill-active" else "mp-pill")
-                    .style(Style.flexGrow(1.0).justify(Justification.center))
-                    .onClick(tabRef.set(AuthTab.Otp).andThen(errorRef.set(None)))(state.i18n.t("auth-tab-otp")),
-                  button
-                    .cssClass(if tab == AuthTab.Password then "mp-pill-active" else "mp-pill")
-                    .style(Style.flexGrow(1.0).justify(Justification.center))
-                    .onClick(tabRef.set(AuthTab.Password).andThen(errorRef.set(None)))(
-                      state.i18n.t("auth-tab-password")
-                    )
-                ),
-
-                // Error Banner
-                errOpt
-                  .map(msg => alertBanner(BadgeTone.Rose, span("Error"), List(msg)))
-                  .getOrElse(UI.empty),
-
-                tab match {
-                  case AuthTab.Otp =>
-                    chOpt match
-                      case None =>
-                        div.style(Style.column.gap(12.px))(
-                          div.style(Style.column.gap(6.px))(
-                            label.style(labelStyle)(state.i18n.t("auth-id-type")),
-                            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-                              button
-                                .cssClass(if idKind == IdKind.Email then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Email).andThen(idInputRef.set("jan@printshoppro.cz")))(
-                                  state.i18n.t("auth-id-email")
-                                ),
-                              button
-                                .cssClass(if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601")))(
-                                  state.i18n.t("auth-id-ico")
-                                ),
-                              button
-                                .cssClass(if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601")))(
-                                  state.i18n.t("auth-id-dic")
-                                )
-                            )
-                          ),
-                          div.cssClass("mp-field")(
-                            input
-                              .cssClass("mp-input")
-                              .value(idInputRef)
-                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601")
-                          ),
-                          button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
-                            .disabled(busy)
-                            .onClick(requestOtp)(state.i18n.t("auth-send-otp"))
-                        )
-
-                      case Some(ch) =>
-                        div.style(Style.column.gap(12.px))(
-                          div.style(Style.padding(12.px).rounded(10.px).bg(brandSoft).color(brandDark).fontSize(13.px))(
-                            state.i18n.t("auth-otp-sent", Dict("dest" -> ch.maskedDestination))
-                          ),
-                          // Static Demo OTP Inbox box
-                          demoCodeOpt match {
-                            case Some(code) =>
-                              div.style(
-                                Style.row
-                                  .justify(Justification.spaceBetween)
-                                  .align(Alignment.center)
-                                  .gap(10.px)
-                                  .padding(10.px, 12.px)
-                                  .rounded(10.px)
-                                  .bg(emeraldSoft)
-                                  .border(1.px, emeraldBorder)
-                              )(
-                                div.style(Style.column.gap(2.px))(
-                                  span(state.i18n.t("auth-otp-demo-title"))
-                                    .style(Style.fontSize(11.px).fontWeight(FontWeight.w700).color(emeraldInk)),
-                                  span(state.i18n.t("auth-otp-demo-hint", Dict("code" -> code.value)))
-                                    .style(Style.fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
-                                ),
-                                button
-                                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(otpCodeRef.set(code.value))(state.i18n.t("auth-otp-demo-fill"))
-                              )
-                            case None => UI.empty
-                          },
-                          div.cssClass("mp-field")(
-                            label.style(labelStyle)(state.i18n.t("auth-otp-code")),
-                            input
-                              .cssClass("mp-input")
-                              .value(otpCodeRef)
-                              .placeholder("123456")
-                          ),
-                          div.style(Style.row.gap(8.px))(
-                            button
-                              .cssClass("mp-btn mp-btn-secondary")
-                              .onClick(
-                                challengeRef.set(None).andThen(demoOtpRef.set(None)).andThen(errorRef.set(None))
-                              )(
-                                state.i18n.t("auth-otp-back")
-                              ),
-                            button
-                              .cssClass("mp-btn mp-btn-primary")
-                              .style(Style.flexGrow(1.0))
-                              .disabled(busy)
-                              .onClick(verifyOtp)(state.i18n.t("auth-otp-verify"))
-                          )
-                        )
-
-                  case AuthTab.Password =>
-                    div.style(Style.column.gap(12.px))(
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("auth-email-label")),
-                        emailInput.cssClass("mp-input").value(emailRef).placeholder("jan@printshoppro.cz")
-                      ),
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("auth-password-label")),
-                        passwordInput.cssClass("mp-input").value(passwordRef).placeholder("••••••••")
-                      ),
-                      button
-                        .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
-                        .disabled(busy)
-                        .onClick(loginPassword)(state.i18n.t("auth-submit-password"))
-                    )
-                },
-
-                // Quick Demo Accounts
-                div.style(Style.column.gap(8.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                  span(state.i18n.t("auth-demo-accounts")).style(smallText.fontWeight(FontWeight.w700)),
-                  div.cssClass("mp-option-grid")(
-                    demoAccounts.map { acc =>
-                      button
-                        .cssClass("mp-option-card")
-                        .style(Style.padding(8.px, 10.px).flexBasis(200.px))
-                        .onClick {
-                          for
-                            _ <- emailRef.set(acc.email)
-                            _ <- passwordRef.set("demo1234")
-                            _ <- idKindRef.set(IdKind.Email)
-                            _ <- idInputRef.set(acc.email)
-                            _ <- challengeRef.set(None)
-                            _ <- errorRef.set(None)
-                          yield ()
-                        }(
-                          div.style(rowBetween)(
-                            span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-                            badge(acc.tier, BadgeTone.Brand)
-                          ),
-                          span(acc.email).style(smallText)
-                        )
-                    }*
-                  )
-                )
-              )
-            }
+            IconButton(Icon.Close, i18n.t("action-close")).small.onClick(session.close).ui
+          ),
+          div.style(Style.column.gap(16.px))(
+            tabs(session),
+            session.alert.render {
+              case Some(issue) => div.role("alert")(alertBanner(BadgeTone.Rose, span(FieldIssue.text(issue)), Nil)): UI
+              case None        => UI.empty: UI
+            },
+            session.tab.combineLatest(session.challenge).prompt.render {
+              case (Tab.Password, _)     => passwordForm(session): UI
+              case (Tab.Otp, None)       => requestForm(session): UI
+              case (Tab.Otp, Some(sent)) => verifyForm(session, sent): UI
+            },
+            demoAccountCards(session)
           )
         )
       )
+    )
+
+  private def tabs(session: SignInSession)(using i18n: AppI18n[Language]): UI =
+    session.tab.render { current =>
+      def tab(value: Tab, key: String): UI =
+        button
+          .cssClass(if value == current then "mp-pill-active" else "mp-pill")
+          .style(Style.flexGrow(1.0).justify(Justification.center))
+          .onClick(session.showTab(value))(i18n.t(key))
+      div.style(Style.row.gap(8.px))(tab(Tab.Otp, "auth-tab-otp"), tab(Tab.Password, "auth-tab-password"))
+    }
+
+  private def requestForm(session: SignInSession)(using i18n: AppI18n[Language]): UI =
+    div.style(Style.column.gap(12.px))(
+      // Outside the form: these are plain buttons, which would submit it.
+      div.style(Style.column.gap(6.px))(
+        span(i18n.t("auth-id-type")).style(labelStyle),
+        session.idKind.render { current =>
+          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+            IdKind.values.toSeq.map { kind =>
+              button
+                .cssClass(if kind == current then "mp-pill-active" else "mp-pill")
+                .onClick(session.chooseIdKind(kind))(i18n.t(kind.labelKey))
+            }*
+          )
+        }
+      ),
+      FormLayout.form(session.requestCode)(
+        TextField(session.identifier, session.idKind.switchMap(kind => i18n.t(kind.labelKey))).required
+          .placeholder(session.idKind.map(_.example))
+          .autocomplete("username")
+          .ui,
+        Button(i18n.t("auth-send-otp")).primary.large.fullWidth.submit.busy(session.requestForm.busy).ui
+      )
+    )
+
+  private def verifyForm(session: SignInSession, sent: OtpChallengeView)(using i18n: AppI18n[Language]): UI =
+    div.style(Style.column.gap(12.px))(
+      div.style(Style.padding(12.px).rounded(10.px).bg(brandSoft).color(brandDark).fontSize(13.px))(
+        i18n.t("auth-otp-sent", Dict("dest" -> sent.maskedDestination))
+      ),
+      session.demoCode.render {
+        case Some(code) => demoInbox(session, code): UI
+        case None       => UI.empty: UI
+      },
+      FormLayout.form(session.verifyCode)(
+        TextField(session.code, i18n.t("auth-otp-code")).required
+          .mask("999999")
+          .placeholder("123456")
+          .autocomplete("one-time-code")
+          .autoFocus
+          .ui,
+        FormLayout.actions(
+          Button(i18n.t("auth-otp-verify")).primary.submit
+            .busy(session.verifyForm.busy)
+            .layout("mp-grow")
+            .ui,
+          Button(i18n.t("auth-otp-back")).onClick(session.changeIdentifier).ui
+        )
+      )
+    )
+
+  /** Shows the code of the static demo, which sends no messages. */
+  private def demoInbox(session: SignInSession, code: OtpCode)(using i18n: AppI18n[Language]): UI =
+    div.style(
+      Style.row
+        .justify(Justification.spaceBetween)
+        .align(Alignment.center)
+        .gap(10.px)
+        .padding(10.px, 12.px)
+        .rounded(10.px)
+        .bg(emeraldSoft)
+        .border(1.px, emeraldBorder)
+    )(
+      div.style(Style.column.gap(2.px))(
+        span(i18n.t("auth-otp-demo-title"))
+          .style(Style.fontSize(11.px).fontWeight(FontWeight.w700).color(emeraldInk)),
+        span(i18n.t("auth-otp-demo-hint", Dict("code" -> code.value)))
+          .style(Style.fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
+      ),
+      Button(i18n.t("auth-otp-demo-fill")).small.onClick(session.code.edit(code.value)).ui
+    )
+
+  private def passwordForm(session: SignInSession)(using i18n: AppI18n[Language]): UI =
+    FormLayout.form(session.signInWithPassword)(
+      TextField(session.email, i18n.t("auth-email-label")).email.required
+        .placeholder(IdKind.Email.example)
+        .autocomplete("email")
+        .ui,
+      PasswordField(session.password, i18n.t("auth-password-label")).required.ui,
+      Button(i18n.t("auth-submit-password")).primary.large.fullWidth.submit.busy(session.passwordForm.busy).ui
+    )
+
+  private def demoAccountCards(session: SignInSession)(using i18n: AppI18n[Language]): UI =
+    div.style(Style.column.gap(8.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+      span(i18n.t("auth-demo-accounts")).style(smallText.fontWeight(FontWeight.w700)),
+      div.cssClass("mp-option-grid")(
+        demoAccounts.map { acc =>
+          button
+            .cssClass("mp-option-card")
+            .style(Style.padding(8.px, 10.px).flexBasis(200.px))
+            .onClick(session.fillDemoAccount(acc))(
+              div.style(rowBetween)(
+                span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
+                badge(acc.tier, BadgeTone.Brand)
+              ),
+              span(acc.email).style(smallText)
+            )
+        }*
+      )
+    )
+end AuthModal

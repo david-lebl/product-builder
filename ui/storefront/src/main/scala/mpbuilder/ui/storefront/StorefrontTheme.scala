@@ -145,6 +145,21 @@ object StorefrontTheme:
           .lineHeight(1.35)
       )
       // Cart line actions (edit / copy as alternative / remove)
+      // Placement: takes the free space of its row
+      .rule("mp-grow", Style.flexGrow(1.0))
+      // Logo of the header, which opens the catalog
+      .rule(
+        "mp-brand",
+        Style.row
+          .align(Alignment.center)
+          .gap(10.px)
+          .padding(4.px, 8.px, 4.px, 4.px)
+          .border(0.px, Color.transparent)
+          .bg(Color.transparent)
+          .cursor(Cursor.pointer)
+          .whiteSpace(WhiteSpace.noWrap)
+          .flexShrink(0.0)
+      )
       .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
       .rule(
         "mp-drawer",
@@ -368,35 +383,7 @@ object StorefrontTheme:
           .fontSize(12.px)
           .fontWeight(FontWeight.w700)
       )
-      .rule("mp-assistant-apply", Style.width(100.pct))
-      .rule("mp-assistant-compose", Style.row.gap(8.px).align(Alignment.center))
-      .rule("mp-assistant-input", Style.flexGrow(1.0).minWidth(0.px))
-      .rule("mp-assistant-send", Style.flexShrink(0.0).padding(10.px, 14.px))
-      // ── Search Field with Leading Icon ─────────────────────────────────────
-      .rule(
-        "mp-search",
-        Style
-          .position(Position.relative)
-          .row
-          .align(Alignment.center)
-          .width(100.pct)
-          .minWidth(0.px)
-      )
-      .rule(
-        "mp-search-icon",
-        Style
-          .position(Position.absolute)
-          .left(12.px)
-          .top(0.px)
-          .bottom(0.px)
-          .row
-          .align(Alignment.center)
-          .color(inkMuted)
-      )
-      .rule(
-        "mp-search-input",
-        Style.padding(10.px, 12.px, 10.px, 38.px)
-      )
+      .rule("mp-assistant-compose", Style.row.gap(8.px).align(Alignment.start))
       // ── Product Card Anatomy ───────────────────────────────────────────────
       .rule(
         "mp-product-visual",
@@ -642,8 +629,8 @@ object StorefrontTheme:
           .hover(Style.color(brandHover))
       )
       .rule("mp-pd-qty", Style.column.gap(8.px).padding(0.px, 0.px, 12.px, 0.px).borderBottom(1.px, border))
-      .rule("mp-pd-qty-row", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(6.px))
-      .rule("mp-pd-qty-input", Style.width(96.px).padding(6.px, 10.px).fontSize(13.px))
+      .rule("mp-pd-qty-row", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.start).gap(6.px))
+      .rule("mp-pd-qty-input", Style.width(96.px))
       .rule(
         "mp-pd-quick",
         Style.column
@@ -786,17 +773,6 @@ object StorefrontTheme:
           .rounded(8.px)
           .bg(Color.rgba(255, 255, 255, 0.16))
       )
-      .rule(
-        "mp-studio-cta",
-        Style
-          .bg(Color.white)
-          .color(brandDeep)
-          .padding(12.px, 20.px)
-          .rounded(12.px)
-          .fontWeight(FontWeight.w700)
-          .shadow(0.px, 8.px, 20.px, (-6).px, Color.rgba(15, 23, 42, 0.35))
-          .hover(Style.bg(Color.hex("#EEF2FF").getOrElse(Color.white)))
-      )
       .rule("mp-studio-visual", Style.row.justify(Justification.center).flexShrink(0.0).width(380.px))
       .rule(
         "mp-studio-window",
@@ -864,10 +840,6 @@ object StorefrontTheme:
           .letterSpacing(0.8.px)
           .textTransform(TextTransform.uppercase)
           .color(brand)
-      )
-      // Compact desktop (<= 1200px): header nav collapses to icon-only buttons
-      .media(Stylesheet.MediaQuery.maxWidth(1200.px))(
-        Stylesheet.rule("mp-nav-label", visuallyHidden)
       )
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(

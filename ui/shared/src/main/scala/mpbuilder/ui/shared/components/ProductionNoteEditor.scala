@@ -2,11 +2,12 @@ package mpbuilder.ui.shared.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.shared.Language
 
 /** Shows a line's customer production instructions and, while editable, lets the customer add / change /
@@ -54,21 +55,20 @@ object ProductionNoteEditor:
       div
         .cssClass("mp-production-note-editor")
         .style(stackXs.width(100.pct))(
-          label.style(labelStyle)(i18n.t("note-production-label")),
-          i18n.t("cfg-production-note-placeholder").render { ph =>
-            textarea.cssClass("mp-input").style(Style.minHeight(64.px)).placeholder(ph).value(text)
-          },
+          TextArea(FieldPort.over("production-note", text), i18n.t("note-production-label"))
+            .placeholder(i18n.t("cfg-production-note-placeholder"))
+            .rows(3)
+            .compact
+            .ui(using i18n),
           div.style(rowSm.flexWrap(FlexWrap.wrap))(
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .onClick {
-                for
-                  raw <- text.get
-                  ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
-                  _   <- if ok then cancel else Kyo.unit
-                yield ()
-              }(i18n.t("note-production-save")),
-            button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(cancel)(i18n.t("note-production-cancel"))
+            Button(i18n.t("note-production-save")).primary.small.onClick {
+              for
+                raw <- text.get
+                ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
+                _   <- if ok then cancel else Kyo.unit
+              yield ()
+            }.ui,
+            Button(i18n.t("note-production-cancel")).ghost.small.onClick(cancel).ui
           )
         )
 
@@ -78,18 +78,16 @@ object ProductionNoteEditor:
           box(
             note,
             i18n,
-            if editable then
-              button
-                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                .style(Style.padding(2.px, 8.px))
-                .onClick(start(key, current))(i18n.t("note-production-edit"))
+            if editable then Button(i18n.t("note-production-edit")).ghost.extraSmall.onClick(start(key, current)).ui
             else UI.empty
           )
         case None if editable =>
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add")
-            .style(Style.alignSelf(Alignment.start))
-            .onClick(start(key, None))(i18n.t("note-production-add"))
+          div.style(Style.row)(
+            Button(i18n.t("note-production-add")).ghost.small
+              .layout("mp-production-note-add")
+              .onClick(start(key, None))
+              .ui
+          )
         case None => UI.empty
 
   object Handle:
