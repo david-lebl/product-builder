@@ -7,7 +7,7 @@
 | **PR** | [#339](https://github.com/david-lebl/product-builder/pull/339) (`refactor/typescript-rewrite` → `typescript`) |
 | **Library findings** | [findings/typescript-ecosystem-findings.md](findings/typescript-ecosystem-findings.md) |
 
-The only stack here that is not Scala. Bounded contexts, layering, BFF contracts, URLs, error semantics, EN/CS copy and
+The only full stack here that is not Scala ([Rust](rust.md) replaces the backend only). Bounded contexts, layering, BFF contracts, URLs, error semantics, EN/CS copy and
 look are the same; the code inside is ordinary TypeScript.
 
 ## Stack
@@ -31,8 +31,8 @@ artifact and image sizes below also benefit from this, because the Scala stacks 
 
 ## Results
 
-Speed was measured next to `zio` in one session, because the published numbers of the other stacks are not reproducible
-on today's host (see [benchmarks.md](benchmarks.md#7-typescript-stack-measured-next-to-zio)).
+Speed was measured next to `zio` in one session, separate from the 5-way session that covers the other stacks. `zio` was
+4–12 % faster here than there, so compare across the two sessions only roughly (see [benchmarks.md](benchmarks.md#7-typescript-stack-measured-next-to-zio)).
 
 | Metric | TypeScript | ZIO + Laminar, same session |
 |---|---:|---:|
@@ -55,7 +55,8 @@ on today's host (see [benchmarks.md](benchmarks.md#7-typescript-stack-measured-n
 ## Benefits
 
 - One language, one toolchain and one package manager from SQL to CSS. No linker, no cross-compilation.
-- Smallest browser bundles, fastest builds, fastest server start and lowest memory of the stacks compared here.
+- Smallest browser bundles, fastest builds, fastest server start and lowest memory of the full stacks. The backend-only
+  [Rust](rust.md) server starts faster and uses less memory.
 - The same Zod schema checks HTTP bodies, JSONB columns and seed files, so OpenAPI cannot drift from the decoder.
 - The largest ecosystem and hiring pool; official SDKs (GCS, Testcontainers) are used directly.
 

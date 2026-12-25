@@ -19,5 +19,6 @@ on branch `typescript` (PR [#339](https://github.com/david-lebl/product-builder/
 
 ### Note on comparability
 
-`zio` measured about 1.5× faster in this session than its published 2026-12-11 numbers. The older server numbers are
-therefore not mixed with the new ones; re-measuring all stacks in one session is a follow-up.
+TypeScript was not part of the 5-way session that measured the Scala stacks and Rust
+([changelog](2026-12-22-rust-alternative-benchmarks.md)). `zio` was 4–12 % faster in this session than in that one, so the
+numbers are kept in separate tables; measuring all six stacks in one session is a follow-up.
