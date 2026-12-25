@@ -39,7 +39,6 @@ private[theme] object OverlayCss:
       |.mp-popup-above { top: auto; bottom: calc(100% + 6px); }
       |.mp-popover { gap: 12px; padding: 14px; width: max-content; min-width: 200px; max-width: min(420px, calc(100vw - 24px)); }
       |.mp-action-menu-wrap { position: relative; flex-shrink: 0; }
-      |.mp-action-menu-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 55; background-color: transparent; }
       |.mp-action-menu-panel { min-width: 200px; padding: 5px; gap: 2px; }
       |.mp-action-menu-item { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; transition: all 110ms ease-out; }
       |.mp-action-menu-item:hover { background-color: var(--mp-surface-alt); }

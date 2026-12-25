@@ -334,18 +334,9 @@ private[configurator] final class ConfiguratorForm(
         !ink.allSpecialInks.contains(SpecialInk.White)) &&
       ink.maxChannelsPerSide <= method.flatMap(_.maxColorsPerSide).getOrElse(8)
 
-  private def materialItem(mat: Material, lang: Language): ComboBox.Item[MaterialId] =
-    val facets =
-      surfaceCoatingLabel(mat.surfaceCoating, lang) ::
-        mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))
-    ComboBox.Item(
-      key = mat.id,
-      label = mat.name(lang),
-      group = Some(materialFamilyLabel(mat.family, lang)),
-      leading = Some(span(cls := s"mp-combo-swatch mp-swatch-${mat.surfaceCoating.toString.toLowerCase}")),
-      meta = Some(span(facets.mkString(" · "))),
-      trailing = Some(span(cls := "mp-combo-weight", formatMaterialWeight(mat.weight)))
-    )
+  private def materialFacets(mat: Material, lang: Language): String =
+    (surfaceCoatingLabel(mat.surfaceCoating, lang) ::
+      mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))).mkString(" · ")
 
   /** Searchable material combo box + one-click weight variants. */
   private def materialPicker(
@@ -376,28 +367,31 @@ private[configurator] final class ConfiguratorForm(
     div(
       flexDirection.column,
       gap := "8px",
-      heading("cfg-component-material"),
-      child <-- materialId.combineWithFn(allowed, i18n.language)((_, _, _)).distinct.map { (id, materials, lang) =>
-        ComboBox.render[MaterialId](
-          handle = ctrl.materialPicker,
-          selected = materials.find(_.id == id).map(materialItem(_, lang)),
-          search = q => MaterialSearch.search(materials, q, lang).map(materialItem(_, lang)),
-          totalCount = materials.size,
-          onSelect = ctrl.updateMaterial(key, _),
-          labels = ComboBox.Labels(
-            searchPlaceholder = i18n.t("cfg-material-search-placeholder"),
-            emptyTrigger = i18n.t("cfg-material-choose"),
-            noResults = i18n.t("cfg-material-no-results"),
-            clearSearch = i18n.t("cfg-material-clear-search"),
-            keyboardHint = i18n.t("cfg-material-keyboard-hint"),
-            resultCount =
-              (shown, total) => i18n.t("cfg-material-count", Map("shown" -> shown.toString, "total" -> total.toString))
-          ),
-          highlightTerms = MaterialSearch.highlightTerms,
-          ariaLabel = if lang == Language.Cs then "Materiál" else "Material",
-          idKey = s"$idPrefix-material-${key.value}"
+      ComboBox
+        .controlled(
+          materialId.combineWithFn(allowed)((id, all) => all.find(_.id == id)),
+          chosen => ZIO.foreachDiscard(chosen)(mat => ctrl.updateMaterial(key, mat.id)),
+          s"$idPrefix-material-${key.value}",
+          allowed
+        )(mat => tr(mat.name(_)))
+        .label(i18n.t("cfg-component-material"))
+        .state(ctrl.materialPicker)
+        .groupBy(mat => tr(materialFamilyLabel(mat.family, _)))
+        .leading(mat => span(cls := s"mp-combo-swatch mp-swatch-${mat.surfaceCoating.toString.toLowerCase}"))
+        .meta(mat => tr(materialFacets(mat, _)))
+        .trailing(mat => span(cls := "mp-combo-weight", formatMaterialWeight(mat.weight)))
+        .search(
+          (all, query) => MaterialSearch.search(all.toList, query, i18n.language.now()),
+          MaterialSearch.highlightTerms
         )
-      },
+        .placeholder(i18n.t("cfg-material-choose"))
+        .searchPlaceholder(i18n.t("cfg-material-search-placeholder"))
+        .noResults(i18n.t("cfg-material-no-results"))
+        .hint(i18n.t("cfg-material-keyboard-hint"))
+        .resultCount((shown, total) =>
+          i18n.t("cfg-material-count", Map("shown" -> shown.toString, "total" -> total.toString))
+        )
+        .ui,
       div(
         cls := "mp-weight-variants",
         hidden <-- variants.map(_.size <= 1),

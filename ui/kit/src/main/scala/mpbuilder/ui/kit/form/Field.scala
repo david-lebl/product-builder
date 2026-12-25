@@ -88,7 +88,7 @@ final class Field[Raw, A] private (
   def reset(value: Raw): UIO[Unit] =
     baseline.set(value) *> raw.set(value) *> touched.set(false) *> submitted.set(false) *> rejected.set(None)
 
-  /** Focuses the control with this [[id]], or the first focusable control inside it (radio groups). */
+  /** Focuses the control with this [[id]], or the first enabled control inside it (radio groups). */
   def focus: UIO[Unit] = ZIO.succeed {
     Option(dom.document.getElementById(id)).foreach { element =>
       val target =
@@ -100,7 +100,7 @@ final class Field[Raw, A] private (
 
 object Field:
 
-  private val Focusable = "input, select, textarea, button, a[href], [tabindex]"
+  private val Focusable = "input:enabled, select:enabled, textarea:enabled, button:enabled, a[href], [tabindex]"
 
   def apply[Raw, A](
       id: String,

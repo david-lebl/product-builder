@@ -47,7 +47,10 @@ final case class KitLabels(
     hidePassword: String,
     increase: String,
     decrease: String,
-    choose: String
+    choose: String,
+    search: String,
+    clearSearch: String,
+    remove: String => String
 ):
   /** The text of a built-in issue; the host's own issues are translated by its bundles (see `FieldIssue.text`). */
   def issue(issue: FieldIssue): String = issue match
@@ -112,7 +115,10 @@ object KitLabels:
     hidePassword = "Hide password",
     increase = "Increase",
     decrease = "Decrease",
-    choose = "Choose…"
+    choose = "Choose…",
+    search = "Search…",
+    clearSearch = "Clear search",
+    remove = name => s"Remove $name"
   )
 
   val cs: KitLabels = KitLabels(
@@ -158,7 +164,10 @@ object KitLabels:
     hidePassword = "Skrýt heslo",
     increase = "Zvýšit",
     decrease = "Snížit",
-    choose = "Vyberte…"
+    choose = "Vyberte…",
+    search = "Hledat…",
+    clearSearch = "Vymazat hledání",
+    remove = name => s"Odebrat: $name"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en
