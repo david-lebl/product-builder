@@ -14,7 +14,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object PricingManagerView:
 
   def render(state: BackofficeState): HtmlElement =
-    val dialog     = ConfirmDialog.Handle()
+    val dialog     = ConfirmDialog.Handle("pricing-dialog")
     val actionMenu = ActionMenu.Handle()
     val i18n       = state.i18n
     val tab        = state.pricingFocusTab
@@ -76,5 +76,5 @@ object PricingManagerView:
         case "costs"      => costs
         case _            => simulator
       },
-      dialog.render
+      dialog.render(using i18n)
     )

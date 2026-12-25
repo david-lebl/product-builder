@@ -2,22 +2,9 @@ package mpbuilder.kitcatalog
 
 import com.raquo.laminar.api.L.{Button as _, *, given}
 import mpbuilder.ui.kit.components.Badges.BadgeTone
-import mpbuilder.ui.kit.components.ConfirmDialog.DialogTone
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.components.{
-  ActionMenu,
-  Badges,
-  Button,
-  ComboBox,
-  ConfirmDialog,
-  Controls,
-  DataTable,
-  Icons,
-  LoadingIndicators,
-  TabBar,
-  ToastState
-}
 import mpbuilder.ui.kit.i18n.Locale
+import mpbuilder.ui.kit.components.{Badges, Button, Controls, DataTable, LoadingIndicators, TabBar}
 import mpbuilder.ui.kit.reactive.*
 import zio.*
 
@@ -28,44 +15,30 @@ object ComponentsSection extends CatalogSection:
   val icon = Icon.Layers
 
   def demos(using I18n): Seq[HtmlElement] =
-    Seq(badges, controls, tabs, actionMenu, confirm, combo, table, loading)
+    Seq(badges, controls, tabs, table, loading)
 
   private def badges(using i18n: I18n): HtmlElement =
     Demo(
       "components-badges",
       """Badges.badge("Paid", BadgeTone.Emerald)
-        |Badges.reactiveBadge(i18n.t("status"), BadgeTone.Amber)
-        |Badges.alertBanner(BadgeTone.Rose, span("Title"), List("First line", "Second line"))""",
+        |Badges.reactiveBadge(i18n.t("status"), BadgeTone.Amber)""",
       None,
       None
     )(
       Demo.row(
         BadgeTone.values.toSeq.map(tone => Badges.reactiveBadge(i18n.t(s"tone-${tone.toString.toLowerCase}"), tone))
-      ),
-      child <-- i18n.locale.map { _ =>
-        div(
-          cls := "kc-grid",
-          Badges.alertBanner(
-            BadgeTone.Amber,
-            span(i18n.nowSync("badges-alert-title")),
-            List(i18n.nowSync("badges-alert-1"), i18n.nowSync("badges-alert-2"))
-          ),
-          Badges.alertBanner(BadgeTone.Emerald, span(i18n.nowSync("badges-ok-title")), Nil)
-        )
-      }
+      )
     )
 
   private def controls(using i18n: I18n): HtmlElement =
     val picked = VarRef("week")
     val items  = VarRef(1)
-    val toast  = UiRuntime.runNow(ToastState.init())
     Demo(
       "components-controls",
       """Controls.segmented(options, current, onSelect, ariaLabel = "Range")
         |Controls.iconButton(Icon.Cart, "Cart", action, count = 3)
         |Controls.avatar("Jana Nováková")  Controls.countPill(4)
-        |Controls.emptyState(Icon.Inbox, span("Nothing here"), span("Add something"))
-        |toast.show("Saved")""",
+        |Controls.emptyState(Icon.Inbox, span("Nothing here"), span("Add something"))""",
       Some(picked.signal.combineWithFn(items.signal)((p, n) => s"picked=$p  cart=$n")),
       None
     )(
@@ -98,13 +71,6 @@ object ComponentsSection extends CatalogSection:
       Demo.labelled("controls-empty")(
         Controls
           .emptyState(Icon.Inbox, span(child.text <-- i18n.t("empty-title")), span(child.text <-- i18n.t("empty-text")))
-      ),
-      Demo.labelled("controls-toast")(
-        Button(i18n.t("toast-show"), toast.show(i18n.nowSync("toast-text"))).icon(Icon.CheckCircle).ui,
-        toast.render {
-          case Some(message) => Controls.toast(message, toast.dismiss, i18n.nowSync("toast-dismiss"))
-          case None          => emptyNode
-        }
       )
     )
 
@@ -135,113 +101,6 @@ object ComponentsSection extends CatalogSection:
             "a",
             _ => ZIO.unit,
             compact = true
-          )
-        )
-      )
-    )
-
-  private def actionMenu(using i18n: I18n): HtmlElement =
-    val last                                                                   = VarRef("")
-    val handle                                                                 = ActionMenu.Handle()
-    def item(key: String, tone: ActionMenu.ItemTone, divider: Boolean = false) =
-      ActionMenu.Item(span(child.text <-- i18n.t(key)), () => handle.close *> last.set(key), tone, divider)
-    Demo(
-      "components-menu",
-      """val handle = ActionMenu.Handle()
-        |handle.render("row-1", span("Actions"), List(
-        |  ActionMenu.Item(span("Edit"), () => edit),
-        |  ActionMenu.Item(span("Delete"), () => remove, ActionMenu.ItemTone.Danger, dividerBefore = true)))""",
-      Some(last.signal.combineWithFn(handle.openKey.signal)((l, open) => s"open=${open.getOrElse("-")}  last=\"$l\"")),
-      None
-    )(
-      Demo.row(
-        handle.render(
-          "catalog-menu",
-          span(child.text <-- i18n.t("menu-actions")),
-          List(
-            item("menu-edit", ActionMenu.ItemTone.Default),
-            item("menu-approve", ActionMenu.ItemTone.Primary),
-            item("menu-hold", ActionMenu.ItemTone.Amber),
-            item("menu-delete", ActionMenu.ItemTone.Danger, divider = true)
-          )
-        )
-      )
-    )
-
-  private def confirm(using i18n: I18n): HtmlElement =
-    val dialog                                             = ConfirmDialog.Handle()
-    val result                                             = VarRef("")
-    def open(tone: DialogTone, reason: Boolean): UIO[Unit] =
-      dialog.open(
-        ConfirmDialog.Config(
-          title = i18n.nowSync("dialog-title"),
-          message = i18n.nowSync("dialog-message"),
-          confirmLabel = i18n.nowSync("dialog-confirm"),
-          cancelLabel = i18n.nowSync("dialog-cancel"),
-          tone = tone,
-          reasonLabel = Option.when(reason)(i18n.nowSync("dialog-reason")),
-          reasonRequired = reason,
-          reasonErrorText = i18n.nowSync("dialog-reason-required"),
-          onConfirm = text => result.set(s"confirmed ${tone.toString}${text.fold("")(t => s", reason=\"$t\"")}")
-        )
-      )
-    Demo(
-      "components-dialog",
-      """val dialog = ConfirmDialog.Handle()
-        |dialog.open(ConfirmDialog.Config(title, message, "Delete", "Cancel", DialogTone.Danger,
-        |  reasonLabel = Some("Reason"), reasonRequired = true, onConfirm = reason => remove(reason)))
-        |// and once, in the view: dialog.render""",
-      Some(result.signal.map(r => s"result=\"$r\"")),
-      None
-    )(
-      Demo.row(
-        Button(i18n.t("dialog-open-primary"), open(DialogTone.Primary, reason = false)).ui,
-        Button(i18n.t("dialog-open-danger"), open(DialogTone.Danger, reason = true)).danger.ui
-      ),
-      dialog.render
-    )
-
-  private def combo(using i18n: I18n): HtmlElement =
-    val handle = ComboBox.Handle()
-    val chosen = VarRef(Option.empty[String])
-    val cities = List(
-      "Praha"   -> "Bohemia",
-      "Plzeň"   -> "Bohemia",
-      "Liberec" -> "Bohemia",
-      "Brno"    -> "Moravia",
-      "Ostrava" -> "Moravia",
-      "Olomouc" -> "Moravia"
-    ).map((city, region) => ComboBox.Item(city, city, Some(region), meta = Some(span(cls := "kc-meta", region))))
-    def search(query: String): List[ComboBox.Item[String]] =
-      val needle = ComboBox.fold(query.trim)
-      cities.filter(item => ComboBox.fold(item.label).contains(needle))
-    val labels = ComboBox.Labels(
-      searchPlaceholder = i18n.t("combo-search"),
-      emptyTrigger = i18n.t("combo-empty"),
-      noResults = i18n.t("combo-none"),
-      clearSearch = i18n.t("combo-clear"),
-      keyboardHint = i18n.t("combo-hint"),
-      resultCount = (shown, total) => i18n.t("combo-count", Map("shown" -> shown, "total" -> total))
-    )
-    Demo(
-      "components-combo",
-      """ComboBox.render(handle, selected = items.find(_.key == key), search = query => filter(query),
-        |  totalCount = items.size, onSelect = key => chosen.set(Some(key)), labels = labels)""",
-      Some(chosen.signal.map(c => s"chosen=${c.getOrElse("-")}")),
-      Some("components-combo-note")
-    )(
-      div(
-        cls := "kc-narrow",
-        child <-- chosen.signal.map(key =>
-          ComboBox.render(
-            handle,
-            key.flatMap(k => cities.find(_.key == k)),
-            search,
-            cities.size,
-            k => chosen.set(Some(k)),
-            labels,
-            ariaLabel = "City",
-            idKey = "catalog"
           )
         )
       )

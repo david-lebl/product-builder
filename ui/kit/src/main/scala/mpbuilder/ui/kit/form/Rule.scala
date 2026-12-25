@@ -52,6 +52,9 @@ object Rule:
   /** A choice that has been made. */
   def chosen[A]: Rule[Option[A], A] = Rule(_.toRight(FieldIssue.Required))
 
+  /** At least one choice out of many. */
+  def someChosen[A]: Rule[Set[A], Set[A]] = any[Set[A]].ensure(_.nonEmpty, FieldIssue.Required)
+
   /** A box that must be ticked (terms of service). */
   val checked: Rule[Boolean, Boolean] = any[Boolean].ensure(identity, FieldIssue.Required)
 

@@ -11,7 +11,7 @@ import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
 
 /** Small, reusable interactive controls shared by Storefront, Backoffice and the Calculator:
   * segmented multi-buttons, language / theme switches, icon buttons with count badges, avatars,
-  * toasts and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-icon-btn*`, `mp-avatar*`, ...).
+  * and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-icon-btn*`, `mp-avatar*`, ...).
   */
 object Controls:
 
@@ -150,26 +150,7 @@ object Controls:
   def countPill(count: Int): Node =
     if count > 0 then span(cls := "mp-count-pill", count.toString) else emptyNode
 
-  // ── Toast & Empty State ────────────────────────────────────────────────────
-
-  /** Bottom-right toast with a success glyph and dismiss button. */
-  def toast(message: String, onDismiss: => UIO[Unit], dismissLabel: String = "Dismiss"): Node =
-    div(
-      cls       := "mp-toast",
-      role      := "status",
-      aria.live := "polite",
-      flexDirection.row,
-      alignItems := "center",
-      gap        := "10px",
-      span(color    := "#34D399", flexDirection.row, alignItems := "center", Icons(Icon.CheckCircle, 18)),
-      span(flexGrow := 1.0, minWidth                            := "0", message),
-      button(
-        cls        := "mp-icon-btn mp-icon-btn-sm mp-toast-close",
-        aria.label := dismissLabel,
-        onClick.run(onDismiss),
-        Icons(Icon.Close, 15)
-      )
-    )
+  // ── Empty State ────────────────────────────────────────────────────────────
 
   /** Centered dashed empty state with a soft brand glyph. */
   def emptyState(icon: Icon, title: Node, description: Node, action: Node = emptyNode): Node =

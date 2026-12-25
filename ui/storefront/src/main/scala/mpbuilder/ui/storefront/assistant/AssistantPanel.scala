@@ -32,7 +32,7 @@ object AssistantPanel:
         if !shown then emptyNode
         else div(display.contents, if open then window(state, chat) else emptyNode, launcher(state, chat, open))
       },
-      chat.confirm.render
+      chat.confirm.render(using state.i18n)
     )
 
   /** The bubble: labelled while the chat is closed, a round close button while it is open. */

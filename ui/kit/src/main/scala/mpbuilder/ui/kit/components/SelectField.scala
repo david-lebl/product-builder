@@ -24,7 +24,7 @@ final case class SelectField[A] private (
     protected val settings: FieldSettings = FieldSettings(),
     private val hint: Option[Signal[String]] = None,
     private val canClear: Boolean = false,
-    private val group: Option[A => String] = None,
+    private val group: Option[A => Text] = None,
     private val extraMods: Seq[Mod[Select]] = Nil
 )(using CanEqual[A, A])
     extends FieldBuilder[SelectField[A]]:
@@ -37,8 +37,8 @@ final case class SelectField[A] private (
   /** The placeholder can be picked again, clearing the choice. */
   def clearable: SelectField[A] = copy(canClear = true)
 
-  /** Puts neighbouring options with the same (already translated) title under a heading. */
-  def groupBy(title: A => String): SelectField[A] = copy(group = Some(title))
+  /** Puts neighbouring options with the same title under a heading. */
+  def groupBy(title: A => Text): SelectField[A] = copy(group = Some(title))
 
   /** Anything else for the native `<select>`. */
   def mods(mods: Mod[Select]*): SelectField[A] = copy(extraMods = extraMods ++ mods)
@@ -77,15 +77,23 @@ final case class SelectField[A] private (
     group match
       case None        => all.zipWithIndex.map(element)
       case Some(title) =>
-        val runs = all.zipWithIndex.foldLeft(Vector.empty[(String, Vector[(A, Int)])]) { (done, entry) =>
-          val name = title(entry._1)
-          done.lastOption match
-            case Some((`name`, entries)) => done.init :+ (name -> (entries :+ entry))
-            case _                       => done :+ (name      -> Vector(entry))
-        }
-        runs.map((name, entries) => optGroup(attr("label") := name, entries.map(element)))
+        SelectField
+          .runs(all.zipWithIndex)((option, _) => title(option))
+          .map((heading, entries) => optGroup(attr("label") <-- Live.signal(heading), entries.map(element)))
 
 object SelectField:
+
+  /** Neighbouring entries whose titles currently read the same, together under the title. */
+  private[components] def runs[E](entries: Seq[E])(title: E => Text): Seq[(Text, Seq[E])] =
+    entries
+      .foldLeft(Vector.empty[(String, Text, Vector[E])]) { (done, entry) =>
+        val heading = title(entry)
+        val name    = Live.now(heading)
+        done.lastOption match
+          case Some((`name`, first, run)) => done.init :+ (name, first, run :+ entry)
+          case _                          => done :+ (name, heading, Vector(entry))
+      }
+      .map((_, heading, run) => heading -> run)
 
   /** A choice that starts empty (`Rule.chosen` makes it required). */
   def apply[A](field: Field[Option[A], ?], options: Live[Seq[A]])(text: A => Text)(using
@@ -94,22 +102,13 @@ object SelectField:
 
   /** A choice that always has a value. */
   def always[A](field: Field[A, ?], options: Live[Seq[A]])(text: A => Text)(using CanEqual[A, A]): SelectField[A] =
-    new SelectField(total(Binding.field(field)), Live.signal(options), text)
+    new SelectField(Binding.total(Binding.field(field)), Live.signal(options), text)
 
   def of[A](ref: VarRef[A], id: String, options: Live[Seq[A]])(text: A => Text)(using
       CanEqual[A, A]
-  ): SelectField[A] = new SelectField(total(Binding.ref(ref, id)), Live.signal(options), text)
+  ): SelectField[A] = new SelectField(Binding.total(Binding.ref(ref, id)), Live.signal(options), text)
 
   def controlled[A](value: Signal[Option[A]], onChange: Option[A] => UIO[Unit], id: String, options: Live[Seq[A]])(
       text: A => Text
   )(using CanEqual[A, A]): SelectField[A] =
     new SelectField(Binding(id, value, onChange), Live.signal(options), text)
-
-  private def total[A](binding: Binding[A]): Binding[Option[A]] =
-    Binding(
-      binding.id,
-      binding.value.map(Some(_)),
-      chosen => ZIO.foreachDiscard(chosen)(binding.set),
-      binding.blur,
-      binding.issue
-    )

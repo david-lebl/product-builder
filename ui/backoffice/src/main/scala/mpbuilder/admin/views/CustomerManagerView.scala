@@ -37,7 +37,7 @@ object CustomerManagerView:
   def render(state: BackofficeState): HtmlElement =
     given i18n: AppI18n[Language] = state.i18n
     val tableState                = DataTable.makeState[CustomerId](Some(DataTable.SortSpec("name", ascending = true)))
-    val dialog                    = ConfirmDialog.Handle()
+    val dialog                    = ConfirmDialog.Handle("customer-dialog")
     val createForm                = CustomerCreateForm(state)
     val canManage                 = state.auth.mapDistinct(state.canManage)
 
@@ -89,7 +89,7 @@ object CustomerManagerView:
         ),
         emptyMessage = i18n.t("adm-cust-empty")
       ),
-      dialog.render
+      dialog.render(using i18n)
     )
 
   private def columns(lang: Language): List[DataTable.Column[CustomerView]] =
@@ -336,8 +336,6 @@ private final class CustomerDetail(
         reasonPlaceholder =
           Some(if isCs then "Např. neuhrazené faktury po splatnosti..." else "e.g. Overdue invoices..."),
         reasonRequired = true,
-        reasonErrorText =
-          if isCs then "Zadejte důvod pozastavení." else "Please enter a suspension reason.",
         onConfirm = reasonOpt => state.suspendCustomer(c.id, reasonOpt.getOrElse(""))
       )
     )
@@ -361,8 +359,6 @@ private final class CustomerDetail(
         reasonPlaceholder = Some(if isCs then "Např. ukončení spolupráce..."
         else "e.g. Account closed at customer request..."),
         reasonRequired = true,
-        reasonErrorText =
-          if isCs then "Zadejte důvod deaktivace." else "Please enter a deactivation reason.",
         onConfirm = reasonOpt => state.deactivateCustomer(c.id, reasonOpt.getOrElse(""))
       )
     )

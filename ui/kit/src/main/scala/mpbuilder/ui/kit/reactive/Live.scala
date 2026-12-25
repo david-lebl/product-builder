@@ -14,3 +14,6 @@ object Live:
   def signal[A](setting: Live[A]): Signal[A] = setting match
     case live: Signal[?] => live.asInstanceOf[Signal[A]]
     case fixed           => Val(fixed.asInstanceOf[A])
+
+  /** The setting's current value. */
+  def now[A](setting: Live[A]): A = signal(setting).unsafeCurrent

@@ -6,6 +6,7 @@ import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.{Field, FieldIssue, LinkedField}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
+import org.scalajs.dom
 import zio.*
 
 enum FieldSize derives CanEqual:
@@ -43,6 +44,10 @@ object Binding:
     Binding(link.field.id, link.field.raw.signal, link.edit, link.leave, link.field.visibleIssue, link.commit)
 
   def ref[V](ref: VarRef[V], id: String): Binding[V] = Binding(id, ref.signal, ref.set)
+
+  /** A value that is always there, for a control that could also show none. */
+  private[components] def total[V](binding: Binding[V]): Binding[Option[V]] =
+    Binding(binding.id, binding.value.map(Some(_)), ZIO.foreachDiscard(_)(binding.set), binding.blur, binding.issue)
 
 /** The settings every form control has, set through [[FieldBuilder]]. */
 final case class FieldSettings(
@@ -128,6 +133,46 @@ object FieldChrome:
       foot(id, settings, shown, counter)
     )
 
+  /** A field of several controls (radios, checkboxes) without the box: `content` sits in an element with the field's id
+    * and the role `groupRole`, named by the label. `blur` runs when the focus leaves the group.
+    */
+  def group(id: String, settings: FieldSettings, issue: Signal[Option[FieldIssue]], groupRole: String, blur: UIO[Unit])(
+      content: Mod[HtmlElement]*
+  )(using AppI18n[?]): HtmlElement =
+    val shown = effectiveIssue(settings, issue)
+    div(
+      cls := "mp-field",
+      cls := settings.extraClass,
+      head(id, settings, ofGroup = true),
+      div(
+        idAttr := id,
+        role   := groupRole,
+        settings.label.map(_ => attr("aria-labelledby") := s"$id-label"),
+        settings.ariaLabel.map(aria.label <-- _),
+        Option.when(groupRole == "radiogroup")(
+          Seq[Mod[HtmlElement]](
+            attr("aria-required") <-- settings.required.map(_.toString),
+            attr("aria-invalid") <-- shown.map(_.isDefined.toString)
+          )
+        ),
+        describedBy(id, settings, shown),
+        onFocusLeave(blur),
+        content
+      ),
+      foot(id, settings, shown, None)
+    )
+
+  /** Runs `program` when the focus moves out of the element (not between controls inside). */
+  private[components] def onFocusLeave(program: => UIO[Unit]): Mod[HtmlElement] =
+    eventProp[dom.FocusEvent]("focusout")
+      .filter { ev =>
+        val from = ev.currentTarget.asInstanceOf[dom.Element]
+        ev.relatedTarget match
+          case to: dom.Node => !from.contains(to)
+          case _            => true
+      }
+      .run(program)
+
   /** Id, accessible name & description, `required`, `invalid` and `disabled` state of the native control. */
   def control(
       id: String,
@@ -159,22 +204,25 @@ object FieldChrome:
     settings.issue.getOrElse(issue).distinct
 
   /** The label row, or nothing for a field with neither label nor tooltip. */
-  def head(id: String, settings: FieldSettings)(using AppI18n[?]): Mod[HtmlElement] =
+  def head(id: String, settings: FieldSettings, ofGroup: Boolean = false)(using AppI18n[?]): Mod[HtmlElement] =
     Option.when(settings.label.isDefined || settings.tooltip.isDefined)(
       div(
         cls := s"mp-field-label mp-field-label${settings.size.cssSuffix}",
-        settings.label.map(text =>
-          L.label(
-            forId  := id,
+        settings.label.map { text =>
+          val content = Seq[Mod[HtmlElement]](
             idAttr := s"$id-label",
             cls    := "mp-field-label-text",
             span(child.text <-- text),
-            span(cls := "mp-field-required", aria.hidden := true, "*", hidden <-- settings.required.map(!_))
+            requiredMark(settings)
           )
-        ),
+          if ofGroup then div(content) else L.label(forId := id, content)
+        },
         settings.tooltip.map(text => Tooltip.help(s"$id-tooltip", text))
       )
     )
+
+  private[components] def requiredMark(settings: FieldSettings): HtmlElement =
+    span(cls := "mp-field-required", aria.hidden := true, "*", hidden <-- settings.required.map(!_))
 
   /** The issue, the helper and the counter. */
   def foot(

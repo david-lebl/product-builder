@@ -2,7 +2,7 @@ package mpbuilder.kitcatalog
 
 import com.raquo.laminar.api.L.{Button as _, *, given}
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Controls, Icons, ToastStack}
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.ThemeController
 import org.scalajs.dom
@@ -51,7 +51,8 @@ object CatalogApp:
           }
         )
       ),
-      mainTag(cls := "kc-main", Sections.all.map(_.view))
+      mainTag(cls := "kc-main", Sections.all.map(_.view)),
+      ToastStack(CatalogToasts.state)
     )
 
   private def currentHash(): String = dom.window.location.hash

@@ -9,7 +9,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -148,7 +148,7 @@ object StorefrontApp:
       cartDrawerUI,
       authModalUI,
       state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
-      renderToast(state)
+      ToastStack(state.toast)(using state.i18n)
     )
 
   private def logoMark(size: Int = 34): Node =
@@ -340,7 +340,7 @@ object StorefrontApp:
             .map({ case (sessOpt, custOpt) =>
               div(
                 cls       := "mp-mobile-menu",
-                animation := "mp-drop-in 160ms ease-out both",
+                animation := "mp-drop-in 160ms ease-out backwards",
                 sessOpt match
                   case Some(sess) =>
                     div(
@@ -409,13 +409,4 @@ object StorefrontApp:
             })
         )
       else emptyNode)
-    )
-
-  private def renderToast(state: StorefrontState): Node =
-    div(
-      display.contents,
-      child <-- state.toast.signal.map({
-        case None      => emptyNode
-        case Some(msg) => Controls.toast(msg, state.dismissToast)
-      })
     )
