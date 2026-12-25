@@ -1,42 +1,55 @@
 package mpbuilder.ui.kit.components
 
 import kyo.*
-import kyo.test.*
+import mpbuilder.ui.kit.form.*
+import mpbuilder.ui.kit.i18n.AppI18n
 
-class ConfirmDialogSpec extends Test[Any]:
+class ConfirmDialogSpec extends KitTest:
 
-  "ConfirmDialog" - {
-    "renders modal shell only when config changes, not on every reason keystroke" in {
-      for
-        dialog    <- ConfirmDialog.Handle.make
-        confirmed <- AtomicRef.init[Option[Option[String]]](None)
-        _         <- dialog.open(
-          ConfirmDialog.Config(
-            title = "Cancel Order",
-            message = "Provide a reason for cancelling.",
-            confirmLabel = "Confirm",
-            cancelLabel = "Cancel",
-            reasonLabel = Some("Reason"),
-            reasonPlaceholder = Some("Explain why..."),
-            reasonRequired = true,
-            reasonErrorText = "Reason is required",
-            onConfirm = r => confirmed.set(Some(r))
-          )
+  "ConfirmDialog asks for a required reason, then closes and passes it on" in {
+    for
+      given AppI18n[Locale] <- initI18n
+      dialog                <- ConfirmDialog.Handle.make
+      confirmed             <- AtomicRef.init[Option[Option[String]]](None)
+      _                     <- dialog.open(
+        ConfirmDialog.Config(
+          title = "Cancel Order",
+          message = "Provide a reason for cancelling.",
+          confirmLabel = "Confirm",
+          cancelLabel = "Keep it",
+          tone = ButtonTone.Danger,
+          reasonLabel = Some("Reason"),
+          reasonRequired = true,
+          reasonErrorText = "Reason is required",
+          onConfirm = r => confirmed.set(Some(r))
         )
-        initialHtml <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
-        _           <- dialog.reason.set("Customer requested cancellation")
-        afterType   <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
-        _           <- dialog.error.set(Some("Reason is required"))
-        withErr     <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
-        _           <- dialog.close
-        closedHtml  <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
-      yield
-        assert(initialHtml.contains("mp-modal-backdrop"))
-        assert(initialHtml.contains("mp-modal"))
-        assert(initialHtml.contains("Cancel Order"))
-        assert(initialHtml.contains("<textarea"))
-        assert(afterType.contains("Customer requested cancellation"))
-        assert(withErr.contains("Reason is required"))
-        assert(!closedHtml.contains("mp-modal-backdrop"))
-    }
+      )
+      opened  <- html(dialog.render)
+      _       <- dialog.confirm
+      refused <- html(dialog.render)
+      early   <- confirmed.get
+      _       <- dialog.reason.edit(" Customer changed their mind ")
+      _       <- dialog.confirm
+      reason  <- confirmed.get
+      closed  <- html(dialog.render)
+    yield
+      assert(opened.contains("Cancel Order") && opened.contains("<textarea") && opened.contains("mp-btn-danger"))
+      assert(!opened.contains("Reason is required") && refused.contains("Reason is required"))
+      assert(early == None)
+      assert(reason == Some(Some("Customer changed their mind")))
+      assert(!closed.contains("mp-modal"))
   }
+
+  "ConfirmDialog without a reason confirms at once" in {
+    for
+      given AppI18n[Locale] <- initI18n
+      dialog                <- ConfirmDialog.Handle.make
+      confirmed             <- AtomicRef.init[Option[Option[String]]](None)
+      _                     <- dialog.open(
+        ConfirmDialog.Config("Send?", "It goes out now.", "Send", "Back", onConfirm = r => confirmed.set(Some(r)))
+      )
+      _      <- dialog.confirm
+      reason <- confirmed.get
+    yield assert(reason == Some(None))
+  }
+end ConfirmDialogSpec

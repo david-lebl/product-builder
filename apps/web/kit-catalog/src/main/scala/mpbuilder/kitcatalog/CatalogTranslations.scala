@@ -44,6 +44,13 @@ object CatalogTranslations:
       |section-contact = Contact
       |section-address = Address
       |section-address-note = Where we deliver the order.
+      |cart = Cart
+      |more = More
+      |view = View
+      |view-grid = Grid
+      |view-list = List
+      |favourite = Favourite
+      |delete = Delete
       |save = Save
       |saving = Saving…
       |saved = Submitted: { $value }
@@ -85,6 +92,13 @@ object CatalogTranslations:
       |section-contact = Kontakt
       |section-address = Adresa
       |section-address-note = Kam objednávku doručíme.
+      |cart = Košík
+      |more = Více
+      |view = Zobrazení
+      |view-grid = Mřížka
+      |view-list = Seznam
+      |favourite = Oblíbené
+      |delete = Smazat
       |save = Uložit
       |saving = Ukládám…
       |saved = Odesláno: { $value }

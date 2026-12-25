@@ -190,7 +190,7 @@ object FieldPages:
             sample("Small")(SelectField(always.copyFor("sel-small"), i18n.t("paper"))(papers)(name).small.ui)
           ),
           div.cssClass("kit-row")(
-            button.id("sel-reset").cssClass("mp-btn mp-btn-secondary").onClick(maybe.reset)(i18n.t("reset"))
+            Button(i18n.t("reset")).id("sel-reset").onClick(maybe.reset).ui
           )
         ),
         block("Code")(

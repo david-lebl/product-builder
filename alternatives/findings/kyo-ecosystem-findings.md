@@ -55,6 +55,7 @@ Kyo sources.
 | 36 | kyo-ui | **Gap** | Inputs lack `autocomplete`, `name`, `maxlength`, `inputmode`; forms lack `novalidate`; nothing focuses an element by id | Medium |
 | 37 | kyo-ui | **Bug** | A focused checkbox keeps its old tick when the state changes | Low |
 | 38 | kyo-ui | **Bug** | With `onKeyDown` anywhere above a button, Enter runs its `onClick` twice | Medium |
+| 39 | kyo-ui | **Bug** | A click on a label or icon inside a submit button does not submit the form | High |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -415,7 +416,7 @@ cats helper and Kyo's. **Workaround:** `flatMap` / `valueOrF`, or exclude the cl
 
 ---
 
-*#31–#38 were found while building the UI kit's form fields ([plan](../../docs/architecture/ui-component-catalog.md)).
+*#31–#39 were found while building the UI kit's form fields ([plan](../../docs/architecture/ui-component-catalog.md)).
 `scripts/kit-browser-check.scala` guards the workarounds in Chrome and Firefox.*
 
 ## 31. kyo-ui: a reactive attribute replaces the focused input — **Bug** (measured in Chrome)
@@ -474,6 +475,15 @@ A render changes the `checked` attribute only, which the browser ignores after t
 When any element in the chain declares `onKeyDown`, kyo-ui emulates a click for Enter and does not stop the browser's
 own click. Enter in an input can submit twice the same way. It matters for dialogs that close on Escape.
 **Suggestion:** emulate only where the browser does nothing itself.
+
+---
+
+## 39. kyo-ui: a click inside a submit button does not submit — **Bug** (verified in source and Chrome)
+
+`button(span("Save"))` in a form: the click's target is the `span`, so kyo-ui's emulated submit finds no button, and it
+suppresses the browser's own submit after every click. Only a click on the button's bare text or padding submits.
+**Workaround:** `pointer-events: none` for everything inside the kit's buttons.
+**Suggestion:** look for the closest button around the target, or leave the submit to the browser.
 
 ---
 

@@ -973,12 +973,12 @@ class StorefrontUiSpec extends Test[Any]:
             renderDetail = Some(r => div(span(s"DETAIL:${r.name}"))),
             onOpenFullScreen = Some(r => fullRef.set(Some(r.id))),
             createConfig = Some(
-              DataTable.CreateConfig(span("+ Add Item"), span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
+              DataTable.CreateConfig("+ Add Item", span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
             )
           )
           menuUi = menu.render(
             key = "demo-menu",
-            buttonLabel = span("Actions"),
+            buttonLabel = "Actions",
             items = List(
               ActionMenu.Item(span("Edit"), () => Kyo.unit, ActionMenu.ItemTone.Primary),
               ActionMenu.Item(span("Delete"), () => Kyo.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)

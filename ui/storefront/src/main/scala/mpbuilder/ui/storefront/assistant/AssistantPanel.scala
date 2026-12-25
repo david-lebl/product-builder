@@ -31,7 +31,7 @@ object AssistantPanel:
         if !shown then UI.empty
         else UI.fragment(if open then window(state, chat) else UI.empty, launcher(state, chat, open))
       },
-      chat.confirm.render
+      chat.confirm.render(using state.i18n)
     )
 
   /** The bubble: labelled while the chat is closed, a round close button while it is open. */

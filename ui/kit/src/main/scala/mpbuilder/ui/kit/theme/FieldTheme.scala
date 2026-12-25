@@ -4,7 +4,7 @@ import kyo.*
 import kyo.Style.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Styles of the field components (`FieldChrome`, `TextField`, ...) and tooltips; part of `KitTheme.stylesheet`.
+/** Styles of the field and form components (`FieldChrome`, `TextField`, ...) and tooltips; part of `KitTheme.stylesheet`.
   *
   * The box takes its colours from the attributes of the input inside it (`:has(...)`), so a changing state never
   * re-renders the box.
@@ -206,8 +206,10 @@ object FieldTheme:
   /** The few declarations `kyo.Style` has no property for. Unlike `KitTheme.documentCss` this touches only the kit's own
     * classes, so embeds such as the calculator widget inject it too.
     */
+  // A click on a label or icon INSIDE a submit button does not submit in kyo-ui, so clicks must hit the button itself.
   val css: String =
-    """.mp-input-native{outline:none;font-family:inherit}
+    """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
+      |.mp-input-native{outline:none;font-family:inherit}
       |.mp-field-count{font-variant-numeric:tabular-nums}
       |.mp-field-msg>.mp-icon{flex-shrink:0}
       |.mp-form-row{row-gap:10px}
@@ -223,5 +225,10 @@ object FieldTheme:
       |.mp-input-box-select:has([readonly]) .mp-input-chevron{display:none}
       |.mp-tooltip-bubble{width:max-content;max-width:min(260px,80vw);pointer-events:none}
       |.mp-spinner{width:14px;height:14px;flex-shrink:0;border-radius:50%;border:2px solid;border-color:currentColor transparent currentColor currentColor;opacity:.7;animation:mp-spin .8s linear infinite}
+      |.mp-btn[aria-disabled="true"]{opacity:.65;cursor:default}
+      |.mp-btn:not(.mp-btn-primary):not(.mp-btn-success) .mp-count-pill{background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
+      |.mp-icon-btn-on{background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
+      |.mp-toast-close,.mp-toast-close:hover{color:inherit;opacity:.75}
+      |.mp-toast-close:hover{background:rgba(255,255,255,.12);opacity:1}
       |@keyframes mp-spin{to{transform:rotate(360deg)}}
       |""".stripMargin

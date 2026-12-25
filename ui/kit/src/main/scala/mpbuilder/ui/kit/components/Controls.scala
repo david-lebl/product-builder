@@ -8,8 +8,8 @@ import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
 
 /** Small, reusable interactive controls shared by Storefront, Backoffice and the Calculator:
-  * segmented multi-buttons, language / theme switches, icon buttons with count badges, avatars,
-  * toasts and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-icon-btn*`, `mp-avatar*`, ...).
+  * segmented multi-buttons, language / theme switches, avatars,
+  * toasts and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-avatar*`, ...).
   */
 object Controls:
 
@@ -64,12 +64,9 @@ object Controls:
   /** Icon button cycling System → Light → Dark; the glyph shows the active preference. */
   def themeToggle(theme: ThemeController, i18n: AppI18n[?], outlined: Boolean = false): UI =
     theme.mode.combineLatest(i18n.locale).render { case (mode, locale) =>
-      val label = KitLabels.of(locale).themeLabel(mode)
-      button
-        .cssClass(if outlined then "mp-icon-btn mp-icon-btn-outline" else "mp-icon-btn")
-        .aria("label", label)
-        .data("tooltip", label)
-        .onClick(theme.set(nextMode(mode)))(Icons(themeIcon(mode), 18))
+      val label  = KitLabels.of(locale).themeLabel(mode)
+      val toggle = IconButton(themeIcon(mode), label).tooltip.onClick(theme.set(nextMode(mode)))
+      (if outlined then toggle.outlined else toggle).ui
     }
 
   /** Full-width three-way theme selector (used inside mobile menus). */
@@ -89,26 +86,7 @@ object Controls:
       )
     }
 
-  // ── Icon Buttons, Avatars & Count Badges ───────────────────────────────────
-
-  /** Square icon-only button with an accessible label and an optional red count bubble. */
-  def iconButton(
-      icon: Icon,
-      ariaLabel: String,
-      onClick: => Any < Async,
-      count: Int = 0,
-      outlined: Boolean = false,
-      small: Boolean = false
-  ): UI =
-    val cls =
-      List("mp-icon-btn") ++ Option.when(outlined)("mp-icon-btn-outline") ++ Option.when(small)("mp-icon-btn-sm")
-    button
-      .cssClass(cls.mkString(" "))
-      .aria("label", ariaLabel)
-      .onClick(onClick)(
-        Icons(icon, if small then 15 else 18),
-        if count > 0 then span(if count > 99 then "99+" else count.toString).cssClass("mp-count-badge") else UI.empty
-      )
+  // ── Avatar ─────────────────────────────────────────────────────────
 
   /** Up-to-two-letter initials from a display name ("Jana Nováková" → "JN"). */
   def initials(name: String): String =
@@ -125,10 +103,6 @@ object Controls:
       case _    => ""
     span(initials(name)).cssClass(s"mp-avatar$sizeCls").aria("hidden", "true")
 
-  /** Count pill rendered inside a primary button (e.g. "Cart 3"). */
-  def countPill(count: Int): UI =
-    if count > 0 then span(count.toString).cssClass("mp-count-pill") else UI.empty
-
   // ── Toast & Empty State ────────────────────────────────────────────────────
 
   /** Bottom-right toast with a success glyph and dismiss button. */
@@ -142,15 +116,7 @@ object Controls:
           Icons(Icon.CheckCircle, 18)
         ),
         span(message).style(Style.flexGrow(1.0).minWidth(0.px)),
-        button
-          .cssClass("mp-icon-btn mp-icon-btn-sm")
-          .style(
-            Style
-              .color(Color.rgba(248, 250, 252, 0.72))
-              .hover(Style.bg(Color.rgba(255, 255, 255, 0.12)).color(Color.white))
-          )
-          .aria("label", dismissLabel)
-          .onClick(onDismiss)(Icons(Icon.Close, 15))
+        IconButton(Icon.Close, dismissLabel).small.layout("mp-toast-close").onClick(onDismiss).ui
       )
 
   /** Centered dashed empty state with a soft brand glyph. */

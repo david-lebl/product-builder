@@ -1,10 +1,16 @@
 # UI kit: form fields, forms and the component catalog
 
-Steps 1 and 2 of the [component catalog plan](../architecture/ui-component-catalog.md).
+Steps 1–3 of the [component catalog plan](../architecture/ui-component-catalog.md).
 
 **Added**
 - `ui/kit`: `form` package (`Rule`, `FormField`, `Form`), `TextField` on the common `FieldChrome`, `Tooltip`, `FormLayout.form`.
 - `PasswordField`, `SearchField`, `TextArea`, `NumberField`, `SelectField`, form sections and rows, `ErrorSummary` (step 2).
+- `Button`, `IconButton`, `ButtonGroup`; the existing kit components use them (step 3).
+
+**Breaking**
+- `Controls.iconButton` and `countPill`, `ConfirmDialog.DialogTone` and `ActionMenu`'s `buttonClass` are gone; use `IconButton`, `Button.count` and `ButtonTone`.
+- `ConfirmDialog.Handle.render` needs the page's `AppI18n`. Labels of `ActionMenu` and `DataTable.CreateConfig` are text, not `UI`.
+- `mp-btn-lg` is no longer full-width; add `fullWidth`.
 - `apps/web/kit-catalog`: live catalog, published at `/kit/` with the GitHub Pages site (`./scripts/dev.scala frontend --app kit`).
 - `scripts/kit-browser-check.scala`: types and clicks in Chrome (CI) or Firefox. JVM tests see none of these problems.
 
@@ -13,6 +19,6 @@ Steps 1 and 2 of the [component catalog plan](../architecture/ui-component-catal
 - kyo-ui's private `jsProp` is used in one file only, `kyo.mpkit.DomProps`.
 - An error shows after the user leaves the field or submits, never while typing for the first time.
 
-The kyo-ui problems found on the way are #31–#38 in the [findings](../../alternatives/findings/kyo-ecosystem-findings.md).
+The kyo-ui problems found on the way are #31–#39 in the [findings](../../alternatives/findings/kyo-ecosystem-findings.md).
 
 **Not checked:** Safari, and autocorrect of mobile keyboards.

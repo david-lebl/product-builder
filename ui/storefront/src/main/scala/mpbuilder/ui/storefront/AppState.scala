@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.kit.components.ButtonTone
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -627,7 +628,7 @@ final class StorefrontState(
                   message = message,
                   confirmLabel = confirm,
                   cancelLabel = cancel,
-                  tone = ConfirmDialog.DialogTone.Amber,
+                  tone = ButtonTone.Warning,
                   onConfirm = _ => loadAssistantProposal(proposal)
                 )
               )
