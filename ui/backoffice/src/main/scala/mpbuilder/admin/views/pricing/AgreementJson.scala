@@ -1,7 +1,4 @@
-package mpbuilder.admin.pricing
-
-import zio.*
-import mpbuilder.ui.kit.reactive.*
+package mpbuilder.admin.views.pricing
 
 import mpbuilder.json.JsonSupport
 import mpbuilder.json.PricingCodecs.given
