@@ -1,0 +1,49 @@
+# PrintCraft Studio — Scala Native Backend API Runtime Image (NO JRE!)
+#
+# Prerequisites (built on Linux host or CI runner matching target arch before `docker build`):
+#   ./mill apps.server.prod.native.nativeLink
+#
+# Build:
+#   docker build -f deploy/Dockerfile.backend.native -t printcraft-backend-native .
+#
+# Runtime base is minimal Debian Trixie slim with only the native C shared libraries required by
+# Cats Effect 3.7 / fs2-io TLS (`s2n-tls`, `openssl`) / ip4s (`libidn2`) / Skunk (`libutf8proc`).
+FROM debian:trixie-slim
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         curl \
+         ca-certificates \
+         tzdata \
+         libs2n1 \
+         libssl3 \
+         libidn2-0 \
+         libutf8proc3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app \
+    && mkdir -p /app /data/blobs \
+    && chown -R app:app /app /data
+
+WORKDIR /app
+
+ARG BINARY_PATH=out/apps/server/prod/native/nativeLink.dest/out
+COPY --chown=app:app --chmod=755 ${BINARY_PATH} /app/printcraft-backend
+
+USER app
+
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    BLOB_DIR=/data/blobs \
+    CORS_ORIGINS=*
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/readyz" >/dev/null || exit 1
+
+ENTRYPOINT ["/app/printcraft-backend"]

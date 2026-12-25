@@ -3,7 +3,7 @@ package build.apps.server
 import mill.*
 import build.*
 
-/** JVM API servers. Staging and production run the same `prod` binary with a different environment. */
+/** Backend API servers (JVM + Scala Native). Staging and production run the same `prod` binary with a different environment. */
 object `package` extends Module {
 
   /** Shared HTTP server assembly & runtime lifecycle (knows nothing about Postgres, the showcase, or config loading). */
@@ -32,6 +32,33 @@ object `package` extends Module {
         modules.notifications.`01-c-core`.native,
       )
       def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ httpNativeDeps
+      /** Generates `EmbeddedOpenApi.scala` at build time by invoking `DumpOpenApiMain` on the JVM classpath. */
+      def generatedSources = Task {
+        val cp      = core.jvm.runClasspath().map(_.path.toString).mkString(java.io.File.pathSeparator)
+        val rawJson = Task.dest / "openapi.json"
+        os.proc("java", "-cp", cp, "mpbuilder.app.http.DumpOpenApiMain", rawJson.toString).call()
+        val json = os.read(rawJson)
+        val chunks = json
+          .grouped(16000)
+          .map { part =>
+            val esc = part.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n")
+            s"""    "$esc""""
+          }
+          .mkString(",\n")
+        val outFile = Task.dest / "EmbeddedOpenApi.scala"
+        os.write.over(
+          outFile,
+          s"""package mpbuilder.app.http
+             |
+             |private[http] object EmbeddedOpenApi:
+             |  val json: String = Array(
+             |$chunks
+             |  ).mkString
+             |""".stripMargin,
+          createFolders = true
+        )
+        Seq(PathRef(Task.dest))
+      }
       object test extends CoreTests {
         def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.native)
       }
@@ -48,56 +75,107 @@ object `package` extends Module {
     def mainClass = Some("mpbuilder.app.memory.NativeMemoryMain")
   }
 
-  /** Production composition root (`ProdMain`): `AppAssembly` over PostgreSQL + ARES + configured blobs + catalog/pricing
-    * bootstrap. MUST NOT depend on `apps.runtime.showcase` or `apps.runtime.demo-data`.
+  /** Production composition root (`ProdMain`): `AppAssembly` over PostgreSQL (Skunk) + ARES + configured blobs +
+    * catalog/pricing bootstrap. MUST NOT depend on `apps.runtime.showcase` or `apps.runtime.demo-data`.
+    *
+    * Cross-compiled: `.jvm` uses the full Chromium/Ghostscript/PDFBox pipeline; `.native` uses `StubPdfRenderer`.
     */
-  object prod extends BackendJvmModule {
-    def moduleDeps = Seq(
-      core.jvm,
-      apps.runtime.wiring.jvm,
-      apps.runtime.seed.jvm,
-      build.platform.config.jvm,
-      build.platform.db.jvm,
-      build.platform.blob.jvm,
-      build.platform.mail.jvm,
-      build.platform.pdf,
-      modules.storefront.`02-i-http`.jvm,
-      modules.backoffice.`02-i-http`.jvm,
-      modules.catalog.`02-o-db`.jvm,
-      modules.pricing.`02-o-db`.jvm,
-      modules.customers.`02-o-db`.jvm,
-      modules.customers.`02-o-ares`.jvm,
-      modules.identity.`02-o-db`.jvm,
-      modules.ordering.`02-o-db`.jvm,
-      modules.artwork.`02-o-db`.jvm,
-      modules.design.`02-o-db`.jvm,
-      modules.design.`02-o-pdf`,
-      modules.manufacturing.`02-o-memory`.jvm,
-      modules.notifications.`02-o-db`.jvm,
-      modules.notifications.`02-o-email`.jvm,
-      modules.notifications.`02-o-templates`.jvm,
-      modules.notifications.`02-i-events`.jvm,
-    )
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
-    def mainClass = Some("mpbuilder.app.ProdMain")
-    object test extends CoreTests {
-      def mvnDeps = backendTestDeps ++ dbTestDeps
-      def moduleDeps = super.moduleDeps ++ Seq(build.platform.db.jvm.test)
+  object prod extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def moduleDeps = Seq(
+        core.jvm,
+        apps.runtime.wiring.jvm,
+        apps.runtime.seed.jvm,
+        build.platform.config.jvm,
+        build.platform.db.jvm,
+        build.platform.blob.jvm,
+        build.platform.mail.jvm,
+        build.platform.pdf,
+        modules.storefront.`02-i-http`.jvm,
+        modules.backoffice.`02-i-http`.jvm,
+        modules.catalog.`02-o-db`.jvm,
+        modules.pricing.`02-o-db`.jvm,
+        modules.customers.`02-o-db`.jvm,
+        modules.customers.`02-o-ares`.jvm,
+        modules.identity.`02-o-db`.jvm,
+        modules.ordering.`02-o-db`.jvm,
+        modules.artwork.`02-o-db`.jvm,
+        modules.design.`02-o-db`.jvm,
+        modules.design.`02-o-pdf`,
+        modules.manufacturing.`02-o-memory`.jvm,
+        modules.notifications.`02-o-db`.jvm,
+        modules.notifications.`02-o-email`.jvm,
+        modules.notifications.`02-o-templates`.jvm,
+        modules.notifications.`02-i-events`.jvm,
+      )
+      def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
+      def mainClass = Some("mpbuilder.app.ProdMain")
+      object test extends CoreTests {
+        def mvnDeps = backendTestDeps ++ dbTestDeps
+        def moduleDeps = super.moduleDeps ++ Seq(build.platform.db.jvm.test)
+      }
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-native")
+      def moduleDeps = Seq(
+        core.native,
+        apps.runtime.wiring.native,
+        apps.runtime.seed.native,
+        build.platform.config.native,
+        build.platform.db.native,
+        build.platform.blob.native,
+        build.platform.mail.native,
+        modules.storefront.`02-i-http`.native,
+        modules.backoffice.`02-i-http`.native,
+        modules.catalog.`02-o-db`.native,
+        modules.pricing.`02-o-db`.native,
+        modules.customers.`02-o-db`.native,
+        modules.customers.`02-o-ares`.native,
+        modules.identity.`02-o-db`.native,
+        modules.ordering.`02-o-db`.native,
+        modules.artwork.`02-o-db`.native,
+        modules.design.`02-o-db`.native,
+        modules.manufacturing.`02-o-memory`.native,
+        modules.notifications.`02-o-db`.native,
+        modules.notifications.`02-o-email`.native,
+        modules.notifications.`02-o-templates`.native,
+        modules.notifications.`02-i-events`.native,
+      )
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ dbDeps ++ httpNativeDeps
+      def mainClass = Some("mpbuilder.app.ProdMain")
     }
   }
 
   /** Local development entrypoints (`MemoryMain`, `DevPostgresMain`) with full demo fixtures & seeders. */
-  object dev extends BackendJvmModule {
-    def moduleDeps = Seq(
-      prod,
-      apps.runtime.`demo-data`.jvm,
-      apps.runtime.showcase.jvm,
-    )
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
-    def mainClass = Some("mpbuilder.app.dev.MemoryMain")
-    object test extends CoreTests {
-      def mvnDeps = backendTestDeps ++ dbTestDeps
-      def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.jvm, build.platform.db.jvm.test)
+  object dev extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        prod.jvm,
+        apps.runtime.`demo-data`.jvm,
+        apps.runtime.showcase.jvm,
+      )
+      def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
+      def mainClass = Some("mpbuilder.app.dev.MemoryMain")
+      object test extends CoreTests {
+        def mvnDeps = backendTestDeps ++ dbTestDeps
+        def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.jvm, build.platform.db.jvm.test)
+      }
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        prod.native,
+        apps.runtime.`demo-data`.native,
+        apps.runtime.showcase.native,
+      )
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ dbDeps ++ httpNativeDeps
+      def mainClass = Some("mpbuilder.app.dev.DevPostgresMain")
     }
   }
 }

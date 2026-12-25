@@ -1,8 +1,6 @@
 package mpbuilder.app.http
 
-/** Scala Native OpenAPI 3 document provider.
-  *
-  * `tapir-openapi-docs` is JVM-only; build-time embedded OpenAPI generation is wired in Phase 4.
-  */
+/** Scala Native OpenAPI 3 document provider: serves the OpenAPI JSON generated at build time by `DumpOpenApiMain`. */
 private[http] object OpenApiDocs:
-  def openApiJson(endpoints: ApiHttpServer.Endpoints): Option[String] = None
+  def openApiJson(endpoints: ApiHttpServer.Endpoints): Option[String] =
+    Some(EmbeddedOpenApi.json)

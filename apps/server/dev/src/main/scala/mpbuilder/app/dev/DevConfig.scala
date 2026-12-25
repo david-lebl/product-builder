@@ -11,7 +11,6 @@ import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.SmtpConfig
-import mpbuilder.platform.pdf.PdfRendererConfig
 
 import java.nio.file.{Path, Paths}
 
@@ -61,7 +60,7 @@ final case class MemoryConfig(
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
     branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl)),
-    pdf: PdfRendererConfig = PdfRendererConfig()
+    pdf: PlatformPdfWiring.PdfConfig = PlatformPdfWiring.defaultPdfConfig
 )
 
 object MemoryConfig:
@@ -89,7 +88,7 @@ final case class DevPostgresConfig(
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
     branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl)),
-    pdf: PdfRendererConfig = PdfRendererConfig()
+    pdf: PlatformPdfWiring.PdfConfig = PlatformPdfWiring.defaultPdfConfig
 )
 
 object DevPostgresConfig:
