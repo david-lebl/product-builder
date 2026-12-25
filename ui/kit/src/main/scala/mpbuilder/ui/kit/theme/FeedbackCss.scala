@@ -17,7 +17,7 @@ private[theme] object FeedbackCss:
       |.mp-alert-lines > li { align-items: flex-start; gap: 6px; }
       |.mp-alert-lines > li::before { content: "•"; flex-shrink: 0; }
       |.mp-toast-stack { position: fixed; bottom: 20px; right: 20px; z-index: 140; gap: 10px; align-items: flex-end; max-width: 420px; pointer-events: none; }
-      |.mp-toast { flex-direction: row; align-items: center; gap: 10px; max-width: 100%; padding: 10px 10px 10px 14px; border-radius: 14px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 14px; font-weight: 600; pointer-events: auto; animation: mp-rise-in 220ms ease-out both; box-shadow: 0 12px 32px -6px var(--mp-shadow-lg); }
+      |.mp-toast { flex-direction: row; align-items: center; gap: 10px; max-width: 100%; padding: 10px 10px 10px 14px; border-radius: 14px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 14px; font-weight: 600; pointer-events: auto; animation: mp-rise-in 220ms ease-out backwards; box-shadow: 0 12px 32px -6px var(--mp-shadow-lg); }
       |.mp-toast > .mp-icon { flex-shrink: 0; color: #38BDF8; }
       |.mp-toast-success > .mp-icon { color: #34D399; }
       |.mp-toast-warning > .mp-icon { color: #FBBF24; }

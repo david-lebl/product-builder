@@ -204,7 +204,7 @@ object KitTheme:
       |.mp-skel-region { flex-direction: column; gap: 8px; width: 100%; position: relative; }
       |.mp-skel-stack { flex-direction: column; gap: 8px; width: 100%; }
       |.mp-skel-inline { display: inline-flex; align-items: center; position: relative; }
-      |.mp-net-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1000; overflow: hidden; background-color: var(--mp-brand-soft); animation: mp-fade-in 200ms ease-out both; animation-delay: 150ms; }
+      |.mp-net-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1000; overflow: hidden; background-color: var(--mp-brand-soft); animation: mp-fade-in 200ms ease-out backwards; animation-delay: 150ms; }
       |.mp-net-bar-fill { height: 100%; width: 40%; background-color: var(--mp-brand); border-radius: 0 3px 3px 0; }
       |.mp-mobile-only { display: none; }
       |.mp-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 16px; padding: 20px; gap: 14px; box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); }
@@ -225,7 +225,7 @@ object KitTheme:
       |.mp-btn-danger:hover { background-color: var(--mp-rose); color: #ffffff; border-color: var(--mp-rose) var(--mp-rose) var(--mp-rose) var(--mp-rose); }
       |.mp-btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
       |.mp-btn-sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
-      |.mp-btn-success { background-color: var(--mp-emerald); color: #ffffff; box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55); animation: mp-fade-in 160ms ease-out both; }
+      |.mp-btn-success { background-color: var(--mp-emerald); color: #ffffff; box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55); animation: mp-fade-in 160ms ease-out backwards; }
       |.mp-btn-lg { padding: 12px 20px; font-size: 15px; border-radius: 12px; }
       |.mp-btn-full { width: 100%; }
       |.mp-btn-spinner { width: 14px; height: 14px; border-radius: 999px; border: 2px solid currentColor; border-top-color: transparent; animation: mp-spin 0.7s linear infinite; flex-shrink: 0; }
@@ -308,7 +308,7 @@ object KitTheme:
       |.mp-icon-btn-outline { background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); }
       |.mp-icon-btn-outline:hover { background-color: var(--mp-surface-alt); border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); color: var(--mp-ink); }
       |.mp-icon-btn-sm { width: 30px; height: 30px; border-radius: 8px; }
-      |.mp-count-badge { flex-direction: row; position: absolute; top: -5px; right: -5px; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background-color: var(--mp-rose); color: #ffffff; border-width: 2px; border-style: solid; border-color: var(--mp-surface) var(--mp-surface) var(--mp-surface) var(--mp-surface); font-size: 10px; font-weight: 800; line-height: 1; animation: mp-rise-in 180ms ease-out both; }
+      |.mp-count-badge { flex-direction: row; position: absolute; top: -5px; right: -5px; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background-color: var(--mp-rose); color: #ffffff; border-width: 2px; border-style: solid; border-color: var(--mp-surface) var(--mp-surface) var(--mp-surface) var(--mp-surface); font-size: 10px; font-weight: 800; line-height: 1; animation: mp-rise-in 180ms ease-out backwards; }
       |.mp-count-pill { flex-direction: row; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.24); color: #ffffff; font-size: 11px; font-weight: 800; line-height: 1; }
       |.mp-avatar { flex-direction: row; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; font-size: 12px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
       |.mp-avatar-sm { width: 24px; height: 24px; font-size: 10px; }
@@ -316,7 +316,7 @@ object KitTheme:
       |.mp-page-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; color: var(--mp-ink); }
       |.mp-empty { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 48px 24px; border-radius: 18px; background-color: var(--mp-surface); border-width: 1px; border-style: dashed; border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); }
       |.mp-empty-icon { flex-direction: row; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px; background-color: var(--mp-brand-soft); color: var(--mp-brand); }
-      |.mp-theme-menu { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 170px; margin: 8px 0 0; padding: 5px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 12px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
+      |.mp-theme-menu { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 170px; margin: 8px 0 0; padding: 5px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 12px; animation: mp-drop-in 140ms ease-out backwards; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
       |.mp-show-sm { display: none; }
       |.mp-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-icon-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }

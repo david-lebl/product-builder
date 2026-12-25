@@ -16,7 +16,7 @@ object SharedTheme:
       |.mp-option-card:hover { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); background-color: var(--mp-surface-alt); }
       |.mp-lookup-row { flex-direction: row; align-items: flex-start; gap: 8px; width: 100%; }
       |.mp-lookup-btn { flex-shrink: 0; white-space: nowrap; margin: 27px 0 0 0; }
-      |.mp-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; justify-content: flex-end; }
+      |.mp-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out backwards; flex-direction: row; justify-content: flex-end; }
       |.mp-action-bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
       |.mp-detail-head { flex-direction: column; gap: 8px; width: 100%; padding: 0 0 12px; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-detail-head-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }

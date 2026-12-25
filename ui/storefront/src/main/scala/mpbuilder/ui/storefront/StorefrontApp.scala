@@ -340,7 +340,7 @@ object StorefrontApp:
             .map({ case (sessOpt, custOpt) =>
               div(
                 cls       := "mp-mobile-menu",
-                animation := "mp-drop-in 160ms ease-out both",
+                animation := "mp-drop-in 160ms ease-out backwards",
                 sessOpt match
                   case Some(sess) =>
                     div(

@@ -35,7 +35,7 @@ object ConfiguratorTheme:
       |.mp-dock-price { font-size: 20px; font-weight: 800; color: var(--mp-ink); line-height: 1.2; letter-spacing: -0.3px; }
       |.mp-dock-sub { font-size: 12px; font-weight: 600; color: var(--mp-brand); line-height: 1.2; }
       |.mp-dock-cta { flex-shrink: 0; min-height: 48px; padding: 10px 18px; border-radius: 12px; font-size: 15px; }
-      |.mp-dock-sheet { flex-direction: column; gap: 14px; padding: 6px 16px 16px; max-height: 62vh; overflow-y: auto; background-color: var(--mp-surface); border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; animation: mp-rise-in 200ms ease-out both; }
+      |.mp-dock-sheet { flex-direction: column; gap: 14px; padding: 6px 16px 16px; max-height: 62vh; overflow-y: auto; background-color: var(--mp-surface); border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; animation: mp-rise-in 200ms ease-out backwards; }
       |.mp-dock-grabber { width: 40px; height: 4px; border-radius: 999px; background-color: var(--mp-border-strong); margin: 4px auto 0; flex-shrink: 0; }
       |.mp-cfg-line-banner { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); border-width: 1px; border-style: solid; border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); }
       |.mp-cfg-line-banner-icon { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 999px; background-color: var(--mp-surface); color: var(--mp-brand); }
@@ -45,7 +45,7 @@ object ConfiguratorTheme:
       |.mp-dock-aside { display: none; }
       |.mp-dock { display: flex; flex-direction: column; position: sticky; bottom: 12px; z-index: 46; width: 100%; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 18px; overflow: hidden; box-shadow: 0 18px 48px -12px var(--mp-shadow-lg); }
       |.mp-dock-open { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); }
-      |.mp-dock-backdrop { display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 45; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; }
+      |.mp-dock-backdrop { display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 45; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out backwards; }
       |}
       |@media (max-width: 640px) {
       |.mp-dock { bottom: 8px; border-radius: 16px; }
