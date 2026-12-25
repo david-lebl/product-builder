@@ -6,7 +6,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.Icons.Icon
 
@@ -42,9 +42,7 @@ object HomeView:
         ),
         ctrl.host.onClose match
           case Some(cb) =>
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(cb())(Icons(Icon.ArrowLeft, 15), span(ctrl.i18n.t("ve-back-to-shop")))
+            Button(ctrl.i18n.t("ve-back-to-shop")).small.icon(Icon.ArrowLeft).onClick(cb()).ui
           case None => Controls.languageSwitch(ctrl.i18n, Languages.switchOptions, l => ctrl.i18n.setLanguage(l))
       ),
       launchFormatBanner(ctrl),
