@@ -408,8 +408,6 @@ object AdminTheme:
           .color(brand)
           .flexShrink(0.0)
       )
-      .rule("mp-cust-card-btn", Style.padding(4.px, 9.px).fontSize(12.px).gap(5.px).whiteSpace(WhiteSpace.noWrap))
-      .rule("mp-cust-danger", Style.color(rose))
       .rule("mp-cust-empty", Style.fontSize(13.px).color(inkMuted))
       .rule("mp-cust-kv", Style.row.flexWrap(FlexWrap.wrap).gap(20.px))
       .rule("mp-cust-kv-item", Style.column.gap(2.px).minWidth(120.px))
@@ -486,37 +484,6 @@ object AdminTheme:
       .rule("mp-cust-meter-ok", Style.bg(emerald))
       .rule("mp-cust-meter-warn", Style.bg(amber))
       .rule("mp-cust-meter-over", Style.bg(rose))
-      .rule(
-        "mp-cust-form-group",
-        Style.column.gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, KitTheme.Palette.border)
-      )
-      .rule(
-        "mp-cust-form-legend",
-        Style
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w800)
-          .color(inkSecondary)
-          .textTransform(TextTransform.uppercase)
-          .letterSpacing(0.4.px)
-      )
-      .rule(
-        "mp-cust-form-actions",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).padding(4.px, 0.px, 0.px, 0.px)
-      )
-      .rule(
-        "mp-cust-error-box",
-        Style.column
-          .gap(6.px)
-          .padding(10.px, 12.px)
-          .rounded(10.px)
-          .bg(roseSoft)
-          .border(1.px, roseBorder)
-          .color(roseInk)
-          .fontSize(12.px)
-      )
-      .rule("mp-field-required", Style.color(rose))
-      .rule("mp-field-error", Style.fontSize(12.px).fontWeight(FontWeight.w600).color(rose))
-      .rule("mp-input-invalid", Style.borderColor(rose))
       .rule(
         "mp-cust-order-row",
         Style.row
