@@ -96,6 +96,15 @@ class TextFieldSpec extends KitTest:
         assert(out.contains("11 / 10") && out.contains("mp-field-count-over"))
     }
 
+    "autoFocus asks for the focus when the field appears" in {
+      for
+        given AppI18n[Locale] <- initI18n
+        name                  <- FormField.text("name", Rule.text)
+        plain                 <- html(TextField(name, "Name").ui)
+        focused               <- html(TextField(name, "Name").autoFocus.ui)
+      yield assert(!tag(plain, "name").contains("focus-auto") && tag(focused, "name").contains("data-kyo-focus-auto"))
+    }
+
     "the control is the only element of its region" in {
       for
         given AppI18n[Locale] <- initI18n

@@ -47,6 +47,18 @@ object ButtonPage:
           ),
           div.cssClass("kit-stage")(Button(t("save")).primary.large.fullWidth.ui)
         ),
+        block("On a coloured background and in navigation")(
+          div
+            .cssClass("kit-row")
+            .style(_.padding(16.px).rounded(12.px).bg(kyo.Style.Color.rgba(79, 70, 229, 1.0)))(
+              Button(t("save")).primary.onColor.icon(Icon.Palette).ui,
+              Button(t("more")).onColor.ui
+            ),
+          div.cssClass("kit-stage")(
+            Button(t("cart")).ghost.fullWidth.alignStart.icon(Icon.Cart).current(true).ui,
+            Button(t("more")).ghost.fullWidth.alignStart.icon(Icon.Grid).ui
+          )
+        ),
         block("Busy and pressed", "A busy button ignores clicks and keeps the keyboard focus.")(
           div.cssClass("kit-row")(
             Button(saving.switchMap(on => t(if on then "saving" else "save"))).primary
@@ -67,6 +79,7 @@ object ButtonPage:
             IconButton(Icon.Refresh, t("reset")).tooltip.ui,
             IconButton(Icon.Cart, t("cart")).outlined.count(3).ui,
             IconButton(Icon.Star, t("favourite")).pressed(true).ui,
+            IconButton(Icon.ArrowRight, t("save")).primary.ui,
             IconButton(Icon.Trash, t("delete")).small.ui,
             IconButton(Icon.Trash, t("delete")).small.disabled(true).ui
           )

@@ -53,6 +53,33 @@ class ButtonSpec extends KitTest:
     }
   }
 
+  "looks for coloured backgrounds, menus and headers" in {
+    for
+      light   <- render(Button("Start").primary.large.onColor)
+      glass   <- render(Button("Start").onColor)
+      item    <- render(Button("Orders").ghost.fullWidth.alignStart.current(true))
+      other   <- render(Button("Orders").ghost.current(false))
+      compact <- render(Button("Orders").icon(Icon.Cart).iconOnCompact)
+      account <- render(Button("Jana").leading(UI.span("JN")).trailing(UI.span("Gold")))
+    yield
+      assert(tag(light, "b").contains("mp-btn-light") && tag(glass, "b").contains("mp-btn-glass"))
+      assert(tag(item, "b").contains("""aria-current="page"""") && tag(item, "b").contains("mp-btn-on"))
+      assert(tag(item, "b").contains("mp-btn-start"))
+      assert(!tag(other, "b").contains("aria-current") && tag(other, "b").contains("mp-btn-ghost"))
+      assert(tag(compact, "b").contains("""aria-label="Orders"""") && compact.contains("mp-hide-lg"))
+      assert(account.indexOf("JN") < account.indexOf("Jana") && account.indexOf("Jana") < account.indexOf("Gold"))
+  }
+
+  "IconButton submits a form only when asked to" in {
+    for
+      given AppI18n[Locale] <- initI18n
+      plain                 <- html(IconButton(Icon.Close, "Close").id("b").ui)
+      send                  <- html(IconButton(Icon.ArrowRight, "Send").primary.submit.id("b").ui)
+    yield
+      assert(tag(plain, "b").contains(notSubmit) && !tag(send, "b").contains(notSubmit))
+      assert(tag(send, "b").contains("mp-icon-btn-primary"))
+  }
+
   "IconButton always has a name" in {
     for
       given AppI18n[Locale] <- initI18n

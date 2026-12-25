@@ -434,6 +434,26 @@ object KitTheme:
         Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px)
       )
       .rule("mp-btn-full", Style.width(100.pct))
+      .rule("mp-btn-start", Style.justify(Justification.start))
+      // On coloured backgrounds, the same in both themes
+      .rule(
+        "mp-btn-light",
+        Style
+          .bg(Color.white)
+          .color(brandDeep)
+          .shadow(0.px, 8.px, 20.px, (-6).px, Color.rgba(15, 23, 42, 0.35))
+          .hover(Style.bg(Color.rgba(238, 242, 255, 1.0)))
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
+      )
+      .rule(
+        "mp-btn-glass",
+        Style
+          .bg(Color.rgba(255, 255, 255, 0.12))
+          .color(Color.white)
+          .border(1.px, Color.rgba(255, 255, 255, 0.32))
+          .hover(Style.bg(Color.rgba(255, 255, 255, 0.2)))
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
+      )
       .rule("mp-btn-xs", Style.padding(3.px, 9.px).fontSize(12.px).rounded(7.px).gap(5.px))
       .rule(
         "mp-btn-warning",
@@ -1113,6 +1133,10 @@ object KitTheme:
         Style.bg(surface).border(1.px, border).hover(Style.bg(surfaceAlt).borderColor(borderStrong).color(ink))
       )
       .rule(
+        "mp-icon-btn-primary",
+        Style.bg(brand).color(onBrand).hover(Style.bg(brandHover).color(onBrand))
+      )
+      .rule(
         "mp-icon-btn-sm",
         Style.width(30.px).height(30.px).rounded(8.px)
       )
@@ -1244,6 +1268,8 @@ object KitTheme:
         Selector.cls("mp-field-row").child(Selector.cls("mp-field")),
         Style.flexGrow(1.0).flexBasis(180.px)
       )
+      // Compact desktop (<= 1200px)
+      .media(Stylesheet.MediaQuery.maxWidth(1200.px))(Stylesheet.rule("mp-hide-lg", Style.displayNone))
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
         Stylesheet
