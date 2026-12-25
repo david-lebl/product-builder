@@ -1,0 +1,20 @@
+{
+  "note" : "manufacturing PDF download without a token",
+  "method" : "GET",
+  "path" : "/api/v1/admin/production-outputs/pout-61/files/Print",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "102",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Authentication required",
+    "error" : {
+      "Unauthenticated" : {
+        "reason" : "Authentication required"
+      }
+    }
+  }
+}

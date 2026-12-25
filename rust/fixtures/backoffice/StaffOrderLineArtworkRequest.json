@@ -1,0 +1,7 @@
+[
+{"lineIndex":0,"componentKey":"cover","payload":{"file":{"original":"upl_7fcbda9fde76444485b099cf8527c72a"},"resolutionDpi":300,"bleedMm":3,"colorSpace":"CMYK","pageCount":2,"fontsEmbedded":true}},
+{"lineIndex":0,"componentKey":"cover","payload":{"file":{"original":"upl_6479e1b9e1d349268f50732f84c1ddb1"},"resolutionDpi":300,"bleedMm":3,"colorSpace":"CMYK","fontsEmbedded":true}},
+{"lineIndex":2,"componentKey":"main","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef","preview":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":2,"bleedMm":2,"colorSpace":"CMYK","pageCount":2,"fontsEmbedded":true}},
+{"lineIndex":1,"componentKey":"cover","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":1,"bleedMm":1,"colorSpace":"RGB","fontsEmbedded":false}},
+{"lineIndex":2,"componentKey":"main","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef","preview":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":2,"bleedMm":2,"colorSpace":"Grayscale","pageCount":1,"fontsEmbedded":true}}
+]

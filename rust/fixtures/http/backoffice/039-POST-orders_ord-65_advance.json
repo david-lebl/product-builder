@@ -1,0 +1,37 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-65/advance",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "target" : {
+      "InProduction" : {}
+    }
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "210",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Cannot transition order 'ord-65' from Completed to InProduction",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "InvalidStatusTransition" : {
+            "orderId" : "ord-65",
+            "from" : {
+              "Completed" : {}
+            },
+            "to" : {
+              "InProduction" : {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

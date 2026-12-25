@@ -1,0 +1,22 @@
+{
+  "note" : "a singleton case of a wrapped sum sent as a bare string",
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-seed-0901/advance",
+  "requestHeaders" : {
+    "Content-Type" : "application/json",
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "target" : "InProduction"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "626",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedBody",
+    "message" : "Malformed request body failed to decode: expected '\"' or '{', offset: 0x0000000b, buf:\n+----------+-------------------------------------------------+------------------+\n|          |  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f | 0123456789abcdef |\n+----------+-------------------------------------------------+------------------+\n| 00000000 | 7b 22 74 61 72 67 65 74 22 3a 20 22 49 6e 50 72 | {\"target\": \"InPr |\n| 00000010 | 6f 64 75 63 74 69 6f 6e 22 7d                   | oduction\"}       |\n+----------+-------------------------------------------------+------------------+"
+  }
+}

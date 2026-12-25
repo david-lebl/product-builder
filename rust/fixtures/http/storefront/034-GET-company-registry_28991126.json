@@ -1,0 +1,27 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/company-registry/28991126",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "236",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "'28991126' is not a valid IČO or DIČ: IČO '28991126' has an invalid check digit",
+    "error" : {
+      "CompanyLookupFailure" : {
+        "error" : {
+          "InvalidIdentifier" : {
+            "input" : "28991126",
+            "reason" : "IČO '28991126' has an invalid check digit"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+[
+{"token":"sess-token-1009","subject":{"Guest":{"guestId":"guest-1008"}},"issuedAt":"2025-06-15T12:00:14Z","expiresAt":"2025-07-15T12:00:14Z"},
+{"token":"sess-token-1014","subject":{"Guest":{"guestId":"guest-1013"}},"issuedAt":"2025-06-15T12:00:18Z","expiresAt":"2025-07-15T12:00:18Z"},
+{"token":"sess-token-1015","subject":{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"}},"method":"Otp"}},"issuedAt":"2025-06-15T12:00:20Z","expiresAt":"2025-06-16T12:00:20Z"},
+{"token":"sess-token-1020","subject":{"Guest":{"guestId":"guest-1019"}},"issuedAt":"2025-06-15T12:00:24Z","expiresAt":"2025-07-15T12:00:24Z"},
+{"token":"sess-token-1022","subject":{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"}},"method":"Password"}},"issuedAt":"2025-06-15T12:00:27Z","expiresAt":"2025-06-16T12:00:27Z"},
+{"token":"sess-token-1024","subject":{"Guest":{"guestId":"guest-1023"}},"issuedAt":"2025-06-15T12:00:29Z","expiresAt":"2025-07-15T12:00:29Z"},
+{"token":"sess-token-1031","subject":{"Authenticated":{"principal":{"Employee":{"employeeId":"emp-1","displayName":"Admin Operator","email":"admin@printshop.cz","roles":["Admin","Manager","Operator"]}},"method":"Password"}},"issuedAt":"2025-06-15T12:01:51Z","expiresAt":"2025-06-16T12:01:51Z"},
+{"token":"3f1c0a9e5b7d4e2f8a6c1b0d9e8f7a6b","subject":{"Guest":{"guestId":"guest-7"}},"issuedAt":"2025-06-15T12:00:00Z","expiresAt":"2025-06-15T12:00:00Z"},
+{"token":"3f1c0a9e5b7d4e2f8a6c1b0d9e8f7a6b","subject":{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz"}},"method":"Password"}},"issuedAt":"2025-06-15T12:34:56.789Z","expiresAt":"2025-06-15T12:34:56.789Z"},
+{"token":"3f1c0a9e5b7d4e2f8a6c1b0d9e8f7a6b","subject":{"Authenticated":{"principal":{"Customer":{"customerId":"cust-mega-corp","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com"}},"method":"Otp"}},"issuedAt":"2025-06-15T12:00:00Z","expiresAt":"2025-06-15T12:00:00Z"}
+]

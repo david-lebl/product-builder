@@ -1,0 +1,38 @@
+[package]
+name = "mp-wiring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+rust_decimal = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+mp-shared = { workspace = true }
+mp-platform-db = { workspace = true }
+mp-catalog = { workspace = true }
+mp-pricing = { workspace = true }
+mp-customers = { workspace = true }
+mp-identity = { workspace = true }
+mp-artwork = { workspace = true }
+mp-ordering = { workspace = true }
+mp-manufacturing = { workspace = true }
+mp-design = { workspace = true }
+mp-notifications = { workspace = true }
+mp-notifications-events = { workspace = true }
+mp-seed = { workspace = true }
+mp-demo-data = { workspace = true }
+mp-storefront = { workspace = true }
+mp-backoffice = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+serde_json = { workspace = true }
+rust_decimal_macros = { workspace = true }
+mp-platform-blob = { workspace = true }
+tempfile = { workspace = true }

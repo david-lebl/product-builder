@@ -1,0 +1,13 @@
+[
+{"Email":{"address":"lukas.dvorak@email.cz"}},
+{"Email":{"address":"jan@printshoppro.cz"}},
+{"Email":{"address":"tereza@example.cz"}},
+{"Email":{"address":"guest.claim@example.com"}},
+{"Email":{"address":"guest.link@example.com"}},
+{"Email":{"address":"anna@example.com"}},
+{"Email":{"address":"anna.nova@example.com"}},
+{"Sms":{"phone":"Příliš žluťoučký kůň"}},
+{"Sms":{"phone":"Line 1\nLine \"2\""}},
+{"WhatsApp":{"phone":"Příliš žluťoučký kůň"}},
+{"WhatsApp":{"phone":"Line 1\nLine \"2\""}}
+]

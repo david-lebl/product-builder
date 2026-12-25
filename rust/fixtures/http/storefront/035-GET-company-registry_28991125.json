@@ -1,0 +1,24 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/company-registry/28991125",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "112",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Session not found or has been revoked",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "SessionNotFound" : {}
+        }
+      }
+    }
+  }
+}

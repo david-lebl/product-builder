@@ -1,0 +1,12 @@
+[
+{"kind":"partStored","uploadId":"upl_cb35d86db74c453796e0e057794f022f","nextPart":1},
+{"kind":"partStored","uploadId":"upl_cb35d86db74c453796e0e057794f022f","nextPart":2},
+{"kind":"complete","uploadId":"upl_cb35d86db74c453796e0e057794f022f","fileName":"printshoppro-a5-flyers-cmyk-v2.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"},
+{"kind":"partStored","uploadId":"upl_977ee14f4a344e7e8abaadcc913a2556","nextPart":1},
+{"kind":"partStored","uploadId":"upl_977ee14f4a344e7e8abaadcc913a2556","nextPart":2},
+{"kind":"complete","uploadId":"upl_977ee14f4a344e7e8abaadcc913a2556","fileName":"line1-artwork.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"},
+{"kind":"partStored","uploadId":"upl_0123456789abcdef0123456789abcdef","nextPart":0},
+{"kind":"partStored","uploadId":"upl_0123456789abcdef0123456789abcdef","nextPart":2},
+{"kind":"complete","uploadId":"upl_0123456789abcdef0123456789abcdef","fileName":"Příliš žluťoučký kůň","sizeBytes":2048,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","format":"pdf"},
+{"kind":"complete","uploadId":"upl_0123456789abcdef0123456789abcdef","fileName":"Line 1\nLine \"2\"","sizeBytes":8388608,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","format":"tiff"}
+]

@@ -1,0 +1,53 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "FromCart" : {}
+    },
+    "customer" : {
+      "segment" : "Individual",
+      "fullName" : "Anna Nová",
+      "email" : "anna@example.com",
+      "phone" : "+420 600 111 222",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "Courier" : {
+        "serviceId" : "courier-standard",
+        "shippingAddress" : {
+          "street" : "Vinohradská 10",
+          "city" : "Praha",
+          "postalCode" : "12000",
+          "countryCode" : "CZ"
+        }
+      }
+    },
+    "paymentMethod" : "InvoiceOnAccount"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "276",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Payment method InvoiceOnAccount is not allowed: Available only for approved corporate accounts with NetInvoice terms",
+    "error" : {
+      "PaymentMethodNotAllowed" : {
+        "method" : "InvoiceOnAccount",
+        "reason" : "Available only for approved corporate accounts with NetInvoice terms"
+      }
+    }
+  }
+}

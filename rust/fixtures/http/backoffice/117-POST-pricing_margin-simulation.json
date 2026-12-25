@@ -1,0 +1,30 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/pricing/margin-simulation",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "categoryId" : "cat-business-cards",
+    "presetId" : "preset-missing",
+    "quantity" : 10,
+    "currency" : "CZK",
+    "speed" : "Standard"
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "171",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Preset 'preset-missing' not found in category 'cat-business-cards'",
+    "error" : {
+      "PresetNotFound" : {
+        "categoryId" : "cat-business-cards",
+        "presetId" : "preset-missing"
+      }
+    }
+  }
+}

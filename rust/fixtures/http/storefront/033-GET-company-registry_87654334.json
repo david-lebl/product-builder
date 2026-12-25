@@ -1,0 +1,26 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/company-registry/87654334",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "149",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "No company with IČO '87654334' is registered",
+    "error" : {
+      "CompanyLookupFailure" : {
+        "error" : {
+          "NotFound" : {
+            "registrationNumber" : "87654334"
+          }
+        }
+      }
+    }
+  }
+}

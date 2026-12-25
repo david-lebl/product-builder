@@ -89,20 +89,125 @@ object PlatformE2ESpec extends ZSpec:
       (res.statusCode(), h("Access-Control-Allow-Origin"), h("Access-Control-Allow-Headers"))
     }
 
+  /** The HTTP facades, upload transports and blob links of a server at `base`. */
+  private def clientsAt(base: String): Clients =
+    Clients(
+      new HttpStorefrontFacade(HttpTransport.default, base),
+      new HttpBackofficeFacade(HttpTransport.default, base),
+      HttpClients.storefrontUploads(base, FileSlicer.inMemory),
+      HttpClients.backofficeUploads(base, FileSlicer.inMemory),
+      HttpClients.blobLinks(base),
+      base
+    )
+
+  /** Opt-in wire-parity mode: with `RUST_SERVER_BIN` set to the Rust `mp-server` binary, every scenario runs against
+    * that server (spawned per scenario on a free port, killed when the scope closes) instead of the in-process
+    * zio-http server — the same assertions, driven only through the Scala HTTP clients.
+    */
+  private val rustServerBin: Option[String] = sys.env.get("RUST_SERVER_BIN").map(_.trim).filter(_.nonEmpty)
+
+  /** Upload & guest-session budgets of a scenario (`None` = `Throttles.off`). */
+  type Limits = Option[(RateLimit, RateLimit)]
+
+  private def throttlesOf(limits: Limits): Throttles = limits.fold(Throttles.off)((u, s) => Throttles(u, s))
+
+  /** The in-memory dev runtime behind HTTP (`MemoryMain`; Rust: `mp-server dev-memory`). */
+  def serveMemory(limits: Limits = None): ZIO[Scope, Any, Clients] =
+    rustServerBin match
+      case None      => DevRuntime.memory(memoryCfg).flatMap(serve(_, throttlesOf(limits)))
+      case Some(bin) => RustServer.spawn(bin, "dev-memory", Map("COMPANY_REGISTRY" -> "sample"), limits)
+
+  /** The dev PostgreSQL runtime behind HTTP (`DevPostgresMain`; Rust: `mp-server dev-postgres` with the same
+    * database, blob directory and settings).
+    */
+  def servePostgres(cfg: DevPostgresConfig): ZIO[Scope, Any, Clients] =
+    rustServerBin match
+      case None      => DevRuntime.postgres(cfg).flatMap(serve(_))
+      case Some(bin) =>
+        val blobDir = cfg.blobs.mode match
+          case BlobStorageMode.File(dir) => dir.toAbsolutePath.toString
+          case other                     => throw new IllegalArgumentException(s"unsupported blob mode $other")
+        RustServer.spawn(
+          bin,
+          "dev-postgres",
+          Map(
+            "DATABASE_URL"       -> cfg.db.url,
+            "DATABASE_USER"      -> cfg.db.user,
+            "DATABASE_PASSWORD"  -> cfg.db.password,
+            "DATABASE_POOL_SIZE" -> cfg.db.maxPoolSize.toString,
+            "BLOB_STORAGE"       -> "file",
+            "BLOB_DIR"           -> blobDir,
+            "SEED_DEMO_DATA"     -> cfg.seedDemoData.toString,
+            "COMPANY_REGISTRY"   -> (if cfg.companyRegistry == CompanyRegistryMode.Sample then "sample" else "ares")
+          ),
+          None
+        )
+
+  /** Spawns the Rust server binary on 127.0.0.1, port 0, and waits for its `Listening on <url>` line. */
+  private object RustServer:
+    private val ConfigVars = List(
+      "HOST",
+      "PORT",
+      "CORS_ORIGINS",
+      "DATABASE_URL",
+      "DATABASE_USER",
+      "DATABASE_PASSWORD",
+      "DATABASE_POOL_SIZE",
+      "BLOB_STORAGE",
+      "BLOB_DIR",
+      "SEED_DEMO_DATA",
+      "COMPANY_REGISTRY",
+      "MAIL",
+      "STOREFRONT_URL",
+      "PDF_RENDERER"
+    )
+
+    private def flag(l: RateLimit): String =
+      s"${l.perClientMaxRequests},${l.globalMaxRequests},${l.windowSeconds},${l.trustProxyHeaders}"
+
+    def spawn(bin: String, command: String, env: Map[String, String], limits: Limits): ZIO[Scope, Any, Clients] =
+      val args = List(bin, command, "--host", "127.0.0.1", "--port", "0") ++
+        limits.fold(List("--no-throttle"))((u, s) => List("--upload-limit", flag(u), "--session-limit", flag(s)))
+      ZIO
+        .acquireRelease(ZIO.attemptBlocking {
+          val pb = new ProcessBuilder(args*)
+          ConfigVars.foreach(pb.environment().remove)
+          env.foreach((k, v) => pb.environment().put(k, v))
+          pb.redirectError(ProcessBuilder.Redirect.INHERIT)
+          pb.start()
+        })(p =>
+          ZIO.succeedBlocking {
+            p.destroy() // SIGTERM: graceful shutdown
+            if !p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS) then p.destroyForcibly().waitFor()
+          }.unit
+        )
+        .flatMap { p =>
+          ZIO
+            .attemptBlocking {
+              val out =
+                new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream, StandardCharsets.UTF_8))
+              val Line = "Listening on (http://\\S+)".r.unanchored
+              @scala.annotation.tailrec
+              def awaitUrl(): String = out.readLine() match
+                case null => throw new IllegalStateException(s"$bin $command exited before listening (${p.waitFor()})")
+                case Line(u) => u
+                case _       => awaitUrl()
+              val url   = awaitUrl()
+              val drain = new Thread(() => Iterator.continually(out.readLine()).takeWhile(_ != null).foreach(println))
+              drain.setDaemon(true)
+              drain.start()
+              url
+            }
+            .timeoutFail(new IllegalStateException(s"$bin $command did not start within 120 s"))(120.seconds)
+            .map(clientsAt)
+        }
+
   /** Boots the zio-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
   def serve(rt: AppRuntime, throttles: Throttles = Throttles.off): ZIO[Scope, Any, Clients] =
     val routes =
       ApiHttpServer.routes(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
     ApiHttpServer.start(routes, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { port =>
-      val base = s"http://127.0.0.1:$port"
-      Clients(
-        new HttpStorefrontFacade(HttpTransport.default, base),
-        new HttpBackofficeFacade(HttpTransport.default, base),
-        HttpClients.storefrontUploads(base, FileSlicer.inMemory),
-        HttpClients.backofficeUploads(base, FileSlicer.inMemory),
-        HttpClients.blobLinks(base),
-        base
-      )
+      clientsAt(s"http://127.0.0.1:$port")
     }
 
   /** Uploads `file` as an original through an [[UploadTransport]], the way the SPAs do. */
@@ -341,8 +446,7 @@ object PlatformE2ESpec extends ZSpec:
   "Platform E2E over HTTP" - {
     "memory mode: storefront checkout lands in backoffice intake (typed errors, RBAC, blobs)".timeout(5.minutes) in {
       for
-        rt      <- DevRuntime.memory(memoryCfg)
-        c       <- serve(rt)
+        c       <- serveMemory()
         _       <- storefrontToIntake(c, "mem")
         openapi <- httpGet(s"${c.baseUrl}/openapi.json")
         docs    <- httpGet(s"${c.baseUrl}/docs")
@@ -381,8 +485,7 @@ object PlatformE2ESpec extends ZSpec:
         (res.statusCode(), Option(res.headers().firstValue("Access-Control-Allow-Headers").orElse(null)))
       }
       for
-        rt    <- DevRuntime.memory(memoryCfg)
-        c     <- serve(rt)
+        c     <- serveMemory()
         cat   <- c.sf.getCatalog
         guest <- c.sf.startSession.map(_.token)
         bc   = cat.categories(SampleCatalog.businessCardsId)
@@ -450,8 +553,7 @@ object PlatformE2ESpec extends ZSpec:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt       <- DevRuntime.memory(memoryCfg)
-        c        <- serve(rt)
+        c        <- serveMemory()
         guest    <- c.sf.startSession.map(_.token)
         found    <- c.sf.lookupCompany(guest, "CZ28991125")
         missing  <- c.sf.lookupCompany(guest, "87654334").either
@@ -471,8 +573,7 @@ object PlatformE2ESpec extends ZSpec:
 
     "plain download routes answer 400 (not 500) for a malformed path segment".timeout(2.minutes) in {
       for
-        rt    <- DevRuntime.memory(memoryCfg)
-        c     <- serve(rt)
+        c     <- serveMemory()
         role  <- httpGet(c.baseUrl + BackofficeApi.path("production-outputs", "out-1", "files", "NoSuchRole"))
         asset <- httpGet(c.baseUrl + StorefrontApi.path("designs", "assets", "%20"))
       yield
@@ -502,8 +603,7 @@ object PlatformE2ESpec extends ZSpec:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt    <- DevRuntime.memory(memoryCfg)
-        c     <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
+        c     <- serveMemory(Some((tinyLimit, RateLimit.guestSessions)))
         tok   <- c.sf.startSession.map(_.token)
         first <- upload(c, tok, "10.0.0.1")
         again <- upload(c, tok, "10.0.0.1") // per-client budget (1) spent
@@ -533,8 +633,7 @@ object PlatformE2ESpec extends ZSpec:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt     <- DevRuntime.memory(memoryCfg)
-        c      <- serve(rt, Throttles(RateLimit.uploads, tinyLimit))
+        c      <- serveMemory(Some((RateLimit.uploads, tinyLimit)))
         first  <- startSession(c, "10.0.0.1")
         second <- startSession(c, "10.0.0.1")
         third  <- startSession(c, "10.0.0.1")
@@ -551,16 +650,14 @@ object PlatformE2ESpec extends ZSpec:
         cfg = pgCfg(dbCfg)
         placed <- ZIO.scoped {
           for
-            rt     <- DevRuntime.postgres(cfg)
-            c      <- serve(rt)
+            c      <- servePostgres(cfg)
             placed <- storefrontToIntake(c, "pg")
           yield placed
         }
         // ── second boot against the same database & blob directory
         _ <- ZIO.scoped {
           for
-            rt    <- DevRuntime.postgres(cfg)
-            c     <- serve(rt)
+            c     <- servePostgres(cfg)
             admin <- c.bo.loginStaff(adminEmail, staffPass)
             order <- c.bo.getOrder(admin.session.token, placed.orderId)
             all   <- c.bo.listOrders(admin.session.token, OrderFilter())

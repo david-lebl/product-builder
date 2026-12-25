@@ -1,0 +1,64 @@
+{
+  "method" : "PATCH",
+  "path" : "/api/v1/storefront/designs/design-e2e-calendar/name",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "name" : "Calendar 2027"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "526",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "design-e2e-calendar",
+    "name" : "Calendar 2027",
+    "owner" : {
+      "Customer" : {
+        "customerId" : "cust-print-shop-pro"
+      }
+    },
+    "document" : {
+      "formatVersion" : 1,
+      "product" : {
+        "kind" : "Custom"
+      },
+      "format" : {
+        "trimWidthMm" : 210.0,
+        "trimHeightMm" : 297.0,
+        "bleedMm" : 3.0,
+        "safeMarginMm" : 5.0
+      },
+      "pagePolicy" : {
+        "minPages" : 1,
+        "maxPages" : 100,
+        "step" : 1
+      },
+      "pages" : [
+        {
+          "id" : "page-1",
+          "role" : {
+            "Single" : {}
+          },
+          "background" : {
+            "Solid" : {
+              "color" : "#ffffff"
+            }
+          },
+          "elements" : []
+        }
+      ],
+      "assets" : []
+    },
+    "revision" : 3,
+    "status" : {
+      "Draft" : {}
+    },
+    "createdAt" : "2025-06-15T12:02:27Z",
+    "updatedAt" : "2025-06-15T12:02:38Z"
+  }
+}

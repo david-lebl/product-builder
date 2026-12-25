@@ -1,0 +1,8 @@
+[
+{"value":{"UnsupportedChannel":{"channel":"Email"}},"message":"No notification renderer configured for channel Email","status":400},
+{"value":{"UnsupportedChannel":{"channel":"Sms"}},"message":"No notification renderer configured for channel Sms","status":400},
+{"value":{"ChannelMismatch":{"expected":"Email","actual":"Email"}},"message":"Renderer returned Email payload for Email recipient","status":400},
+{"value":{"ChannelMismatch":{"expected":"Sms","actual":"Sms"}},"message":"Renderer returned Sms payload for Sms recipient","status":400},
+{"value":{"RenderFailed":{"channel":"Email","reason":"Příliš žluťoučký kůň \"úpěl\""}},"message":"Failed to render Email notification: Příliš žluťoučký kůň \"úpěl\"","status":400},
+{"value":{"RenderFailed":{"channel":"Sms","reason":"plain text"}},"message":"Failed to render Sms notification: plain text","status":400}
+]

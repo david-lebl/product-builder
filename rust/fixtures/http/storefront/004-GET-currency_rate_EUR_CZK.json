@@ -1,0 +1,18 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/currency/rate/EUR/CZK",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "40",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "from" : "EUR",
+    "to" : "CZK",
+    "rate" : "25.00"
+  }
+}

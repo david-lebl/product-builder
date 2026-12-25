@@ -1,0 +1,7 @@
+[
+{"kind":"parts","uploadId":"upl_eb1df8ec43cf4894beb2058d3df2aed4","url":"/api/v1/admin/uploads/upl_eb1df8ec43cf4894beb2058d3df2aed4/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:03:47Z"},
+{"kind":"parts","uploadId":"upl_9e98a8fbd7dd4a8ebe75a422262c8ace","url":"/api/v1/admin/uploads/upl_9e98a8fbd7dd4a8ebe75a422262c8ace/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:03:51Z"},
+{"kind":"parts","uploadId":"upl_1befc24cc508495e88b89d7d4f627b7e","url":"/api/v1/admin/uploads/upl_1befc24cc508495e88b89d7d4f627b7e/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:03:55Z"},
+{"kind":"parts","uploadId":"upl_f5e902be41bb481f9dfa5edc89322e03","url":"/api/v1/admin/uploads/upl_f5e902be41bb481f9dfa5edc89322e03/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:04:01Z"},
+{"kind":"parts","uploadId":"upl_c94a5839b7ca4089b5eef41ccd301e94","url":"/api/v1/admin/uploads/upl_c94a5839b7ca4089b5eef41ccd301e94/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:04:06Z"}
+]

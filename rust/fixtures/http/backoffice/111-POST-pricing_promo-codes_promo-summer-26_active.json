@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/pricing/promo-codes/promo-summer-26/active",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "active" : true
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "138",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Promo code 'promo-summer-26' not found",
+    "error" : {
+      "PricingFailure" : {
+        "error" : {
+          "PromoCodeNotFound" : {
+            "code" : "promo-summer-26"
+          }
+        }
+      }
+    }
+  }
+}

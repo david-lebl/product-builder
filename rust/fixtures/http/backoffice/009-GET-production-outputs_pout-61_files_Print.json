@@ -1,0 +1,21 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/production-outputs/pout-61/files/Print",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "cache-control" : "private, no-store",
+    "content-disposition" : "attachment; filename=\"ord-57-die-cut-logo-sticker-rip-gosign-split-print.pdf\"",
+    "content-length" : "1114",
+    "content-type" : "application/pdf",
+    "x-content-type-options" : "nosniff"
+  },
+  "responseBody" : null,
+  "responseBodyBytes" : {
+    "length" : 1114,
+    "sha256" : "4f5e224022b6f96475600d27e93912a288ae527f429d24be2881b507e10bbd14"
+  }
+}

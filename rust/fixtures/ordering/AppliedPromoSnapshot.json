@@ -1,0 +1,9 @@
+[
+{"codeId":"dc-save10","code":"SAVE10","discountNet":"1020.95","freeDelivery":false},
+{"codeId":"dc-free-ship","code":"FREESHIP","discountNet":"0","freeDelivery":true},
+{"codeId":"dc-save5","code":"SAVE5","discountNet":"158.38","freeDelivery":false},
+{"codeId":"dc-single-use","code":"ONEUSE","discountNet":"27.75","freeDelivery":false},
+{"codeId":"dc-save10","code":"Příliš žluťoučký kůň","discountNet":"1234.50","freeDelivery":true},
+{"codeId":"dc-save10","code":"Line 1\nLine \"2\"","discountNet":"0","freeDelivery":false},
+{"codeId":"dc-save10","code":"Příliš žluťoučký kůň","discountNet":"0.10","freeDelivery":true}
+]

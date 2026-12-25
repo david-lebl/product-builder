@@ -1,0 +1,44 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/admin/pricing/agreements",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "target" : {
+      "SpecificCustomer" : {
+        "customerId" : "cust-local-print"
+      }
+    },
+    "currency" : "CZK",
+    "globalDiscount" : "7.5",
+    "categoryDiscounts" : {
+      "cat-flyers" : "10"
+    },
+    "materialDiscounts" : {},
+    "fixedMaterialRates" : {},
+    "finishDiscounts" : {}
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "213",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "target" : {
+      "SpecificCustomer" : {
+        "customerId" : "cust-local-print"
+      }
+    },
+    "currency" : "CZK",
+    "globalDiscount" : "7.5",
+    "categoryDiscounts" : {
+      "cat-flyers" : "10"
+    },
+    "materialDiscounts" : {},
+    "fixedMaterialRates" : {},
+    "finishDiscounts" : {}
+  }
+}

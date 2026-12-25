@@ -1,0 +1,9 @@
+[
+{"System":{}},
+{"CustomerSelf":{"customerId":"cust-print-shop-pro","name":"Jan Novák"}},
+{"Employee":{"employeeId":"emp-3","name":"Operations Manager"}},
+{"CustomerSelf":{"customerId":"cust-print-shop-pro","name":"Příliš žluťoučký kůň"}},
+{"CustomerSelf":{"customerId":"cust-mega-corp","name":"Line 1\nLine \"2\""}},
+{"Employee":{"employeeId":"emp-1","name":"Příliš žluťoučký kůň"}},
+{"Employee":{"employeeId":"emp-3"}}
+]

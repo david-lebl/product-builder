@@ -1,0 +1,573 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/preset-quote",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "categoryId" : "cat-booklets",
+    "presetId" : "preset-booklet-a4-saddle",
+    "currency" : "CZK",
+    "speed" : "Economy",
+    "specsOverride" : {
+      "dimensions" : {
+        "Flat2D" : {
+          "size" : {
+            "width" : "210",
+            "height" : "297"
+          }
+        }
+      },
+      "quantity" : 100,
+      "versionCount" : 1,
+      "orientation" : "Landscape",
+      "bleed" : "2",
+      "binding" : {
+        "method" : "SaddleStitch",
+        "totalPages" : 16,
+        "selfCover" : false
+      },
+      "deliveryFormat" : {
+        "CutSingles" : {}
+      }
+    },
+    "lang" : "En"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "7035",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "configuration" : {
+      "product" : {
+        "id" : "cfg-preset-booklet-a4-saddle-5",
+        "catalogVersion" : "2026.1",
+        "rulesetVersion" : "2026.1",
+        "categoryId" : "cat-booklets",
+        "categoryName" : {
+          "En" : "Booklets & Catalogs",
+          "Cs" : "Katalogy a brožury"
+        },
+        "components" : [
+          {
+            "key" : "cover",
+            "material" : {
+              "id" : "mat-coated-300gsm",
+              "name" : {
+                "En" : "Coated Art Paper Glossy 300gsm",
+                "Cs" : "Křídový papír lesklý 300g"
+              },
+              "family" : "Paper",
+              "surfaceCoating" : "CoatedGloss",
+              "weight" : {
+                "Grammage" : {
+                  "weight" : 300
+                }
+              },
+              "stockFormats" : [
+                {
+                  "SheetStock" : {
+                    "formatId" : "fmt-sra3",
+                    "sheetSize" : {
+                      "width" : "320",
+                      "height" : "450"
+                    },
+                    "defaultBleed" : "3",
+                    "defaultGutter" : "2"
+                  }
+                }
+              ],
+              "properties" : [
+                "SmoothSurface",
+                "Recyclable"
+              ],
+              "enabled" : true
+            },
+            "print" : {
+              "printingMethod" : {
+                "id" : "pm-digital",
+                "name" : {
+                  "En" : "Digital Press (CMYK)",
+                  "Cs" : "Digitální tisk (CMYK)"
+                },
+                "processType" : "Digital",
+                "maxColorsPerSide" : 5,
+                "supportsDoubleSided" : true,
+                "supportedSpecialInks" : [
+                  "White",
+                  "ClearSpotVarnish"
+                ],
+                "enabled" : true
+              },
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              }
+            },
+            "finishes" : [
+              {
+                "finish" : {
+                  "id" : "fin-matte-lamination",
+                  "name" : {
+                    "En" : "Matte Lamination",
+                    "Cs" : "Matná laminace"
+                  },
+                  "finishType" : "Lamination",
+                  "sidePolicy" : {
+                    "Selectable" : {
+                      "allowed" : [
+                        "Front",
+                        "Both"
+                      ],
+                      "default" : "Front"
+                    }
+                  },
+                  "paramSchema" : {
+                    "NoParams" : {}
+                  },
+                  "enabled" : true
+                },
+                "appliedSide" : "Front"
+              }
+            ],
+            "geometry" : {
+              "finishedSize" : {
+                "width" : "210",
+                "height" : "297"
+              },
+              "flatSize" : {
+                "width" : "420",
+                "height" : "297"
+              },
+              "unitsPerProduct" : 1,
+              "totalFlatUnits" : 100,
+              "areaPerUnitSqM" : "0.12474",
+              "perimeterPerUnitM" : "1.434",
+              "imposition" : {
+                "SheetImposition" : {
+                  "stockFormatId" : "fmt-sra3",
+                  "sheetSize" : {
+                    "width" : "320",
+                    "height" : "450"
+                  },
+                  "piecesPerSheet" : 1,
+                  "sheetsNeeded" : 100,
+                  "guillotineCutsPerSheet" : 0,
+                  "wasteRatio" : "0.1338"
+                }
+              }
+            }
+          },
+          {
+            "key" : "body",
+            "material" : {
+              "id" : "mat-coated-glossy-130gsm",
+              "name" : {
+                "En" : "Coated Art Paper Glossy 130gsm",
+                "Cs" : "Křídový papír lesklý 130g"
+              },
+              "family" : "Paper",
+              "surfaceCoating" : "CoatedGloss",
+              "weight" : {
+                "Grammage" : {
+                  "weight" : 130
+                }
+              },
+              "stockFormats" : [
+                {
+                  "SheetStock" : {
+                    "formatId" : "fmt-sra3",
+                    "sheetSize" : {
+                      "width" : "320",
+                      "height" : "450"
+                    },
+                    "defaultBleed" : "3",
+                    "defaultGutter" : "2"
+                  }
+                }
+              ],
+              "properties" : [
+                "SmoothSurface",
+                "Recyclable"
+              ],
+              "enabled" : true
+            },
+            "print" : {
+              "printingMethod" : {
+                "id" : "pm-digital",
+                "name" : {
+                  "En" : "Digital Press (CMYK)",
+                  "Cs" : "Digitální tisk (CMYK)"
+                },
+                "processType" : "Digital",
+                "maxColorsPerSide" : 5,
+                "supportsDoubleSided" : true,
+                "supportedSpecialInks" : [
+                  "White",
+                  "ClearSpotVarnish"
+                ],
+                "enabled" : true
+              },
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              }
+            },
+            "finishes" : [],
+            "geometry" : {
+              "finishedSize" : {
+                "width" : "210",
+                "height" : "297"
+              },
+              "flatSize" : {
+                "width" : "420",
+                "height" : "297"
+              },
+              "unitsPerProduct" : 3,
+              "totalFlatUnits" : 300,
+              "areaPerUnitSqM" : "0.12474",
+              "perimeterPerUnitM" : "1.434",
+              "imposition" : {
+                "SheetImposition" : {
+                  "stockFormatId" : "fmt-sra3",
+                  "sheetSize" : {
+                    "width" : "320",
+                    "height" : "450"
+                  },
+                  "piecesPerSheet" : 1,
+                  "sheetsNeeded" : 300,
+                  "guillotineCutsPerSheet" : 0,
+                  "wasteRatio" : "0.1338"
+                }
+              }
+            }
+          }
+        ],
+        "specs" : {
+          "dimensions" : {
+            "Flat2D" : {
+              "size" : {
+                "width" : "210",
+                "height" : "297"
+              }
+            }
+          },
+          "quantity" : 100,
+          "versionCount" : 1,
+          "orientation" : "Landscape",
+          "bleed" : "2",
+          "binding" : {
+            "method" : "SaddleStitch",
+            "totalPages" : 16,
+            "selfCover" : false
+          },
+          "deliveryFormat" : {
+            "CutSingles" : {}
+          }
+        },
+        "weight" : {
+          "components" : [
+            {
+              "key" : "cover",
+              "weightPerProduct" : "37.42",
+              "totalWeight" : "3742.00"
+            },
+            {
+              "key" : "body",
+              "weightPerProduct" : "48.65",
+              "totalWeight" : "4865.00"
+            }
+          ],
+          "weightPerProduct" : "86.07",
+          "totalWeight" : "8607.00"
+        }
+      },
+      "warnings" : []
+    },
+    "pricing" : {
+      "effectiveQuote" : {
+        "quoteId" : "q-6",
+        "pricelistId" : "pl-czk-sheet",
+        "pricelistVersion" : "2.0.0-czk-sheet",
+        "currency" : "CZK",
+        "quantity" : 100,
+        "versionCount" : 1,
+        "componentQuotes" : [
+          {
+            "key" : "cover",
+            "materialLine" : {
+              "kind" : {
+                "MaterialCharge" : {
+                  "materialId" : "mat-coated-300gsm",
+                  "stockFormatId" : "fmt-sra3"
+                }
+              },
+              "componentKey" : "cover",
+              "unitPrice" : "14.00",
+              "quantity" : "100",
+              "total" : "1400.00"
+            },
+            "inkLine" : {
+              "kind" : {
+                "InkCharge" : {
+                  "printingMethodId" : "pm-digital",
+                  "inkKey" : {
+                    "frontNotation" : "4",
+                    "backNotation" : "4"
+                  }
+                }
+              },
+              "componentKey" : "cover",
+              "unitPrice" : "4.00",
+              "quantity" : "100",
+              "total" : "400.00"
+            },
+            "finishLines" : [
+              {
+                "kind" : {
+                  "FinishCharge" : {
+                    "finishId" : "fin-matte-lamination",
+                    "finishTypeKey" : "Lamination"
+                  }
+                },
+                "componentKey" : "cover",
+                "unitPrice" : "6.00",
+                "quantity" : "100",
+                "total" : "600.00"
+              }
+            ],
+            "sheetsUsed" : 100
+          },
+          {
+            "key" : "body",
+            "materialLine" : {
+              "kind" : {
+                "MaterialCharge" : {
+                  "materialId" : "mat-coated-glossy-130gsm",
+                  "stockFormatId" : "fmt-sra3"
+                }
+              },
+              "componentKey" : "body",
+              "unitPrice" : "6.00",
+              "quantity" : "300",
+              "total" : "1800.00"
+            },
+            "inkLine" : {
+              "kind" : {
+                "InkCharge" : {
+                  "printingMethodId" : "pm-digital",
+                  "inkKey" : {
+                    "frontNotation" : "4",
+                    "backNotation" : "4"
+                  }
+                }
+              },
+              "componentKey" : "body",
+              "unitPrice" : "4.00",
+              "quantity" : "300",
+              "total" : "1200.00"
+            },
+            "finishLines" : [],
+            "sheetsUsed" : 300
+          }
+        ],
+        "orderCharges" : [
+          {
+            "kind" : {
+              "BindingCharge" : {
+                "bindingKey" : "SaddleStitch"
+              }
+            },
+            "unitPrice" : "1.00",
+            "quantity" : "100",
+            "total" : "100.00"
+          }
+        ],
+        "variableSubtotalNet" : "5500.00",
+        "volumeMultiplier" : "0.80",
+        "discountedSubtotalNet" : "4400.00",
+        "speedAdjustment" : {
+          "kind" : {
+            "SpeedAdjustment" : {
+              "speed" : "Economy",
+              "effectiveMultiplier" : "0.85"
+            }
+          },
+          "unitPrice" : "-660.00",
+          "quantity" : "1",
+          "total" : "-660.00"
+        },
+        "setupFees" : [
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "FinishRate" : {
+                    "finishId" : "fin-matte-lamination",
+                    "multiplyBySides" : false
+                  }
+                }
+              }
+            },
+            "unitPrice" : "300.00",
+            "quantity" : "1",
+            "total" : "300.00"
+          },
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "PrintingMethodRate" : {
+                    "printingMethodId" : "pm-digital"
+                  }
+                }
+              }
+            },
+            "unitPrice" : "200.00",
+            "quantity" : "1",
+            "total" : "200.00"
+          },
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "BindingRate" : {
+                    "bindingKey" : "SaddleStitch"
+                  }
+                }
+              }
+            },
+            "unitPrice" : "50.00",
+            "quantity" : "1",
+            "total" : "50.00"
+          }
+        ],
+        "tax" : {
+          "rate" : "21",
+          "netAmount" : "4290.00",
+          "taxAmount" : "900.90",
+          "grossAmount" : "5190.90"
+        },
+        "netTotal" : "4290.00",
+        "grossTotal" : "5190.90",
+        "calculatedAt" : "2025-06-15T12:00:12Z"
+      }
+    },
+    "speedOptions" : [
+      {
+        "speed" : "Express",
+        "available" : true,
+        "baseMultiplier" : "1.35",
+        "effectiveMultiplier" : "1.35",
+        "surchargePercent" : "35"
+      },
+      {
+        "speed" : "Standard",
+        "available" : true,
+        "baseMultiplier" : "1.00",
+        "effectiveMultiplier" : "1.00",
+        "surchargePercent" : "0"
+      },
+      {
+        "speed" : "Economy",
+        "available" : true,
+        "baseMultiplier" : "0.85",
+        "effectiveMultiplier" : "0.85",
+        "surchargePercent" : "-15"
+      }
+    ],
+    "localizedBreakdown" : [
+      {
+        "label" : "Coated Art Paper Glossy 300gsm",
+        "componentKey" : "cover",
+        "unitPrice" : "14.00",
+        "quantity" : "100",
+        "total" : "1400.00"
+      },
+      {
+        "label" : "Digital Press (CMYK) ink (4/4)",
+        "componentKey" : "cover",
+        "unitPrice" : "4.00",
+        "quantity" : "100",
+        "total" : "400.00"
+      },
+      {
+        "label" : "Matte Lamination",
+        "componentKey" : "cover",
+        "unitPrice" : "6.00",
+        "quantity" : "100",
+        "total" : "600.00"
+      },
+      {
+        "label" : "Coated Art Paper Glossy 130gsm",
+        "componentKey" : "body",
+        "unitPrice" : "6.00",
+        "quantity" : "300",
+        "total" : "1800.00"
+      },
+      {
+        "label" : "Digital Press (CMYK) ink (4/4)",
+        "componentKey" : "body",
+        "unitPrice" : "4.00",
+        "quantity" : "300",
+        "total" : "1200.00"
+      },
+      {
+        "label" : "Binding (SaddleStitch)",
+        "unitPrice" : "1.00",
+        "quantity" : "100",
+        "total" : "100.00"
+      },
+      {
+        "label" : "Production speed (Economy, -15%)",
+        "unitPrice" : "-660.00",
+        "quantity" : "1",
+        "total" : "-660.00"
+      },
+      {
+        "label" : "Setup fee — Matte Lamination",
+        "unitPrice" : "300.00",
+        "quantity" : "1",
+        "total" : "300.00"
+      },
+      {
+        "label" : "Setup fee — Digital Press (CMYK)",
+        "unitPrice" : "200.00",
+        "quantity" : "1",
+        "total" : "200.00"
+      },
+      {
+        "label" : "Setup fee — SaddleStitch",
+        "unitPrice" : "50.00",
+        "quantity" : "1",
+        "total" : "50.00"
+      }
+    ]
+  }
+}

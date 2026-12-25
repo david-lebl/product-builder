@@ -1,0 +1,7 @@
+[
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","currency":"CZK","speed":"Standard","lang":"En"},
+{"categoryId":"cat-booklets","presetId":"preset-booklet-a4-saddle","currency":"CZK","speed":"Economy","specsOverride":{"dimensions":{"Flat2D":{"size":{"width":"210","height":"297"}}},"quantity":100,"versionCount":1,"orientation":"Landscape","bleed":"2","binding":{"method":"SaddleStitch","totalPages":16,"selfCover":false},"deliveryFormat":{"CutSingles":{}}},"lang":"En"},
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","currency":"CZK","speed":"Express","specsOverride":{"dimensions":{"Flat2D":{"size":{"width":"90","height":"90"}}},"quantity":500,"versionCount":1,"orientation":"Portrait","bleed":"3","binding":{"method":"SaddleStitch","totalPages":2,"selfCover":true},"deliveryFormat":{"CutSingles":{}}},"lang":"En"},
+{"categoryId":"cat-flyers","presetId":"preset-bc-basic","currency":"EUR","speed":"Standard","lang":"Cs"},
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","currency":"USD","speed":"Economy","specsOverride":{"dimensions":{"Flat2D":{"size":{"width":"210.5","height":"210.5"}}},"quantity":1,"versionCount":3,"deliveryFormat":{"KissCutSheets":{}}},"lang":"En"}
+]

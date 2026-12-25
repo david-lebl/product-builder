@@ -1,0 +1,35 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/designs/assets/check",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "sha256s" : [
+      "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+      "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"
+    ]
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "340",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "assets" : [
+      {
+        "id" : "img-3220fc7838ccdab0a3a21b5d",
+        "sha256" : "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+        "storageKey" : "designs/assets/3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+        "fileName" : "logo.png",
+        "format" : "png",
+        "pixelWidth" : 1000,
+        "pixelHeight" : 1000,
+        "size" : 69,
+        "createdAt" : "2025-06-15T12:02:30Z"
+      }
+    ]
+  }
+}

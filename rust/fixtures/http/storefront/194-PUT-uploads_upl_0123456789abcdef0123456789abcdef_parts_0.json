@@ -1,0 +1,19 @@
+{
+  "note" : "a body over the request size limit (upload part size + 1 MiB)",
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_0123456789abcdef0123456789abcdef/parts/0",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>",
+    "Content-Type" : "application/octet-stream"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 1053696,
+    "sha256" : "a5d43081e8b20ce71be4ba637f5e37a44064fd50e3614e6f4730e88bf300d580"
+  },
+  "status" : 413,
+  "responseHeaders" : {
+    "content-length" : "0"
+  },
+  "responseBody" : null
+}

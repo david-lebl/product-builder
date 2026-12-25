@@ -1,0 +1,19 @@
+{
+  "note" : "CORS preflight before a JSON POST with a bearer token",
+  "method" : "OPTIONS",
+  "path" : "/api/v1/storefront/builder/quote",
+  "requestHeaders" : {
+    "Origin" : "http://localhost:3000",
+    "Access-Control-Request-Method" : "POST",
+    "Access-Control-Request-Headers" : "content-type,authorization"
+  },
+  "requestBody" : null,
+  "status" : 204,
+  "responseHeaders" : {
+    "access-control-allow-credentials" : "false",
+    "access-control-allow-headers" : "content-type, authorization",
+    "access-control-allow-methods" : "*",
+    "access-control-allow-origin" : "*"
+  },
+  "responseBody" : null
+}

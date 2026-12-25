@@ -1,0 +1,12 @@
+[
+{"NotFound":{"registrationNumber":"87654334"}},
+{"InvalidIdentifier":{"input":"28991126","reason":"IČO '28991126' has an invalid check digit"}},
+{"InvalidIdentifier":{"input":"Příliš žluťoučký kůň \"úpěl\"","reason":"Příliš žluťoučký kůň \"úpěl\""}},
+{"InvalidIdentifier":{"input":"plain text","reason":"plain text"}},
+{"NotResolvable":{"input":"Příliš žluťoučký kůň \"úpěl\""}},
+{"NotResolvable":{"input":"plain text"}},
+{"NotFound":{"registrationNumber":"Příliš žluťoučký kůň \"úpěl\""}},
+{"NotFound":{"registrationNumber":"plain text"}},
+{"RegistryUnavailable":{"detail":"Příliš žluťoučký kůň \"úpěl\""}},
+{"RegistryUnavailable":{"detail":"plain text"}}
+]

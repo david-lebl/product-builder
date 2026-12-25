@@ -1,0 +1,6157 @@
+[
+  {
+    "id" : "pl-usd-standard",
+    "version" : "2.0.0-usd",
+    "currency" : "USD",
+    "entries" : [
+      {
+        "id" : "usd-1",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-300gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.08"
+          }
+        }
+      },
+      {
+        "id" : "usd-2",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-uncoated-bond"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-3",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-kraft"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-4",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-corrugated"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.21"
+          }
+        }
+      },
+      {
+        "id" : "usd-5",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-silk-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.07"
+          }
+        }
+      },
+      {
+        "id" : "usd-6",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-yupo"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.14"
+          }
+        }
+      },
+      {
+        "id" : "usd-7",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-adhesive-stock"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.10"
+          }
+        }
+      },
+      {
+        "id" : "usd-8",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.18"
+          }
+        }
+      },
+      {
+        "id" : "usd-9",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-90gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-10",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-115gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-11",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-130gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-12",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-150gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-13",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-170gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-14",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-200gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-15",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.07"
+          }
+        }
+      },
+      {
+        "id" : "usd-16",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-350gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.09"
+          }
+        }
+      },
+      {
+        "id" : "usd-17",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-90gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-18",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-115gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-19",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-130gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-20",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-150gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-21",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-170gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-22",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-200gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-23",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.07"
+          }
+        }
+      },
+      {
+        "id" : "usd-24",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-300gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.08"
+          }
+        }
+      },
+      {
+        "id" : "usd-25",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-350gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.09"
+          }
+        }
+      },
+      {
+        "id" : "usd-26",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-vinyl"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "16.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-27",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-clear-vinyl"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "20.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-28",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-pvc-510g"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "16.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-29",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-banner-film"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "10.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-30",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-stand-economy"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "25.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-31",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-stand-premium"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "55.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-32",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-tshirt-150"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-33",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-tshirt-180"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.60"
+          }
+        }
+      },
+      {
+        "id" : "usd-34",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-polyester-tshirt"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-35",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-poly-blend"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-36",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-organic-cotton-tshirt"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-37",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-canvas-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-38",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-organic-cotton-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-39",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-recycled-pet-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-40",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-jute-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-41",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-non-woven-pp-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "usd-42",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-tinplate-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.30"
+          }
+        }
+      },
+      {
+        "id" : "usd-43",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-acrylic-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.45"
+          }
+        }
+      },
+      {
+        "id" : "usd-44",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-wooden-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.55"
+          }
+        }
+      },
+      {
+        "id" : "usd-45",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-ceramic-mug-white"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-46",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-ceramic-mug-colored"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-47",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-magic-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-48",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-stainless-travel-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-49",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-enamel-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-50",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-glass-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-51",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-matte-lamination",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-52",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gloss-lamination",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-53",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-soft-touch",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-54",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.08"
+          }
+        }
+      },
+      {
+        "id" : "usd-55",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-debossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.08"
+          }
+        }
+      },
+      {
+        "id" : "usd-56",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-foil-stamping",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.15"
+          }
+        }
+      },
+      {
+        "id" : "usd-57",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-die-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.10"
+          }
+        }
+      },
+      {
+        "id" : "usd-58",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-kiss-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-59",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-grommets",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "ByDiscreteParam" : {
+            "rates" : {
+              "250" : "3.20",
+              "300" : "2.60",
+              "500" : "1.75",
+              "1000" : "1.10"
+            },
+            "scaleByArea" : true
+          }
+        }
+      },
+      {
+        "id" : "usd-60",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gum-rope",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerLinearMeter" : {
+            "rate" : "0.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-61",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-scoring",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "ByDiscreteParam" : {
+            "rates" : {
+              "5" : "0.08",
+              "1" : "0.03",
+              "6" : "0.09",
+              "2" : "0.05",
+              "7" : "0.10",
+              "3" : "0.06",
+              "8" : "0.11",
+              "4" : "0.07"
+            },
+            "scaleByArea" : false
+          }
+        }
+      },
+      {
+        "id" : "usd-62",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "UVCoating",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-63",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "AqueousCoating",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-64",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Varnish",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-65",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Perforation",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-66",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "RoundCorners",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-67",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Overlamination",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-68",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-heat-press",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.40"
+          }
+        }
+      },
+      {
+        "id" : "usd-69",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-label-print",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.15"
+          }
+        }
+      },
+      {
+        "id" : "usd-70",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-fold-bag",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.10"
+          }
+        }
+      },
+      {
+        "id" : "usd-71",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-mylar-overlay",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-72",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-safety-pin",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-73",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-magnet-back",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.12"
+          }
+        }
+      },
+      {
+        "id" : "usd-74",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-bottle-opener",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.25"
+          }
+        }
+      },
+      {
+        "id" : "usd-75",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-dishwasher-coat",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-76",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gift-box",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.40"
+          }
+        }
+      },
+      {
+        "id" : "usd-77",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-glossy-glaze",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.15"
+          }
+        }
+      },
+      {
+        "id" : "usd-78",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embroidery",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-79",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-reinforced-handles",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.10"
+          }
+        }
+      },
+      {
+        "id" : "usd-80",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Half"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-81",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Tri"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-82",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Gate"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-83",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Accordion"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-84",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "ZFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-85",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "RollFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-86",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "FrenchFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-87",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "CrossFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-88",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SaddleStitch"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-89",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "PerfectBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.12"
+          }
+        }
+      },
+      {
+        "id" : "usd-90",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SpiralBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-91",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "WireOBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.25"
+          }
+        }
+      },
+      {
+        "id" : "usd-92",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "CaseBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "usd-93",
+        "target" : {
+          "PrintingProcessRate" : {
+            "processKey" : "Letterpress"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-94",
+        "target" : {
+          "PrintingProcessRate" : {
+            "processKey" : "ScreenPrint"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.15"
+          }
+        }
+      },
+      {
+        "id" : "usd-95",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-tshirts"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "usd-96",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-eco-bags"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.30"
+          }
+        }
+      },
+      {
+        "id" : "usd-97",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-cups"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-98",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-99",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-100",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-101",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.005"
+          }
+        }
+      },
+      {
+        "id" : "usd-102",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.008"
+          }
+        }
+      },
+      {
+        "id" : "usd-103",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-104",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-105",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-106",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.005"
+          }
+        }
+      },
+      {
+        "id" : "usd-107",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.008"
+          }
+        }
+      },
+      {
+        "id" : "usd-108",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-109",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-110",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-111",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-112",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.005"
+          }
+        }
+      },
+      {
+        "id" : "usd-113",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.008"
+          }
+        }
+      },
+      {
+        "id" : "usd-114",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "2",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-115",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "1.80"
+          }
+        }
+      },
+      {
+        "id" : "usd-116",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "0.90"
+          }
+        }
+      },
+      {
+        "id" : "usd-117",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "1.20"
+          }
+        }
+      },
+      {
+        "id" : "usd-118",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "0.25"
+          }
+        }
+      },
+      {
+        "id" : "usd-119",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "0.40"
+          }
+        }
+      },
+      {
+        "id" : "usd-120",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "1.35"
+          }
+        }
+      },
+      {
+        "id" : "usd-121",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.30"
+          }
+        }
+      },
+      {
+        "id" : "usd-122",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.75"
+          }
+        }
+      },
+      {
+        "id" : "usd-123",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-124",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.22"
+          }
+        }
+      },
+      {
+        "id" : "usd-125",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.38"
+          }
+        }
+      },
+      {
+        "id" : "usd-126",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-127",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "24.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-128",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "13.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-129",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "17.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-130",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "3.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-131",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "6.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-132",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "34.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-133",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "18.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-134",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "24.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-135",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "5.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-136",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "8.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-137",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "22.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-138",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-139",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-140",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-141",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.01"
+          }
+        }
+      },
+      {
+        "id" : "usd-142",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.015"
+          }
+        }
+      },
+      {
+        "id" : "usd-143",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.06"
+          }
+        }
+      },
+      {
+        "id" : "usd-144",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-145",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-146",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-147",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.005"
+          }
+        }
+      },
+      {
+        "id" : "usd-148",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.008"
+          }
+        }
+      },
+      {
+        "id" : "usd-149",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.05"
+          }
+        }
+      },
+      {
+        "id" : "usd-150",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.04"
+          }
+        }
+      },
+      {
+        "id" : "usd-151",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.02"
+          }
+        }
+      },
+      {
+        "id" : "usd-152",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.03"
+          }
+        }
+      },
+      {
+        "id" : "usd-153",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.005"
+          }
+        }
+      },
+      {
+        "id" : "usd-154",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.008"
+          }
+        }
+      },
+      {
+        "id" : "usd-155",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-offset"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "15.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-156",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-digital"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "10.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-157",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-uv-inkjet"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "10.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-158",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-letterpress"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "25.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-159",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-solvent-inkjet"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "20.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-160",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-epson-8color"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "20.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-161",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-screen-print"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "20.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-162",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-dtg"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "10.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-163",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-sublimation"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "10.00"
+          }
+        }
+      },
+      {
+        "id" : "usd-164",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-scoring",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "usd-165",
+        "target" : {
+          "VersionChange" : {}
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "10.00"
+          }
+        }
+      }
+    ],
+    "volumeCurves" : [
+      {
+        "scope" : {},
+        "basis" : "FinishedUnits",
+        "tiers" : [
+          {
+            "minThreshold" : "1",
+            "maxThreshold" : "249",
+            "multiplier" : "1.00"
+          },
+          {
+            "minThreshold" : "250",
+            "maxThreshold" : "999",
+            "multiplier" : "0.90"
+          },
+          {
+            "minThreshold" : "1000",
+            "maxThreshold" : "4999",
+            "multiplier" : "0.80"
+          },
+          {
+            "minThreshold" : "5000",
+            "multiplier" : "0.70"
+          }
+        ]
+      }
+    ],
+    "speedPolicies" : {
+      "Express" : {
+        "speed" : "Express",
+        "baseMultiplier" : "1.35",
+        "queueThresholds" : [
+          {
+            "minUtilisation" : "0.50",
+            "additionalMultiplier" : "0.10"
+          },
+          {
+            "minUtilisation" : "0.70",
+            "additionalMultiplier" : "0.15"
+          },
+          {
+            "minUtilisation" : "0.85",
+            "additionalMultiplier" : "0.25"
+          }
+        ],
+        "subjectToSurge" : true
+      },
+      "Standard" : {
+        "speed" : "Standard",
+        "baseMultiplier" : "1.00",
+        "queueThresholds" : [
+          {
+            "minUtilisation" : "0.70",
+            "additionalMultiplier" : "0.05"
+          },
+          {
+            "minUtilisation" : "0.85",
+            "additionalMultiplier" : "0.10"
+          }
+        ],
+        "subjectToSurge" : true
+      },
+      "Economy" : {
+        "speed" : "Economy",
+        "baseMultiplier" : "0.85",
+        "queueThresholds" : [],
+        "subjectToSurge" : false
+      }
+    },
+    "minimumOrderNet" : "10.00",
+    "taxPolicy" : {
+      "defaultRate" : "0",
+      "categoryOverrides" : {}
+    }
+  },
+  {
+    "id" : "pl-czk-sheet",
+    "version" : "2.0.0-czk-sheet",
+    "currency" : "CZK",
+    "entries" : [
+      {
+        "id" : "czk-sheet-1",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-90gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-2",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-115gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-3",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-130gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-4",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-150gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "7"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-5",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-170gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "8"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-6",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-200gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "10"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-7",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-8",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-300gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "14"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-9",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-glossy-350gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "16"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-10",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-90gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-11",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-115gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-12",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-130gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-13",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-150gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "7"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-14",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-170gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "8"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-15",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-200gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "10"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-16",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-17",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-300gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "14"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-18",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-matte-350gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "16"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-19",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-uncoated-bond"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-20",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-coated-silk-250gsm"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-21",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-kraft"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-22",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "16"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-23",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-yupo"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "16"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-24",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-adhesive-stock"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-25",
+        "target" : {
+          "GuillotineCutting" : {}
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.10"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-26",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-matte-lamination",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-27",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gloss-lamination",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-28",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-soft-touch",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "9"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-29",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-30",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-31",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-32",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-33",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-offset",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-34",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-35",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-36",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-37",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-38",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-39",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-digital",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-40",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-41",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-42",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-43",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-44",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-45",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-letterpress",
+            "inkKey" : {
+              "frontNotation" : "2",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSheet" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-46",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-vinyl"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "375"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-47",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-clear-vinyl"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "475"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-48",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-pvc-510g"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "TieredArea" : {
+            "tiers" : [
+              {
+                "minArea" : "0",
+                "ratePerSqM" : "555"
+              },
+              {
+                "minArea" : "2",
+                "ratePerSqM" : "455"
+              },
+              {
+                "minArea" : "5",
+                "ratePerSqM" : "405"
+              },
+              {
+                "minArea" : "10",
+                "ratePerSqM" : "355"
+              }
+            ],
+            "basis" : "TotalJobArea"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-49",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-banner-film"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "235"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-50",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-stand-economy"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "590"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-51",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-rollup-stand-premium"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1290"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-52",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-corrugated"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-53",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-tshirt-150"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "75"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-54",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-tshirt-180"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "85"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-55",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-polyester-tshirt"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "65"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-56",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-poly-blend"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "70"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-57",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-organic-cotton-tshirt"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "105"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-58",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-cotton-canvas-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "52"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-59",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-organic-cotton-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "65"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-60",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-recycled-pet-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "42"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-61",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-jute-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "58"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-62",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-non-woven-pp-bag"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "14"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-63",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-tinplate-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "8"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-64",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-acrylic-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "11"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-65",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-wooden-badge"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "13"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-66",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-ceramic-mug-white"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "45"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-67",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-ceramic-mug-colored"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "52"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-68",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-magic-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "82"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-69",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-stainless-travel-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "130"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-70",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-enamel-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "70"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-71",
+        "target" : {
+          "MaterialRate" : {
+            "materialId" : "mat-glass-mug"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "58"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-72",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-73",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-debossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-74",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-foil-stamping",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-75",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-die-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-76",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-kiss-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-77",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-grommets",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "ByDiscreteParam" : {
+            "rates" : {
+              "250" : "75",
+              "300" : "60",
+              "500" : "40",
+              "1000" : "25"
+            },
+            "scaleByArea" : true
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-78",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gum-rope",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerLinearMeter" : {
+            "rate" : "18"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-79",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-scoring",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "ByDiscreteParam" : {
+            "rates" : {
+              "5" : "1.70",
+              "1" : "0.60",
+              "6" : "1.90",
+              "2" : "1.00",
+              "7" : "2.10",
+              "3" : "1.30",
+              "8" : "2.30",
+              "4" : "1.50"
+            },
+            "scaleByArea" : false
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-80",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "UVCoating",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-81",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "AqueousCoating",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-82",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Varnish",
+            "multiplyBySides" : true
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-83",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "RoundCorners",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-84",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Perforation",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-85",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Overlamination",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-86",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-heat-press",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "10"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-87",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-label-print",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-88",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-fold-bag",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-89",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-mylar-overlay",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-90",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-safety-pin",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-91",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-magnet-back",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-92",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-bottle-opener",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-93",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-dishwasher-coat",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-94",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gift-box",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "35"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-95",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-glossy-glaze",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-96",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embroidery",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "20"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-97",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-reinforced-handles",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-98",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Half"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.00"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-99",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Tri"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-100",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Gate"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-101",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Accordion"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-102",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "ZFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-103",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "RollFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-104",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "FrenchFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-105",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "CrossFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.00"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-106",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SaddleStitch"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-107",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "PerfectBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-108",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SpiralBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "15"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-109",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "WireOBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "18"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-110",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "CaseBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "25"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-111",
+        "target" : {
+          "PrintingProcessRate" : {
+            "processKey" : "Letterpress"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-112",
+        "target" : {
+          "PrintingProcessRate" : {
+            "processKey" : "ScreenPrint"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-113",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-tshirts"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "15"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-114",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-eco-bags"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "8"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-115",
+        "target" : {
+          "CategoryRate" : {
+            "categoryId" : "cat-cups"
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "12"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-116",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "720"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-117",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "360"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-118",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "480"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-119",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "100"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-120",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "160"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-121",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "480"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-122",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "35"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-123",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "20"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-124",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "27"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-125",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-126",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "10"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-127",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-uv-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {
+          "categoryId" : "cat-cups"
+        },
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "28"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-128",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "600"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-129",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-130",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "400"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-131",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "80"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-132",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-solvent-inkjet",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "140"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-133",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "840"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-134",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "420"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-135",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "560"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-136",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "110"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-137",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "190"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-138",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-epson-8color",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerSqMeter" : {
+            "rate" : "540"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-139",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-140",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-141",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-142",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-143",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-144",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-screen-print",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-145",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "6"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-146",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-147",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "4"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-148",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-149",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.80"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-150",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-dtg",
+            "inkKey" : {
+              "frontNotation" : "4+W",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-151",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "4"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "5"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-152",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "2.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-153",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "4",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "3.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-154",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "0"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "0.80"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-155",
+        "target" : {
+          "InkRate" : {
+            "printingMethodId" : "pm-sublimation",
+            "inkKey" : {
+              "frontNotation" : "1",
+              "backNotation" : "1"
+            }
+          }
+        },
+        "scope" : {},
+        "phase" : "VariableDiscountable",
+        "rate" : {
+          "PerUnit" : {
+            "rate" : "1.50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-156",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-offset"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "350"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-157",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-digital"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-158",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-uv-inkjet"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-159",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-letterpress"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "600"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-160",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-solvent-inkjet"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "400"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-161",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-epson-8color"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "400"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-162",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-screen-print"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "400"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-163",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-dtg"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-164",
+        "target" : {
+          "PrintingMethodRate" : {
+            "printingMethodId" : "pm-sublimation"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-165",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-matte-lamination",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-166",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-gloss-lamination",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-167",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-soft-touch",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-168",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-uv-coating",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-169",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-varnish",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "300"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-170",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "350"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-171",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-debossing",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "350"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-172",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-foil-stamping",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "450"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-173",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-die-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "600"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-174",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-kiss-cut",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-175",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-scoring",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-176",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "Perforation",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "60"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-177",
+        "target" : {
+          "FinishTypeRate" : {
+            "finishTypeKey" : "RoundCorners",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "40"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-178",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-heat-press",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "200"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-179",
+        "target" : {
+          "FinishRate" : {
+            "finishId" : "fin-embroidery",
+            "multiplyBySides" : false
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "500"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-180",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Half"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "80"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-181",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Tri"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "100"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-182",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Gate"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "120"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-183",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "Accordion"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "120"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-184",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "ZFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "100"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-185",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "RollFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "120"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-186",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "FrenchFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "120"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-187",
+        "target" : {
+          "FoldRate" : {
+            "foldKey" : "CrossFold"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "150"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-188",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SaddleStitch"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "50"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-189",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "PerfectBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "150"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-190",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "SpiralBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "100"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-191",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "WireOBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "100"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-192",
+        "target" : {
+          "BindingRate" : {
+            "bindingKey" : "CaseBinding"
+          }
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "400"
+          }
+        }
+      },
+      {
+        "id" : "czk-sheet-193",
+        "target" : {
+          "VersionChange" : {}
+        },
+        "scope" : {},
+        "phase" : "OneTimeSetup",
+        "rate" : {
+          "FlatFee" : {
+            "amount" : "150"
+          }
+        }
+      }
+    ],
+    "volumeCurves" : [
+      {
+        "scope" : {},
+        "basis" : "TotalPressSheets",
+        "tiers" : [
+          {
+            "minThreshold" : "1",
+            "maxThreshold" : "49",
+            "multiplier" : "1.00"
+          },
+          {
+            "minThreshold" : "50",
+            "maxThreshold" : "249",
+            "multiplier" : "0.90"
+          },
+          {
+            "minThreshold" : "250",
+            "maxThreshold" : "999",
+            "multiplier" : "0.80"
+          },
+          {
+            "minThreshold" : "1000",
+            "multiplier" : "0.70"
+          }
+        ]
+      },
+      {
+        "scope" : {},
+        "basis" : "FinishedUnits",
+        "tiers" : [
+          {
+            "minThreshold" : "1",
+            "maxThreshold" : "249",
+            "multiplier" : "1.00"
+          },
+          {
+            "minThreshold" : "250",
+            "maxThreshold" : "999",
+            "multiplier" : "0.90"
+          },
+          {
+            "minThreshold" : "1000",
+            "maxThreshold" : "4999",
+            "multiplier" : "0.80"
+          },
+          {
+            "minThreshold" : "5000",
+            "multiplier" : "0.70"
+          }
+        ]
+      }
+    ],
+    "speedPolicies" : {
+      "Express" : {
+        "speed" : "Express",
+        "baseMultiplier" : "1.35",
+        "queueThresholds" : [
+          {
+            "minUtilisation" : "0.50",
+            "additionalMultiplier" : "0.10"
+          },
+          {
+            "minUtilisation" : "0.70",
+            "additionalMultiplier" : "0.15"
+          },
+          {
+            "minUtilisation" : "0.85",
+            "additionalMultiplier" : "0.25"
+          }
+        ],
+        "subjectToSurge" : true
+      },
+      "Standard" : {
+        "speed" : "Standard",
+        "baseMultiplier" : "1.00",
+        "queueThresholds" : [
+          {
+            "minUtilisation" : "0.70",
+            "additionalMultiplier" : "0.05"
+          },
+          {
+            "minUtilisation" : "0.85",
+            "additionalMultiplier" : "0.10"
+          }
+        ],
+        "subjectToSurge" : true
+      },
+      "Economy" : {
+        "speed" : "Economy",
+        "baseMultiplier" : "0.85",
+        "queueThresholds" : [],
+        "subjectToSurge" : false
+      }
+    },
+    "minimumOrderNet" : "200",
+    "taxPolicy" : {
+      "defaultRate" : "21",
+      "categoryOverrides" : {}
+    }
+  }
+]

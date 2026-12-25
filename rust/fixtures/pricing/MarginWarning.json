@@ -1,0 +1,6 @@
+[
+{"BelowProductionCost":{"shortfall":"1234.50"}},
+{"BelowProductionCost":{"shortfall":"0"}},
+{"LowMargin":{"actualPercent":"15","thresholdPercent":"15"}},
+{"LowMargin":{"actualPercent":"12.5","thresholdPercent":"12.5"}}
+]

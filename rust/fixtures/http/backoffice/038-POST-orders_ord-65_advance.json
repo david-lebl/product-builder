@@ -1,0 +1,286 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-65/advance",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "target" : {
+      "Completed" : {}
+    },
+    "note" : "Picked up"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "3405",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "ord-65",
+    "orderNumber" : "ORD-2025-0066",
+    "customer" : {
+      "segment" : "Individual",
+      "fullName" : "Tereza Horáková",
+      "email" : "tereza@example.cz",
+      "phone" : "+420 600 111 222",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "delivery" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "payment" : {
+      "method" : "BankTransferQR",
+      "status" : "Confirmed",
+      "externalReference" : "TX-5501",
+      "confirmedAt" : "2025-06-15T12:03:22Z"
+    },
+    "status" : {
+      "Completed" : {}
+    },
+    "lines" : [
+      {
+        "lineId" : "line-64",
+        "product" : {
+          "categoryId" : "cat-business-cards",
+          "categoryName" : {
+            "En" : "Business Cards",
+            "Cs" : "Vizitky"
+          },
+          "catalogVersion" : "2026.1",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-300gsm",
+              "materialName" : {
+                "En" : "Coated Art Paper Glossy 300gsm",
+                "Cs" : "Křídový papír lesklý 300g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "None" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "85",
+                "height" : "55"
+              },
+              "finishedSize" : {
+                "width" : "85",
+                "height" : "55"
+              },
+              "sheetsUsed" : 5
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "85",
+                  "height" : "55"
+                }
+              }
+            },
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 100,
+        "versionCount" : 1,
+        "speed" : "Standard",
+        "price" : {
+          "quoteId" : "q-63",
+          "pricelistId" : "pl-czk-sheet",
+          "pricelistVersion" : "2.0.0-czk-sheet",
+          "currency" : "CZK",
+          "netAmount" : "290.00",
+          "taxRate" : "21",
+          "taxAmount" : "60.90",
+          "grossAmount" : "350.90"
+        },
+        "artworkIds" : {},
+        "copies" : 1,
+        "weightGrams" : "140.00"
+      }
+    ],
+    "totals" : {
+      "linesNetTotal" : "290.00",
+      "shippingNet" : "0",
+      "taxTotal" : "60.90",
+      "grandTotalGross" : "350.90",
+      "currency" : "CZK",
+      "promoDiscountNet" : "0.00"
+    },
+    "customerNote" : "Call when ready",
+    "placedAt" : "2025-06-15T12:03:13Z",
+    "statusHistory" : [
+      {
+        "to" : {
+          "AwaitingPayment" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "name" : "Tereza Horáková"
+          }
+        },
+        "note" : "Call when ready",
+        "occurredAt" : "2025-06-15T12:03:13Z"
+      },
+      {
+        "from" : {
+          "AwaitingPayment" : {}
+        },
+        "to" : {
+          "Accepted" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Artwork OK",
+        "occurredAt" : "2025-06-15T12:03:21Z"
+      },
+      {
+        "from" : {
+          "Accepted" : {}
+        },
+        "to" : {
+          "Accepted" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Payment confirmed (TX-5501)",
+        "occurredAt" : "2025-06-15T12:03:22Z"
+      },
+      {
+        "from" : {
+          "Accepted" : {}
+        },
+        "to" : {
+          "OnHold" : {
+            "reason" : "Confirming paper finish"
+          }
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Confirming paper finish",
+        "occurredAt" : "2025-06-15T12:03:23Z"
+      },
+      {
+        "from" : {
+          "OnHold" : {
+            "reason" : "Confirming paper finish"
+          }
+        },
+        "to" : {
+          "Accepted" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Customer confirmed silk",
+        "occurredAt" : "2025-06-15T12:03:24Z"
+      },
+      {
+        "from" : {
+          "Accepted" : {}
+        },
+        "to" : {
+          "InProduction" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:03:25Z"
+      },
+      {
+        "from" : {
+          "InProduction" : {}
+        },
+        "to" : {
+          "ReadyForDispatch" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:03:26Z"
+      },
+      {
+        "from" : {
+          "ReadyForDispatch" : {}
+        },
+        "to" : {
+          "Dispatched" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:03:27Z"
+      },
+      {
+        "from" : {
+          "Dispatched" : {}
+        },
+        "to" : {
+          "Completed" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Picked up",
+        "occurredAt" : "2025-06-15T12:03:28Z"
+      }
+    ],
+    "internalNotes" : [],
+    "accessKey" : "93eaea5cf01440c2a76680bd4d0071d668a90f70fae84392b30e2471e8931653"
+  }
+}

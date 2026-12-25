@@ -1,0 +1,47 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/auth/login",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "email" : "jana@printshop.cz",
+    "password" : "newpass123"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "400",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "session" : {
+      "token" : "sess-token-1053",
+      "subject" : {
+        "Authenticated" : {
+          "principal" : {
+            "Employee" : {
+              "employeeId" : "emp-10",
+              "displayName" : "Jana Novotná",
+              "email" : "jana@printshop.cz",
+              "roles" : [
+                "Operator"
+              ]
+            }
+          },
+          "method" : "Password"
+        }
+      },
+      "issuedAt" : "2025-06-15T12:05:16Z",
+      "expiresAt" : "2025-06-16T12:05:16Z"
+    },
+    "employee" : {
+      "employeeId" : "emp-10",
+      "displayName" : "Jana Novotná",
+      "email" : "jana@printshop.cz",
+      "roles" : [
+        "Operator"
+      ]
+    }
+  }
+}

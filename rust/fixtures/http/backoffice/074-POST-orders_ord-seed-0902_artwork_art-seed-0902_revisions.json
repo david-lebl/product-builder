@@ -1,0 +1,35 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-seed-0902/artwork/art-seed-0902/revisions",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "file" : {
+      "original" : "upl_af6109df7055411a8427648aca5ceb17"
+    },
+    "resolutionDpi" : 300,
+    "bleedMm" : 3,
+    "colorSpace" : "CMYK",
+    "fontsEmbedded" : true
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "171",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Upload 'upl_af6109df7055411a8427648aca5ceb17' not found",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "UploadNotFound" : {
+            "id" : "upl_af6109df7055411a8427648aca5ceb17"
+          }
+        }
+      }
+    }
+  }
+}

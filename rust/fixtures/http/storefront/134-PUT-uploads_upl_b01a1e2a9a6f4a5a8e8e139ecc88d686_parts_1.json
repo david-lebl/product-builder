@@ -1,0 +1,24 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_b01a1e2a9a6f4a5a8e8e139ecc88d686/parts/1",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 4096,
+    "sha256" : "a2e659dacb4691e887ac0139f8893d04764ee197d70fb73d3190d56113d18e3e"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "84",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "partStored",
+    "uploadId" : "upl_b01a1e2a9a6f4a5a8e8e139ecc88d686",
+    "nextPart" : 2
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/admin/pricing/promo-codes",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "id" : "promo-summer-26",
+    "code" : "SUMMER26",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "maxUses" : 100,
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [
+        "Business"
+      ],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "1970-01-01T00:00:00Z"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "262",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "promo-summer-26",
+    "code" : "SUMMER26",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "maxUses" : 100,
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [
+        "Business"
+      ],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2025-06-15T12:04:39Z"
+  }
+}

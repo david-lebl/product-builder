@@ -1,0 +1,19 @@
+[package]
+name = "mp-notifications-events"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+tracing = { workspace = true }
+mp-shared = { workspace = true }
+mp-notifications = { workspace = true }
+mp-ordering = { workspace = true }
+mp-artwork = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+pretty_assertions = { workspace = true }
+mp-demo-data = { workspace = true }

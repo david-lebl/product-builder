@@ -1,0 +1,26 @@
+{
+  "note" : "Design Studio asset download by another session",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/designs/assets/img-3220fc7838ccdab0a3a21b5d",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "164",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Design asset 'img-3220fc7838ccdab0a3a21b5d' not found",
+    "error" : {
+      "DesignFailure" : {
+        "error" : {
+          "AssetNotFound" : {
+            "assetId" : "img-3220fc7838ccdab0a3a21b5d"
+          }
+        }
+      }
+    }
+  }
+}

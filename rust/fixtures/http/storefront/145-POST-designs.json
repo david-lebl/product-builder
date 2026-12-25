@@ -1,0 +1,97 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/designs",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "id" : "design-e2e-calendar",
+    "name" : "Wall calendar",
+    "document" : {
+      "formatVersion" : 1,
+      "product" : {
+        "kind" : "Custom"
+      },
+      "format" : {
+        "trimWidthMm" : 210.0,
+        "trimHeightMm" : 297.0,
+        "bleedMm" : 3.0,
+        "safeMarginMm" : 5.0
+      },
+      "pagePolicy" : {
+        "minPages" : 1,
+        "maxPages" : 100,
+        "step" : 1
+      },
+      "pages" : [
+        {
+          "id" : "page-1",
+          "role" : {
+            "Single" : {}
+          },
+          "background" : {
+            "Solid" : {
+              "color" : "#ffffff"
+            }
+          },
+          "elements" : []
+        }
+      ],
+      "assets" : []
+    }
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "511",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "design-e2e-calendar",
+    "name" : "Wall calendar",
+    "owner" : {
+      "Guest" : {
+        "guestId" : "guest-1039"
+      }
+    },
+    "document" : {
+      "formatVersion" : 1,
+      "product" : {
+        "kind" : "Custom"
+      },
+      "format" : {
+        "trimWidthMm" : 210.0,
+        "trimHeightMm" : 297.0,
+        "bleedMm" : 3.0,
+        "safeMarginMm" : 5.0
+      },
+      "pagePolicy" : {
+        "minPages" : 1,
+        "maxPages" : 100,
+        "step" : 1
+      },
+      "pages" : [
+        {
+          "id" : "page-1",
+          "role" : {
+            "Single" : {}
+          },
+          "background" : {
+            "Solid" : {
+              "color" : "#ffffff"
+            }
+          },
+          "elements" : []
+        }
+      ],
+      "assets" : []
+    },
+    "revision" : 1,
+    "status" : {
+      "Draft" : {}
+    },
+    "createdAt" : "2025-06-15T12:02:27Z",
+    "updatedAt" : "2025-06-15T12:02:27Z"
+  }
+}

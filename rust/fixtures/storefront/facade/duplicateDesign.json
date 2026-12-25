@@ -1,0 +1,3 @@
+[
+{"id":"dsg-49","name":"Calendar copy","owner":{"Customer":{"customerId":"cust-print-shop-pro"}},"document":{"formatVersion":1,"product":{"kind":"Custom"},"format":{"trimWidthMm":210.0,"trimHeightMm":297.0,"bleedMm":3.0,"safeMarginMm":5.0},"pagePolicy":{"minPages":1,"maxPages":100,"step":1},"pages":[{"id":"page-1","role":{"Single":{}},"background":{"Solid":{"color":"#ffffff"}},"elements":[]}],"assets":[]},"revision":1,"status":{"Draft":{}},"createdAt":"2025-06-15T12:02:39Z","updatedAt":"2025-06-15T12:02:39Z"}
+]

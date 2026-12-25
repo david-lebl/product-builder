@@ -1,0 +1,28 @@
+{
+  "note" : "upload announcement without a token",
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "a.pdf",
+    "sizeBytes" : 42
+  },
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "112",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Session not found or has been revoked",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "SessionNotFound" : {}
+        }
+      }
+    }
+  }
+}

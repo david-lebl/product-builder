@@ -1,0 +1,18 @@
+{
+  "note" : "a malformed design asset id (plain download route)",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/designs/assets/%20",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "90",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedPath",
+    "message" : "Malformed path segment ' ': AssetId must not be empty"
+  }
+}

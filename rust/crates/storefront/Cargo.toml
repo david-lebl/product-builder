@@ -1,0 +1,39 @@
+[package]
+name = "mp-storefront"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_with = { workspace = true }
+rust_decimal = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+indexmap = { workspace = true }
+mp-shared = { workspace = true }
+mp-api-kernel = { workspace = true }
+mp-catalog = { workspace = true }
+mp-pricing = { workspace = true }
+mp-customers = { workspace = true }
+mp-identity = { workspace = true }
+mp-artwork = { workspace = true }
+mp-ordering = { workspace = true }
+mp-manufacturing = { workspace = true }
+mp-design = { workspace = true }
+axum = { workspace = true }
+http = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tower = { workspace = true }
+http-body-util = { workspace = true }
+base64 = { workspace = true }
+rust_decimal_macros = { workspace = true }
+pretty_assertions = { workspace = true }
+mp-seed = { workspace = true }

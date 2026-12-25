@@ -1,0 +1,9 @@
+[
+{"kind":"ThruCut","shape":{"Ellipse":{}},"borderFill":{"Material":{}},"backingPaddingMm":4.0},
+{"kind":"ThruCut","shape":{"Ellipse":{}},"borderFill":{"FullBleed":{}},"backingPaddingMm":4.0},
+{"kind":"KissCut","shape":{"Rectangle":{"cornerRadiusMm":9.6}},"borderFill":{"Material":{}},"backingPaddingMm":4.0},
+{"kind":"ThruCut","shape":{"ScallopedBadge":{"scallops":14}},"borderFill":{"Material":{}},"backingPaddingMm":4.0},
+{"kind":"ThruCut","shape":{"Rectangle":{"cornerRadiusMm":12.5}},"borderFill":{"Material":{}},"backingPaddingMm":12.5},
+{"kind":"KissCut","shape":{"Rectangle":{"cornerRadiusMm":0.25}},"borderFill":{"Solid":{"color":"#1a2b3c"}},"backingPaddingMm":0.25},
+{"kind":"ThruCut","shape":{"Ellipse":{}},"borderFill":{"Solid":{"color":"#ffffff"}},"backingPaddingMm":12.5}
+]

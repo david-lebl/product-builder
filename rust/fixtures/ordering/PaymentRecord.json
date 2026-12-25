@@ -1,0 +1,11 @@
+[
+{"method":"BankTransferQR","status":"Pending"},
+{"method":"InvoiceOnAccount","status":"Authorized"},
+{"method":"BankTransferQR","status":"Confirmed","externalReference":"BANK-TX-88412","confirmedAt":"2026-06-15T07:00:00Z"},
+{"method":"BankTransferQR","status":"Confirmed","externalReference":"TX-5501","confirmedAt":"2025-06-15T12:03:22Z"},
+{"method":"InvoiceOnAccount","status":"Confirmed","externalReference":"Manual bank match","confirmedAt":"2025-06-15T12:03:35Z"},
+{"method":"InvoiceOnAccount","status":"Pending","externalReference":"Reverted"},
+{"method":"BankTransferQR","status":"Pending","externalReference":"Příliš žluťoučký kůň \"úpěl\"","confirmedAt":"2025-06-15T12:00:00Z"},
+{"method":"Card","status":"Authorized"},
+{"method":"InvoiceOnAccount","status":"Confirmed","externalReference":"plain text","confirmedAt":"2025-06-15T12:34:56.789Z"}
+]

@@ -1,0 +1,30 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/otp/verify",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "challengeId" : "otp-ch-1010",
+    "code" : "000000"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "130",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Invalid OTP code (4 attempts remaining)",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "OtpInvalid" : {
+            "remainingAttempts" : 4
+          }
+        }
+      }
+    }
+  }
+}

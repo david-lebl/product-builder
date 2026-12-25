@@ -1,0 +1,253 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "QuickSingleLine" : {
+        "item" : {
+          "cmd" : {
+            "configurationId" : "cfg-e2e-stk",
+            "categoryId" : "cat-stickers",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-adhesive-stock",
+                "printingMethodId" : "pm-digital",
+                "inkConfiguration" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [
+                  {
+                    "finishId" : "fin-kiss-cut"
+                  }
+                ]
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Circular" : {
+                  "diameter" : "70"
+                }
+              },
+              "quantity" : 250,
+              "versionCount" : 1,
+              "deliveryFormat" : {
+                "KissCutSheets" : {}
+              }
+            }
+          },
+          "currency" : "CZK",
+          "speed" : "Standard",
+          "copies" : 1,
+          "artworkIds" : {
+            "main" : "art-50"
+          }
+        }
+      }
+    },
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "paymentMethod" : "BankTransferQR"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2330",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "order" : {
+      "id" : "ord-57",
+      "orderNumber" : "ORD-2025-0058",
+      "customer" : {
+        "customerId" : "cust-print-shop-pro",
+        "segment" : "Agency",
+        "fullName" : "Jan Novák",
+        "email" : "jan@printshoppro.cz",
+        "phone" : "+420 123 456 789",
+        "companyName" : "Print Shop Pro s.r.o.",
+        "companyRegNo" : "12345601",
+        "vatId" : "CZ12345601",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-56",
+          "product" : {
+            "categoryId" : "cat-stickers",
+            "categoryName" : {
+              "En" : "Stickers & Labels",
+              "Cs" : "Samolepky a etikety"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-adhesive-stock",
+                "materialName" : {
+                  "En" : "Adhesive Paper Stock 100gsm",
+                  "Cs" : "Samolepicí papír 100g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [
+                  {
+                    "finishId" : "fin-kiss-cut",
+                    "name" : {
+                      "En" : "Kiss-Cut Contour",
+                      "Cs" : "Násek (Kiss-Cut)"
+                    },
+                    "finishType" : "KissCut"
+                  }
+                ],
+                "flatSize" : {
+                  "width" : "70",
+                  "height" : "70"
+                },
+                "finishedSize" : {
+                  "width" : "70",
+                  "height" : "70"
+                },
+                "sheetsUsed" : 13
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Circular" : {
+                  "diameter" : "70"
+                }
+              },
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "KissCutSheets" : {}
+              }
+            }
+          },
+          "runQuantity" : 250,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-54",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "1036.03",
+            "taxRate" : "21",
+            "taxAmount" : "217.57",
+            "grossAmount" : "1253.60"
+          },
+          "artworkIds" : {
+            "main" : "art-50"
+          },
+          "copies" : 1,
+          "weightGrams" : "122.50"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "1036.03",
+        "shippingNet" : "0",
+        "taxTotal" : "217.57",
+        "grandTotalGross" : "1253.60",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "placedAt" : "2025-06-15T12:02:49Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "customerId" : "cust-print-shop-pro",
+              "name" : "Jan Novák"
+            }
+          },
+          "occurredAt" : "2025-06-15T12:02:49Z"
+        }
+      ],
+      "internalNotes" : []
+    },
+    "paymentInstructions" : {
+      "BankTransferQR" : {
+        "iban" : "CZ6508000000192000145399",
+        "bic" : "GIBACZPX",
+        "accountHolder" : "MP PrintShop s.r.o.",
+        "variableSymbol" : "20250058",
+        "amount" : "1253.60",
+        "currency" : "CZK",
+        "qrPayload" : "SPD*1.0*ACC:CZ6508000000192000145399*AM:1253.60*CC:CZK*X-VS:20250058*MSG:Order ORD-2025-0058"
+      }
+    }
+  }
+}

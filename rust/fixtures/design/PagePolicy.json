@@ -1,0 +1,9 @@
+[
+{"minPages":1,"maxPages":1,"step":1},
+{"minPages":1,"maxPages":100,"step":1},
+{"minPages":1,"maxPages":2,"step":1},
+{"minPages":2,"maxPages":2,"step":1},
+{"minPages":13,"maxPages":13,"step":1},
+{"minPages":12,"maxPages":60,"step":2},
+{"minPages":2,"maxPages":2,"step":2}
+]

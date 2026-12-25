@@ -1,0 +1,205 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/artwork/art-seed-0901/approve",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "overrideFailures" : false
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2606",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "art-seed-0901",
+    "owner" : {
+      "OrderLineRef" : {
+        "orderId" : "ord-seed-0901",
+        "lineIndex" : 0
+      }
+    },
+    "componentKey" : "main",
+    "versionIndex" : 1,
+    "status" : {
+      "OperatorApproved" : {
+        "approvedBy" : "emp-1",
+        "approvedAt" : "2025-06-15T12:03:43Z"
+      }
+    },
+    "latestRevision" : {
+      "revisionNumber" : 1,
+      "file" : {
+        "fileName" : "dvorak-business-cards-v1.pdf",
+        "original" : {
+          "key" : "artwork/art-seed-0901/r1-original.pdf",
+          "format" : "pdf",
+          "size" : 723,
+          "sha256" : "56ef5ae021098805490a64e8dce7fb0d7af2ae092d60b6772ed0179ee41e98bf"
+        },
+        "preview" : {
+          "key" : "artwork/art-seed-0901/r1-preview.svg",
+          "format" : "svg",
+          "size" : 2170,
+          "sha256" : "51a1f42540e0f30a5f23f4192feb6a9fb3856f13ccaf9e1bb851d8aa64a0799f"
+        }
+      },
+      "extractedSpecs" : {
+        "resolutionDpi" : 240,
+        "trimSize" : {
+          "width" : "90",
+          "height" : "50"
+        },
+        "bleed" : "3",
+        "colorSpace" : "RGB",
+        "pageCount" : 2,
+        "fontsEmbedded" : true,
+        "hasUnflattenedTransparency" : false
+      },
+      "preflight" : {
+        "checks" : [
+          {
+            "kind" : "Resolution",
+            "outcome" : {
+              "Warning" : {
+                "detail" : "Resolution 240 DPI is below recommended 300 DPI"
+              }
+            }
+          },
+          {
+            "kind" : "Bleed",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "TrimDimensions",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "ColorSpace",
+            "outcome" : {
+              "Warning" : {
+                "detail" : "RGB artwork will be auto-converted to CMYK; minor color shift possible"
+              }
+            }
+          },
+          {
+            "kind" : "FontEmbedding",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Transparency",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "PageCount",
+            "outcome" : {
+              "Passed" : {}
+            }
+          }
+        ],
+        "evaluatedAt" : "2025-02-19T21:20:00Z"
+      },
+      "uploadedAt" : "2025-02-19T21:20:00Z"
+    },
+    "revisionCount" : 1,
+    "revisions" : [
+      {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "dvorak-business-cards-v1.pdf",
+          "original" : {
+            "key" : "artwork/art-seed-0901/r1-original.pdf",
+            "format" : "pdf",
+            "size" : 723,
+            "sha256" : "56ef5ae021098805490a64e8dce7fb0d7af2ae092d60b6772ed0179ee41e98bf"
+          },
+          "preview" : {
+            "key" : "artwork/art-seed-0901/r1-preview.svg",
+            "format" : "svg",
+            "size" : 2170,
+            "sha256" : "51a1f42540e0f30a5f23f4192feb6a9fb3856f13ccaf9e1bb851d8aa64a0799f"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 240,
+          "trimSize" : {
+            "width" : "90",
+            "height" : "50"
+          },
+          "bleed" : "3",
+          "colorSpace" : "RGB",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Warning" : {
+                  "detail" : "Resolution 240 DPI is below recommended 300 DPI"
+                }
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Warning" : {
+                  "detail" : "RGB artwork will be auto-converted to CMYK; minor color shift possible"
+                }
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-02-19T21:20:00Z"
+        },
+        "uploadedAt" : "2025-02-19T21:20:00Z"
+      }
+    ],
+    "createdAt" : "2025-02-19T21:20:00Z",
+    "source" : {
+      "CustomerUpload" : {}
+    }
+  }
+}

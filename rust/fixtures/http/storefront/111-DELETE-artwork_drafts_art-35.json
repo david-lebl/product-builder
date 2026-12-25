@@ -1,0 +1,14 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/storefront/artwork/drafts/art-35",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 204,
+  "responseHeaders" : {
+    "content-type" : "application/json"
+  },
+  "responseBody" : null
+}
