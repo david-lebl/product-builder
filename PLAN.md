@@ -18,6 +18,7 @@ One platform for a print shop: customers configure, price and order print produc
 ## Future Ideas & Medium-Term Roadmap
 
 ### Platform & Architecture
+- **UI Component Catalog (`ui/kit` + `/kit/`)**: domain-free Laminar + ZIO component library with `using AppI18n[?]`, data-driven `FieldIssue`, parsing `Rule`/`Field`/`Form`, fluent builders, and an interactive `/kit/` catalog app, rolled out across Waves 1–4 while retiring `FocusKeeper` (see [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md)).
 - **`Env[CallContext]` & ambient transactions**: unified `Actor` / `TenantId` context for RBAC, DB audit columns, tracing, and cross-context transactions (see [docs/architecture/saas-multitenancy.md](docs/architecture/saas-multitenancy.md)).
 - **SaaS multi-tenancy**: `tenants` bounded context, PostgreSQL Row-Level Security (RLS), white-labeling, and billing.
 - **Codec / bundle footprint**: further trim Scala.js bundle size (e.g., splitting or streamlining JSON codecs).
