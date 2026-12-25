@@ -25,6 +25,7 @@ final case class ButtonOptions(
     count: Prop[Int] = 0,
     pressed: Option[Prop[Boolean]] = None,
     expanded: Option[Prop[Boolean]] = None,
+    current: Prop[Boolean] = false,
     id: Option[String] = None,
     layoutClass: String = "",
     data: Seq[(String, String)] = Seq.empty
@@ -47,6 +48,9 @@ trait ButtonBuilder[Self]:
 
   /** For a button that opens something: tells screen readers whether it is open. */
   def expanded(value: Prop[Boolean]): Self = withOptions(_.copy(expanded = Some(value)))
+
+  /** For navigation: marks the button of the page that is shown now. */
+  def current(value: Prop[Boolean]): Self = withOptions(_.copy(current = value))
 
   def size(value: ButtonSize): Self = withOptions(_.copy(size = value))
   def extraSmall: Self              = size(ButtonSize.Xs)
@@ -74,11 +78,13 @@ end ButtonBuilder
 final case class Button private (
     options: ButtonOptions,
     tone: ButtonTone,
-    start: Option[Icon],
-    end: Option[Icon],
+    start: Option[Int => UI],
+    end: Option[Int => UI],
     isSubmit: Boolean,
     isFullWidth: Boolean,
-    isIconOnPhone: Boolean,
+    isAlignedStart: Boolean,
+    isOnColor: Boolean,
+    labelClass: Option[String],
     isBusy: Prop[Boolean],
     spokenLabel: Option[Prop[String]],
     link: Option[String]
@@ -101,18 +107,33 @@ final case class Button private (
   def large: Button = size(ButtonSize.Lg)
 
   /** An icon before the label. */
-  def icon(value: Icon): Button = copy(start = Some(value))
+  def icon(value: Icon): Button = copy(start = Some(Icons(value, _)))
 
   /** An icon after the label. */
-  def iconEnd(value: Icon): Button = copy(end = Some(value))
+  def iconEnd(value: Icon): Button = copy(end = Some(Icons(value, _)))
+
+  /** Small content before the label in place of an icon, e.g. an avatar. */
+  def leading(content: UI): Button = copy(start = Some(_ => content))
+
+  /** Small content after the label in place of an icon, e.g. a badge. */
+  def trailing(content: UI): Button = copy(end = Some(_ => content))
 
   /** Submits the form around it. The form's action belongs to `FormLayout.form`, not to `onClick`. */
   def submit: Button = copy(isSubmit = true)
 
   def fullWidth: Button = copy(isFullWidth = true)
 
+  /** Puts the content of a [[fullWidth]] button at its start, for items of a vertical menu. */
+  def alignStart: Button = copy(isAlignedStart = true)
+
+  /** For coloured backgrounds: a white `primary` button, a translucent one for the other tones. */
+  def onColor: Button = copy(isOnColor = true)
+
   /** Hides the label on phones; the icon stays, and screen readers still say the label. */
-  def iconOnPhone: Button = copy(isIconOnPhone = true)
+  def iconOnPhone: Button = copy(labelClass = Some("mp-hide-sm"))
+
+  /** [[iconOnPhone]] already on screens up to 1200 px, for the many buttons of a page header. */
+  def iconOnCompact: Button = copy(labelClass = Some("mp-hide-lg"))
 
   /** Shows a spinner and ignores clicks while `value` is true. The button keeps the keyboard focus, which a disabled one
     * would lose.
@@ -126,41 +147,58 @@ final case class Button private (
   def href(url: String): Button = copy(link = Some(url))
 
   def ui: UI =
-    ButtonChrome.region(options, isBusy, spokenLabel.getOrElse(if isIconOnPhone then options.label else "")) { s =>
-      val classes =
-        List(
-          "mp-btn",
-          if s.pressed.contains(true) then "mp-btn-on" else s"mp-btn-${tone.toString.toLowerCase}",
-          options.size match
-            case ButtonSize.Md => ""
-            case size          => s"mp-btn-${size.toString.toLowerCase}"
-          ,
-          if isFullWidth then "mp-btn-full" else "",
-          options.layoutClass
-        ).filter(_.nonEmpty).mkString(" ")
-      val iconSize = options.size match
-        case ButtonSize.Xs => 13
-        case ButtonSize.Sm => 14
-        case ButtonSize.Md => 16
-        case ButtonSize.Lg => 18
-      val content = UI.fragment(
-        if s.busy then span.cssClass("mp-spinner").aria("hidden", "true") else start.fold(UI.empty)(Icons(_, iconSize)),
-        if isIconOnPhone then span(s.label).cssClass("mp-hide-sm") else span(s.label),
-        if s.count > 0 then span(s.count.toString).cssClass("mp-count-pill") else UI.empty,
-        end.fold(UI.empty)(Icons(_, iconSize))
-      )
-      link match
-        case Some(url) if !s.blocked =>
-          ButtonChrome.wire(a.href(UI.Href.Path(url)), options, s).cssClass(classes)(content)
-        case _ =>
-          val plain = if isSubmit && !s.blocked then button else button.notSubmit
-          ButtonChrome.wire(plain.disabled(s.disabled), options, s).cssClass(classes)(content)
+    ButtonChrome.region(options, isBusy, spokenLabel.getOrElse(if labelClass.isDefined then options.label else "")) {
+      s =>
+        val classes =
+          List(
+            "mp-btn",
+            if s.pressed.contains(true) || s.current then "mp-btn-on"
+            else if isOnColor then if tone == ButtonTone.Primary then "mp-btn-light" else "mp-btn-glass"
+            else s"mp-btn-${tone.toString.toLowerCase}",
+            options.size match
+              case ButtonSize.Md => ""
+              case size          => s"mp-btn-${size.toString.toLowerCase}"
+            ,
+            if isFullWidth then "mp-btn-full" else "",
+            if isAlignedStart then "mp-btn-start" else "",
+            options.layoutClass
+          ).filter(_.nonEmpty).mkString(" ")
+        val iconSize = options.size match
+          case ButtonSize.Xs => 13
+          case ButtonSize.Sm => 14
+          case ButtonSize.Md => 16
+          case ButtonSize.Lg => 18
+        val content = UI.fragment(
+          if s.busy then span.cssClass("mp-spinner").aria("hidden", "true") else start.fold(UI.empty)(_(iconSize)),
+          labelClass.fold(span(s.label))(span(s.label).cssClass(_)),
+          if s.count > 0 then span(s.count.toString).cssClass("mp-count-pill") else UI.empty,
+          end.fold(UI.empty)(_(iconSize))
+        )
+        link match
+          case Some(url) if !s.blocked =>
+            ButtonChrome.wire(a.href(UI.Href.Path(url)), options, s).cssClass(classes)(content)
+          case _ =>
+            val plain = if isSubmit && !s.blocked then button else button.notSubmit
+            ButtonChrome.wire(plain.disabled(s.disabled), options, s).cssClass(classes)(content)
     }
 end Button
 
 object Button:
   def apply(label: Prop[String]): Button =
-    new Button(ButtonOptions(label), ButtonTone.Secondary, None, None, false, false, false, false, None, None)
+    new Button(
+      ButtonOptions(label),
+      ButtonTone.Secondary,
+      start = None,
+      end = None,
+      isSubmit = false,
+      isFullWidth = false,
+      isAlignedStart = false,
+      isOnColor = false,
+      labelClass = None,
+      isBusy = false,
+      spokenLabel = None,
+      link = None
+    )
 
 /** A square button with an icon only. The label is not visible, so it is required: screen readers say it, and
   * [[tooltip]] shows it.
@@ -172,13 +210,21 @@ object Button:
 final case class IconButton private (
     icon: Icon,
     options: ButtonOptions,
+    isPrimary: Boolean,
     isOutlined: Boolean,
+    isSubmit: Boolean,
     hasTooltip: Boolean
 ) extends ButtonBuilder[IconButton]:
 
   protected def withOptions(change: ButtonOptions => ButtonOptions): IconButton = copy(options = change(options))
 
+  /** For the main action of a compact form, e.g. sending a message. */
+  def primary: IconButton = copy(isPrimary = true)
+
   def outlined: IconButton = copy(isOutlined = true)
+
+  /** Submits the form around it, see [[Button.submit]]. */
+  def submit: IconButton = copy(isSubmit = true)
 
   /** Shows the label on hover and keyboard focus. */
   def tooltip: IconButton = copy(hasTooltip = true)
@@ -188,12 +234,14 @@ final case class IconButton private (
       val small   = options.size == ButtonSize.Sm || options.size == ButtonSize.Xs
       val classes = List(
         "mp-icon-btn",
+        if isPrimary then "mp-icon-btn-primary" else "",
         if isOutlined then "mp-icon-btn-outline" else "",
         if small then "mp-icon-btn-sm" else "",
-        if s.pressed.contains(true) then "mp-icon-btn-on" else "",
+        if s.pressed.contains(true) || s.current then "mp-icon-btn-on" else "",
         options.layoutClass
       ).filter(_.nonEmpty).mkString(" ")
-      val base = ButtonChrome.wire(button.notSubmit.disabled(s.disabled), options, s).cssClass(classes)
+      val plain = if isSubmit then button else button.notSubmit
+      val base  = ButtonChrome.wire(plain.disabled(s.disabled), options, s).cssClass(classes)
       (if hasTooltip then base.data("tooltip", s.label) else base) (
         Icons(icon, if small then 15 else 18),
         if s.count > 0 then span(if s.count > 99 then "99+" else s.count.toString).cssClass("mp-count-badge")
@@ -204,7 +252,14 @@ end IconButton
 
 object IconButton:
   def apply(icon: Icon, label: Prop[String]): IconButton =
-    new IconButton(icon, ButtonOptions(label), isOutlined = false, hasTooltip = false)
+    new IconButton(
+      icon,
+      ButtonOptions(label),
+      isPrimary = false,
+      isOutlined = false,
+      isSubmit = false,
+      hasTooltip = false
+    )
 
 /** Buttons joined into one bar. `label` says what they have in common, for screen readers. */
 object ButtonGroup:
@@ -222,7 +277,8 @@ private[components] object ButtonChrome:
       busy: Boolean,
       count: Int,
       pressed: Option[Boolean],
-      expanded: Option[Boolean]
+      expanded: Option[Boolean],
+      current: Boolean
   ):
     def blocked: Boolean = disabled || busy
   object State:
@@ -239,8 +295,9 @@ private[components] object ButtonChrome:
       .combineLatest(o.count.asSignal)
       .combineLatest(optional(o.pressed))
       .combineLatest(optional(o.expanded))
-      .map { case ((((((label, spoken), disabled), busy), count), pressed), expanded) =>
-        State(label, spoken, disabled, busy, count, pressed, expanded)
+      .combineLatest(o.current.asSignal)
+      .map { case (((((((label, spoken), disabled), busy), count), pressed), expanded), current) =>
+        State(label, spoken, disabled, busy, count, pressed, expanded, current)
       }
       .prompt
       .render(build)
@@ -253,6 +310,7 @@ private[components] object ButtonChrome:
       Option.when(s.busy)(_.aria("busy", "true").aria("disabled", "true")),
       s.pressed.map(v => _.aria("pressed", v.toString)),
       s.expanded.map(v => _.aria("expanded", v.toString)),
+      Option.when(s.current)(_.aria("current", "page")),
       o.action.filter(_ => !s.blocked).map(run => _.onClick(run))
     )
     val wired = steps.flatten.foldLeft(element)((e, step) => step(e))

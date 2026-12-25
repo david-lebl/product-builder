@@ -30,7 +30,8 @@ final case class TextField private (
     isClearable: Boolean,
     autofill: Option[String],
     mask: Option[String],
-    enterAction: Option[Unit < Async]
+    enterAction: Option[Unit < Async],
+    focusOnShow: Boolean
 ) extends FieldBuilder[TextField]:
 
   protected def withOptions(change: FieldOptions => FieldOptions): TextField = copy(options = change(options))
@@ -53,6 +54,9 @@ final case class TextField private (
 
   /** Runs on Enter. Inside a `form` use its `onSubmit` instead. */
   def onEnter(action: => Unit < Async): TextField = copy(enterAction = Some(Sync.defer(action)))
+
+  /** Takes the keyboard focus when it appears, e.g. the only field of a panel the user just opened. */
+  def autoFocus: TextField = copy(focusOnShow = true)
 
   def ui(using AppI18n[?]): UI =
     FieldChrome.shell(
@@ -82,10 +86,11 @@ final case class TextField private (
   private def finish[E <: Ast.Interactive { type Self = E }](element: E, s: ControlState[String]): UI =
     val wired  = FieldChrome.wire(element, port, options, s).onBlur(port.blur)
     val filled = autofill.fold(wired)(wired.domProp("autocomplete", _))
-    enterAction.fold(filled)(run => FieldChrome.onKeys(filled) { case Keyboard.Enter => run })
+    val ready  = if focusOnShow then filled.focusAuto(true) else filled
+    enterAction.fold(ready)(run => FieldChrome.onKeys(ready) { case Keyboard.Enter => run })
 
 object TextField:
 
   /** A text field over `port` (usually a `FormField`). Every field has a label; `hideLabel` keeps it for screen readers. */
   def apply(port: FieldPort[String], label: Prop[String]): TextField =
-    TextField(port, FieldOptions(label), TextKind.Text, isClearable = false, None, None, None)
+    TextField(port, FieldOptions(label), TextKind.Text, isClearable = false, None, None, None, focusOnShow = false)

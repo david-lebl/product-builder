@@ -68,6 +68,15 @@ class FieldsSpec extends KitTest:
         assert(!readOnly.contains("Increase: Quantity"))
     }
 
+    "listens to keys only when they do something" in {
+      for
+        given AppI18n[Locale] <- initI18n
+        qty                   <- FormField.text("qty", Rule.int(), "50")
+        plain                 <- html(NumberField(qty, "Quantity").ui)
+        enter                 <- html(NumberField(qty, "Quantity").onEnter(Kyo.unit).ui)
+      yield assert(!tag(plain, "qty").contains("keydown") && tag(enter, "qty").contains("keydown"))
+    }
+
     "steps within the limits and keeps the decimal separator" in {
       val half = Step(BigDecimal("0.5"), Some(1), Some(10))
       assert(stepped("1.5", half, 1, comma = false) == Some("2"))
