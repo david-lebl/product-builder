@@ -4,7 +4,7 @@ import kyo.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ui.kit.components.ButtonTone
-import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
+import mpbuilder.admin.pricing.AgreementForm
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.ProductCatalog
 import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
@@ -41,7 +41,7 @@ object PricingManagerView:
     case PromoLifecycleStatus.Exhausted => badge(if isCs then "Vyčerpaný" else "Exhausted", BadgeTone.Amber)
     case PromoLifecycleStatus.Inactive  => badge(if isCs then "Neaktivní" else "Inactive", BadgeTone.Neutral)
 
-  private def agreementKey(a: CustomerPriceAgreement): String = AgreementDraft.keyOf(a)
+  private def agreementKey(a: CustomerPriceAgreement): String = AgreementForm.keyOf(a)
 
   def render(state: BackofficeState): UI < Sync =
     for
@@ -55,8 +55,8 @@ object PricingManagerView:
       promoForm <- PromoForm.init(state)
       overhead  <- Kyo.foreach(Currency.values.toSeq)(c => OverheadForm.init(state, c).map(c -> _)).map(_.toMap)
       // B2B agreement editor sessions (create panel / detail panel) + key of the agreement being edited
-      agrCreate     <- AgreementEditorView.Session.make(AgreementDraft())
-      agrEdit       <- AgreementEditorView.Session.make(AgreementDraft())
+      agrCreate     <- AgreementForm.init(state, "agr-new", suggested = state.pricingFocusCustomerId)
+      agrEdit       <- AgreementForm.init(state, "agr-edit")
       agrEditKeyRef <- Signal.initRef[Option[String]](None)
     yield
       val combined =
@@ -347,17 +347,16 @@ object PricingManagerView:
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
-      createSession: AgreementEditorView.Session,
-      editSession: AgreementEditorView.Session,
+      createForm: AgreementForm,
+      editForm: AgreementForm,
       editKeyRef: SignalRef[Option[String]],
       lang: Language
   ): UI =
     val isCs         = lang == Language.Cs
     val customerById = customers.map(c => c.id -> c).toMap
-    val newDraft     = AgreementDraft(
-      targetKind =
-        if focusCustOpt.isDefined then AgreementDraft.TargetKind.Customer else AgreementDraft.TargetKind.Tier,
-      customerId = focusCustOpt.map(_.value).getOrElse("")
+    // While the page shows one customer, a new agreement is for them
+    val newAgreement = focusCustOpt.fold(AgreementForm.blank)(id =>
+      AgreementForm.blank.copy(target = AgreementTarget.SpecificCustomer(id))
     )
 
     def targetDisplay(t: AgreementTarget): String = t match
@@ -510,14 +509,11 @@ object PricingManagerView:
                 renderForm = onClose =>
                   AgreementEditorView.render(
                     state = state,
-                    session = createSession,
-                    catalog = catalog,
-                    customers = customers,
-                    existing = agreements,
+                    form = createForm,
                     original = None,
-                    defaultCustomerId = focusCustOpt.map(_.value),
                     lang = lang,
-                    onDone = () => createSession.load(newDraft).andThen(onClose())
+                    onSaved = createForm.load(newAgreement).andThen(onClose()),
+                    onCancel = createForm.load(newAgreement).andThen(onClose())
                   )
               )
             )
@@ -532,7 +528,7 @@ object PricingManagerView:
                   Some(
                     ActionMenu.Item(
                       label = state.i18n.t("adm-pri-agr-edit"),
-                      onClick = () => editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))),
+                      onClick = () => editForm.load(a).andThen(editKeyRef.set(Some(key))),
                       tone = ActionMenu.ItemTone.Primary
                     )
                   )
@@ -541,10 +537,8 @@ object PricingManagerView:
                   ActionMenu.Item(
                     label = state.i18n.t("adm-pri-agr-edit-json"),
                     onClick = () =>
-                      editSession
-                        .load(AgreementDraft.from(a))
-                        .andThen(editSession.json.set(AgreementJson.encode(a)))
-                        .andThen(editSession.mode.set(AgreementEditorView.Mode.Json))
+                      editForm
+                        .loadJson(a)
                         .andThen(editKeyRef.set(Some(key)))
                   )
                 ),
@@ -599,14 +593,11 @@ object PricingManagerView:
               if isEditing then
                 AgreementEditorView.render(
                   state = state,
-                  session = editSession,
-                  catalog = catalog,
-                  customers = customers,
-                  existing = agreements,
+                  form = editForm,
                   original = Some(a),
-                  defaultCustomerId = None,
                   lang = lang,
-                  onDone = () => editKeyRef.set(None)
+                  onSaved = editKeyRef.set(None),
+                  onCancel = editKeyRef.set(None)
                 )
               else
                 div.style(stackSm)(
@@ -615,7 +606,7 @@ object PricingManagerView:
                   if canManage then
                     div(
                       Button(state.i18n.t("adm-pri-agr-edit")).small
-                        .onClick(editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))))
+                        .onClick(editForm.load(a).andThen(editKeyRef.set(Some(key))))
                         .ui
                     )
                   else UI.empty
