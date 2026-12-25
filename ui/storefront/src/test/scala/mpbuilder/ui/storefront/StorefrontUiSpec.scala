@@ -822,7 +822,7 @@ object StorefrontUiSpec extends ZSpec:
           noTok   <- VarRef.make[Option[SessionToken]](None)
           ctrl    <- ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None)
           host = ConfiguratorHost.Calculator(None, (_, _) => ZIO.unit)
-          ui   = ConfiguratorView.render(ctrl, host)
+          ui   = ConfiguratorView.render(ctrl, host, idPrefix = "cfg")
           closed   <- Dom.renderHtml(ui)
           _        <- ctrl.materialPicker.openAt(0)
           _        <- ctrl.materialPicker.query.set("gloss")

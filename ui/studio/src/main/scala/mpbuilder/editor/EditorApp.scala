@@ -1,10 +1,12 @@
 package mpbuilder.editor
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.editor.views.{EditorView, HomeView}
+import mpbuilder.ui.kit.components.Button
+import mpbuilder.ui.kit.components.Icons.Icon
 
 /** Root of the Visual Editor: the home screen ("My designs" / templates) or the editing workspace. */
 object EditorApp:
@@ -24,7 +26,7 @@ object EditorApp:
             role      := "status",
             aria.live := "polite",
             span(child.text <-- ctrl.i18n.t(key)),
-            button(cls := "mp-icon-btn mp-icon-btn-sm", aria.label := "Dismiss", onClick.run(ctrl.dismissToast), "×")
+            Button.icon(Icon.Close, "Dismiss", ctrl.dismissToast).small.ui
           )
       })
     )

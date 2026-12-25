@@ -35,6 +35,7 @@ object CalculatorUiSpec extends ZSpec:
           calcUi  <- CalculatorView.render(
             client = client,
             i18n = appI18n,
+            idPrefix = "calc-test",
             config = CalculatorConfig(initialLanguage = Language.En, initialCurrency = Currency.CZK)
           )
           enHtml  <- Dom.renderHtml(calcUi)

@@ -84,3 +84,9 @@ extension [A](source: Signal[A])
     * by one neither re-render that region nor restart its loads.
     */
   def mapDistinct[B](f: A => B): Signal[B] = source.map(f).distinct
+
+  /** The latest value `pick` accepts. A sub-view of one case (the selected element, one kind of dimensions) reads its
+    * state through this, so it never sees the state of the case that is about to replace it.
+    */
+  def lastOf[B](initial: => B)(pick: A => Option[B]): Signal[B] =
+    source.scanLeft(a => pick(a).getOrElse(initial))((last, a) => pick(a).getOrElse(last)).distinct

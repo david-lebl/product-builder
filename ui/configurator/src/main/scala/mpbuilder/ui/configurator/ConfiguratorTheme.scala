@@ -9,6 +9,8 @@ object ConfiguratorTheme:
     """.mp-skel-btn { border-radius: 12px; }
       |.mp-option-grid { flex-direction: row; flex-wrap: wrap; gap: 10px; align-items: stretch; }
       |.mp-option-card-active { flex-direction: column; background-color: var(--mp-brand-soft); border-width: 2px; border-style: solid; border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); border-radius: 12px; padding: 11px 13px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-finish-toggle { justify-content: space-between; gap: 12px; width: 100%; padding: 0; border-width: 0; background-color: transparent; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+      |.mp-finish-toggle:focus-visible { outline: none; border-radius: 8px; box-shadow: 0 0 0 3px var(--mp-focus-ring); }
       |.mp-combo-weight { padding: 3px 8px; border-radius: 999px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); font-size: 12px; font-weight: 700; color: var(--mp-ink-secondary); white-space: nowrap; }
       |.mp-combo-swatch { width: 30px; height: 30px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); flex-shrink: 0; }
       |.mp-swatch-uncoated { background: linear-gradient(to bottom right, #FAFAF7 0%, #E7E5DE 100%); }

@@ -14,6 +14,7 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus}
 import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue}
+import mpbuilder.ui.kit.form.MountedFields
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
 
@@ -218,8 +219,13 @@ final class ConfiguratorController(
 
   def collapseDock: UIO[Unit] = dockExpanded.set(false)
 
+  /** The number inputs on the page: ordering waits until each holds a valid number, since the draft keeps the last
+    * valid one meanwhile.
+    */
+  val inputs: MountedFields = MountedFields()
+
   /** Runs the host's add-to-cart action with button feedback; a success collapses the dock and briefly shows "Added ✓". */
-  def runAddToCart(action: => UIO[Boolean]): UIO[Unit] =
+  def runAddToCart(action: => UIO[Boolean]): UIO[Unit] = inputs.whenValid {
     cartFeedback.get.flatMap {
       case CartFeedback.Adding => ZIO.unit
       case _                   =>
@@ -229,6 +235,7 @@ final class ConfiguratorController(
           _  <- if ok then onAdded else cartFeedback.set(CartFeedback.Idle)
         yield ()
     }
+  }
 
   private def onAdded: UIO[Unit] =
     for

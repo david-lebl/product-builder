@@ -209,7 +209,7 @@ object EditorUiSpec extends ZSpec:
       yield
         assert(stored.exists(_.project.document == d))
         assert(renders.forall(noMissingKeys))
-        assert(renders.exists(_.contains("ve-textarea")) || renders.exists(_.contains("Month grid")))
+        assert(renders.exists(_.contains("Month grid")) && renders.exists(_.contains("ve-swatch")))
     }
 
     "editor stylesheet covers the workspace and responsive breakpoints" in {

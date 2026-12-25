@@ -3,7 +3,7 @@ package mpbuilder.ui.kit.components
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.form.Field
+import mpbuilder.ui.kit.form.{Field, LinkedField}
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.reactive.*
 import org.scalajs.dom
@@ -80,6 +80,7 @@ final case class TextField private (
       filter.map(_.modifier),
       controlled(value <-- binding.value, onInput.mapToValue.runWith(binding.set)),
       onBlur.run(binding.blur),
+      onKeyDown.filter(_.key == "Enter").run(binding.commit),
       enter.map(program => onKeyDown.filter(_.key == "Enter").preventDefault.run(program())),
       extraMods
     )
@@ -126,6 +127,7 @@ final case class TextField private (
 object TextField:
 
   def apply(field: Field[String, ?]): TextField      = new TextField(Binding.field(field))
+  def linked(link: LinkedField[?]): TextField        = new TextField(Binding.linked(link)).mods(link.follow)
   def of(ref: VarRef[String], id: String): TextField = new TextField(Binding.ref(ref, id))
   def controlled(value: Signal[String], onEdit: String => UIO[Unit], id: String): TextField =
     new TextField(Binding(id, value, onEdit))

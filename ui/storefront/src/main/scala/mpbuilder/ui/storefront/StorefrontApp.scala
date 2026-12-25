@@ -50,7 +50,7 @@ object StorefrontApp:
       onDesignOnline = onDesignOnline
     )
 
-    val builderUI: Node = ConfiguratorView.render(state.configurator, builderHost, showHeader = true)
+    val builderUI: Node = ConfiguratorView.render(state.configurator, builderHost, idPrefix = "cfg")
 
     // "Design in Design Studio" from the product detail page: load the preset into the configurator, then open
     // the editor for its first printable part so the finished design attaches to that configuration.
