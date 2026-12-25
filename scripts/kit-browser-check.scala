@@ -31,6 +31,8 @@ trait Tab:
   /** Composes `steps` and commits `result`, as a dead key or an input method does. False when not supported. */
   def compose(steps: Seq[String], result: String): Boolean
   def sendsFocusEvents: Boolean
+  /** Runs the page `times` slower, as a busy machine does. Does nothing where that is not supported. */
+  def slowDown(times: Int): Unit
 
 /** JSON messages with ids over a WebSocket (Chrome DevTools Protocol and WebDriver BiDi share this shape). */
 final class JsonSocket(url: String):
@@ -66,6 +68,8 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
     val r = ws.call("Runtime.evaluate", ujson.Obj("expression" -> js, "awaitPromise" -> true, "returnByValue" -> true))
     r.obj.get("exceptionDetails").foreach(e => sys.error(ujson.write(e)))
     r("result").obj.getOrElse("value", ujson.Null)
+  def slowDown(times: Int): Unit =
+    val _ = ws.call("Emulation.setCPUThrottlingRate", ujson.Obj("rate" -> times))
   private def key(kind: String, key: String, code: Int, text: String): Unit =
     val _ = ws.call(
       "Input.dispatchKeyEvent",
@@ -122,6 +126,7 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     ujson.read(r("result")("value").str)
   private def perform(source: ujson.Obj): Unit =
     val _ = ws.call("input.performActions", ujson.Obj("context" -> context, "actions" -> ujson.Arr(source)))
+  def slowDown(times: Int): Unit = ()
   private def keys(values: Seq[String]): Unit = perform(
     ujson.Obj(
       "type"    -> "key",
@@ -350,6 +355,24 @@ final class Checks(tab: Tab, base: String):
     check("the page sees the query", "el('search-result').textContent.includes('letak')")
     tab.press("Escape")
     check("Escape clears the search", s"${value("search-md")} === '' && $focused === 'search-md'", value("search-md"))
+
+    // Escape and the clear button must also clear what was typed but not rendered yet.
+    tab.slowDown(12)
+    (1 to 5).foreach { n =>
+      tab.typeText("rychle")
+      tab.press("Escape")
+      tab.typeText("x")
+      stays(s"Escape right after fast typing clears it ($n)", s"${value("search-md")} === 'x'", value("search-md"))
+      check(s"and the page agrees ($n)", "el('search-result').textContent.includes('x') && !el('search-result').textContent.includes('rychle')", "el('search-result').textContent")
+      tab.press("Escape")
+      stays(s"and it can be cleared again ($n)", s"${value("search-md")} === ''", value("search-md"))
+      tab.typeText("a")
+      waitFor("document.querySelector('#search-md ~ button') !== null", "the clear button")
+      tab.eval("""(() => { const e = el('search-md'); e.setRangeText('bc', 1, 1, 'end');
+        e.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('#search-md ~ button').click(); return 1 })()""")
+      stays(s"the clear button clears unrendered text ($n)", s"${value("search-md")} === ''", value("search-md"))
+    }
+    tab.slowDown(1)
 
     page("text-area")
     click("#area-note")
