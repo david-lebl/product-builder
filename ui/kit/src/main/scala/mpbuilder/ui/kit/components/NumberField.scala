@@ -40,11 +40,15 @@ final case class NumberField private (
   /** Runs on Enter. Inside a `form` use its `onSubmit` instead. */
   def onEnter(action: => Unit < Async): NumberField = copy(enterAction = Some(Sync.defer(action)))
 
+  /** [[step]] with the arrow keys only, for places too narrow for the buttons. */
+  def arrowStep(by: BigDecimal, min: BigDecimal | Null = null, max: BigDecimal | Null = null): NumberField =
+    copy(stepping = step(by, min, max).stepping.map(_.copy(buttons = false)))
+
   def ui(using i18n: AppI18n[?]): UI =
     FieldChrome.shell(
       port,
       // The buttons come last, so that a unit stays next to its number.
-      stepping.fold(options)(step => options.copy(trailing = options.trailing :+ stepButtons(step))),
+      stepping.filter(_.buttons).fold(options)(step => options.copy(trailing = options.trailing :+ stepButtons(step))),
       control = FieldChrome.control(port, options) { s =>
         val e = input
           .value(s.value)
@@ -98,7 +102,7 @@ object NumberField:
       case Decimal => InputFilter.Decimal
       case Signed  => InputFilter.Allowed("-0123456789.,")
 
-  final case class Step(by: BigDecimal, min: Option[BigDecimal], max: Option[BigDecimal])
+  final case class Step(by: BigDecimal, min: Option[BigDecimal], max: Option[BigDecimal], buttons: Boolean = true)
 
   def apply(port: FieldPort[String], label: Prop[String]): NumberField =
     NumberField(port, FieldOptions(label), Chars.Decimal, None, None)
