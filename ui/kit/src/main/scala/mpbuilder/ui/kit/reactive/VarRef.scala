@@ -60,15 +60,17 @@ object VarRef:
   /** A [[VarRef]] wherever a [[Signal]] is expected (`hidden <-- ref`, `a.combineLatest(ref)`). */
   given toSignal[A]: Conversion[VarRef[A], StrictSignal[A]] = _.signal
 
-/** The current value of a signal, read inside a ZIO program (a derived signal through a short-lived observer). */
+/** The current value of any signal (a derived one is read through a short-lived observer). */
 extension [A](source: Signal[A])
-  def current: UIO[A] =
-    ZIO.succeed(source match
-      case strict: StrictSignal[A @unchecked] => strict.now()
-      case derived                            =>
-        val owner = new com.raquo.airstream.ownership.ManualOwner
-        try derived.observe(using owner).now()
-        finally owner.killSubscriptions())
+  def current: UIO[A] = ZIO.succeed(source.unsafeCurrent)
+
+  /** [[current]], synchronously (event handlers, code already inside a program). */
+  def unsafeCurrent: A = source match
+    case strict: StrictSignal[A @unchecked] => strict.now()
+    case derived                            =>
+      val owner = new com.raquo.airstream.ownership.ManualOwner
+      try derived.observe(using owner).now()
+      finally owner.killSubscriptions()
 
 /** Signal combinators shared by the UI libraries. */
 extension [A](source: Signal[A])
