@@ -167,7 +167,7 @@ object AdminLoginView:
 
         child <-- state.busy.map({ isBusy =>
           button(
-            cls      := "mp-btn mp-btn-primary mp-btn-lg",
+            cls      := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
             disabled := isBusy,
             onClick.run(submitLogin),
             if isBusy then span(child.text <-- state.i18n.t("adm-login-signing-in"))

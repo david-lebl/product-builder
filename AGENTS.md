@@ -75,6 +75,8 @@ DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run 
 ./mill apps.web.backoffice.fastLinkJS       # Docker: staff backoffice over HTTP (/admin/)
 ./mill apps.web.calculator.fastLinkJS       # Docker: calculator widget over HTTP (/calculator/)
 ./mill apps.web.studio.fastLinkJS           # Both sites: Design Studio (/editor/)
+./mill apps.web.kit-catalog.fastLinkJS      # GitHub Pages + local `frontend`: UI kit component catalog (/kit/), depends only on ui.kit
+./mill apps.web.kit-catalog.test            # Catalog jsdom spec (every section mounts, EN/CS parity, form flow)
 ./mill apps.web.storefront.fullLinkJS       # …same modules with fullLinkJS for production-sized bundles
 ./mill ui.studio.test        # Editor controller/view tests (Scala.js + jsdom)
 ./mill 'modules.design.01-c-core.jvm.test'
@@ -154,6 +156,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
   | `apps.web.backoffice` | Docker `/admin/` | HTTP | `mpbuilder.admin.AdminMain` |
   | `apps.web.calculator` | Docker `/calculator/` | HTTP (`apiBaseUrl` mount option) | `mpbuilder.calculator.CalculatorWidget` (`MPCalculator.mount`) |
   | `apps.web.studio` | both, `/editor/` | IndexedDB, + HTTP sync when given an API (`__API_BASE_URL__` / `?api=`) | `mpbuilder.editor.EditorMain` |
+  | `apps.web.kit-catalog` | GitHub Pages `/kit/`, local `frontend` (`--app kit`); not Docker | none (depends ONLY on `ui.kit`, enforced by `verifyDeps`) | `mpbuilder.kitcatalog.KitCatalogMain` |
 
   Demo-only coupling (storefront ↔ backoffice switching, `refreshCatalog` on admin mutations, `demoOtpCode`, `BrowserBlobStore`, `ProductionPdfDispatcher.loop`) stays in `apps/web/demo`. The studio stays a separate bundle (keeps storefront/demo bundle lean; ES-module splitting disables Closure — see [modules/design/README.md](modules/design/README.md)); the storefront embeds it in an iframe via `EmbedProtocol` (query params in, `postMessage` out).
 
@@ -209,6 +212,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 | HTTP clients | `ui/http-client/src/main/scala/mpbuilder/httpclient/` |
 | Customer notifications | `modules/notifications/`, `platform/mail/src/main/scala/mpbuilder/platform/mail/`, `modules/notifications/README.md`, `docs/features/customer-notifications.md` |
 | Design Studio (editor & PDF pipeline) | `modules/design/01-c-core/`, `modules/design/02-o-db/`, `modules/design/02-o-pdf/`, `platform/pdf/src/main/scala/mpbuilder/platform/pdf/`, `ui/studio/`, `apps/web/studio/`, `modules/design/README.md` |
+| UI kit catalog (add a component section: one file + one line in `Sections`) | `apps/web/kit-catalog/src/main/scala/mpbuilder/kitcatalog/` |
 | Calculator JS export | `apps/web/calculator/…/CalculatorWidget.scala` (HTTP), `apps/web/demo-calculator/…/DemoCalculatorWidget.scala` (showcase) |
 
 ## Documentation Knowledge Base

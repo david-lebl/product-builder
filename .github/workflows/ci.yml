@@ -106,7 +106,7 @@ jobs:
       - name: Test
         run: ./mill __.test
 
-      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio.
+      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio · kit-catalog.
       - name: Link Scala.js bundles
         run: ./mill 'apps.web._.fastLinkJS'
 

@@ -48,6 +48,9 @@ private[theme] object FormCss:
       |.mp-tooltip-bottom { top: calc(100% + 7px); left: 50%; transform: translate(-50%, 0); }
       |.mp-tooltip-left { right: calc(100% + 7px); top: 50%; transform: translate(0, -50%); }
       |.mp-tooltip-right { left: calc(100% + 7px); top: 50%; transform: translate(0, -50%); }
+      |.mp-input-centered { text-align: center; }
+      |.mp-input-growing { field-sizing: content; }
+      |.mp-form { flex-direction: column; gap: 14px; width: 100%; }
       |.mp-form-grid { display: grid; gap: 12px; width: 100%; }
       |.mp-form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       |.mp-form-grid-1 { grid-template-columns: minmax(0, 1fr); }

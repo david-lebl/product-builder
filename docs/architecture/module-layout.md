@@ -125,6 +125,7 @@ Layering rules are enforced automatically by `./mill verifyDeps` (defined at the
 5. **Production web bundle purity:** `apps.web.{storefront,backoffice,calculator,studio}` never depend on `apps.runtime.*` (preventing in-memory services or demo fixtures from entering production JS bundles).
 6. **Demo web bundle purity:** `apps.web.demo*` never depend on `ui.http-client` (keeping HTTP transport and wire codecs out of the static demo bundles).
 7. **Production server purity:** `apps.server.prod` never depends on `apps.runtime.showcase` or `apps.runtime.demo-data`.
+8. **Kit catalog purity:** `apps.web.kit-catalog` depends only on `ui.kit` (the catalog doubles as the compile-time proof that the kit is self-contained).
 
 ## 3. Bounded Context Conventions (`01-c-core` vs `02-*`)
 
@@ -173,5 +174,6 @@ All `ui/*` libraries (except the JS-only `ui/browser` and JVM-only `ui/e2e`) cro
 | `apps.web.backoffice` | Docker `/admin/` | HTTP (`BackofficeFacade` via `ui/http-client`) | `mpbuilder.admin.AdminMain` |
 | `apps.web.calculator` | Docker `/calculator/` | HTTP (`apiBaseUrl` mount option or page origin) | `mpbuilder.calculator.CalculatorWidget` |
 | `apps.web.studio` | Both sites `/editor/` | IndexedDB, + HTTP sync when given an API (`__API_BASE_URL__` / `?api=`) | `mpbuilder.editor.EditorMain` |
+| `apps.web.kit-catalog` | GitHub Pages `/kit/` and local `frontend` only (not in the Docker image) | none: interactive catalog of every `ui.kit` component | `mpbuilder.kitcatalog.KitCatalogMain` |
 
 Demo-only coupling (storefront ↔ backoffice switching, catalog refresh on admin mutations, `demoOtpCode`, `BrowserBlobStore`, `ProductionPdfDispatcher.loop`) stays isolated inside `apps/web/demo`. The Design Studio (`apps/web/studio`) is always linked as its own bundle and embedded by the storefront via an iframe (`EmbedProtocol`).

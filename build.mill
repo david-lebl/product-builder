@@ -371,6 +371,10 @@ def verifyDeps() = Task.Command {
     val ruleKit =
       if k == "ui.kit" then forbid("4: ui.kit is domain-free: no modules.*")(_.startsWith("modules."))
       else Nil
+    val ruleCatalog =
+      if k == "apps.web.kit-catalog" then
+        forbid("8: apps.web.kit-catalog depends only on ui.kit")(d => d != "ui.kit" && d != k)
+      else Nil
     val rule5 =
       if Set("apps.web.storefront", "apps.web.backoffice", "apps.web.calculator", "apps.web.studio")(k) then
         forbid("5: production web bundles never depend on apps.runtime.*")(_.startsWith("apps.runtime."))
@@ -385,7 +389,7 @@ def verifyDeps() = Task.Command {
           d == "apps.runtime.showcase" || d == "apps.runtime.demo-data"
         }
       else Nil
-    rulePlatform ++ rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ rule7
+    rulePlatform ++ rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ ruleCatalog ++ rule5 ++ rule6 ++ rule7
   }
 
   // A module that breaks a rule only through a dependency that already breaks the same rule adds nothing: keep the root cause.

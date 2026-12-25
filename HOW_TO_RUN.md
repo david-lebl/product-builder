@@ -38,6 +38,7 @@ Every web app has one Scala.js bundle per mode (no runtime switch): **demo** bun
 | Staff backoffice | — (`/admin/` redirects to `/#/admin`) | `apps.web.backoffice` | `/admin/` |
 | Price calculator | `apps.web.demo-calculator` | `apps.web.calculator` | `/calculator/` |
 | Design Studio | `apps.web.studio` | `apps.web.studio` | `/editor/` |
+| UI kit catalog | `apps.web.kit-catalog` | — (not in the Docker image) | `/kit/` |
 
 ### Common Examples
 
@@ -61,7 +62,7 @@ Every web app has one Scala.js bundle per mode (no runtime switch): **demo** bun
 
 | Flag | Environment Variable | Default | Description |
 |---|---|---|---|
-| `--app=<target>` | `APP` | `all` | Frontend target(s): `all`, `storefront`, `admin`, `calculator`, `editor` |
+| `--app=<target>` | `APP` | `all` | Frontend target(s): `all`, `storefront`, `admin`, `calculator`, `editor`, `kit` (`frontend` only) |
 | `--port=<port>` | `FRONTEND_PORT` | `3000` | Port for the static frontend HTTP server |
 | `--api-port=<port>` | `API_PORT` | `8080` | Port for the backend API server |
 | `--prod`, `--full` | `LINK_MODE=full` | `fast` | Use Scala.js `fullLinkJS` instead of `fastLinkJS` |

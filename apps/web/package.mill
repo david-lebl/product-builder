@@ -4,7 +4,7 @@ import mill.*
 import build.*
 
 /** Scala.js web bundles (Laminar) — one module = one `main.js` = one (app × mode). `./scripts/dev.scala site` assembles the
-  * GitHub Pages set (`demo`, `demo-calculator`, `studio`), `site-prod` the Docker image set (`storefront`,
+  * GitHub Pages set (`demo`, `demo-calculator`, `studio`, `kit-catalog`), `site-prod` the Docker image set (`storefront`,
   * `backoffice`, `calculator`, `studio`).
   */
 object `package` extends Module {
@@ -60,5 +60,15 @@ object `package` extends Module {
     def baseDir = moduleDir
     def scalaJSUseMainModuleInitializer = true
     def moduleDeps = Seq(ui.studio, ui.`http-client`.js)
+  }
+
+  /** Interactive component catalog of `ui.kit` (`/kit/`): every kit component live, with its state and a snippet.
+    * Depends ONLY on `ui.kit`. GitHub Pages and local `frontend` only, not part of the Docker image.
+    */
+  object `kit-catalog` extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(ui.kit)
+    object test extends UiTests
   }
 }

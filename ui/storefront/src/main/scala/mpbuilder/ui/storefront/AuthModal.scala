@@ -237,7 +237,7 @@ object AuthModal:
                             )
                           ),
                           button(
-                            cls      := "mp-btn mp-btn-primary mp-btn-lg",
+                            cls      := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                             disabled := busy,
                             onClick.run(requestOtp),
                             child.text <-- state.i18n.t("auth-send-otp")
@@ -347,7 +347,7 @@ object AuthModal:
                         )
                       ),
                       button(
-                        cls      := "mp-btn mp-btn-primary mp-btn-lg",
+                        cls      := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                         disabled := busy,
                         onClick.run(loginPassword),
                         child.text <-- state.i18n.t("auth-submit-password")

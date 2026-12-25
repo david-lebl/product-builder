@@ -765,7 +765,7 @@ object CheckoutView:
                       prevOpt match
                         case Some(_) =>
                           button(
-                            cls      := "mp-btn mp-btn-primary mp-btn-lg",
+                            cls      := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                             disabled := submitting,
                             onClick.run(session.submitOrder(state)),
                             child.text <-- (if submitting then state.i18n.t("checkout-placing")
