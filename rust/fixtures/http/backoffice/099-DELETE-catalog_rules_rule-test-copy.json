@@ -1,0 +1,26 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/catalog/rules/rule-test-copy",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "127",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Rule 'rule-test-copy' not found",
+    "error" : {
+      "CatalogFailure" : {
+        "error" : {
+          "RuleNotFound" : {
+            "ruleId" : "rule-test-copy"
+          }
+        }
+      }
+    }
+  }
+}

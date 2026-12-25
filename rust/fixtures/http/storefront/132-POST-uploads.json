@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "guest-flyer-v2.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "250",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_b01a1e2a9a6f4a5a8e8e139ecc88d686",
+    "url" : "/api/v1/storefront/uploads/upl_b01a1e2a9a6f4a5a8e8e139ecc88d686/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:02:14Z"
+  }
+}

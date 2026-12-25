@@ -1,0 +1,11 @@
+[
+{"quoteId":"q-8","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"897.41","taxRate":"21","taxAmount":"188.46","grossAmount":"1085.87"},
+{"quoteId":"q-10","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"3521.00","taxRate":"21","taxAmount":"739.41","grossAmount":"4260.41"},
+{"quoteId":"q-13","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"1583.75","taxRate":"21","taxAmount":"332.59","grossAmount":"1916.34"},
+{"quoteId":"q-16","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"897.41","taxRate":"21","taxAmount":"188.46","grossAmount":"1085.87"},
+{"quoteId":"q-18","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"1445.38","taxRate":"21","taxAmount":"303.53","grossAmount":"1748.91"},
+{"quoteId":"q-26","pricelistId":"pl-czk-sheet","pricelistVersion":"2.0.0-czk-sheet","currency":"CZK","netAmount":"277.50","taxRate":"21","taxAmount":"58.28","grossAmount":"335.78"},
+{"quoteId":"quote-42","pricelistId":"pl-czk-sheet","pricelistVersion":"1","currency":"CZK","netAmount":"1234.50","taxRate":"21","taxAmount":"1234.50","grossAmount":"1234.50"},
+{"quoteId":"quote-42","pricelistId":"pl-czk-sheet","pricelistVersion":"2025.06-r3","currency":"EUR","netAmount":"0","taxRate":"12.00","taxAmount":"0","grossAmount":"0"},
+{"quoteId":"quote-42","pricelistId":"pl-czk-sheet","pricelistVersion":"1","currency":"USD","netAmount":"0.10","taxRate":"21","taxAmount":"0.10","grossAmount":"0.10"}
+]

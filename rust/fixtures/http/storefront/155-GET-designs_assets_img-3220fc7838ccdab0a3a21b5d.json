@@ -1,0 +1,23 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/designs/assets/img-3220fc7838ccdab0a3a21b5d",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "cache-control" : "private, max-age=3600",
+    "content-disposition" : "inline; filename=\"logo.png\"",
+    "content-length" : "69",
+    "content-security-policy" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+    "content-type" : "image/png",
+    "x-content-type-options" : "nosniff"
+  },
+  "responseBody" : null,
+  "responseBodyBytes" : {
+    "length" : 69,
+    "sha256" : "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+    "base64" : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC"
+  }
+}

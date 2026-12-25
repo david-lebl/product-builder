@@ -1,0 +1,7 @@
+[
+{"BankTransfer":{"iban":"Příliš žluťoučký kůň \"úpěl\"","bic":"Příliš žluťoučký kůň \"úpěl\"","accountHolder":"Příliš žluťoučký kůň \"úpěl\"","variableSymbol":"Příliš žluťoučký kůň \"úpěl\""}},
+{"BankTransfer":{"iban":"plain text","accountHolder":"plain text","variableSymbol":"plain text"}},
+{"Card":{}},
+{"OnAccount":{"dueDays":2}},
+{"OnAccount":{}}
+]

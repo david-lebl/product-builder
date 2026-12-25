@@ -1,0 +1,110 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "QuickSingleLine" : {
+        "item" : {
+          "cmd" : {
+            "configurationId" : "cfg-e2e-stk",
+            "categoryId" : "cat-stickers",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-adhesive-stock",
+                "printingMethodId" : "pm-digital",
+                "inkConfiguration" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [
+                  {
+                    "finishId" : "fin-kiss-cut"
+                  }
+                ]
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Circular" : {
+                  "diameter" : "70"
+                }
+              },
+              "quantity" : 250,
+              "versionCount" : 1,
+              "deliveryFormat" : {
+                "KissCutSheets" : {}
+              }
+            }
+          },
+          "currency" : "CZK",
+          "speed" : "Standard",
+          "copies" : 1,
+          "artworkIds" : {
+            "main" : "art-50"
+          }
+        }
+      }
+    },
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "paymentMethod" : "BankTransferQR"
+  },
+  "status" : 409,
+  "responseHeaders" : {
+    "content-length" : "227",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Design 'design-e2e-sticker' still has 1 photo(s) not uploaded to the server",
+    "error" : {
+      "DesignFailure" : {
+        "error" : {
+          "PendingAssetUploads" : {
+            "designId" : "design-e2e-sticker",
+            "assetIds" : [
+              "img-3220fc7838ccdab0a3a21b5d"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

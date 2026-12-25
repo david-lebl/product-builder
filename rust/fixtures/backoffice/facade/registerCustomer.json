@@ -1,0 +1,3 @@
+[
+{"id":"cust-indiv-test","segment":"Individual","status":"Active","tier":"Standard","contact":{"firstName":"Anna","lastName":"Svobodová","email":"anna.indiv@example.cz"},"billingAddress":{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"},"shippingAddresses":[],"paymentTerms":{"PrepaidOnly":{}},"tags":[],"createdAt":"2025-06-15T12:05:01Z","notes":[],"additionalContacts":[],"auditLog":[{"action":"Registered","summary":"Account registered (Individual, initial status Active)","actor":{"System":{}},"occurredAt":"2025-06-15T12:05:01Z"}]}
+]

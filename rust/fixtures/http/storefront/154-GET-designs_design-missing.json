@@ -1,0 +1,26 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/designs/design-missing",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "120",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Design 'design-missing' not found",
+    "error" : {
+      "DesignFailure" : {
+        "error" : {
+          "NotFound" : {
+            "id" : "design-missing"
+          }
+        }
+      }
+    }
+  }
+}

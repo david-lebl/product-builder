@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "DesignAsset",
+    "fileName" : "logo.png",
+    "sizeBytes" : 69
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "250",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_aff9b3c6100541dbba5904bf6b88f0c7",
+    "url" : "/api/v1/storefront/uploads/upl_aff9b3c6100541dbba5904bf6b88f0c7/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:02:28Z"
+  }
+}

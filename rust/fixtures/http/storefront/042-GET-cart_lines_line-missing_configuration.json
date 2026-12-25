@@ -1,0 +1,26 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/cart/lines/line-missing/configuration",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "134",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Line 'line-missing' is not in the cart",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "CartLineNotFound" : {
+            "lineId" : "line-missing"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+[
+{"Grammage":{"weight":200}},
+{"UnitWeight":{"grams":"190"}},
+{"Grammage":{"weight":300}},
+{"Grammage":{"weight":115}},
+{"UnitWeight":{"grams":"350"}},
+{"UnitWeight":{"grams":"140"}},
+{"Thickness":{"thicknessMm":"1.5","densityGsm":350}},
+{"Grammage":{"weight":80}},
+{"Thickness":{"thicknessMm":"90","densityGsm":300}},
+{"Thickness":{"thicknessMm":"210.5"}},
+{"UnitWeight":{"grams":"12.75"}}
+]

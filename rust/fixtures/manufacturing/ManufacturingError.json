@@ -1,0 +1,20 @@
+[
+{"JobNotFound":{"jobId":"job-1"}},
+{"WorkflowNotFound":{"workflowId":"wf-1"}},
+{"StepNotFound":{"stepId":"step-1"}},
+{"StepNotReady":{"stepId":"step-1","actualStatus":"Waiting"}},
+{"StepNotReady":{"stepId":"step-1","actualStatus":"Ready"}},
+{"StepNotInProgress":{"stepId":"step-1","actualStatus":"Waiting"}},
+{"StepNotInProgress":{"stepId":"step-1","actualStatus":"Ready"}},
+{"EmployeeNotCapable":{"employeeId":"emp-1","stationType":"Prepress"}},
+{"EmployeeNotCapable":{"employeeId":"emp-3","stationType":"DigitalPrinter"}},
+{"EmployeeInactive":{"employeeId":"emp-1"}},
+{"EmployeeInactive":{"employeeId":"emp-3"}},
+{"MachineUnavailable":{"machineId":"mach-polar-78","status":"Online"}},
+{"MachineUnavailable":{"machineId":"mach-polar-78","status":"Offline"}},
+{"MachineStationMismatch":{"machineId":"mach-polar-78","expected":"Prepress","actual":"Prepress"}},
+{"MachineStationMismatch":{"machineId":"mach-polar-78","expected":"DigitalPrinter","actual":"DigitalPrinter"}},
+{"SpeedTierUnavailable":{"categoryId":"cat-business-cards","speed":"Express","reason":"Příliš žluťoučký kůň \"úpěl\""}},
+{"SpeedTierUnavailable":{"categoryId":"cat-flyers","speed":"Standard","reason":"plain text"}},
+{"NotReadyForDispatch":{"jobId":"job-1"}}
+]

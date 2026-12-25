@@ -1,0 +1,21 @@
+{
+  "note" : "rate limit: the second upload announcement is refused",
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Real-IP" : "10.0.0.1"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "a.pdf",
+    "sizeBytes" : 42
+  },
+  "status" : 429,
+  "responseHeaders" : {
+    "content-length" : "0",
+    "retry-after" : "600"
+  },
+  "responseBody" : null
+}

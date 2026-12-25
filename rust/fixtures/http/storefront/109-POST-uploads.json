@@ -1,0 +1,32 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Preview",
+    "fileName" : "huge.png",
+    "sizeBytes" : 2097153
+  },
+  "status" : 413,
+  "responseHeaders" : {
+    "content-length" : "156",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "The file is 2097153.bytes, more than the maximum of 2.mib",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "FileTooLarge" : {
+            "size" : 2097153,
+            "max" : 2097152
+          }
+        }
+      }
+    }
+  }
+}

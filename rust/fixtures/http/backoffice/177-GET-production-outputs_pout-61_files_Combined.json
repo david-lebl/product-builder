@@ -1,0 +1,27 @@
+{
+  "note" : "manufacturing PDF download of a role the output lacks",
+  "method" : "GET",
+  "path" : "/api/v1/admin/production-outputs/pout-61/files/Combined",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "162",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Production output 'pout-61' has no combined file",
+    "error" : {
+      "DesignFailure" : {
+        "error" : {
+          "OutputFileNotFound" : {
+            "outputId" : "pout-61",
+            "role" : "Combined"
+          }
+        }
+      }
+    }
+  }
+}

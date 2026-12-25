@@ -1,0 +1,26 @@
+[package]
+name = "mp-platform-blob"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+bytes = { workspace = true }
+base64 = { workspace = true }
+tempfile = { workspace = true }
+reqwest = { workspace = true }
+mp-shared = { workspace = true }
+# GCS service-account JWT signing (RS256); already in the lockfile through rustls.
+ring = "0.17"
+percent-encoding = "2"
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

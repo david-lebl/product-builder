@@ -1,0 +1,16 @@
+[
+{"ChangesRequested":{"notes":"Please re-export at 300 DPI with 3 mm bleed and CMYK color profile."}},
+{"PreflightPassed":{}},
+{"PreflightFailed":{}},
+{"ChangesRequested":{"notes":"Please add 3 mm bleed"}},
+{"OperatorApproved":{"approvedBy":"emp-prepress","approvedAt":"2025-02-19T23:50:00Z"}},
+{"OperatorApproved":{"approvedBy":"emp-1","approvedAt":"2025-06-15T12:03:43Z"}},
+{"Rejected":{"reason":"Wrong file"}},
+{"Uploaded":{}},
+{"ChangesRequested":{"notes":"Příliš žluťoučký kůň"}},
+{"ChangesRequested":{"notes":"Line 1\nLine \"2\""}},
+{"OperatorApproved":{"approvedBy":"emp-1","approvedAt":"2025-06-15T12:00:00Z"}},
+{"OperatorApproved":{"approvedBy":"emp-3","approvedAt":"2025-06-15T12:34:56.789Z"}},
+{"Rejected":{"reason":"Příliš žluťoučký kůň"}},
+{"Rejected":{"reason":"Line 1\nLine \"2\""}}
+]

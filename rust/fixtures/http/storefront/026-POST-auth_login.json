@@ -1,0 +1,28 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/login",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "email" : "jan@printshoppro.cz",
+    "password" : "wrong-password"
+  },
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "103",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Invalid email or password",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "InvalidCredentials" : {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/otp/request",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "identifier" : {
+      "CompanyRegNo" : {
+        "registrationNumber" : "12345601"
+      }
+    },
+    "language" : "En"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "238",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "challengeId" : "otp-ch-1010",
+    "principal" : {
+      "Customer" : {
+        "customerId" : "cust-print-shop-pro",
+        "displayName" : "Print Shop Pro s.r.o.",
+        "email" : "jan@printshoppro.cz"
+      }
+    },
+    "maskedDestination" : "ja***@printshoppro.cz",
+    "expiresAt" : "2025-06-15T12:05:17Z"
+  }
+}

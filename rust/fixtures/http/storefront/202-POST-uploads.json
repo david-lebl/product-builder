@@ -1,0 +1,30 @@
+{
+  "note" : "rate limit: upload budget of 1 per client: first upload announcement passes",
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Real-IP" : "10.0.0.1"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "a.pdf",
+    "sizeBytes" : 42
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "250",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_6d974b662ccd43a8bc4e37c687e72378",
+    "url" : "/api/v1/storefront/uploads/upl_6d974b662ccd43a8bc4e37c687e72378/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:06:27Z"
+  }
+}

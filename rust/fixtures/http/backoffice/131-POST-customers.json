@@ -1,0 +1,43 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "id" : "cust-indiv-test",
+    "segment" : "Individual",
+    "contact" : {
+      "firstName" : "Anna",
+      "lastName" : "Svobodová",
+      "email" : "anna.indiv@example.cz"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "additionalContacts" : [],
+    "shippingAddresses" : []
+  },
+  "status" : 409,
+  "responseHeaders" : {
+    "content-length" : "152",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Customer ID 'cust-indiv-test' is already in use",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "CustomerIdAlreadyExists" : {
+            "id" : "cust-indiv-test"
+          }
+        }
+      }
+    }
+  }
+}

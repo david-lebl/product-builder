@@ -1,0 +1,11 @@
+[
+{"id":"upl_cb35d86db74c453796e0e057794f022f","target":{"ThroughApi":{"partSize":4096}},"size":9015,"expiresAt":"2025-06-16T12:01:13Z"},
+{"id":"upl_977ee14f4a344e7e8abaadcc913a2556","target":{"ThroughApi":{"partSize":4096}},"size":9015,"expiresAt":"2025-06-16T12:01:19Z"},
+{"id":"upl_30d15ade65fb46ac8d32d77a3bce2fcc","target":{"ThroughApi":{"partSize":4096}},"size":9015,"expiresAt":"2025-06-16T12:01:28Z"},
+{"id":"upl_891850011a294f47afe4e9eb1e77cd24","target":{"ThroughApi":{"partSize":4096}},"size":64,"expiresAt":"2025-06-16T12:01:32Z"},
+{"id":"upl_7ef0e6e10bf9462b98f446b5ed317399","target":{"ThroughApi":{"partSize":4096}},"size":64,"expiresAt":"2025-06-16T12:01:35Z"},
+{"id":"upl_bde083acd85d436387dabd60397e7116","target":{"ThroughApi":{"partSize":4096}},"size":38,"expiresAt":"2025-06-16T12:01:42Z"},
+{"id":"upl_0123456789abcdef0123456789abcdef","target":{"ThroughApi":{"partSize":2048}},"size":2048,"expiresAt":"2025-06-15T12:00:00Z"},
+{"id":"upl_0123456789abcdef0123456789abcdef","target":{"ThroughApi":{"partSize":8388608}},"size":8388608,"expiresAt":"2025-06-15T12:34:56.789Z"},
+{"id":"upl_0123456789abcdef0123456789abcdef","target":{"Direct":{"request":{"method":"PUT","url":"Příliš žluťoučký kůň \"úpěl\"","headers":{"Příliš žluťoučký kůň \"úpěl\"":"Příliš žluťoučký kůň \"úpěl\"","plain text":"plain text"},"expiresAt":"2025-06-15T12:00:00Z"}}},"size":2048,"expiresAt":"2025-06-15T12:00:00Z"}
+]

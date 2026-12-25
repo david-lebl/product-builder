@@ -1,0 +1,30 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-57/production-outputs",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "snapshotId" : "dsnap-59",
+    "profileId" : "no-such-profile"
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "148",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Production profile 'no-such-profile' not found",
+    "error" : {
+      "DesignFailure" : {
+        "error" : {
+          "ProfileNotFound" : {
+            "profileId" : "no-such-profile"
+          }
+        }
+      }
+    }
+  }
+}

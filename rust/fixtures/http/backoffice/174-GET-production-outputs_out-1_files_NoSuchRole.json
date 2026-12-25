@@ -1,0 +1,18 @@
+{
+  "note" : "an unknown production file role (plain download route)",
+  "method" : "GET",
+  "path" : "/api/v1/admin/production-outputs/out-1/files/NoSuchRole",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "100",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedPath",
+    "message" : "Malformed path segment 'NoSuchRole': unknown value 'NoSuchRole'"
+  }
+}

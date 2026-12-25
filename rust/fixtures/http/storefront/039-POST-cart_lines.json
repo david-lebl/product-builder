@@ -1,0 +1,239 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/cart/lines",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-flyers-1000",
+      "categoryId" : "cat-flyers",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-coated-glossy-170gsm",
+          "printingMethodId" : "pm-digital",
+          "inkConfiguration" : {
+            "front" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            },
+            "back" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            }
+          },
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "148",
+              "height" : "210"
+            }
+          }
+        },
+        "quantity" : 1000,
+        "versionCount" : 1,
+        "orientation" : "Portrait",
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "currency" : "CZK",
+    "speed" : "Express",
+    "copies" : 2,
+    "artworkIds" : {}
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2290",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "owner" : {
+      "Guest" : {
+        "guestId" : "guest-1025"
+      }
+    },
+    "currency" : "CZK",
+    "lines" : [
+      {
+        "lineId" : "line-9",
+        "product" : {
+          "categoryId" : "cat-flyers",
+          "categoryName" : {
+            "En" : "Flyers",
+            "Cs" : "Letáky"
+          },
+          "catalogVersion" : "2026.1",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-glossy-170gsm",
+              "materialName" : {
+                "En" : "Coated Art Paper Glossy 170gsm",
+                "Cs" : "Křídový papír lesklý 170g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "sheetsUsed" : 63
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "148",
+                  "height" : "210"
+                }
+              }
+            },
+            "orientation" : "Portrait",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 250,
+        "versionCount" : 1,
+        "speed" : "Standard",
+        "price" : {
+          "quoteId" : "q-8",
+          "pricelistId" : "pl-czk-sheet",
+          "pricelistVersion" : "2.0.0-czk-sheet",
+          "currency" : "CZK",
+          "netAmount" : "897.41",
+          "taxRate" : "21",
+          "taxAmount" : "188.46",
+          "grossAmount" : "1085.87"
+        },
+        "artworkIds" : {},
+        "copies" : 1,
+        "weightGrams" : "1320.00",
+        "productionNote" : "Logo front"
+      },
+      {
+        "lineId" : "line-11",
+        "product" : {
+          "categoryId" : "cat-flyers",
+          "categoryName" : {
+            "En" : "Flyers",
+            "Cs" : "Letáky"
+          },
+          "catalogVersion" : "2026.1",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-glossy-170gsm",
+              "materialName" : {
+                "En" : "Coated Art Paper Glossy 170gsm",
+                "Cs" : "Křídový papír lesklý 170g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "sheetsUsed" : 250
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "148",
+                  "height" : "210"
+                }
+              }
+            },
+            "orientation" : "Portrait",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 1000,
+        "versionCount" : 1,
+        "speed" : "Express",
+        "price" : {
+          "quoteId" : "q-10",
+          "pricelistId" : "pl-czk-sheet",
+          "pricelistVersion" : "2.0.0-czk-sheet",
+          "currency" : "CZK",
+          "netAmount" : "3521.00",
+          "taxRate" : "21",
+          "taxAmount" : "739.41",
+          "grossAmount" : "4260.41"
+        },
+        "artworkIds" : {},
+        "copies" : 2,
+        "weightGrams" : "5280.00"
+      }
+    ],
+    "linesNetTotal" : "7939.41",
+    "promoDiscountNet" : "0.00",
+    "netTotal" : "7939.41",
+    "taxTotal" : "1667.28",
+    "grossTotal" : "9606.69",
+    "totalWeightGrams" : "11880.00"
+  }
+}

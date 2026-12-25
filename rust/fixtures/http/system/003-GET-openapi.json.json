@@ -1,0 +1,13 @@
+{
+  "note" : "generated OpenAPI document",
+  "method" : "GET",
+  "path" : "/openapi.json",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "417714",
+    "content-type" : "application/json"
+  },
+  "responseBody" : "<the generated OpenAPI document: see rust/fixtures/http/openapi.json>"
+}

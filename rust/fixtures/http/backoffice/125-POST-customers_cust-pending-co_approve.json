@@ -1,0 +1,28 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/cust-pending-co/approve",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "201",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Cannot transition customer 'cust-pending-co' from Active to Active",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "InvalidStatusTransition" : {
+            "id" : "cust-pending-co",
+            "from" : "Active",
+            "to" : "Active"
+          }
+        }
+      }
+    }
+  }
+}

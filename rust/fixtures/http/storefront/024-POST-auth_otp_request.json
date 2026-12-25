@@ -1,0 +1,33 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/otp/request",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "identifier" : {
+      "Email" : {
+        "email" : "karel@suspendedco.cz"
+      }
+    },
+    "language" : "En"
+  },
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "168",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Account is not active: Customer account is Suspended",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "AccountNotActive" : {
+            "reason" : "Customer account is Suspended"
+          }
+        }
+      }
+    }
+  }
+}

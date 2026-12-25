@@ -1,0 +1,74 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/cart/lines",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-flyers-500",
+      "categoryId" : "cat-flyers",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-coated-glossy-170gsm",
+          "printingMethodId" : "pm-digital",
+          "inkConfiguration" : {
+            "front" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            },
+            "back" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            }
+          },
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "148",
+              "height" : "210"
+            }
+          }
+        },
+        "quantity" : 500,
+        "versionCount" : 1,
+        "orientation" : "Portrait",
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "currency" : "CZK",
+    "speed" : "Standard",
+    "copies" : 1,
+    "artworkIds" : {
+      "main" : "art-34"
+    }
+  },
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "117",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Artwork 'art-34' is not a draft of this session",
+    "error" : {
+      "DraftArtworkNotOwned" : {
+        "artworkId" : "art-34"
+      }
+    }
+  }
+}

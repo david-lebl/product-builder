@@ -1,0 +1,62 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/search",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "status" : "PendingApproval"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "743",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "cust-pending-co",
+      "segment" : "Agency",
+      "status" : "PendingApproval",
+      "tier" : "Standard",
+      "company" : {
+        "legalName" : "Pending Co.",
+        "registrationNumber" : "11009900",
+        "vatId" : "CZ11009900",
+        "contactPerson" : "Jiří Procházka"
+      },
+      "contact" : {
+        "firstName" : "Jiří",
+        "lastName" : "Procházka",
+        "email" : "jiri@pendingco.cz",
+        "phone" : "+420 110 099 888",
+        "roleTitle" : "Primary Contact"
+      },
+      "billingAddress" : {
+        "street" : "Nová 42",
+        "city" : "Liberec",
+        "postalCode" : "46001",
+        "countryCode" : "CZ"
+      },
+      "shippingAddresses" : [],
+      "paymentTerms" : {
+        "PrepaidOnly" : {}
+      },
+      "tags" : [],
+      "createdAt" : "2023-11-14T22:13:20Z",
+      "notes" : [],
+      "additionalContacts" : [],
+      "auditLog" : [
+        {
+          "action" : "Registered",
+          "summary" : "Account created (Standard, PendingApproval)",
+          "actor" : {
+            "System" : {}
+          },
+          "occurredAt" : "2023-11-14T22:13:20Z"
+        }
+      ]
+    }
+  ]
+}

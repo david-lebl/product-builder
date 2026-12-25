@@ -1,0 +1,244 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "QuickSingleLine" : {
+        "item" : {
+          "cmd" : {
+            "configurationId" : "cfg-quick-1",
+            "categoryId" : "cat-business-cards",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-300gsm",
+                "printingMethodId" : "pm-digital",
+                "inkConfiguration" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : []
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "85",
+                    "height" : "55"
+                  }
+                }
+              },
+              "quantity" : 100,
+              "versionCount" : 1,
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "currency" : "CZK",
+          "speed" : "Standard",
+          "copies" : 1,
+          "artworkIds" : {}
+        }
+      }
+    },
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "paymentMethod" : "InvoiceOnAccount",
+    "promoCode" : "ONEUSE"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2100",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "order" : {
+      "id" : "ord-29",
+      "orderNumber" : "ORD-2025-0030",
+      "customer" : {
+        "customerId" : "cust-print-shop-pro",
+        "segment" : "Agency",
+        "fullName" : "Jan Novák",
+        "email" : "jan@printshoppro.cz",
+        "phone" : "+420 123 456 789",
+        "companyName" : "Print Shop Pro s.r.o.",
+        "companyRegNo" : "12345601",
+        "vatId" : "CZ12345601",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "InvoiceOnAccount",
+        "status" : "Authorized"
+      },
+      "status" : {
+        "Confirmed" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-28",
+          "product" : {
+            "categoryId" : "cat-business-cards",
+            "categoryName" : {
+              "En" : "Business Cards",
+              "Cs" : "Vizitky"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-300gsm",
+                "materialName" : {
+                  "En" : "Coated Art Paper Glossy 300gsm",
+                  "Cs" : "Křídový papír lesklý 300g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [],
+                "flatSize" : {
+                  "width" : "85",
+                  "height" : "55"
+                },
+                "finishedSize" : {
+                  "width" : "85",
+                  "height" : "55"
+                },
+                "sheetsUsed" : 5
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "85",
+                    "height" : "55"
+                  }
+                }
+              },
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 100,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-26",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "277.50",
+            "taxRate" : "21",
+            "taxAmount" : "58.28",
+            "grossAmount" : "335.78"
+          },
+          "artworkIds" : {},
+          "copies" : 1,
+          "weightGrams" : "140.00"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "277.50",
+        "shippingNet" : "0",
+        "taxTotal" : "52.45",
+        "grandTotalGross" : "302.20",
+        "currency" : "CZK",
+        "promoDiscountNet" : "27.75"
+      },
+      "placedAt" : "2025-06-15T12:01:03Z",
+      "appliedPromo" : {
+        "codeId" : "dc-single-use",
+        "code" : "ONEUSE",
+        "discountNet" : "27.75",
+        "freeDelivery" : false
+      },
+      "statusHistory" : [
+        {
+          "to" : {
+            "Confirmed" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "customerId" : "cust-print-shop-pro",
+              "name" : "Jan Novák"
+            }
+          },
+          "occurredAt" : "2025-06-15T12:01:03Z"
+        }
+      ],
+      "internalNotes" : []
+    },
+    "paymentInstructions" : {
+      "InvoiceScheduled" : {
+        "dueDays" : 14,
+        "invoiceReference" : "ORD-2025-0030"
+      }
+    }
+  }
+}

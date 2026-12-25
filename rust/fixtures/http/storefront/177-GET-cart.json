@@ -1,0 +1,15 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/cart",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {}
+}

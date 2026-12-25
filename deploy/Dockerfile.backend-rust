@@ -1,0 +1,45 @@
+# PrintCraft Studio — Backend API Runtime Image, Rust port (`rust/`, binary `mp-server prod`)
+#
+# Drop-in alternative to deploy/Dockerfile.backend (same port, environment variables, /data/blobs volume and
+# /readyz health check). Built from source in a multi-stage build — no host prerequisites:
+#
+#   docker build -f deploy/Dockerfile.backend-rust -t printcraft-backend-rust .
+#
+# The Rust server always uses the stub manufacturing PDF renderer (the Chromium/Ghostscript pipeline is not ported),
+# so no PDF tools are installed. Use `CMD ["dev-postgres"]` / `["dev-memory"]` for the demo runtimes.
+FROM rust:1-slim-trixie AS build
+
+WORKDIR /src/rust
+COPY rust/ ./
+RUN cargo build --release --locked -p mp-server \
+    && cp target/release/mp-server /mp-server
+
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app \
+    && mkdir -p /app /data/blobs \
+    && chown -R app:app /app /data
+
+WORKDIR /app
+COPY --from=build --chown=app:app /mp-server /app/mp-server
+
+USER app
+
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    BLOB_DIR=/data/blobs \
+    CORS_ORIGINS=* \
+    RUST_LOG=info
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/readyz" >/dev/null || exit 1
+
+ENTRYPOINT ["/app/mp-server"]
+CMD ["prod"]

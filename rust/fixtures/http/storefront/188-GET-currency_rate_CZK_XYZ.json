@@ -1,0 +1,16 @@
+{
+  "note" : "an unknown enum path segment (currency)",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/currency/rate/CZK/XYZ",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "181",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedPath",
+    "message" : "Malformed path /api/v1/storefront/currency/rate/CZK/XYZ failed to decode using /api/v1/storefront/currency/rate/{from}/{to}: unknown value 'XYZ'"
+  }
+}

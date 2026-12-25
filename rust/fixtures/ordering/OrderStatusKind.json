@@ -1,0 +1,12 @@
+[
+"AwaitingPayment",
+"Confirmed",
+"Placed",
+"Accepted",
+"InProduction",
+"ReadyForDispatch",
+"Dispatched",
+"Completed",
+"OnHold",
+"Cancelled"
+]

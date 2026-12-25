@@ -1,0 +1,7 @@
+[
+{"id":"img-3220fc7838ccdab0a3a21b5d","fileName":"logo.png","mimeType":"image/png","pixelWidth":1000,"pixelHeight":1000,"sizeBytes":69,"sha256":"3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd","storage":{"DeviceOnly":{}}},
+{"id":"img-3220fc7838ccdab0a3a21b5d","fileName":"logo.png","mimeType":"image/png","pixelWidth":1000,"pixelHeight":1000,"sizeBytes":69,"sha256":"3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd","storage":{"Uploaded":{"storageKey":"designs/assets/3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd"}}},
+{"id":"asset-1","fileName":"Příliš žluťoučký kůň \"úpěl\"","mimeType":"Příliš žluťoučký kůň \"úpěl\"","pixelWidth":2,"pixelHeight":2,"sizeBytes":1024,"sha256":"Příliš žluťoučký kůň \"úpěl\"","storage":{"DeviceOnly":{}}},
+{"id":"asset-1","fileName":"plain text","mimeType":"plain text","pixelWidth":1,"pixelHeight":1,"sizeBytes":7,"storage":{"Uploaded":{"storageKey":"Příliš žluťoučký kůň \"úpěl\""}}},
+{"id":"asset-1","fileName":"Příliš žluťoučký kůň \"úpěl\"","mimeType":"Příliš žluťoučký kůň \"úpěl\"","pixelWidth":2,"pixelHeight":2,"sizeBytes":1024,"sha256":"plain text","storage":{"Uploaded":{"storageKey":"plain text"}}}
+]

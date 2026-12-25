@@ -1,0 +1,4 @@
+[
+[{"id":"design-e2e-calendar","name":"Wall calendar","productKind":"Custom","trimWidthMm":210.0,"trimHeightMm":297.0,"pageCount":1,"revision":1,"status":{"Draft":{}},"createdAt":"2025-06-15T12:02:27Z","updatedAt":"2025-06-15T12:02:27Z"},{"id":"design-e2e-sticker","name":"Die-Cut Logo Sticker","productKind":"Sticker","trimWidthMm":80.0,"trimHeightMm":80.0,"pageCount":1,"revision":1,"status":{"Draft":{}},"createdAt":"2025-06-15T12:02:26Z","updatedAt":"2025-06-15T12:02:26Z"}],
+[{"id":"design-e2e-sticker","name":"Die-Cut Logo Sticker","productKind":"Sticker","trimWidthMm":80.0,"trimHeightMm":80.0,"pageCount":1,"revision":2,"status":{"Draft":{}},"createdAt":"2025-06-15T12:02:26Z","updatedAt":"2025-06-15T12:02:33Z"},{"id":"design-e2e-calendar","name":"Wall calendar","productKind":"Custom","trimWidthMm":210.0,"trimHeightMm":297.0,"pageCount":1,"revision":2,"status":{"Draft":{}},"createdAt":"2025-06-15T12:02:27Z","updatedAt":"2025-06-15T12:02:33Z"}]
+]

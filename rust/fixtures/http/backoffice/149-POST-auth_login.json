@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/auth/login",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "email" : "jana@printshop.cz",
+    "password" : "changed123"
+  },
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "148",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Account is not active: Account is disabled",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "AccountNotActive" : {
+            "reason" : "Account is disabled"
+          }
+        }
+      }
+    }
+  }
+}

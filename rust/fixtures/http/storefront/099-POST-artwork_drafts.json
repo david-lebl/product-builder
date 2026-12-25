@@ -1,0 +1,44 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/artwork/drafts",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "componentKey" : "main",
+    "expectedTrimSize" : {
+      "width" : "148",
+      "height" : "210"
+    },
+    "expectedPageCount" : 2,
+    "payload" : {
+      "file" : {
+        "original" : "upl_d1d0e863691a4a4f8d65038fa36d257e"
+      },
+      "resolutionDpi" : 300,
+      "bleedMm" : 3,
+      "colorSpace" : "CMYK",
+      "fontsEmbedded" : true,
+      "hasUnflattenedTransparency" : false
+    }
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "171",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Upload 'upl_d1d0e863691a4a4f8d65038fa36d257e' not found",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "UploadNotFound" : {
+            "id" : "upl_d1d0e863691a4a4f8d65038fa36d257e"
+          }
+        }
+      }
+    }
+  }
+}

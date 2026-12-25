@@ -1,0 +1,6 @@
+[
+{"id":"img-3220fc7838ccdab0a3a21b5d","sha256":"3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd","storageKey":"designs/assets/3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd","fileName":"logo.png","format":"png","pixelWidth":1000,"pixelHeight":1000,"size":69,"createdAt":"2025-06-15T12:02:30Z"},
+{"id":"asset-1","sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","storageKey":"artwork/art-1/r1-flyer.pdf","fileName":"Příliš žluťoučký kůň","format":"pdf","pixelWidth":2,"pixelHeight":2,"size":2048,"createdAt":"2025-06-15T12:00:00Z"},
+{"id":"asset-1","sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","storageKey":"designs/assets/0f343b0931126a20f133d67c2b018a3b5c9e3e0e5f0e1f7e7a0b0b8c3e0a6c41","fileName":"Line 1\nLine \"2\"","format":"tiff","pixelWidth":1,"pixelHeight":1,"size":8388608,"createdAt":"2025-06-15T12:34:56.789Z"},
+{"id":"asset-1","sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","storageKey":"artwork/art-1/r1-flyer.pdf","fileName":"Příliš žluťoučký kůň","format":"png","pixelWidth":2,"pixelHeight":2,"size":2048,"createdAt":"2025-06-15T12:00:00Z"}
+]

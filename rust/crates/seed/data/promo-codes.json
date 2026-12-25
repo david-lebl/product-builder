@@ -1,0 +1,372 @@
+[
+  {
+    "id" : "dc-save5",
+    "code" : "SAVE5",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "5"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-03-09T16:00:00Z"
+  },
+  {
+    "id" : "dc-save10",
+    "code" : "SAVE10",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-06-10T06:13:20Z"
+  },
+  {
+    "id" : "dc-save15",
+    "code" : "SAVE15",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-03-21T05:46:40Z"
+  },
+  {
+    "id" : "dc-save20",
+    "code" : "SAVE20",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "20"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-04-01T19:33:20Z"
+  },
+  {
+    "id" : "dc-save25",
+    "code" : "SAVE25",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "25"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-04-13T09:20:00Z"
+  },
+  {
+    "id" : "dc-save30",
+    "code" : "SAVE30",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "30"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-04-24T23:06:40Z"
+  },
+  {
+    "id" : "dc-save40",
+    "code" : "SAVE40",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "40"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-04-30T18:00:00Z"
+  },
+  {
+    "id" : "dc-save50",
+    "code" : "SAVE50",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "50"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-04T05:20:00Z"
+  },
+  {
+    "id" : "dc-welcome20",
+    "code" : "WELCOME20",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "20"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-29T16:26:40Z"
+  },
+  {
+    "id" : "dc-summer10",
+    "code" : "SUMMER10",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-18T02:40:00Z"
+  },
+  {
+    "id" : "dc-print15",
+    "code" : "PRINT15",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-23T21:33:20Z"
+  },
+  {
+    "id" : "dc-fixed-off-100",
+    "code" : "FLAT100",
+    "benefit" : {
+      "FixedAmountOff" : {
+        "amount" : {
+          "amount" : "100",
+          "currency" : "CZK"
+        }
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "minimumOrderNet" : "500",
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-06-21T20:00:00Z"
+  },
+  {
+    "id" : "dc-free-ship",
+    "code" : "FREESHIP",
+    "benefit" : {
+      "FreeDelivery" : {}
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-07-03T09:46:40Z"
+  },
+  {
+    "id" : "dc-vip-only",
+    "code" : "VIP25",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "25"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : [
+        "cust-print-shop-pro",
+        "cust-mega-corp"
+      ]
+    },
+    "isActive" : true,
+    "createdAt" : "2024-06-27T14:53:20Z"
+  },
+  {
+    "id" : "dc-expired",
+    "code" : "OLDCODE",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "validUntil" : "2023-07-22T04:26:40Z",
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-future",
+    "code" : "UPCOMING",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "validFrom" : "2099-01-01T00:00:00Z",
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-exhausted",
+    "code" : "USED100",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "maxUses" : 100,
+      "currentUses" : 100,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-inactive",
+    "code" : "DISABLED",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "20"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : false,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-cards-only",
+    "code" : "CARDS10",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [
+        "cat-business-cards"
+      ],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-agency-only",
+    "code" : "AGENCY15",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "15"
+      }
+    },
+    "constraints" : {
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [
+        "Agency"
+      ],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  },
+  {
+    "id" : "dc-single-use",
+    "code" : "ONEUSE",
+    "benefit" : {
+      "PercentageOff" : {
+        "percent" : "10"
+      }
+    },
+    "constraints" : {
+      "maxUses" : 1,
+      "currentUses" : 0,
+      "allowedCategories" : [],
+      "allowedSegments" : [],
+      "allowedCustomerIds" : []
+    },
+    "isActive" : true,
+    "createdAt" : "2024-05-06T12:53:20Z"
+  }
+]

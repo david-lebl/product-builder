@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "to-reject.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "245",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_6479e1b9e1d349268f50732f84c1ddb1",
+    "url" : "/api/v1/admin/uploads/upl_6479e1b9e1d349268f50732f84c1ddb1/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:04:06Z"
+  }
+}

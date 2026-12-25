@@ -1,0 +1,22 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/storefront/artwork/drafts/art-34",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "117",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Artwork 'art-34' is not a draft of this session",
+    "error" : {
+      "DraftArtworkNotOwned" : {
+        "artworkId" : "art-34"
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+[
+{"identifier":{"CompanyRegNo":{"registrationNumber":"12345601"}},"language":"En"},
+{"identifier":{"Email":{"email":"marie@graphicdesign.cz"}},"language":"Cs"},
+{"identifier":{"Email":{"email":"jan@printshoppro.cz"}},"language":"En"},
+{"identifier":{"Email":{"email":"anna.nova@example.com"}},"language":"Cs"},
+{"identifier":{"CompanyRegNo":{"registrationNumber":"Příliš žluťoučký kůň"}},"language":"En"}
+]

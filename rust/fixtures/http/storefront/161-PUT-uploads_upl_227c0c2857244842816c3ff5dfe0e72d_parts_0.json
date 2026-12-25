@@ -1,0 +1,28 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_227c0c2857244842816c3ff5dfe0e72d/parts/0",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 69,
+    "sha256" : "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+    "base64" : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "208",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "complete",
+    "uploadId" : "upl_227c0c2857244842816c3ff5dfe0e72d",
+    "fileName" : "sticker-preview.png",
+    "sizeBytes" : 69,
+    "sha256" : "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+    "format" : "png"
+  }
+}

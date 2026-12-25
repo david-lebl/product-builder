@@ -1,0 +1,26 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/orders/ord-does-not-exist",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "136",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Order 'ord-does-not-exist' not found",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "OrderNotFound" : {
+            "orderId" : "ord-does-not-exist"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/artwork/art-seed-0903/reject",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "reason" : "Corrupted PDF"
+  },
+  "status" : 409,
+  "responseHeaders" : {
+    "content-length" : "297",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Artwork 'art-seed-0903' is already finalized in status OperatorApproved(emp-prepress,2025-02-19T23:50:00Z)",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "AlreadyFinalized" : {
+            "id" : "art-seed-0903",
+            "status" : {
+              "OperatorApproved" : {
+                "approvedBy" : "emp-prepress",
+                "approvedAt" : "2025-02-19T23:50:00Z"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

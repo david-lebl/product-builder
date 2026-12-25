@@ -1,0 +1,6 @@
+[
+{"categoryId":"cat-flyers","componentKey":"main","materialId":"mat-coated-glossy-170gsm","printingMethodId":"pm-digital","alreadySelectedFinishIds":[]},
+{"categoryId":"cat-business-cards","componentKey":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-digital","alreadySelectedFinishIds":["fin-matte-lamination","fin-scoring"]},
+{"categoryId":"cat-flyers","componentKey":"cover","materialId":"mat-kraft","alreadySelectedFinishIds":[]},
+{"categoryId":"cat-business-cards","componentKey":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-offset","alreadySelectedFinishIds":["fin-matte-lamination","fin-scoring"]}
+]

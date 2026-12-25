@@ -1,0 +1,25 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/order-link/claim",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Order-Key" : "8371fc366afa44aaae4ce1aacfa936bcb0673599e2ef440da7dd37d5369a8911"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "102",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "This order link is not valid",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "OrderLinkNotFound" : {}
+        }
+      }
+    }
+  }
+}

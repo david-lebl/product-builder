@@ -1,0 +1,34 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/catalog/materials/mat-coated-matte-200gsm",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 409,
+  "responseHeaders" : {
+    "content-length" : "346",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Cannot delete Material 'mat-coated-matte-200gsm': still referenced by cat-brochures, cat-free, cat-calendars, cat-booklets, cat-flyers",
+    "error" : {
+      "CatalogFailure" : {
+        "error" : {
+          "EntityInUse" : {
+            "entityType" : "Material",
+            "entityId" : "mat-coated-matte-200gsm",
+            "usedBy" : [
+              "cat-brochures",
+              "cat-free",
+              "cat-calendars",
+              "cat-booklets",
+              "cat-flyers"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

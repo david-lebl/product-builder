@@ -1,0 +1,37 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/staff",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "employeeId" : "emp-10",
+    "displayName" : "Jana Novotná",
+    "email" : "jana@printshop.cz",
+    "roles" : [
+      "Operator"
+    ],
+    "initialPassword" : "newpass123"
+  },
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "175",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Access denied: requires one of [Admin], but caller has [Manager, Operator]",
+    "error" : {
+      "Forbidden" : {
+        "requiredRoles" : [
+          "Admin"
+        ],
+        "actualRoles" : [
+          "Manager",
+          "Operator"
+        ]
+      }
+    }
+  }
+}

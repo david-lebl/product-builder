@@ -1,0 +1,42 @@
+[package]
+name = "mp-backoffice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_with = { workspace = true }
+rust_decimal = { workspace = true }
+thiserror = { workspace = true }
+rand = { workspace = true }
+mp-shared = { workspace = true }
+mp-api-kernel = { workspace = true }
+mp-catalog = { workspace = true }
+mp-pricing = { workspace = true }
+mp-customers = { workspace = true }
+mp-identity = { workspace = true }
+mp-artwork = { workspace = true }
+mp-ordering = { workspace = true }
+mp-design = { workspace = true }
+axum = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+futures = { workspace = true }
+chrono = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+tower = { workspace = true }
+regex = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+pretty_assertions = { workspace = true }
+mp-manufacturing = { workspace = true }
+async-trait = { workspace = true }
+mp-seed = { workspace = true }

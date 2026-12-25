@@ -12,6 +12,10 @@ The platform is under active development and **has never been deployed to produc
 - **Migrations & formats:** SQL migrations may be edited, squashed or renumbered rather than stacking corrective `V<n>` files (afterwards reset local databases, e.g. `docker compose down -v`; test databases are recreated per run). Likewise `DesignDocument` changes don't need decode migrations for old formats unless one is trivial — the rules below about never editing applied migrations and bumping format versions apply once there is a real deployment.
 - **Still required:** keep everything compiling and all tests green, keep EN & CS translations complete, respect bounded-context boundaries, and update affected docs. Mention notable breaking changes in the PR description / changelog.
 
+## Rust Backend Rewrite (`rust/`)
+
+A wire-compatible Rust port of the whole JVM backend (Cargo workspace, axum + tokio + sqlx; one crate per bounded context, BFF, platform module, wiring and the `mp-server` binary) lives in [`rust/`](rust/README.md) — conventions in [`rust/CONVENTIONS.md`](rust/CONVENTIONS.md). The Scala sources remain the specification (and still power the Scala.js frontend and in-browser demo). Parity is proven by golden fixtures exported from the Scala codecs (`rust/fixtures/`, regenerate with `./mill apps.server.dev.test.runMain mpbuilder.rustfixtures.ExportRustFixtures rust`), replays of recorded Scala HTTP exchanges, and by running `PlatformE2ESpec` against the Rust binary (`RUST_SERVER_BIN=$PWD/rust/target/debug/mp-server ./mill apps.server.dev.test.testOnly mpbuilder.app.dev.PlatformE2ESpec`). The production PDF pipeline is stubbed in Rust.
+
 ## Prerequisites & Stack
 
 - **JDK 25** — **handled automatically**: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads (via Coursier, cached) and runs on Temurin 25 whatever `java`/`JAVA_HOME` the shell has. Just run `./mill …`; don't switch JDKs, `sdk use`, or export `JAVA_HOME` first. Never change it back to `system`.

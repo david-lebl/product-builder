@@ -1,0 +1,32 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "huge.pdf",
+    "sizeBytes" : 52428801
+  },
+  "status" : 413,
+  "responseHeaders" : {
+    "content-length" : "160",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "The file is 52428801.bytes, more than the maximum of 50.mib",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "FileTooLarge" : {
+            "size" : 52428801,
+            "max" : 52428800
+          }
+        }
+      }
+    }
+  }
+}

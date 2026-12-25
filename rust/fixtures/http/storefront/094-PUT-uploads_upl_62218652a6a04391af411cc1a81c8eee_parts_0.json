@@ -1,0 +1,28 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_62218652a6a04391af411cc1a81c8eee/parts/0",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 64,
+    "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c",
+    "base64" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPg=="
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "200",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "complete",
+    "uploadId" : "upl_62218652a6a04391af411cc1a81c8eee",
+    "fileName" : "preview.svg",
+    "sizeBytes" : 64,
+    "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c",
+    "format" : "svg"
+  }
+}

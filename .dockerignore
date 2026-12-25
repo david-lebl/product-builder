@@ -1,5 +1,6 @@
 # Keep Docker build contexts small and clean.
-# Only pre-built runtime artifacts (assembly JAR, out/site-prod, deploy/) are needed by the Dockerfiles.
+# Only pre-built runtime artifacts (assembly JAR, out/site-prod, deploy/) are needed by the Dockerfiles — plus the
+# Rust sources for deploy/Dockerfile.backend-rust (which compiles them; build dirs excluded).
 *
 !deploy/
 !deploy/**
@@ -16,4 +17,7 @@ out/apps/server/prod/*
 !out/apps/server/prod/assembly.dest/
 out/apps/server/prod/assembly.dest/*
 !out/apps/server/prod/assembly.dest/out.jar
+!rust/
+rust/target
+rust/target-*
 deploy/**/.env

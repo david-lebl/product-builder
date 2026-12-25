@@ -1,0 +1,58 @@
+[
+  {
+    "key" : "artwork/art-seed-0901/r1-original.pdf",
+    "contentType" : "application/pdf",
+    "size" : 723,
+    "sha256" : "56ef5ae021098805490a64e8dce7fb0d7af2ae092d60b6772ed0179ee41e98bf",
+    "path" : "artwork-files/artwork/art-seed-0901/r1-original.pdf"
+  },
+  {
+    "key" : "artwork/art-seed-0901/r1-preview.svg",
+    "contentType" : "image/svg+xml",
+    "size" : 2170,
+    "sha256" : "51a1f42540e0f30a5f23f4192feb6a9fb3856f13ccaf9e1bb851d8aa64a0799f",
+    "path" : "artwork-files/artwork/art-seed-0901/r1-preview.svg"
+  },
+  {
+    "key" : "artwork/art-seed-0902/r1-original.pdf",
+    "contentType" : "application/pdf",
+    "size" : 733,
+    "sha256" : "e6d1a60c835abc5870260c60610339d9d6617260e1d450491cc5586a2ccd44ff",
+    "path" : "artwork-files/artwork/art-seed-0902/r1-original.pdf"
+  },
+  {
+    "key" : "artwork/art-seed-0902/r1-preview.svg",
+    "contentType" : "image/svg+xml",
+    "size" : 2188,
+    "sha256" : "98a2188391576ca79fe71be26682fc8d0ee235da91fb5e86bc85bf518f786e88",
+    "path" : "artwork-files/artwork/art-seed-0902/r1-preview.svg"
+  },
+  {
+    "key" : "artwork/art-seed-0903/r1-original.pdf",
+    "contentType" : "application/pdf",
+    "size" : 736,
+    "sha256" : "0e341675fb7d7d0c62e6924fff6e4e191cc9ee7d3b29e5c1f7d4369dc2824b72",
+    "path" : "artwork-files/artwork/art-seed-0903/r1-original.pdf"
+  },
+  {
+    "key" : "artwork/art-seed-0903/r1-preview.svg",
+    "contentType" : "image/svg+xml",
+    "size" : 2192,
+    "sha256" : "d11dfb08d952b0d1169a82efb5be942ad9eb5a8b659bc0c5f6559a7d0e693020",
+    "path" : "artwork-files/artwork/art-seed-0903/r1-preview.svg"
+  },
+  {
+    "key" : "artwork/art-seed-0904/r1-original.pdf",
+    "contentType" : "application/pdf",
+    "size" : 749,
+    "sha256" : "37dab4fb8168f885b406a641c5c61f52a6d8fa391d241a7b0aaaca4cc185f414",
+    "path" : "artwork-files/artwork/art-seed-0904/r1-original.pdf"
+  },
+  {
+    "key" : "artwork/art-seed-0904/r1-preview.svg",
+    "contentType" : "image/svg+xml",
+    "size" : 2195,
+    "sha256" : "394730f61c1d699f5ea9e6785bb662223d137de7f104103027bc918c982b4596",
+    "path" : "artwork-files/artwork/art-seed-0904/r1-preview.svg"
+  }
+]

@@ -1,0 +1,64 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/settings/pickup-locations/shop-plzen",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "892",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "shop-prague",
+      "name" : {
+        "En" : "Prague — Wenceslas Square 1",
+        "Cs" : "Praha — Václavské náměstí 1"
+      },
+      "address" : {
+        "En" : "Wenceslas Square 1, 110 00 Prague 1",
+        "Cs" : "Václavské náměstí 1, 110 00 Praha 1"
+      },
+      "openingHours" : {
+        "En" : "Mon–Fri 08:00–18:00",
+        "Cs" : "Po–Pá 08:00–18:00"
+      },
+      "isActive" : true
+    },
+    {
+      "id" : "shop-brno",
+      "name" : {
+        "En" : "Brno — Freedom Square 5",
+        "Cs" : "Brno — náměstí Svobody 5"
+      },
+      "address" : {
+        "En" : "Freedom Square 5, 602 00 Brno",
+        "Cs" : "náměstí Svobody 5, 602 00 Brno"
+      },
+      "openingHours" : {
+        "En" : "Mon–Fri 08:30–17:00",
+        "Cs" : "Po–Pá 08:30–17:00"
+      },
+      "isActive" : true
+    },
+    {
+      "id" : "shop-ostrava",
+      "name" : {
+        "En" : "Ostrava — Masaryk Square 3",
+        "Cs" : "Ostrava — Masarykovo náměstí 3"
+      },
+      "address" : {
+        "En" : "Masaryk Square 3, 702 00 Ostrava",
+        "Cs" : "Masarykovo náměstí 3, 702 00 Ostrava"
+      },
+      "openingHours" : {
+        "En" : "Mon–Fri 08:30–16:30",
+        "Cs" : "Po–Pá 08:30–16:30"
+      },
+      "isActive" : true
+    }
+  ]
+}
