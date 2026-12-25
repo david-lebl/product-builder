@@ -3,8 +3,13 @@ package mpbuilder.editor.views
 import kyo.*
 import kyo.UI.*
 import mpbuilder.design.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.shared.Language
+import mpbuilder.ui.kit.components.{IconButton, Icons, NumberField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.SignalOps.*
+import mpbuilder.ui.kit.form.{NumberBindings, Rule}
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import scala.math.BigDecimal.RoundingMode
 
 /** Small form controls used by the editor panels (all styled by `EditorTheme.css`). */
 object EditorWidgets:
@@ -20,35 +25,43 @@ object EditorWidgets:
       UI.fragment(children*)
     )
 
-  def field(label: Signal[String], control: UI): UI =
-    label_(label, control)
-
-  private def label_(label: Signal[String], control: UI): UI =
-    UI.label.cssClass("ve-field")(span(label).cssClass("ve-field-label"), control)
-
-  /** Numeric input that commits on change (blur / Enter). */
-  def number(
-      value: Double,
-      onCommit: Double => Unit < Async,
+  /** A number of `owner`, shown with `decimals` places. The up and down arrow keys change it by `step`. */
+  def numberField(
+      numbers: NumberBindings,
+      owner: ElementId,
+      id: String,
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
       step: Double = 0.5,
-      min: Double = -10000,
-      max: Double = 10000,
       decimals: Int = 1
-  ): UI =
-    numberInput
-      .cssClass("mp-input ve-num")
-      .value(fmt(value, decimals))
-      .step(step)
-      .min(min)
-      .max(max)
-      .onChange(raw =>
-        raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
-          case Some(v) => onCommit(v)
-          case None    => Kyo.unit
-      )
+  )(onChange: Double => Unit < Async): NumberField =
+    val shown = value.map(v => BigDecimal(v).setScale(decimals, RoundingMode.HALF_UP))
+    val rule  = Rule.decimal(Some(BigDecimal(min)), Some(BigDecimal(max)))
+    val field = NumberField(numbers(id, shown, rule, owner)(v => onChange(v.toDouble)), label).small
+      .arrowStep(BigDecimal(step), BigDecimal(min), BigDecimal(max))
+    if min < 0 then field.negative else field
 
-  def slider(value: Double, min: Double, max: Double, step: Double, onInput: Double => Unit < Async): UI =
-    rangeInput.cssClass("ve-range").min(min).max(max).step(step).value(value).onChange(onInput)
+  /** A labelled slider; `text` writes its value next to it. */
+  def slider(
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
+      step: Double,
+      text: Option[Double => String] = None
+  )(onInput: Double => Unit < Async): UI =
+    UI.label.cssClass("ve-field")(
+      span(label).cssClass("ve-field-label"),
+      value.render { v =>
+        val range = rangeInput.cssClass("ve-range").min(min).max(max).step(step).value(v).onChange(onInput)
+        text.fold[UI](range)(t => div.cssClass("ve-row ve-row-tight")(range, span(t(v)).cssClass("ve-range-val")))
+      }
+    )
+
+  def closeButton(i18n: AppI18n[Language], onClose: => Unit < Async): IconButton =
+    IconButton(Icon.Close, i18n.locale.map(KitLabels.of(_).close)).small.onClick(onClose)
 
   def iconToggle(icon: Icon, label: String, active: Boolean, onClick: => Unit < Async): UI =
     button
@@ -114,15 +127,6 @@ object EditorWidgets:
         .value(current.map(_.hex).getOrElse("#000000"))
         .onChange(raw => DesignColor.parse(raw).toOption.fold(Kyo.unit: Unit < Async)(onPick))
     )
-
-  def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => Unit < Async)(using CanEqual[A, A]): UI =
-    val indexed = options.zipWithIndex
-    select
-      .cssClass("mp-input ve-select")
-      .value(indexed.find(_._1._1 == current).map(_._2.toString).getOrElse("0"))
-      .onChange(raw => raw.toIntOption.flatMap(i => options.lift(i)).fold(Kyo.unit: Unit < Async)(o => onSelect(o._1)))(
-        indexed.map { case ((a, label), i) => option.value(i.toString).selected(a == current)(label) }*
-      )
 
   /** Live SVG render of a page (thumbnails, template cards, review). */
   def pageArt(svg: String, extraClass: String = ""): UI =

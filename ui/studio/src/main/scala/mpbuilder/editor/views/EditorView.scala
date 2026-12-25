@@ -6,8 +6,9 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.SignalOps.*
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
 object EditorView:
@@ -31,20 +32,19 @@ object EditorView:
 
   private def topBar(ctrl: EditorController): UI =
     header.cssClass("ve-topbar")(
-      button
-        .cssClass("mp-btn mp-btn-ghost mp-btn-sm ve-back")
-        .onClick(if ctrl.host.onClose.isDefined then ctrl.close else ctrl.goHome)(
-          Icons(Icon.ArrowLeft, 16),
-          span(ctrl.i18n.t(if ctrl.host.onClose.isDefined then "ve-back-to-shop" else "ve-my-designs"))
-            .cssClass("ve-hide-sm")
-        ),
-      ctrl.session.render {
-        case None    => (UI.empty: UI)
-        case Some(s) =>
+      Button(ctrl.i18n.t(if ctrl.host.onClose.isDefined then "ve-back-to-shop" else "ve-my-designs")).ghost.small
+        .icon(Icon.ArrowLeft)
+        .iconOnPhone
+        .onClick(if ctrl.host.onClose.isDefined then ctrl.close else ctrl.goHome)
+        .ui,
+      // By name only: a save changes the session too, and must not reset a name that is being typed.
+      ctrl.session.mapDistinct(_.map(_.name)).render {
+        case None       => (UI.empty: UI)
+        case Some(name) =>
           input
             .cssClass("ve-name-input")
             .aria("label", "Design name")
-            .value(s.name)
+            .value(name)
             .onChange(v => ctrl.rename(v))
       },
       saveIndicator(ctrl),
@@ -73,12 +73,10 @@ object EditorView:
       ctrl.showGuides.render { g =>
         iconToggle(Icon.Ruler, "Guides", g, ctrl.showGuides.set(!g))
       },
-      button
-        .cssClass("mp-btn mp-btn-primary ve-done")
-        .onClick(ctrl.openReview)(
-          Icons(Icon.Check, 16),
-          span(ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey else "ve-preview"))
-        )
+      Button(ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey else "ve-preview")).primary
+        .icon(Icon.Check)
+        .onClick(ctrl.openReview)
+        .ui
     )
 
   private def saveIndicator(ctrl: EditorController): UI =
@@ -171,10 +169,7 @@ object EditorView:
               .aria("modal", "true")(
                 div.cssClass("ve-review-head")(
                   h2(ctrl.i18n.t("ve-review-title")).cssClass("ve-review-title"),
-                  button
-                    .cssClass("mp-icon-btn mp-icon-btn-sm")
-                    .aria("label", "Close")
-                    .onClick(ctrl.reviewOpen.set(false))(Icons(Icon.Close, 16))
+                  closeButton(ctrl.i18n, ctrl.reviewOpen.set(false)).ui
                 ),
                 p(ctrl.i18n.t("ve-review-subtitle")).cssClass("ve-hint"),
                 div.cssClass("ve-review-pages")(
@@ -197,23 +192,13 @@ object EditorView:
                 else InspectorView.checksPanel(ctrl, d, lang),
                 p(ctrl.i18n.t("ve-review-colour-note")).cssClass("ve-hint"),
                 div.cssClass("ve-review-actions")(
-                  button
-                    .cssClass("mp-btn mp-btn-secondary")
-                    .data("ve-download-preview", "1")(
-                      Icons(Icon.Download, 15),
-                      span(ctrl.i18n.t("ve-review-download"))
-                    ),
+                  Button(ctrl.i18n.t("ve-review-download")).icon(Icon.Download).data("ve-download-preview", "1").ui,
                   div.cssClass("ve-topbar-spacer"),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary")
-                    .onClick(ctrl.reviewOpen.set(false))(ctrl.i18n.t("ve-review-back")),
+                  Button(ctrl.i18n.t("ve-review-back")).onClick(ctrl.reviewOpen.set(false)).ui,
                   if ctrl.host.onComplete.isDefined then
-                    button
-                      .cssClass("mp-btn mp-btn-primary")
-                      .onClick(ctrl.complete)(
-                        Icons(Icon.Check, 16),
-                        span(ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey))
-                      )
+                    Button(
+                      ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey)
+                    ).primary.icon(Icon.Check).onClick(ctrl.complete).ui
                   else UI.empty
                 )
               )
