@@ -227,6 +227,18 @@ object InputFieldsSpec extends ZSpec:
         assert(page.find("svg").isEmpty)
     }
 
+    "a close button is named in the current language" in {
+      given i18n: AppI18n[String] = KitI18n.make()
+      for
+        clicks <- Ref.make(0)
+        page   <- Dom.mount(Button.close(clicks.update(_ + 1)).ui)
+        en     <- ZIO.succeed(page.get("button").getAttribute("aria-label"))
+        _      <- i18n.setLanguage("cs")
+        _      <- page.click("button")
+        n      <- clicks.get
+      yield assert(en == "Close" && page.get("button").getAttribute("aria-label") == "Zavřít" && n == 1)
+    }
+
     "its tooltip and count follow their signals" in {
       val i18n  = KitI18n.make()
       val count = VarRef(0)

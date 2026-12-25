@@ -13,6 +13,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.{Controls, Icons}
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -261,10 +262,15 @@ private[views] object CustomerCreateForm:
               CompanyLookup.field(
                 state.i18n,
                 refs.companyLookup,
-                t("adm-cust-f-regno"),
+                state.i18n.t("adm-cust-f-regno"),
                 placeholder = "28991125",
                 required = true,
-                error = refs.errors.map(_.get("regNo"))
+                issue = refs.errors.map(
+                  _.get("regNo").map(_ =>
+                    if refs.regNo.now().isBlank then FieldIssue.Required else FieldIssue.App("err-ico")
+                  )
+                ),
+                id = "customer-reg-no"
               ),
               div(
                 cls := "mp-field-row",

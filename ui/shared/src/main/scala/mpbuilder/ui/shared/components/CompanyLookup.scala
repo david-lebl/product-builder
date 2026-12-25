@@ -1,14 +1,14 @@
 package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.customers.*
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.kit.components.*
 import mpbuilder.shared.Language
@@ -87,9 +87,9 @@ object CompanyLookup:
     def over(query: VarRef[String], lookup: Lookup, onFound: RegisteredCompany => UIO[Unit]): Controller =
       new Controller(query, VarRef(Status.Idle), lookup, onFound)
 
-  /** The status line under the field (localised). */
-  def statusLine(i18n: AppI18n[Language], status: Status): Node =
-    def line(icon: Icon, tone: String, text: Signal[String]): Node =
+  /** What the lookup is doing or found, in the current language. */
+  private def statusLine(status: Status)(using i18n: AppI18n[Language]): HtmlElement =
+    def line(icon: Icon, tone: String, text: Signal[String]): HtmlElement =
       div(
         cls := "mp-lookup-status",
         flexDirection.row,
@@ -117,49 +117,43 @@ object CompanyLookup:
           case _: CompanyLookupError.RegistryUnavailable =>
             line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-unavailable"))
 
-  /** The IČO input with its "Load from ARES" button and status line. */
+  /** The IČO input with its "Load from ARES" button and the lookup's status, which gives way to `issue`.
+    *
+    * With the IČO as a form field over the controller's `query`, pass the field's `id`, `visibleIssue` and `touch`.
+    */
   def field(
       i18n: AppI18n[Language],
       ctl: Controller,
-      label: Node,
-      placeholder: String = "27074358",
+      label: Text,
+      placeholder: Text = "27074358",
       required: Boolean = false,
-      error: Signal[Option[String]] = Val(None)
-  ): Node =
+      issue: Signal[Option[FieldIssue]] = Val(None),
+      id: String = "company-lookup",
+      onBlur: UIO[Unit] = ZIO.unit
+  ): HtmlElement =
+    given AppI18n[Language] = i18n
     div(
       cls := "mp-field mp-lookup-field",
-      L.label(
-        labelStyle,
-        span(
-          flexDirection.row,
-          gap := "2px",
-          label,
-          if required then span(cls := "mp-field-required", " *") else emptyNode
-        )
-      ),
       div(
         cls := "mp-lookup-row",
-        L.input(
-          cls := "mp-input",
-          value <-- ctl.query.signal,
-          L.placeholder := placeholder,
-          onInput.mapToValue.runWith(v => ctl.input(v))
-        ),
-        child <-- ctl.status.map({ st =>
-          button(
-            cls      := "mp-btn mp-btn-ghost mp-btn-sm mp-lookup-btn",
-            disabled := (st == Status.Searching),
-            onClick.run(ctl.search),
-            Icons(Icon.Search, 14),
-            span(child.text <-- i18n.t("company-lookup-button"))
-          )
-        })
+        TextField
+          .controlled(ctl.query.signal, ctl.input, id)
+          .label(label)
+          .requiredWhen(required)
+          .placeholder(placeholder)
+          .issue(issue)
+          .mods(L.onBlur.run(onBlur))
+          .ui,
+        Button(i18n.t("company-lookup-button"), ctl.search).ghost.small
+          .icon(Icon.Search)
+          .loading(ctl.status.map(_ == Status.Searching))
+          .mods(cls := "mp-lookup-btn")
+          .ui
       ),
-      child <-- error
-        .combineLatest(ctl.status)
-        .map({
-          case (Some(msg), _) => span(cls := "mp-field-error", msg)
-          case (None, st)     => statusLine(i18n, st)
-        })
+      div(
+        aria.live := "polite",
+        hidden <-- issue.map(_.isDefined),
+        child <-- ctl.status.map(statusLine)
+      )
     )
 end CompanyLookup
