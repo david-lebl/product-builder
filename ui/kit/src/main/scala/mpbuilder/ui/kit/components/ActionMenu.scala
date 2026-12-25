@@ -1,18 +1,16 @@
 package mpbuilder.ui.kit.components
 
-import com.raquo.laminar.api.L.{*, given}
-import zio.*
+import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.reactive.*
+import org.scalajs.dom
+import zio.*
 
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
-
-/** Reusable compact dropdown action menu ("Actions ▾") for collapsing secondary
-  * and destructive actions (Edit, Approve, Suspend, Deactivate, Put On Hold, Cancel, Delete)
-  * into a single neat control on the detail header row.
+/** "Actions ▾": a button opening a menu of secondary and destructive actions. The arrow keys, Home and End move
+  * between the items.
   */
 object ActionMenu:
 
-  enum ItemTone:
+  enum ItemTone derives CanEqual:
     case Default, Primary, Amber, Danger
 
   final case class Item(
@@ -22,13 +20,12 @@ object ActionMenu:
       dividerBefore: Boolean = false
   )
 
-  /** Stateful handle tracking which menu key (if any) is currently open. */
+  /** Which of a view's menus (by key) is open. */
   final class Handle(val openKey: VarRef[Option[String]]):
     def toggle(key: String): UIO[Unit] =
-      openKey.updateAndGet(cur => if cur.contains(key) then None else Some(key)).unit
+      openKey.update(current => if current.contains(key) then None else Some(key))
 
-    def close: UIO[Unit] =
-      openKey.set(None)
+    def close: UIO[Unit] = openKey.set(None)
 
     def render(
         key: String,
@@ -38,47 +35,64 @@ object ActionMenu:
     ): Node =
       if items.isEmpty then emptyNode
       else
-        div(
-          display.contents,
-          child <-- openKey.map({ activeKey =>
-            val isOpen = activeKey.contains(key)
-            div(
-              cls := "mp-action-menu-wrap",
-              if isOpen then div(cls := "mp-action-menu-backdrop", onClick.run(close))
-              else emptyNode,
-              button(
-                cls        := buttonClass,
-                whiteSpace := "nowrap",
-                onClick.run(toggle(key)),
-                buttonLabel,
-                span(
-                  flexDirection.row,
-                  transition := "all 140ms ease-out",
-                  opacity    := 0.75,
-                  Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
-                )
-              ),
-              if isOpen then
-                div(
-                  cls := "mp-action-menu-panel",
-                  items.map { item =>
-                    val toneCls = item.tone match
-                      case ItemTone.Primary => "mp-action-menu-item mp-action-menu-item-primary"
-                      case ItemTone.Amber   => "mp-action-menu-item mp-action-menu-item-amber"
-                      case ItemTone.Danger  => "mp-action-menu-item mp-action-menu-item-danger"
-                      case ItemTone.Default => "mp-action-menu-item"
-                    div(
-                      display.contents,
-                      if item.dividerBefore then div(cls := "mp-action-menu-divider")
-                      else emptyNode,
-                      button(cls := toneCls, onClick.run(close *> item.onClick()), item.label)
-                    )
-                  }
-                )
-              else emptyNode
-            )
-          })
+        val isOpen  = openKey.mapDistinct(_.contains(key))
+        val trigger = button(
+          typ                   := "button",
+          cls                   := buttonClass,
+          whiteSpace            := "nowrap",
+          attr("aria-haspopup") := "menu",
+          attr("aria-expanded") <-- isOpen.map(_.toString),
+          onClick.run(toggle(key)),
+          buttonLabel,
+          span(cls := "mp-action-menu-caret", Icons(Icons.Icon.ChevronDown, 14))
         )
+        div(
+          cls := "mp-action-menu-wrap",
+          trigger,
+          child.maybe <-- isOpen.map(Option.when(_)(panel(items, trigger)))
+        )
+
+    private def panel(items: List[Item], trigger: HtmlElement): HtmlElement =
+      div(
+        cls  := "mp-popup mp-popup-end mp-action-menu-panel",
+        role := "menu",
+        onKeyDown --> moveFocus,
+        items.flatMap { item =>
+          List(
+            Option.when(item.dividerBefore)(div(cls := "mp-action-menu-divider", role := "separator")),
+            Some(
+              button(
+                typ  := "button",
+                role := "menuitem",
+                cls  := "mp-action-menu-item",
+                cls  := (if item.tone == ItemTone.Default then ""
+                        else s"mp-action-menu-item-${item.tone.toString.toLowerCase}"),
+                onClick.run(close *> item.onClick()),
+                item.label
+              )
+            )
+          ).flatten
+        },
+        Overlay.popup(close, trigger.ref)
+      )
+
+    private def moveFocus(ev: dom.KeyboardEvent): Unit =
+      val entries = ev.currentTarget
+        .asInstanceOf[dom.Element]
+        .querySelectorAll("[role='menuitem']")
+        .toList
+        .map(_.asInstanceOf[dom.HTMLElement])
+      val current = entries.indexWhere(_ == dom.document.activeElement)
+      val target  = ev.key match
+        case "ArrowDown" => Some((current + 1) % entries.size)
+        case "ArrowUp"   => Some((current.max(0) - 1 + entries.size) % entries.size)
+        case "Home"      => Some(0)
+        case "End"       => Some(entries.size - 1)
+        case _           => None
+      target.foreach { index =>
+        ev.preventDefault()
+        entries(index).focus()
+      }
 
   object Handle:
     def apply(): Handle = new Handle(VarRef(None))

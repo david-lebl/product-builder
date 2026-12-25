@@ -34,7 +34,7 @@ object OrderDetailView:
     case Items, Artwork, CustomerPayment, NotesHistory
 
   def render(state: BackofficeState, embedded: Boolean = false): HtmlElement =
-    val dialog     = ConfirmDialog.Handle()
+    val dialog     = ConfirmDialog.Handle("order-dialog")
     val actionMenu = ActionMenu.Handle()
     div(
       display.contents,
@@ -42,7 +42,7 @@ object OrderDetailView:
       children <-- state.selectedOrder.signal
         .map(_.toList)
         .split(_.id)((_, _, order) => Workspace(state, order.distinct, embedded, dialog, actionMenu).ui),
-      dialog.render
+      dialog.render(using state.i18n)
     )
 
   private def backButton(state: BackofficeState): Button =

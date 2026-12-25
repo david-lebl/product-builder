@@ -377,8 +377,6 @@ private[views] final class OrderArtwork(
             reasonPlaceholder = Some(if isCs then "Např. nahrajte prosím PDF 300 DPI CMYK se spadávkou 3 mm..."
             else "e.g. Please re-upload at 300 DPI CMYK with 3mm bleed..."),
             reasonRequired = true,
-            reasonErrorText = if isCs then "Popište prosím požadované úpravy."
-            else "Please describe the required fixes.",
             onConfirm = msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
           )
         )
@@ -397,8 +395,6 @@ private[views] final class OrderArtwork(
             reasonPlaceholder = Some(if isCs then "Např. poškozený soubor / nekompatibilní formát..."
             else "e.g. Corrupted file / incompatible format..."),
             reasonRequired = true,
-            reasonErrorText =
-              if isCs then "Zadejte důvod zamítnutí." else "Please enter a rejection reason.",
             onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
           )
         )

@@ -12,7 +12,7 @@ import mpbuilder.shared.Language
 import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -71,7 +71,7 @@ object BackofficeApp:
       networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(emptyNode),
       shellUI,
       state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
-      renderToast(state)
+      ToastStack(state.toast)(using state.i18n)
     )
 
   /** The dismissible banner for what went wrong outside a form. */
@@ -366,12 +366,4 @@ object BackofficeApp:
           )
         )
       )
-    )
-
-  private def renderToast(state: BackofficeState): Node =
-    div(
-      display.contents,
-      child.maybe <-- state.toast.signal
-        .combineLatest(state.i18n.t("adm-dismiss"))
-        .map((message, dismiss) => message.map(Controls.toast(_, state.dismissToast, dismiss)))
     )

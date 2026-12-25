@@ -164,6 +164,7 @@ object KitTheme:
        |}
        |""".stripMargin
 
+  /** Entrances end without a `transform`: one that stays would trap the fixed overlays inside the element. */
   val motionCss: String =
     """@keyframes mp-spin {
       |  100% { transform: rotate(360deg); }
@@ -174,24 +175,28 @@ object KitTheme:
       |}
       |@keyframes mp-rise-in {
       |  0% { opacity: 0; transform: translate(0, 10px); }
-      |  100% { opacity: 1; transform: translate(0, 0); }
+      |  100% { opacity: 1; transform: none; }
       |}
       |@keyframes mp-slide-in-right {
       |  0% { opacity: 0.6; transform: translate(32px, 0); }
-      |  100% { opacity: 1; transform: translate(0, 0); }
+      |  100% { opacity: 1; transform: none; }
+      |}
+      |@keyframes mp-slide-in-left {
+      |  0% { opacity: 0.6; transform: translate(-32px, 0); }
+      |  100% { opacity: 1; transform: none; }
       |}
       |@keyframes mp-slide-up {
       |  0% { opacity: 0.4; transform: translate(0, 48px); }
-      |  100% { opacity: 1; transform: translate(0, 0); }
+      |  100% { opacity: 1; transform: none; }
       |}
       |@keyframes mp-drop-in {
       |  0% { opacity: 0; transform: translate(0, -6px); }
-      |  100% { opacity: 1; transform: translate(0, 0); }
+      |  100% { opacity: 1; transform: none; }
       |}
       |""".stripMargin
 
-  /** The kit components: skeletons, buttons, inputs, cards, pills, modals, toasts, tabs, action menus, combo box, data
-    * table, segmented controls, icon buttons, avatars, responsive visibility helpers and focus rings.
+  /** Skeletons, buttons, plain inputs, cards, pills, tabs, data table, segmented controls, icon buttons, avatars,
+    * responsive visibility helpers and focus rings.
     */
   val componentsCss: String =
     """.mp-skel { display: block; background-color: var(--mp-surface-hover); border-radius: 6px; flex-shrink: 0; max-width: 100%; }
@@ -256,9 +261,6 @@ object KitTheme:
       |.mp-input:focus { border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
       |.mp-field-row { flex-direction: row; flex-wrap: wrap; gap: 12px; width: 100%; }
       |.mp-field { flex-direction: column; gap: 6px; flex-grow: 1; min-width: 0; }
-      |.mp-modal-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 90; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; align-items: center; justify-content: center; padding: 16px; }
-      |.mp-modal { flex-direction: column; width: 520px; max-width: 100%; max-height: 92%; background-color: var(--mp-surface); color: var(--mp-ink); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 20px; padding: 24px; gap: 16px; overflow-y: auto; animation: mp-rise-in 200ms ease-out both; box-shadow: 0 24px 56px -12px var(--mp-shadow-lg); }
-      |.mp-toast { position: fixed; bottom: 20px; right: 20px; z-index: 100; max-width: 420px; padding: 10px 10px 10px 14px; border-radius: 14px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 14px; font-weight: 600; animation: mp-rise-in 220ms ease-out both; box-shadow: 0 12px 32px -6px var(--mp-shadow-lg); }
       |.mp-tabs { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 4px; width: 100%; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border-strong) transparent; }
       |.mp-tabs-sm { gap: 2px; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-tab { flex-direction: row; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 8px 8px 0 0; background-color: transparent; color: var(--mp-ink-secondary); font-size: 13px; font-weight: 600; border-style: none; border-width: 0 0 2px; border-color: transparent; margin: 0 0 -1px; cursor: pointer; transition: all 140ms ease-out; }
@@ -266,18 +268,6 @@ object KitTheme:
       |.mp-tab-sm { padding: 7px 12px; font-size: 12px; gap: 5px; }
       |.mp-tab-active { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); font-weight: 700; border-width: 0 0 2px; border-color: transparent transparent var(--mp-brand) transparent; }
       |.mp-tab-active:hover { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
-      |.mp-action-menu-wrap { position: relative; flex-shrink: 0; }
-      |.mp-action-menu-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 55; background-color: transparent; }
-      |.mp-action-menu-panel { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 200px; margin: 6px 0 0; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 12px; padding: 5px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
-      |.mp-action-menu-item { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; transition: all 110ms ease-out; }
-      |.mp-action-menu-item:hover { background-color: var(--mp-surface-alt); }
-      |.mp-action-menu-item-primary { color: var(--mp-brand-ink); }
-      |.mp-action-menu-item-primary:hover { background-color: var(--mp-brand-soft); }
-      |.mp-action-menu-item-amber { color: var(--mp-amber-ink); }
-      |.mp-action-menu-item-amber:hover { background-color: var(--mp-amber-soft); }
-      |.mp-action-menu-item-danger { color: var(--mp-rose-ink); }
-      |.mp-action-menu-item-danger:hover { background-color: var(--mp-rose-soft); }
-      |.mp-action-menu-divider { width: 100%; height: 1px; background-color: var(--mp-border); margin: 3px 0; }
       |.mp-dt-root { flex-direction: column; width: 100%; gap: 12px; }
       |.mp-dt-header-top { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; width: 100%; }
       |.mp-dt-title-block { flex-direction: column; gap: 2px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
@@ -365,7 +355,6 @@ object KitTheme:
       |.mp-pill-active:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-tab:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-combo-trigger:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
-      |.mp-action-menu-item:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-field-row > .mp-field { flex-grow: 1; flex-basis: 180px; }
       |@media (max-width: 960px) {
       |.mp-hide-md { display: none; }
@@ -380,22 +369,15 @@ object KitTheme:
       |.mp-hide-sm { display: none; }
       |.mp-show-sm { display: inline-flex; }
       |.mp-page-title { font-size: 22px; }
-      |.mp-toast { left: 12px; right: 12px; bottom: 12px; max-width: auto; }
       |.mp-card { padding: 14px; }
-      |.mp-modal { padding: 18px; border-radius: 14px; }
       |.mp-dt-header-top { flex-direction: column; align-items: stretch; gap: 10px; }
       |.mp-dt-controls { flex-wrap: wrap; justify-content: flex-start; width: 100%; }
       |}
       |""".stripMargin
 
-  /** The toast's dismiss button: muted on the dark toast, brightening on hover. */
-  private val toastCss: String =
-    """.mp-toast-close { color: rgba(248, 250, 252, 0.72); }
-      |.mp-toast-close:hover { background-color: rgba(255, 255, 255, 0.12); color: white; }
-      |""".stripMargin
-
   /** Everything the kit renders: reset, tokens, motion and components. */
-  val css: String = baseCss + themeCss + motionCss + "\n" + componentsCss + "\n" + FormCss.css + "\n" + toastCss
+  val css: String =
+    List(baseCss, themeCss, motionCss, componentsCss, FormCss.css, OverlayCss.css, FeedbackCss.css).mkString("\n")
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =

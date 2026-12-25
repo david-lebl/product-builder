@@ -220,8 +220,6 @@ private[views] final class OrderActions(
                   reasonPlaceholder = Some(if isCs then "Např. čekání na opravená tisková data..."
                   else "e.g. Waiting for corrected artwork PDF..."),
                   reasonRequired = true,
-                  reasonErrorText =
-                    if isCs then "Zadejte důvod pozastavení." else "Please enter a hold reason.",
                   onConfirm = reasonOpt => state.putOrderOnHold(ord.id, reasonOpt.getOrElse(""))
                 )
               )
@@ -250,8 +248,6 @@ private[views] final class OrderActions(
                   reasonPlaceholder = Some(if isCs then "Např. storno na žádost zákazníka..."
                   else "e.g. Cancelled at customer request..."),
                   reasonRequired = true,
-                  reasonErrorText =
-                    if isCs then "Zadejte důvod zrušení." else "Please enter a cancellation reason.",
                   onConfirm = reasonOpt => state.cancelOrder(ord.id, reasonOpt.getOrElse(""))
                 )
               )

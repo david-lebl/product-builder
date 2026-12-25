@@ -6,7 +6,7 @@ import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{ToastState, Tone}
 import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
@@ -1192,10 +1192,7 @@ final class EditorController private (
 
   /** Shows a transient message (an i18n key, translated by the view). */
   def toastMessage(key: String): UIO[Unit] =
-    toast.show(key)
-
-  def dismissToast: UIO[Unit] =
-    toast.dismiss
+    toast.show(i18n.t(key), Tone.Warning)
 
 end EditorController
 
