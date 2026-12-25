@@ -1,13 +1,19 @@
 package mpbuilder.ui.kit.components
 
+import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
+import zio.*
 
 /** Arrangement of the fields of a form. */
 object FormLayout:
+
+  /** A `<form>` that runs `onSubmit` on Enter in a field and on a click on its [[Button.submit]]. */
+  def form(onSubmit: => UIO[Unit])(content: Mod[HtmlElement]*): HtmlElement =
+    L.form(cls := "mp-form", noValidate := true, L.onSubmit.preventDefault.run(onSubmit), content)
 
   /** `columns` (1–4) equal columns, a single one on phones. */
   def grid(columns: Int = 2)(content: Mod[HtmlElement]*): HtmlElement =

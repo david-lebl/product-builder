@@ -1828,12 +1828,12 @@ object ConfiguratorView:
         div(
           flexDirection.column,
           gap := "8px",
-          addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, sf.onAddToCart(d, res)),
-          quickOrderButton(ctrl, "mp-btn-lg", 17, sf.onQuickOrder(d, res))
+          addToCartButton(ctrl, feedback, "mp-btn-lg mp-btn-full", compactLabel = false, sf.onAddToCart(d, res)),
+          quickOrderButton(ctrl, "mp-btn-lg mp-btn-full", 17, sf.onQuickOrder(d, res))
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
         button(
-          cls := "mp-btn mp-btn-primary mp-btn-lg",
+          cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
           onClick.run(onRequestEmailOrder(d, res)),
           Icons(Icons.Icon.Mail, 17),
           span(child.text <-- ctrl.i18n.t("cfg-btn-email-order"))

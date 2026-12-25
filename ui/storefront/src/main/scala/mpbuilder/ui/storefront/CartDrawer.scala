@@ -331,7 +331,7 @@ object CartDrawer:
           span(fontWeight := "800", fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cur, lang))
         ),
         button(
-          cls := "mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta",
+          cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full mp-drawer-cta",
           onClick.run(state.startCartCheckout),
           child.text <-- state.i18n.t("cart-checkout-cta")
         )
