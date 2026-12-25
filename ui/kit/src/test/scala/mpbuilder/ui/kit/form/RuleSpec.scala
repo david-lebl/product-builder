@@ -37,7 +37,9 @@ object RuleSpec extends ZSpec:
       assert(quantity("1") == Right(1))
       assert(quantity("100") == Right(100))
       assert(quantity("101") == Left(FieldIssue.OutOfRange(Some(BigDecimal(1)), Some(BigDecimal(100)))))
-      assert(Rule.min(BigDecimal("0.5"))(BigDecimal("0.4")) == Left(FieldIssue.OutOfRange(Some(BigDecimal("0.5")), None)))
+      assert(
+        Rule.min(BigDecimal("0.5"))(BigDecimal("0.4")) == Left(FieldIssue.OutOfRange(Some(BigDecimal("0.5")), None))
+      )
       assert(Rule.max(3)(4) == Left(FieldIssue.OutOfRange(None, Some(BigDecimal(3)))))
     }
 

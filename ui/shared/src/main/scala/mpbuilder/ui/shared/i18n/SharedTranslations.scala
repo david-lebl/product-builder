@@ -36,6 +36,12 @@ object SharedTranslations:
       |brand-name = PrintCraft Studio
       |net-loading = Loading…
       |
+      |# Form issues
+      |err-ico = This is not a valid company number (IČO) — please check the digits
+      |err-dic = Enter the VAT number (DIČ) as CZ followed by 8–10 digits
+      |err-positive = Enter a number greater than zero
+      |err-money-decimals = Enter an amount with at most two decimal places
+      |
       |# Configurator
       |cfg-production-note-placeholder = e.g. which side is the front, colour to match, how to cut or pack…
       |note-production-label = Production instructions
@@ -88,6 +94,12 @@ object SharedTranslations:
     """# Značka & Navigace
       |brand-name = PrintCraft Studio
       |net-loading = Načítání…
+      |
+      |# Chyby formulářů
+      |err-ico = Neplatné IČO — zkontrolujte prosím číslice
+      |err-dic = Zadejte DIČ ve tvaru CZ a 8–10 číslic
+      |err-positive = Zadejte číslo větší než nula
+      |err-money-decimals = Zadejte částku nejvýše na dvě desetinná místa
       |
       |# Konfigurátor
       |cfg-production-note-placeholder = např. která strana je přední, barva ke shodě, jak řezat nebo balit…

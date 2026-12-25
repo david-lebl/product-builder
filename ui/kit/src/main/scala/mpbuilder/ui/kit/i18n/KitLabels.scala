@@ -41,7 +41,13 @@ final case class KitLabels(
     tooShort: Int => String,
     tooLong: Int => String,
     outOfRange: (Option[BigDecimal], Option[BigDecimal]) => String,
-    invalidFormat: String
+    invalidFormat: String,
+    help: String,
+    showPassword: String,
+    hidePassword: String,
+    increase: String,
+    decrease: String,
+    choose: String
 ):
   /** The text of a built-in issue; the host's own issues are translated by its bundles (see `FieldIssue.text`). */
   def issue(issue: FieldIssue): String = issue match
@@ -100,7 +106,13 @@ object KitLabels:
       case (None, Some(max))      => s"Enter ${plain(max)} or less"
       case (None, None)           => "The value is out of range"
     },
-    invalidFormat = "The format is not valid"
+    invalidFormat = "The format is not valid",
+    help = "Help",
+    showPassword = "Show password",
+    hidePassword = "Hide password",
+    increase = "Increase",
+    decrease = "Decrease",
+    choose = "Choose…"
   )
 
   val cs: KitLabels = KitLabels(
@@ -140,7 +152,13 @@ object KitLabels:
       case (None, Some(max))      => s"Zadejte ${czech(max)} nebo méně"
       case (None, None)           => "Hodnota je mimo povolený rozsah"
     },
-    invalidFormat = "Neplatný formát"
+    invalidFormat = "Neplatný formát",
+    help = "Nápověda",
+    showPassword = "Zobrazit heslo",
+    hidePassword = "Skrýt heslo",
+    increase = "Zvýšit",
+    decrease = "Snížit",
+    choose = "Vyberte…"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

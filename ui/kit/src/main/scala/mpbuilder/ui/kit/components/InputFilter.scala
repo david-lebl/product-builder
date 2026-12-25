@@ -14,6 +14,13 @@ enum InputFilter derives CanEqual:
   /** Digits plus at most one `.` or `,` decimal separator. */
   case Decimal
 
+  /** [[Digits]] / [[Decimal]] with an optional leading minus. */
+  case SignedDigits
+  case SignedDecimal
+
+  /** Digits, spaces and `+ - . ( )`. */
+  case Phone
+
   /** An explicit set of characters. */
   case Allowed(chars: String)
 
@@ -21,13 +28,18 @@ enum InputFilter derives CanEqual:
   def accepts(next: String): Boolean = this match
     case Digits  => next.forall(_.isDigit)
     case Decimal => next.forall(c => c.isDigit || c == '.' || c == ',') && next.count(c => c == '.' || c == ',') <= 1
+    case SignedDigits   => Digits.accepts(next.stripPrefix("-"))
+    case SignedDecimal  => Decimal.accepts(next.stripPrefix("-"))
+    case Phone          => next.forall(c => c.isDigit || " +-.()".contains(c))
     case Allowed(chars) => next.forall(chars.contains(_))
 
   /** The `inputmode` hint for on-screen keyboards. */
   def inputMode: String = this match
-    case Digits     => "numeric"
-    case Decimal    => "decimal"
-    case Allowed(_) => "text"
+    case Digits  => "numeric"
+    case Decimal => "decimal"
+    case Phone   => "tel"
+    // The numeric keypads of iOS have no minus key.
+    case SignedDigits | SignedDecimal | Allowed(_) => "text"
 
   /** The modifier enforcing this filter on an `<input>` (and asking touch devices for the matching keypad). */
   def modifier: Mod[Input] = Seq(

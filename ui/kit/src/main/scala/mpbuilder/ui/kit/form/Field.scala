@@ -27,9 +27,9 @@ final class Field[Raw, A] private (
     rule: Signal[Rule[Raw, A]],
     val mode: ValidateMode
 ):
-  private val baseline: VarRef[Raw]        = VarRef(raw.now())
-  private val touched: VarRef[Boolean]     = VarRef(false)
-  private val submitted: VarRef[Boolean]   = VarRef(false)
+  private val baseline: VarRef[Raw]                       = VarRef(raw.now())
+  private val touched: VarRef[Boolean]                    = VarRef(false)
+  private val submitted: VarRef[Boolean]                  = VarRef(false)
   private val rejected: VarRef[Option[(Raw, FieldIssue)]] = VarRef(None)
 
   /** The raw input parsed by the rule. */
@@ -53,7 +53,8 @@ final class Field[Raw, A] private (
     )
     parsed
       .combineWithFn(due, rejected.signal, raw.signal)((result, show, server, current) =>
-        server.collect { case (input, issue) if input == current => issue }
+        server
+          .collect { case (input, issue) if input == current => issue }
           .orElse(if show then result.left.toOption else None)
       )
       .distinct

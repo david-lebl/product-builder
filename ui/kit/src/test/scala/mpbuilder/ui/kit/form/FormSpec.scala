@@ -141,7 +141,8 @@ object FormSpec extends ZSpec:
       val b        = Field("b", "0", Rule.int)
       val form     = Form(a, b)
       val mismatch = FieldIssue.App("err-order")
-      def submit   = form.submit(for x <- a.result; y <- b.result; r <- Either.cond(x <= y, (x, y), mismatch) yield r)(_ => ZIO.unit)
+      def submit   =
+        form.submit(for x <- a.result; y <- b.result; r <- Either.cond(x <= y, (x, y), mismatch) yield r)(_ => ZIO.unit)
       for
         _ <- submit
         failed = form.issue.unsafeCurrent

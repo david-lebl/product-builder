@@ -457,13 +457,11 @@ All subsequent waves follow the same conventions: `(using AppI18n[?])`, fluent i
 
 ---
 
-## 6. Open Decisions to Confirm Before Starting Wave 1
+## 6. Decisions
 
-1. **Terminal builder method (`.ui` vs `.render` vs implicit conversion)**:
-   - *Recommendation*: explicit `.ui` (returns `HtmlElement`), short and unambiguous in Laminar element trees, avoiding extra implicit conversions alongside `VarRef.toSignal`.
-2. **Error type in `Rule[-Raw, +A]` (`Either[FieldIssue, A]` vs `zio.prelude.Validation[FieldIssue, A]`)**:
-   - *Recommendation*: `Either[FieldIssue, A]` for single-field `Rule` (fail-fast per field: a single input only displays one primary error at a time), and `Validation[FieldIssue, Cmd]` (or applicative combination over fields) inside `Form.submit` so all fields reveal their errors simultaneously.
-3. **`/kit/` catalog deployment**:
-   - *Recommendation*: include `apps.web.kit-catalog` in `Site.Demo` (GitHub Pages at `/kit/`) and local `./scripts/dev.scala frontend`, and exclude it from `Site.Prod` (the Docker production image).
-4. **Coarse-view refactor scope in Wave 1**:
-   - *Recommendation*: refactor `AuthModal`, `CheckoutView`, and `StaffSettingsView` in Wave 1 (PRs 3–4) alongside their form migrations, keeping `FocusKeeper` installed until Wave 4 confirms zero remaining coarse-rendered inputs across `ui/configurator`, `ui/backoffice`, and `ui/studio`.
+1. **Terminal builder method:** explicit `.ui`, returning an `HtmlElement`.
+2. **Rule result:** `Either[FieldIssue, A]`. A field shows one issue at a time; `Form.submit` reveals every field's issue before it builds the command, so nothing needs an accumulating `Validation`.
+3. **`/kit/` deployment:** part of the GitHub Pages site and the local dev server, not of the Docker production image.
+4. **Coarse views:** `AuthModal`, `CheckoutView` and `StaffSettingsView` are split together with their form migration; `FocusKeeper` goes once no input is rendered inside a coarse `child <--`.
+
+The sketches in section 3 show intent. The authoritative API is the code in `ui/kit/src/main/scala/mpbuilder/ui/kit/{form,components}`.

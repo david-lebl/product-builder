@@ -21,7 +21,7 @@ import zio.*
   */
 final class Form private (fields: () => Seq[Field[?, ?]]):
 
-  private val running: VarRef[Boolean]            = VarRef(false)
+  private val running: VarRef[Boolean]             = VarRef(false)
   private val rejected: VarRef[Option[FieldIssue]] = VarRef(None)
 
   /** A submitted command is running (`Button.loading(form.busy)`). */
@@ -35,16 +35,18 @@ final class Form private (fields: () => Seq[Field[?, ?]]):
     * field is valid (a cross-field rule) becomes the form's [[issue]]. Ignored while a command is running.
     */
   def submit[Cmd](command: => Either[FieldIssue, Cmd])(run: Cmd => UIO[Unit]): UIO[Unit] =
-    ZIO.unlessZIO(running.getAndSet(true))(
-      (rejected.set(None) *> validate.flatMap {
-        case false => ZIO.unit
-        case true  =>
-          ZIO.succeed(command).flatMap {
-            case Right(cmd)  => run(cmd)
-            case Left(issue) => reject(issue)
-          }
-      }).ensuring(running.set(false))
-    ).unit
+    ZIO
+      .unlessZIO(running.getAndSet(true))(
+        (rejected.set(None) *> validate.flatMap {
+          case false => ZIO.unit
+          case true  =>
+            ZIO.succeed(command).flatMap {
+              case Right(cmd)  => run(cmd)
+              case Left(issue) => reject(issue)
+            }
+        }).ensuring(running.set(false))
+      )
+      .unit
 
   /** Reveals the issues of all fields and focuses the first invalid one; whether all are valid. */
   def validate: UIO[Boolean] =
