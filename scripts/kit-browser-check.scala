@@ -1,0 +1,447 @@
+#!/usr/bin/env -S scala-cli shebang
+//> using scala 3.9.0
+//> using jvm temurin:25.0.1
+//> using dep com.lihaoyi::os-lib:0.11.10
+//> using dep com.lihaoyi::ujson:4.4.3
+//> using javaOpt --sun-misc-unsafe-memory-access=allow
+
+import com.sun.net.httpserver.{HttpExchange, HttpServer}
+import java.net.{InetSocketAddress, URI}
+import java.net.http.{HttpClient, HttpRequest, HttpResponse, WebSocket}
+import java.util.concurrent.{CompletableFuture, CompletionStage, ConcurrentHashMap, TimeUnit}
+import java.util.concurrent.atomic.AtomicInteger
+
+// -----------------------------------------------------------------------------
+// Checks the kit's fields and forms in a real browser: what JVM tests cannot see (focus, caret, undo, false `blur`,
+// default button, text composition, computed styles). See docs/architecture/ui-component-catalog.md, section 3.
+//
+//   ./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala [chrome|firefox]
+//
+// The browser is found in the usual places, or through CHROME_BIN / FIREFOX_BIN.
+// -----------------------------------------------------------------------------
+
+/** One browser tab, driven with real key and mouse input. */
+trait Tab:
+  def open(url: String): Unit
+  /** The value of a JavaScript expression (awaited when it is a promise). */
+  def eval(js: String): ujson.Value
+  def typeText(text: String): Unit
+  def press(key: String): Unit
+  def clickAt(x: Double, y: Double): Unit
+  /** Composes `steps` and commits `result`, as a dead key or an input method does. False when not supported. */
+  def compose(steps: Seq[String], result: String): Boolean
+  def sendsFocusEvents: Boolean
+
+/** JSON messages with ids over a WebSocket (Chrome DevTools Protocol and WebDriver BiDi share this shape). */
+final class JsonSocket(url: String):
+  private val ids     = AtomicInteger(0)
+  private val waiting = ConcurrentHashMap[Int, CompletableFuture[ujson.Value]]()
+  private val socket  = HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(URI.create(url), new WebSocket.Listener:
+    private val buffer = StringBuilder()
+    override def onText(ws: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] =
+      buffer.append(data)
+      if last then
+        val msg = ujson.read(buffer.toString)
+        buffer.clear()
+        msg.obj.get("id").filterNot(_.isNull).foreach { id =>
+          Option(waiting.remove(id.num.toInt)).foreach(_.complete(msg))
+        }
+      ws.request(1)
+      null
+  ).get(10, TimeUnit.SECONDS)
+
+  def call(method: String, params: ujson.Obj = ujson.Obj()): ujson.Value =
+    val id     = ids.incrementAndGet()
+    val answer = CompletableFuture[ujson.Value]()
+    waiting.put(id, answer)
+    socket.sendText(ujson.write(ujson.Obj("id" -> id, "method" -> method, "params" -> params)), true).get()
+    val msg = answer.get(30, TimeUnit.SECONDS)
+    msg.obj.get("error").foreach(e => sys.error(s"$method: ${ujson.write(msg)}"))
+    msg("result")
+
+final class ChromeTab(ws: JsonSocket) extends Tab:
+  ws.call("Page.enable")
+  def open(url: String): Unit = { val _ = ws.call("Page.navigate", ujson.Obj("url" -> url)) }
+  def eval(js: String): ujson.Value =
+    val r = ws.call("Runtime.evaluate", ujson.Obj("expression" -> js, "awaitPromise" -> true, "returnByValue" -> true))
+    r.obj.get("exceptionDetails").foreach(e => sys.error(ujson.write(e)))
+    r("result").obj.getOrElse("value", ujson.Null)
+  private def key(kind: String, key: String, code: Int, text: String): Unit =
+    val _ = ws.call(
+      "Input.dispatchKeyEvent",
+      ujson.Obj("type" -> kind, "key" -> key, "windowsVirtualKeyCode" -> code, "text" -> text)
+    )
+  def typeText(text: String): Unit = text.foreach { c =>
+    key("keyDown", c.toString, 0, c.toString)
+    key("keyUp", c.toString, 0, "")
+  }
+  def press(name: String): Unit =
+    val (code, text) = name match
+      case "Enter"     => (13, "\r")
+      case "Tab"       => (9, "")
+      case "Escape"    => (27, "")
+      case "ArrowUp"   => (38, "")
+      case "ArrowDown" => (40, "")
+      case " "         => (32, " ")
+    key(if text.isEmpty then "rawKeyDown" else "keyDown", name, code, text)
+    key("keyUp", name, code, "")
+  def clickAt(x: Double, y: Double): Unit = List("mousePressed", "mouseReleased").foreach { kind =>
+    ws.call(
+      "Input.dispatchMouseEvent",
+      ujson.Obj("type" -> kind, "x" -> x, "y" -> y, "button" -> "left", "clickCount" -> 1)
+    )
+  }
+  def sendsFocusEvents: Boolean = true
+  def compose(steps: Seq[String], result: String): Boolean =
+    steps.foreach(s =>
+      ws.call(
+        "Input.imeSetComposition",
+        ujson.Obj("text" -> s, "selectionStart" -> s.length, "selectionEnd" -> s.length)
+      )
+    )
+    ws.call("Input.insertText", ujson.Obj("text" -> result))
+    true
+
+final class FirefoxTab(ws: JsonSocket) extends Tab:
+  ws.call("session.new", ujson.Obj("capabilities" -> ujson.Obj()))
+  private val context = ws.call("browsingContext.getTree")("contexts")(0)("context").str
+  def open(url: String): Unit =
+    ws.call("browsingContext.navigate", ujson.Obj("context" -> context, "url" -> url, "wait" -> "complete"))
+    val _ = ws.call("browsingContext.activate", ujson.Obj("context" -> context))
+  def eval(js: String): ujson.Value =
+    // BiDi has its own value format; a JSON string is the shortest way around it.
+    val r = ws.call(
+      "script.evaluate",
+      ujson.Obj(
+        "expression"   -> s"Promise.resolve($js).then(v => JSON.stringify(v === undefined ? null : v))",
+        "target"       -> ujson.Obj("context" -> context),
+        "awaitPromise" -> true
+      )
+    )
+    if r("type").str == "exception" then sys.error(ujson.write(r("exceptionDetails")))
+    ujson.read(r("result")("value").str)
+  private def perform(source: ujson.Obj): Unit =
+    val _ = ws.call("input.performActions", ujson.Obj("context" -> context, "actions" -> ujson.Arr(source)))
+  private def keys(values: Seq[String]): Unit = perform(
+    ujson.Obj(
+      "type"    -> "key",
+      "id"      -> "keyboard",
+      "actions" -> values.flatMap(v =>
+        List(ujson.Obj("type" -> "keyDown", "value" -> v), ujson.Obj("type" -> "keyUp", "value" -> v))
+      )
+    )
+  )
+  def typeText(text: String): Unit = keys(text.map(_.toString))
+  def press(name: String): Unit    = keys(Seq(name match
+    case "Enter"     => "\uE007"
+    case "Tab"       => "\uE004"
+    case "Escape"    => "\uE00C"
+    case "ArrowUp"   => "\uE013"
+    case "ArrowDown" => "\uE015"
+    case other       => other
+  ))
+  def clickAt(x: Double, y: Double): Unit = perform(
+    ujson.Obj(
+      "type"    -> "pointer",
+      "id"      -> "mouse",
+      "actions" -> ujson.Arr(
+        ujson.Obj("type" -> "pointerMove", "x" -> x.toInt, "y" -> y.toInt),
+        ujson.Obj("type" -> "pointerDown", "button" -> 0),
+        ujson.Obj("type" -> "pointerUp", "button"   -> 0)
+      )
+    )
+  )
+  def compose(steps: Seq[String], result: String): Boolean = false
+  def sendsFocusEvents: Boolean = eval("document.hasFocus()").bool
+
+/** The checks. Each works on ids of the catalog pages. */
+final class Checks(tab: Tab, base: String):
+  private var failures = List.empty[String]
+  private var passed   = 0
+
+  def result: List[String] = failures.reverse
+  def count: Int           = passed
+
+  private def quote(s: String) = ujson.write(ujson.Str(s))
+
+  private def page(id: String): Unit =
+    // A query string makes every visit a full load, so each group starts from fresh state in English.
+    tab.open(s"$base/?${System.nanoTime}#/$id")
+    waitFor(s"""document.querySelector('[data-page="$id"]') !== null""", s"page $id")
+    tab.eval("""(() => {
+      window.el = id => document.getElementById(id);
+      window.blurs = []; document.addEventListener('focusout', e => window.blurs.push(e.target.id));
+      return 1 })()""")
+
+  private def waitFor(js: String, what: String): Unit =
+    val deadline = System.nanoTime + 15_000_000_000L
+    var ok       = false
+    while !ok && System.nanoTime < deadline do
+      ok = try tab.eval(js) == ujson.True
+      catch case _: RuntimeException => false // the page is still loading
+      if !ok then Thread.sleep(50)
+    if !ok then sys.error(s"timed out waiting for $what")
+
+  /** Passes as soon as `js` is true; fails with `actual` when that does not happen within 2 seconds. */
+  private def check(name: String, js: String, actual: String = "null"): Unit =
+    val deadline = System.nanoTime + 2_000_000_000L
+    var ok       = tab.eval(js) == ujson.True
+    while !ok && System.nanoTime < deadline do
+      Thread.sleep(40)
+      ok = tab.eval(js) == ujson.True
+    if ok then { passed += 1; println(s"  ok    $name") }
+    else
+      val seen = ujson.write(tab.eval(actual))
+      failures ::= name
+      println(s"  FAIL  $name\n        $js\n        got $seen")
+
+  /** For what depends on focus and blur events: headless Firefox on macOS sends none, its page is never in front. */
+  private def checkFocus(name: String, js: String): Unit =
+    if tab.sendsFocusEvents then check(name, js)
+    else println(s"  skip  $name (this browser window gets no focus events)")
+
+  /** Passes when `js` is still true after a pause: for things that must NOT happen. */
+  private def stays(name: String, js: String, actual: String = "null"): Unit =
+    Thread.sleep(300)
+    check(name, js, actual)
+
+  private def click(selector: String): Unit =
+    tab.eval(s"document.querySelector(${quote(selector)}).scrollIntoView({block: 'center', behavior: 'instant'})")
+    // A render or a scroll may still move it: click only where it stays put.
+    waitFor(
+      s"""(async () => { const at = () => { const e = document.querySelector(${quote(selector)});
+        if (!e) return null; const r = e.getBoundingClientRect(); const p = [r.x + r.width / 2, r.y + r.height / 2];
+        const hit = document.elementFromPoint(...p); return hit && e.contains(hit) ? p : null };
+        const first = at(); await new Promise(r => setTimeout(r, 60)); const then = at();
+        window.spot = then; return !!first && !!then && String(first) === String(then) })()""",
+      s"$selector to be clickable"
+    )
+    val spot = tab.eval("window.spot")
+    tab.clickAt(spot(0).num, spot(1).num)
+
+  private def value(id: String): String         = s"el('$id').value"
+  private def invalid(id: String): String       = s"el('$id').getAttribute('aria-invalid')"
+  private def focused: String                   = "document.activeElement.id"
+  private def boxBorder(id: String): String     = s"getComputedStyle(el('$id').closest('.mp-input-box')).borderTopColor"
+  private def token(name: String): String       =
+    s"""(() => { const s = document.createElement('i'); s.style.color = 'var(--mp-$name)'; document.body.append(s);
+       const c = getComputedStyle(s).color; s.remove(); return c })()"""
+
+  def all(): Unit =
+    typing()
+    forms()
+    composition()
+    looks()
+
+  private def typing(): Unit =
+    println("Typing")
+    page("text-field")
+    click("#tf-email")
+    tab.eval("window.node = el('tf-email')")
+    tab.typeText("jana")
+    stays("no error while typing", s"${invalid("tf-email")} === 'false' && blurs.length === 0", "blurs")
+    tab.press("Tab")
+    checkFocus("an error after leaving the field", s"${invalid("tf-email")} === 'true'")
+    click("#tf-email")
+    tab.eval("(() => { const e = el('tf-email'); window.node = e; window.blurs = []; e.type = e.type; e.selectionStart; return 1 })()")
+    tab.typeText("@example.com")
+    check("fast typing loses nothing", s"${value("tf-email")} === 'jana@example.com'", value("tf-email"))
+    check("the error disappears while typing", s"${invalid("tf-email")} === 'false'")
+    stays("the input is never replaced and never blurs", "window.node === el('tf-email') && blurs.length === 0", "blurs")
+
+    page("form")
+    click("#form-name")
+    tab.typeText("ab")
+    tab.eval("(() => { window.node = el('form-name'); window.node.setSelectionRange(1, 1); return 1 })()")
+    tab.typeText("Z")
+    check(
+      "the caret stays in the middle of the text",
+      "el('form-name').value === 'aZb' && el('form-name').selectionStart === 2",
+      "[el('form-name').value, el('form-name').selectionStart]"
+    )
+    tab.eval("document.execCommand('undo')")
+    check("undo works", "window.node === el('form-name') && el('form-name').value !== 'aZb'", value("form-name"))
+    click("label[for='form-email']")
+    check("clicking a label focuses its input", s"$focused === 'form-email'", focused)
+
+  private def forms(): Unit =
+    println("Forms")
+    page("form")
+    click("#form-name")
+    tab.typeText("Jana")
+    tab.press("Enter")
+    check("Enter submits instead of clearing", s"${value("form-name")} === 'Jana'", value("form-name"))
+    check("submitting shows errors of untouched fields", s"${invalid("form-email")} === 'true'")
+    check("and focuses the first invalid one", s"$focused === 'form-email'", focused)
+    check("an optional empty field is fine", s"${invalid("form-phone")} === 'false'")
+
+    click("#form-name ~ button")
+    check("the clear button empties the field", s"${value("form-name")} === ''", value("form-name"))
+    check("and keeps the focus in it", s"$focused === 'form-name'", focused)
+    check("then it disappears", "document.querySelector('#form-name ~ button') === null")
+
+    tab.eval("(() => { window.bubbles = 0; el('form-email').addEventListener('invalid', e => { setTimeout(() => { if (!e.defaultPrevented) bubbles++ }) }); return 1 })()")
+    click("#form-email")
+    tab.typeText("eva")
+    click("#form-save")
+    check("the kit reports an invalid e-mail", s"${invalid("form-email")} === 'true'")
+    stays("and the browser adds no message of its own", "bubbles === 0")
+    click("#form-email ~ button")
+    click("#form-reset")
+    check("a reset button does not submit", s"${invalid("form-name")} === 'false'", invalid("form-name"))
+    click("#form-name")
+    tab.typeText("Eva")
+    click("#form-email")
+    tab.typeText("eva@example.com")
+    tab.press("Enter")
+    check("the button is disabled while saving", "el('form-save').disabled")
+    check("a server error lands on its field", "el('form-email-msg').textContent.includes('already has an account')")
+    tab.typeText("x")
+    check("and disappears on the next edit", s"${invalid("form-email")} === 'false'")
+    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'CS').click()")
+    click("#form-name ~ button")
+    tab.press("Tab")
+    check("errors follow the language", "el('form-name-msg').textContent === 'Toto pole je povinné'", "el('form-name-msg').textContent")
+    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'EN').click()")
+
+  private def composition(): Unit =
+    println("Text composition")
+    page("form")
+    click("#form-name")
+    tab.typeText("Ren")
+    tab.eval("window.node = el('form-name')")
+    if tab.compose(Seq("´", "é"), "é") then
+      tab.typeText("e")
+      check("a dead key composes a letter", s"${value("form-name")} === 'Renée'", value("form-name"))
+      stays("in the same input", "window.node === el('form-name') && blurs.length === 0", "blurs")
+    else println("  skip  this browser cannot be driven to compose text")
+
+    page("text-field")
+    click("#tf-mask")
+    tab.typeText("12000")
+    check("a mask formats while typing", s"${value("tf-mask")} === '120 00'", value("tf-mask"))
+
+  private def looks(): Unit =
+    println("Looks")
+    page("text-field")
+    List("error" -> "rose", "warning" -> "amber", "success" -> "emerald").foreach { (id, colour) =>
+      check(s"$id border", s"${boxBorder(s"tf-$id")} === ${token(colour)}", boxBorder(s"tf-$id"))
+    }
+    check(
+      "read-only is dashed",
+      "getComputedStyle(el('tf-readonly').closest('.mp-input-box')).borderTopStyle === 'dashed'"
+    )
+    val bubble = "getComputedStyle(el('tf-email-tip')).display"
+    check("the tooltip is hidden", s"$bubble === 'none'")
+    click("#tf-email-tip-btn")
+    check("a tap opens it", s"$bubble === 'block'")
+    page("text-field")
+    tab.eval("el('tf-email-tip-btn').focus()")
+    checkFocus("keyboard focus opens it", s"$bubble === 'block'")
+    tab.press("Escape")
+    check("Escape closes it", s"$bubble === 'none'")
+    check("autofill is set", "el('tf-email').autocomplete === 'email'", "el('tf-email').autocomplete")
+    check("text inputs have no second outline", "getComputedStyle(el('tf-email')).outlineStyle === 'none'")
+end Checks
+
+object Browsers:
+  private def firstOf(env: String, candidates: String*): String =
+    sys.env.get(env).orElse(candidates.find { c =>
+      if c.startsWith("/") then os.exists(os.Path(c))
+      else os.proc("which", c).call(check = false, stdout = os.Pipe, stderr = os.Pipe).exitCode == 0
+    }).getOrElse(sys.error(s"Browser not found; set $env"))
+
+  /** Starts a browser and waits for the line that names its WebSocket. */
+  private def start(marker: String, env: Map[String, String], command: os.Shellable*): (os.SubProcess, String) =
+    val process = os.proc(command*).spawn(env = env, stderr = os.Pipe, stdout = os.Pipe)
+    val address = Iterator
+      .continually(process.stderr.readLine())
+      .takeWhile(_ != null)
+      .find(_.contains(marker))
+      .map(l => l.substring(l.indexOf("ws://")).trim)
+      .getOrElse(sys.error("the browser did not start"))
+    // Keep reading, or the browser blocks once the pipe is full.
+    Thread.ofVirtual().start(() => while process.stderr.readLine() != null do ())
+    (process, address)
+
+  def chrome(profile: os.Path): (os.SubProcess, Tab) =
+    val bin = firstOf(
+      "CHROME_BIN",
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "google-chrome",
+      "chromium",
+      "chromium-browser"
+    )
+    val (process, address) = start(
+      "DevTools listening on", Map.empty,
+      bin, "--headless=new", "--remote-debugging-port=0", s"--user-data-dir=$profile", "--no-first-run",
+      "--no-default-browser-check", "--window-size=1280,900", if sys.env.contains("CI") then Seq("--no-sandbox") else Seq(),
+      "about:blank"
+    )
+    val list = HttpClient.newHttpClient().send(
+      HttpRequest.newBuilder(URI.create(s"http://${URI.create(address).getAuthority}/json/list")).build(),
+      HttpResponse.BodyHandlers.ofString()
+    )
+    val tab = ujson.read(list.body()).arr.find(_("type").str == "page").get
+    (process, ChromeTab(JsonSocket(tab("webSocketDebuggerUrl").str)))
+
+  def firefox(profile: os.Path): (os.SubProcess, Tab) =
+    val bin = firstOf("FIREFOX_BIN", "/Applications/Firefox.app/Contents/MacOS/firefox", "firefox")
+    // A home of its own: Firefox on macOS does not start without its folder in the user's Library, and leaves one there.
+    List("Library/Application Support", "Library/Caches", "p").foreach(d => os.makeDir.all(profile / os.RelPath(d)))
+    // Focus events also in a window that is not in front, and Tab stops at buttons as on other systems.
+    os.write(
+      profile / "p" / "user.js",
+      """user_pref("focusmanager.testmode", true);
+        |user_pref("accessibility.tabfocus", 7);
+        |""".stripMargin
+    )
+    val (process, address) = start(
+      "WebDriver BiDi listening on", Map("HOME" -> profile.toString, "CFFIXED_USER_HOME" -> profile.toString),
+      bin, "--headless", "--no-remote", "--remote-debugging-port=0", "--profile", (profile / "p").toString, "about:blank"
+    )
+    (process, FirefoxTab(JsonSocket(s"$address/session")))
+
+/** Serves the catalog page and its linked script. */
+def serve(roots: os.Path*): HttpServer =
+  val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+  server.createContext("/", (x: HttpExchange) =>
+    val name = x.getRequestURI.getPath.stripPrefix("/") match
+      case ""   => "index.html"
+      case path => path
+    val file = roots.map(_ / os.RelPath(name)).find(f => os.isFile(f) && roots.exists(f.startsWith))
+    val body = file.fold(Array.emptyByteArray)(os.read.bytes)
+    if name.endsWith(".html") then x.getResponseHeaders.add("Content-Type", "text/html; charset=utf-8")
+    if name.endsWith(".js") then x.getResponseHeaders.add("Content-Type", "text/javascript; charset=utf-8")
+    x.sendResponseHeaders(if file.isDefined then 200 else 404, if body.isEmpty then -1 else body.length)
+    if body.nonEmpty then x.getResponseBody.write(body)
+    x.close()
+  )
+  server.start()
+  server
+
+@main def kitBrowserCheck(args: String*): Unit =
+  // The server's threads would keep a failed run alive.
+  try run(args)
+  catch case e: Throwable => { println(e); sys.exit(1) }
+
+def run(args: Seq[String]): Unit =
+  val root   = Iterator.iterate(os.pwd)(_ / os.up).find(p => os.exists(p / "build.mill")).get
+  val linked = root / "out" / "apps" / "web" / "kit-catalog" / "fastLinkJS.dest"
+  if !os.exists(linked / "main.js") then sys.error("Run ./mill apps.web.kit-catalog.fastLinkJS first")
+  val server  = serve(root / "apps" / "web" / "kit-catalog" / "src" / "main" / "resources", linked)
+  val profile = os.temp.dir(prefix = "kit-check")
+  val name    = args.headOption.getOrElse("chrome")
+  val (process, tab) = name match
+    case "chrome"  => Browsers.chrome(profile)
+    case "firefox" => Browsers.firefox(profile)
+    case other     => sys.error(s"Unknown browser '$other'. Expected: chrome | firefox")
+  val checks = Checks(tab, s"http://127.0.0.1:${server.getAddress.getPort}")
+  val done =
+    try { checks.all(); true }
+    catch case e: Exception => { println(s"  FAIL  $e"); false }
+    finally
+      process.destroy(shutdownGracePeriod = 2000)
+      server.stop(0)
+  println(s"$name: ${checks.count} passed, ${checks.result.size} failed")
+  sys.exit(if done && checks.result.isEmpty then 0 else 1)

@@ -26,3 +26,31 @@ object SignalOps:
               loop
             }
       )
+
+    /** The same signal, but an observer never misses a change for long.
+      *
+      * An observer (a render, `Loaders`) reads the value and then starts to wait for the next one. A change in between is
+      * lost; kyo notices it only at its repair interval of ONE SECOND, which looks like a hanging page. A `SignalRef` and
+      * its `map`s are not affected, but everything derived from two signals is (`combineLatest`, `switchMap`). This
+      * checks again shortly after the wait started. Put it last, after all combining.
+      *
+      * It works for one observer at a time; more of them fall back to kyo's interval.
+      */
+    def prompt(using CanEqual[A, A], Frame): Signal[A] =
+      val lastRead             = new java.util.concurrent.atomic.AtomicReference[Option[A]](None)
+      def missed: Unit < Async =
+        Async.sleep(SignalOps.RecheckDelay).andThen {
+          source.current.map(a => if lastRead.get.contains(a) then Async.never else Kyo.unit)
+        }
+      Signal.initRaw[A](
+        currentWith = [C, S] =>
+          (g: A => C < S) =>
+            source.currentWith { a =>
+              lastRead.set(Some(a))
+              g(a)
+            },
+        nextWith = [C, S] => (g: A => C < S) => Async.race(Seq(source.next.unit, missed)).andThen(source.currentWith(g))
+      )
+
+  /** Long enough for the wait to have started, too short to notice. */
+  private val RecheckDelay: Duration = 10.millis

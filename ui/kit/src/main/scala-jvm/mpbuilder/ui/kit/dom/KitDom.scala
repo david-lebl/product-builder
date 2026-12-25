@@ -1,0 +1,10 @@
+package mpbuilder.ui.kit.dom
+
+import kyo.*
+
+/** The few DOM actions the kit components need; there is no DOM on the JVM. */
+object KitDom:
+  def focus(id: String): Unit < Sync  = Kyo.unit
+  def blurActive: Unit < Sync         = Kyo.unit
+  def silenceNativeValidation(): Unit = ()
+  def guardInputs(): Unit             = ()

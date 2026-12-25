@@ -85,6 +85,8 @@ object KitTheme:
     val shadowMedium: Color = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
     val shadowStrong: Color = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
     val focusRing: Color    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
+    val roseRing: Color     = token("rose-ring", "rgba(220, 38, 38, 0.22)", "rgba(239, 68, 68, 0.36)")
+    val amberRing: Color    = token("amber-ring", "rgba(217, 119, 6, 0.22)", "rgba(245, 158, 11, 0.36)")
     // Inverse surfaces (toasts, tooltips) stay dark-on-light in both themes
     val inverseBg: Color  = token("inverse-bg", "#0F172A", "#1E293B")
     val inverseInk: Color = token("inverse-ink", "#F8FAFC", "#F8FAFC")
@@ -206,7 +208,7 @@ object KitTheme:
   // pills, modals, toasts, tabs, action menus, combo box, data table, segmented controls, icon buttons, avatars.
 
   val stylesheet: Stylesheet =
-    themeStylesheet ++ motionStylesheet ++ Stylesheet
+    themeStylesheet ++ motionStylesheet ++ FieldTheme.stylesheet ++ Stylesheet
       .rule("mp-skel", Style.display(Display.block).bg(surfaceHover).rounded(6.px).flexShrink(0.0).maxWidth(100.pct))
       .rule("mp-skel-strong", Style.rounded(8.px))
       .rule("mp-skel-region", Style.column.gap(8.px).width(100.pct).position(Position.relative))
@@ -1269,7 +1271,7 @@ object KitTheme:
     * render; never by the embeddable calculator.
     */
   val documentCss: String =
-    """html{-webkit-text-size-adjust:100%;color-scheme:light}
+    FieldTheme.css + """html{-webkit-text-size-adjust:100%;color-scheme:light}
       |html[data-theme="dark"]{color-scheme:dark}
       |@media (prefers-color-scheme: dark){html[data-theme="system"]{color-scheme:dark}}
       |body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-feature-settings:"cv11","ss01","ss03"}
