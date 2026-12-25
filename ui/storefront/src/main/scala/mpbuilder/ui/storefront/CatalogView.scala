@@ -1,14 +1,15 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, TextArea as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -17,6 +18,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object CatalogView:
 
   def render(state: StorefrontState, designStudioHref: Option[String] = None): Node = {
+    given AppI18n[Language] = state.i18n
+
     val searchRef = VarRef("")
     val groupRef  = VarRef[Option[CatalogGroup]](None)
     val combined  =
@@ -92,6 +95,7 @@ object CatalogView:
           gap      := "10px",
           margin   := "8px 0 0 0",
           button(
+            typ             := "button",
             cls             := "mp-btn",
             backgroundColor := "white",
             color           := brandDeep,
@@ -144,25 +148,12 @@ object CatalogView:
           gap            := "12px",
           alignItems     := "center",
           justifyContent := "space-between",
-          div(
-            cls       := "mp-search",
-            maxWidth  := "440px",
-            flexGrow  := 1.0,
-            flexBasis := "300px",
-            span(cls := "mp-search-icon", Icons(Icon.Search, 17)),
-            child <-- state.i18n
-              .t("catalog-search-placeholder")
-              .map({ ph =>
-                input(
-                  typ        := "search",
-                  cls        := "mp-input mp-search-input",
-                  aria.label := ph,
-                  value <-- searchRef.signal,
-                  onInput.mapToValue --> searchRef.writer,
-                  placeholder := ph
-                )
-              })
-          ),
+          TextField
+            .search(searchRef, "catalog-search")
+            .placeholder(state.i18n.t("catalog-search-placeholder"))
+            .ariaLabel(state.i18n.t("catalog-search-placeholder"))
+            .extraClass("mp-catalog-search")
+            .ui,
           child <-- combined.map({ case ((((query, groupOpt), catalog), listings), lang) =>
             val n = filteredListings(catalog, listings, query, groupOpt, lang).size
             span(
@@ -193,6 +184,7 @@ object CatalogView:
               gap      := "8px",
               role     := "group",
               button(
+                typ          := "button",
                 cls          := (if activeGroup.isEmpty then "mp-pill-active" else "mp-pill"),
                 aria.pressed := activeGroup.isEmpty.toString,
                 onClick.run(groupRef.set(None)),
@@ -203,6 +195,7 @@ object CatalogView:
               CatalogGroup.values.toList.map { grp =>
                 val isSel = activeGroup.contains(grp)
                 button(
+                  typ          := "button",
                   cls          := (if isSel then "mp-pill-active" else "mp-pill"),
                   aria.pressed := isSel.toString,
                   onClick.run(groupRef.set(Some(grp))),
@@ -224,12 +217,9 @@ object CatalogView:
             Icon.Search,
             span(child.text <-- state.i18n.t("catalog-empty-title")),
             span(child.text <-- state.i18n.t("catalog-empty-desc")),
-            button(
-              cls := "mp-btn mp-btn-secondary",
-              onClick.run(searchRef.set("") *> groupRef.set(None)),
-              Icons(Icon.Refresh, 15),
-              span(child.text <-- state.i18n.t("catalog-clear-filters"))
-            )
+            Button(state.i18n.t("catalog-clear-filters"), searchRef.set("") *> groupRef.set(None))
+              .icon(Icon.Refresh)
+              .ui
           )
         else
           div(
@@ -327,12 +317,14 @@ object CatalogView:
                     flexWrap := "wrap",
                     padding  := "6px 0 0 0",
                     button(
+                      typ      := "button",
                       cls      := "mp-btn mp-btn-secondary mp-btn-sm",
                       flexGrow := 1.0,
                       onClick.stopPropagation.run(state.openProductDetail(listing.categoryId)),
                       span(child.text <-- state.i18n.t("catalog-btn-details"))
                     ),
                     button(
+                      typ      := "button",
                       cls      := "mp-btn mp-btn-primary mp-btn-sm",
                       flexGrow := 1.0,
                       onClick.stopPropagation.run(state.openBuilder(Some(listing.categoryId))),

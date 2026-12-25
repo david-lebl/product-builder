@@ -77,9 +77,9 @@ object StorefrontBackofficeE2ESpec extends ZSpec:
           _           <- sfState.startCartCheckout
           sessOpt     <- sfState.checkoutSession.get
           sess        <- ZIO.fromEither(sessOpt.toRight("Expected checkout session"))
-          _           <- sess.selectedPay.set(PaymentMethod.InvoiceOnAccount)
+          _           <- sess.payment.set(PaymentMethod.InvoiceOnAccount)
           _           <- sess.submitOrder(sfState)
-          conf        <- sess.confirmationRef.get.flatMap(opt => ZIO.fromEither(opt.toRight("Expected confirmation")))
+          conf        <- sess.confirmation.get.flatMap(opt => ZIO.fromEither(opt.toRight("Expected confirmation")))
           newOrdId = conf.order.id
 
           // 2. Staff opens Backoffice on the SAME runtime, sees new order, accepts -> holds -> resumes -> completes

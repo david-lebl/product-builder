@@ -1,15 +1,17 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, TextArea as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.form.{Field, Rule}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Icons, InputFilter, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Icons, InputFilter, LoadingIndicators, TextField}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorController, QuoteStatus}
@@ -37,83 +39,88 @@ object ProductDetailView:
       onDesignInStudio: Option[(ProductCategory, PresetId) => UIO[Unit]] = None,
       designStudioHref: Option[String] = None
   ): Node =
-    // Quotes and matrices are deliberately NOT part of the page signal: they arrive preset by preset, and each
-    // price / matrix region subscribes to its own preset's slice (`Ctx.quoteOf` / `Ctx.matrixOf`), so a quote
-    // landing re-renders only that preset's price instead of the whole page.
-    val combined =
-      state.catalogRef
-        .combineLatest(state.currency)
-        .combineLatest(state.i18n.language)
-        .combineLatest(selectedPreset)
-        .combineLatest(state.presetQuantities)
-        .combineLatest(state.presetSpeeds)
-
+    val catalogs = state.catalogRef.signal.combineWithFn(state.i18n.language.signal)((_, _))
+    val shown    = state.catalogRef.signal
+      .combineWithFn(state.currency.signal, state.i18n.language.signal)((catalog, cur, lang) =>
+        catalog.categories
+          .get(categoryId)
+          .filter(_.enabled)
+          .map(cat =>
+            Ctx(state, catalog, cat, catalog.showcases.get(categoryId), cur, lang, onDesignInStudio, designStudioHref)
+          )
+      )
     div(
       display.contents,
-      child <-- combined.map({ case (((((catalog, cur), lang), selectedOpt), qtyMap), speedMap) =>
-        catalog.categories.get(categoryId) match
-          case None =>
-            div(
-              cls := "mp-card",
-              alertBanner(
-                BadgeTone.Rose,
-                span(child.text <-- state.i18n.t("detail-not-found-title")),
-                List(categoryId.value)
-              ),
-              button(
-                cls := "mp-btn mp-btn-secondary",
-                onClick.run(state.openCatalog),
-                child.text <-- state.i18n.t("detail-back")
-              )
-            )
-          case Some(cat) if !cat.enabled =>
-            div(
-              cls := "mp-card",
-              alertBanner(
-                BadgeTone.Amber,
-                span(child.text <-- state.i18n.t("detail-unavailable-title")),
-                List(cat.name(lang))
-              ),
-              button(
-                cls := "mp-btn mp-btn-secondary",
-                onClick.run(state.openCatalog),
-                child.text <-- state.i18n.t("detail-back")
-              )
-            )
-          case Some(cat) =>
-            val listingOpt       = catalog.showcases.get(categoryId)
-            val availablePresets = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
-            val activePreset     =
-              selectedOpt.flatMap(id => availablePresets.find(_.id == id)).orElse(availablePresets.headOption)
-            val ctx =
-              Ctx(state, catalog, cat, listingOpt, qtyMap, speedMap, cur, lang, onDesignInStudio, designStudioHref)
+      child <-- shown.splitOption(
+        (_, ctx) => page(state, categoryId, ctx, selectedPreset),
+        ifEmpty = div(display.contents, child <-- catalogs.map(unavailable(state, categoryId, _, _)))
+      )
+    )
 
-            div(
-              flexDirection.column,
-              gap   := "28px",
-              width := "100%",
-              renderBreadcrumb(ctx),
-              div(
-                cls := "mp-pd-top",
-                renderGallery(ctx),
-                renderBuyBox(ctx, availablePresets, activePreset, selectedPreset)
-              ),
-              renderTrustStrip(ctx),
-              div(
-                cls := "mp-pd-details",
-                div(
-                  cls := "mp-pd-details-main",
-                  renderDescription(ctx),
-                  if availablePresets.size > 1 then
-                    renderPresetComparison(ctx, availablePresets, activePreset, selectedPreset)
-                  else emptyNode
-                ),
-                div(cls := "mp-pd-details-aside", renderSpecs(ctx, activePreset), renderHowItWorks(ctx))
-              ),
-              activePreset.map(renderPriceMatrixSection(ctx, _)).getOrElse(emptyNode),
-              renderStudioPromo(ctx, activePreset)
+  private def unavailable(
+      state: StorefrontState,
+      categoryId: CategoryId,
+      catalog: ProductCatalog,
+      lang: Language
+  ): HtmlElement =
+    val (tone, title, detail) = catalog.categories.get(categoryId) match
+      case Some(cat) => (BadgeTone.Amber, "detail-unavailable-title", cat.name(lang))
+      case None      => (BadgeTone.Rose, "detail-not-found-title", categoryId.value)
+    div(
+      cls := "mp-card",
+      alertBanner(tone, span(child.text <-- state.i18n.t(title)), List(detail)),
+      Button(state.i18n.t("detail-back"), state.openCatalog).ui
+    )
+
+  /** The page mounts once per product. Its sections follow the catalog, currency and language; what the shopper picks
+    * and what arrives preset by preset (quantities, speeds, quotes, matrices) is subscribed to where it is shown.
+    */
+  private def page(
+      state: StorefrontState,
+      categoryId: CategoryId,
+      ctx: Signal[Ctx],
+      selectedRef: VarRef[Option[PresetId]]
+  ): HtmlElement =
+    val active = ctx
+      .combineWithFn(selectedRef.signal)((c, selected) =>
+        selected.flatMap(id => c.presets.find(_.id == id)).orElse(c.presets.headOption)
+      )
+      .distinct
+    def section(render: (Ctx, Option[CategoryPreset]) => Node): Mod[HtmlElement] =
+      child <-- ctx.combineWithFn(active)(render)
+    div(
+      flexDirection.column,
+      gap   := "28px",
+      width := "100%",
+      child <-- ctx.map(renderBreadcrumb),
+      div(
+        cls := "mp-pd-top",
+        child <-- ctx.map(renderGallery),
+        div(
+          cls := "mp-pd-buy",
+          child <-- ctx.map(renderBuyHeading),
+          section(renderCreatePaths),
+          child <-- ctx
+            .map(_.presets.nonEmpty)
+            .distinct
+            .map(
+              if _ then renderQuickStart(state, categoryId, ctx, active, selectedRef)
+              else p(smallText, margin := "0", child.text <-- state.i18n.t("detail-no-presets"))
             )
-      })
+        )
+      ),
+      child <-- ctx.map(renderTrustStrip),
+      div(
+        cls := "mp-pd-details",
+        div(
+          cls := "mp-pd-details-main",
+          child <-- ctx.map(renderDescription),
+          child.maybe <-- ctx.map(c => Option.when(c.presets.size > 1)(renderPresetComparison(c, active, selectedRef)))
+        ),
+        div(cls := "mp-pd-details-aside", section(renderSpecs), child <-- ctx.map(renderHowItWorks))
+      ),
+      section((c, preset) => preset.fold(emptyNode)(renderPriceMatrixSection(c, _))),
+      section(renderStudioPromo)
     )
 
   private final case class Ctx(
@@ -121,8 +128,6 @@ object ProductDetailView:
       catalog: ProductCatalog,
       cat: ProductCategory,
       listing: Option[ShowcaseListing],
-      quantities: Map[PresetId, Quantity],
-      speeds: Map[PresetId, ManufacturingSpeed],
       currency: Currency,
       lang: Language,
       onDesignInStudio: Option[(ProductCategory, PresetId) => UIO[Unit]],
@@ -132,11 +137,15 @@ object ProductDetailView:
     val isCs: Boolean                  = lang == Language.Cs
     def group: Option[CatalogGroup]    = listing.map(_.group)
 
+    /** The presets that can be ordered as they are. */
+    val presets: List[CategoryPreset] = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
+
     /** Quick-start quantity of a preset (the preset's default until the customer changes it). */
-    def qtyOf(preset: CategoryPreset): Int = quantities.getOrElse(preset.id, preset.defaultSpecs.quantity).value
+    def qtyOf(preset: CategoryPreset): Signal[Int] = quantityOf(state, preset)
 
     /** Quick-start production speed of a preset (Standard until changed from the price matrix). */
-    def speedOf(preset: CategoryPreset): ManufacturingSpeed = speeds.getOrElse(preset.id, ManufacturingSpeed.Standard)
+    def speedOf(preset: CategoryPreset): Signal[ManufacturingSpeed] =
+      state.presetSpeeds.mapDistinct(_.getOrElse(preset.id, ManufacturingSpeed.Standard))
 
     /** This preset's live quote; emits only when *its* status changes. */
     def quoteOf(preset: CategoryPreset): Signal[QuoteStatus] =
@@ -147,13 +156,17 @@ object ProductDetailView:
       state.presetMatrices.mapDistinct(_.getOrElse(preset.id, PriceMatrixStatus.Loading))
     def loadingPriceLabel: Signal[String] = t("detail-loading-price")
 
+  private def quantityOf(state: StorefrontState, preset: CategoryPreset): Signal[Int] =
+    state.presetQuantities.mapDistinct(_.getOrElse(preset.id, preset.defaultSpecs.quantity).value)
+
   // ── Breadcrumb ─────────────────────────────────────────────────────────────
 
   private def renderBreadcrumb(c: Ctx): Node =
     navTag(
-      cls        := "mp-pd-breadcrumb",
-      aria.label := "Breadcrumb",
+      cls := "mp-pd-breadcrumb",
+      aria.label <-- c.t("detail-breadcrumb"),
       button(
+        typ := "button",
         cls := "mp-pd-crumb",
         onClick.run(c.state.openCatalog),
         Icons(Icon.ArrowLeft, 14),
@@ -216,44 +229,33 @@ object ProductDetailView:
   // "design it online"; ready-made presets are a secondary quick start for newcomers (and for
   // reorder-style products such as business cards) with their own add-to-cart / quick-order.
 
-  private def renderBuyBox(
-      c: Ctx,
-      presets: List[CategoryPreset],
-      active: Option[CategoryPreset],
-      selectedRef: VarRef[Option[PresetId]]
-  ): Node =
+  private def renderBuyHeading(c: Ctx): Node =
     val shortDesc = c.listing.map(_.tagline(c.lang)).orElse(c.cat.description.map(_(c.lang)))
 
     div(
-      cls := "mp-pd-buy",
+      stackSm,
+      h1(cls := "mp-pd-title", c.cat.name(c.lang)),
+      shortDesc
+        .map(d => p(fontSize := "16px", lineHeight := "1.55", color := inkSecondary, margin := "0", d))
+        .getOrElse(emptyNode),
       div(
-        stackSm,
-        h1(cls := "mp-pd-title", c.cat.name(c.lang)),
-        shortDesc
-          .map(d => p(fontSize := "16px", lineHeight := "1.55", color := inkSecondary, margin := "0", d))
-          .getOrElse(emptyNode),
-        div(
-          rowWrap,
-          c.cat.components.toList.map(tpl => span(cls := "mp-chip", Icons(Icon.Layers, 13), tpl.label(c.lang))),
-          if presets.nonEmpty then
-            span(
-              cls := "mp-chip",
-              Icons(Icon.Sparkles, 13),
-              child.text <-- c.state.i18n
-                .t(pluralKey("catalog-presets", presets.size, c.lang), Map("count" -> presets.size.toString))
-            )
-          else emptyNode
-        ),
-        renderFromPrice(c, presets)
+        rowWrap,
+        c.cat.components.toList.map(tpl => span(cls := "mp-chip", Icons(Icon.Layers, 13), tpl.label(c.lang))),
+        if c.presets.nonEmpty then
+          span(
+            cls := "mp-chip",
+            Icons(Icon.Sparkles, 13),
+            child.text <-- c.state.i18n
+              .t(pluralKey("catalog-presets", c.presets.size, c.lang), Map("count" -> c.presets.size.toString))
+          )
+        else emptyNode
       ),
-      renderCreatePaths(c, active),
-      if presets.nonEmpty then renderQuickStart(c, presets, active, selectedRef)
-      else p(smallText, margin := "0", child.text <-- c.t("detail-no-presets"))
+      renderFromPrice(c)
     )
 
   /** "From X" teaser — the cheapest ready preset quote, so the custom-first box still anchors a price. */
-  private def renderFromPrice(c: Ctx, presets: List[CategoryPreset]): Node =
-    val ids      = presets.map(_.id)
+  private def renderFromPrice(c: Ctx): Node =
+    val ids      = c.presets.map(_.id)
     val cheapest = c.state.presetQuotes.mapDistinct(quotes =>
       ids
         .flatMap(id => quotes.get(id).collect { case QuoteStatus.Ready(res) => res.pricing.effectiveQuote.grossTotal })
@@ -293,6 +295,7 @@ object ProductDetailView:
   private def renderCreatePaths(c: Ctx, active: Option[CategoryPreset]): Node =
     val configure =
       button(
+        typ := "button",
         cls := "mp-pd-path mp-pd-path-primary",
         onClick.run(c.state.openBuilder(Some(c.cat.id), active.map(_.id))),
         pathCard(Icon.Sliders, "detail-configure-title", "detail-configure-desc", c)
@@ -302,6 +305,7 @@ object ProductDetailView:
       (c.onDesignInStudio, active) match
         case (Some(open), Some(preset)) =>
           button(
+            typ := "button",
             cls := "mp-pd-path mp-pd-path-studio",
             onClick.run(open(c.cat, preset.id)),
             pathCard(Icon.Palette, "detail-studio-title", "detail-studio-desc", c)
@@ -329,6 +333,7 @@ object ProductDetailView:
               child.text <-- c.state.i18n.t("detail-configure-hint", Map("preset" -> preset.name(c.lang)))
             ),
             button(
+              typ := "button",
               cls := "mp-pd-link",
               onClick.run(c.state.openBuilder(Some(c.cat.id))),
               child.text <-- c.t("detail-start-blank")
@@ -353,9 +358,10 @@ object ProductDetailView:
     (List(dims, qty) ++ bind).mkString(" · ")
 
   private def renderQuickStart(
-      c: Ctx,
-      presets: List[CategoryPreset],
-      active: Option[CategoryPreset],
+      state: StorefrontState,
+      categoryId: CategoryId,
+      ctx: Signal[Ctx],
+      active: Signal[Option[CategoryPreset]],
       selectedRef: VarRef[Option[PresetId]]
   ): Node =
     div(
@@ -365,24 +371,31 @@ object ProductDetailView:
         div(
           rowSm,
           span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.Zap, 15)),
-          span(fontSize := "15px", fontWeight := "700", color := ink, child.text <-- c.t("detail-quick-start-title"))
+          span(
+            fontSize   := "15px",
+            fontWeight := "700",
+            color      := ink,
+            child.text <-- state.i18n.t("detail-quick-start-title")
+          )
         ),
-        p(smallText, margin := "0", child.text <-- c.t("detail-quick-start-desc"))
+        p(smallText, margin := "0", child.text <-- state.i18n.t("detail-quick-start-desc"))
       ),
       div(
         cls  := "mp-pd-preset-list",
         role := "radiogroup",
-        presets.map(preset => renderPresetOption(c, preset, active.exists(_.id == preset.id), selectedRef))
+        aria.label <-- state.i18n.t("detail-quick-start-title"),
+        children <-- ctx.map(c => c.presets.map(renderPresetOption(c, _, active, selectedRef)))
       ),
-      active.map(renderPresetOrder(c, _)).getOrElse(emptyNode)
+      child.maybe <-- active.split(_.id)((_, _, preset) => renderPresetOrder(state, categoryId, ctx, preset))
     )
 
   private def renderPresetOption(
       c: Ctx,
       preset: CategoryPreset,
-      isActive: Boolean,
+      active: Signal[Option[CategoryPreset]],
       selectedRef: VarRef[Option[PresetId]]
-  ): Node =
+  ): HtmlElement =
+    val isActive   = active.map(_.exists(_.id == preset.id)).distinct
     val priceStyle = Seq(fontSize := "14px", fontWeight := "700", color := ink, whiteSpace := "nowrap")
     val priceText  = div(
       display.contents,
@@ -397,18 +410,20 @@ object ProductDetailView:
     )
 
     button(
-      cls          := (if isActive then "mp-pd-preset mp-pd-preset-active" else "mp-pd-preset"),
-      role         := "radio",
-      aria.checked := isActive.toString,
+      typ  := "button",
+      cls  := "mp-pd-preset",
+      role := "radio",
+      cls("mp-pd-preset-active") <-- isActive,
+      aria.checked <-- isActive.map(_.toString),
       onClick.run(selectedRef.set(Some(preset.id))),
-      span(cls := "mp-pd-radio", if isActive then span(cls := "mp-pd-radio-dot") else emptyNode),
+      span(cls := "mp-pd-radio", child.maybe <-- isActive.map(Option.when(_)(span(cls := "mp-pd-radio-dot")))),
       div(
         flexDirection.column,
         gap      := "2px",
         flexGrow := 1.0,
         minWidth := "0",
         span(fontSize := "14px", fontWeight := "700", color := ink, preset.name(c.lang)),
-        span(smallText, presetSummary(preset, c.lang, c.qtyOf(preset)))
+        span(smallText, child.text <-- c.qtyOf(preset).map(presetSummary(preset, c.lang, _)))
       ),
       priceText
     )
@@ -421,140 +436,166 @@ object ProductDetailView:
 
   private val MaxPresetQuantity = 1000000
 
-  private def renderQuantityPicker(c: Ctx, preset: CategoryPreset): Node =
-    val current                   = c.qtyOf(preset)
-    def setQty(q: Int): UIO[Unit] =
-      if q == current then ZIO.unit else c.state.setPresetQuantity(c.cat.id, preset.id, Quantity.unsafe(q))
-    // Commit on change (blur / Enter) only: re-pricing re-renders the box, which would fight the caret while typing.
-    def applyRaw(raw: String): UIO[Unit] =
-      raw.trim.toIntOption match
-        case Some(n) if n >= 1 && n <= MaxPresetQuantity => setQty(n)
-        case _                                           => ZIO.unit
-    val choices = quantityChoices(preset.defaultSpecs.quantity.value)
+  /** Quick picks plus a field for any other quantity. The preset is re-priced on Enter or on leaving the field, not on
+    * every keystroke.
+    */
+  private def renderQuantityPicker(
+      state: StorefrontState,
+      categoryId: CategoryId,
+      preset: Signal[CategoryPreset]
+  ): HtmlElement =
+    given AppI18n[Language]        = state.i18n
+    val current                    = preset.flatMapSwitch(quantityOf(state, _)).distinct
+    val default                    = preset.map(_.defaultSpecs.quantity.value).distinct
+    val custom: Field[String, Int] = Field("preset-quantity", "", Rule.int.andThen(Rule.between(1, MaxPresetQuantity)))
+    def pick(quantity: Int): UIO[Unit] =
+      preset.current.zip(current.current).flatMap { (chosen, shown) =>
+        state.setPresetQuantity(categoryId, chosen.id, Quantity.unsafe(quantity)).when(quantity != shown).unit
+      }
 
     div(
       cls := "mp-pd-qty",
+      current --> (quantity => custom.raw.unsafeSet(quantity.toString)),
       div(
         rowBetween,
-        label(labelStyle, child.text <-- c.t("detail-quantity-label")),
-        if current != preset.defaultSpecs.quantity.value then
-          button(
-            cls := "mp-pd-link",
-            onClick.run(setQty(preset.defaultSpecs.quantity.value)),
-            child.text <-- c.t("detail-quantity-reset")
-          )
-        else emptyNode
+        label(labelStyle, forId := custom.id, child.text <-- state.i18n.t("detail-quantity-label")),
+        button(
+          typ := "button",
+          cls := "mp-pd-link",
+          hidden <-- current.combineWithFn(default)(_ == _),
+          onClick.run(default.current.flatMap(pick)),
+          child.text <-- state.i18n.t("detail-quantity-reset")
+        )
       ),
       div(
         cls := "mp-pd-qty-row",
-        choices.map { q =>
-          button(
-            cls     := (if q == current then "mp-pill-active" else "mp-pill"),
-            padding := "6px 12px",
-            onClick.run(setQty(q)),
-            q.toString
-          )
-        },
-        input(
-          cls        := "mp-input mp-pd-qty-input",
-          aria.label := (if c.isCs then "Vlastní počet kusů" else "Custom quantity"),
-          value      := current.toString,
-          InputFilter.Digits.modifier,
-          onChange.mapToValue.runWith(applyRaw)
-        )
+        children <-- default
+          .map(quantityChoices)
+          .split(identity)((quantity, _, _) =>
+            button(
+              typ := "button",
+              cls <-- current.map(shown => if quantity == shown then "mp-pill-active" else "mp-pill"),
+              attr("aria-pressed") <-- current.map(shown => (quantity == shown).toString),
+              padding := "6px 12px",
+              onClick.run(pick(quantity)),
+              quantity.toString
+            )
+          ),
+        TextField(custom).small
+          .ariaLabel(state.i18n.t("detail-quantity-custom"))
+          .inputFilter(InputFilter.Digits)
+          .extraClass("mp-pd-qty-input")
+          .mods(onChange.run(ZIO.succeed(custom.result).flatMap(_.fold(_ => custom.touch, pick))))
+          .ui
       )
     )
 
   /** Price + order-as-is actions for the selected preset (secondary to the custom paths above). */
-  private def renderPresetOrder(c: Ctx, preset: CategoryPreset): Node =
-    val quote = c.quoteOf(preset)
+  private def renderPresetOrder(
+      state: StorefrontState,
+      categoryId: CategoryId,
+      ctx: Signal[Ctx],
+      preset: Signal[CategoryPreset]
+  ): HtmlElement =
+    val shown = ctx.combineWithFn(preset)((_, _))
+    val ready = preset
+      .flatMapSwitch(p => state.presetQuotes.map(_.get(p.id)))
+      .map {
+        case Some(_: QuoteStatus.Ready) => true
+        case _                          => false
+      }
+      .distinct
+    def onPreset(program: PresetId => UIO[Unit]): UIO[Unit] = preset.current.flatMap(p => program(p.id))
 
     div(
       cls := "mp-pd-price-box",
-      renderQuantityPicker(c, preset),
-      child <-- quote.map({
-        case QuoteStatus.Loading =>
-          LoadingIndicators.priceBlock(c.loadingPriceLabel)
-        case QuoteStatus.Failed(err) =>
-          span(fontSize := "13px", color := roseInk, err.message)
-        case QuoteStatus.Ready(res) =>
-          val q   = res.pricing.effectiveQuote
-          val qty = c.qtyOf(preset)
-          div(
-            stackXs,
-            div(
-              flexDirection.row,
-              alignItems := "flex-end",
-              gap        := "10px",
-              flexWrap   := "wrap",
-              span(cls := "mp-pd-price mp-num", formatMoney(q.grossTotal, c.currency, c.lang)),
-              res.pricing.walkInBaseQuote
-                .map(w =>
-                  span(
-                    mutedText,
-                    textDecoration := "line-through",
-                    padding        := "0 0 4px 0",
-                    formatMoney(w.grossTotal, c.currency, c.lang)
-                  )
-                )
-                .getOrElse(emptyNode),
-              res.pricing.savingsPercent
-                .filter(_ > BigDecimal(0))
-                .map(pct =>
-                  span(
-                    padding := "0 0 4px 0",
-                    badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B", BadgeTone.Emerald)
-                  )
-                )
-                .getOrElse(emptyNode)
-            ),
-            span(
-              smallText,
-              s"${if c.isCs then "Bez DPH" else "Excl. VAT"}: ${formatMoney(q.netTotal, c.currency, c.lang)}" +
-                (if qty > 0 then
-                   s" · ${formatMoney(q.grossTotal / qty, c.currency, c.lang)} / ${if c.isCs then "ks" else "pc"}"
-                 else "")
-            )
-          )
-      }),
+      renderQuantityPicker(state, categoryId, preset),
+      child <-- shown.map(renderPresetPrice),
       div(
         rowSm,
         padding   := "10px 0 0 0",
         borderTop := s"1px solid ${Palette.edge}",
         span(color := emerald, flexDirection.row, alignItems := "center", Icons(Icon.Truck, 15)),
-        span(smallText, child.text <-- c.t("detail-dispatch-note")),
-        if c.speedOf(preset) != ManufacturingSpeed.Standard then
-          reactiveBadge(
-            c.state.i18n.t("matrix-speed-selected", Map("speed" -> speedLabel(c.speedOf(preset), c.lang))),
-            if c.speedOf(preset) == ManufacturingSpeed.Economy then BadgeTone.Emerald else BadgeTone.Amber
+        span(smallText, child.text <-- state.i18n.t("detail-dispatch-note")),
+        child.maybe <-- shown
+          .flatMapSwitch((c, p) => c.speedOf(p).map(c -> _))
+          .map((c, speed) =>
+            Option.when(speed != ManufacturingSpeed.Standard)(
+              reactiveBadge(
+                state.i18n.t("matrix-speed-selected", Map("speed" -> speedLabel(speed, c.lang))),
+                if speed == ManufacturingSpeed.Economy then BadgeTone.Emerald else BadgeTone.Amber
+              )
+            )
           )
-        else emptyNode
       ),
       div(
         flexDirection.row,
         gap      := "8px",
         flexWrap := "wrap",
-        button(
-          cls       := "mp-btn mp-btn-secondary",
-          flexGrow  := 1.0,
-          flexBasis := "150px",
-          onClick.run(c.state.addPresetToCart(c.cat.id, preset.id)),
-          Icons(Icon.Cart, 16),
-          span(child.text <-- c.t("detail-add-cart"))
-        ),
-        child <-- quote.map({
-          case QuoteStatus.Ready(_) =>
-            button(
-              cls       := "mp-btn mp-btn-ghost",
-              flexGrow  := 1.0,
-              flexBasis := "130px",
-              onClick.run(c.state.startPresetQuickOrder(c.cat.id, preset.id)),
-              Icons(Icon.Zap, 15),
-              span(child.text <-- c.t("detail-quick-order"))
-            ): Node
-          case _ => emptyNode: Node
-        })
+        Button(state.i18n.t("detail-add-cart"), onPreset(state.addPresetToCart(categoryId, _)))
+          .icon(Icon.Cart)
+          .mods(flexGrow := 1.0, flexBasis := "150px")
+          .ui,
+        child.maybe <-- ready.map(
+          Option.when(_)(
+            Button(state.i18n.t("detail-quick-order"), onPreset(state.startPresetQuickOrder(categoryId, _))).ghost
+              .icon(Icon.Zap)
+              .mods(flexGrow := 1.0, flexBasis := "130px")
+              .ui
+          )
+        )
       )
+    )
+
+  private def renderPresetPrice(c: Ctx, preset: CategoryPreset): HtmlElement =
+    div(
+      display.contents,
+      child <-- c
+        .quoteOf(preset)
+        .combineWithFn(c.qtyOf(preset))((quote, qty) =>
+          quote match
+            case QuoteStatus.Loading   => LoadingIndicators.priceBlock(c.loadingPriceLabel)
+            case QuoteStatus.Failed(_) =>
+              span(fontSize := "13px", color := roseInk, child.text <-- c.t("detail-price-failed"))
+            case QuoteStatus.Ready(res) =>
+              val q = res.pricing.effectiveQuote
+              div(
+                stackXs,
+                div(
+                  flexDirection.row,
+                  alignItems := "flex-end",
+                  gap        := "10px",
+                  flexWrap   := "wrap",
+                  span(cls := "mp-pd-price mp-num", formatMoney(q.grossTotal, c.currency, c.lang)),
+                  res.pricing.walkInBaseQuote
+                    .map(w =>
+                      span(
+                        mutedText,
+                        textDecoration := "line-through",
+                        padding        := "0 0 4px 0",
+                        formatMoney(w.grossTotal, c.currency, c.lang)
+                      )
+                    )
+                    .getOrElse(emptyNode),
+                  res.pricing.savingsPercent
+                    .filter(_ > BigDecimal(0))
+                    .map(pct =>
+                      span(
+                        padding := "0 0 4px 0",
+                        badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B", BadgeTone.Emerald)
+                      )
+                    )
+                    .getOrElse(emptyNode)
+                ),
+                span(
+                  smallText,
+                  s"${if c.isCs then "Bez DPH" else "Excl. VAT"}: ${formatMoney(q.netTotal, c.currency, c.lang)}" +
+                    (if qty > 0 then
+                       s" · ${formatMoney(q.grossTotal / qty, c.currency, c.lang)} / ${if c.isCs then "ks" else "pc"}"
+                     else "")
+                )
+              )
+        )
     )
 
   // ── Quantity & Speed Price Matrix ──────────────────────────────────────────
@@ -568,19 +609,18 @@ object ProductDetailView:
       display.contents,
       child <-- c
         .matrixOf(preset)
-        .combineLatest(speedOpts)
-        .map({ case (status, opts) =>
+        .combineWithFn(speedOpts, c.qtyOf(preset), c.speedOf(preset))((status, opts, quantity, speed) =>
           PriceMatrixView.render(
             status = status,
-            selectedQuantity = Quantity.unsafe(c.qtyOf(preset)),
-            selectedSpeed = c.speedOf(preset),
+            selectedQuantity = Quantity.unsafe(quantity),
+            selectedSpeed = speed,
             i18n = c.state.i18n,
             lang = c.lang,
             subtitle = c.state.i18n.t("matrix-preset-subtitle", Map("preset" -> preset.name(c.lang))),
             onSelect = (qty, speed) => c.state.setPresetQuantityAndSpeed(c.cat.id, preset.id, qty, speed),
             speedOptions = opts
           )
-        })
+        )
     )
 
   // ── Trust strip ────────────────────────────────────────────────────────────
@@ -632,10 +672,9 @@ object ProductDetailView:
 
   private def renderPresetComparison(
       c: Ctx,
-      presets: List[CategoryPreset],
-      active: Option[CategoryPreset],
+      active: Signal[Option[CategoryPreset]],
       selectedRef: VarRef[Option[PresetId]]
-  ): Node =
+  ): HtmlElement =
     div(
       stackMd,
       div(
@@ -645,18 +684,21 @@ object ProductDetailView:
       ),
       div(
         cls := "mp-pd-compare",
-        presets.map { preset =>
-          val isActive = active.exists(_.id == preset.id)
+        c.presets.map { preset =>
+          val isActive = active.map(_.exists(_.id == preset.id)).distinct
           div(
-            cls := (if isActive then "mp-pd-compare-card mp-pd-compare-card-active" else "mp-pd-compare-card"),
+            cls := "mp-pd-compare-card",
+            cls("mp-pd-compare-card-active") <-- isActive,
             div(
               stackXs,
               div(
                 rowBetween,
                 h3(margin := "0", fontSize := "16px", fontWeight := "700", color := ink, preset.name(c.lang)),
-                if isActive then
-                  span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.CheckCircle, 18))
-                else emptyNode
+                child.maybe <-- isActive.map(
+                  Option.when(_)(
+                    span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.CheckCircle, 18))
+                  )
+                )
               ),
               preset.description.map(d => p(smallText, margin := "0", d(c.lang))).getOrElse(emptyNode)
             ),
@@ -680,12 +722,10 @@ object ProductDetailView:
                   case QuoteStatus.Loading   =>
                     LoadingIndicators.inlinePrice(c.loadingPriceLabel, widthPx = 88, heightPx = 20)
                 }),
-              button(
-                cls      := (if isActive then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
-                disabled := isActive,
-                onClick.run(selectedRef.set(Some(preset.id))),
-                child.text <-- c.t(if isActive then "detail-selected" else "detail-select")
-              )
+              Button(
+                isActive.flatMapSwitch(chosen => c.t(if chosen then "detail-selected" else "detail-select")),
+                selectedRef.set(Some(preset.id))
+              ).small.disabled(isActive).ui
             )
           )
         }
@@ -693,7 +733,7 @@ object ProductDetailView:
     )
 
   private def presetFacts(c: Ctx, preset: CategoryPreset): Node =
-    def fact(icon: Icon, text: String): Node =
+    def fact(icon: Icon, text: Mod[HtmlElement]): Node =
       li(span(color := inkMuted, flexDirection.row, alignItems := "center", Icons(icon, 14)), span(text))
     val comps = preset.components.toList.flatMap { cp =>
       val mat      = c.catalog.materials.get(cp.materialId).map(_.name(c.lang))
@@ -707,7 +747,10 @@ object ProductDetailView:
         Option.when(fin.nonEmpty)(fact(Icon.Sparkles, fin.mkString(", ")))
       ).flatten
     }
-    ul(cls := "mp-pd-facts", fact(Icon.Ruler, presetSummary(preset, c.lang, c.qtyOf(preset))) :: comps)
+    ul(
+      cls := "mp-pd-facts",
+      fact(Icon.Ruler, child.text <-- c.qtyOf(preset).map(presetSummary(preset, c.lang, _))) :: comps
+    )
 
   // ── Below: Specifications ──────────────────────────────────────────────────
 
@@ -782,6 +825,7 @@ object ProductDetailView:
       (c.onDesignInStudio, active) match
         case (Some(open), Some(preset)) =>
           button(
+            typ := "button",
             cls := "mp-btn mp-studio-cta",
             onClick.run(open(c.cat, preset.id)),
             Icons(Icon.Palette, 17),

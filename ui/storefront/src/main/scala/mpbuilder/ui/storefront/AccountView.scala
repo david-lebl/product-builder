@@ -1,17 +1,16 @@
 package mpbuilder.ui.storefront
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, TextArea as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
-import mpbuilder.artwork.*
 import mpbuilder.customers.*
-import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
-import mpbuilder.ui.shared.components.LineSpecFormat
+import mpbuilder.ui.kit.form.{FieldIssue, Form}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -24,408 +23,313 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   */
 object AccountView:
 
-  private final case class AddrDraft(
-      street: String,
-      city: String,
-      postalCode: String,
-      countryCode: String
-  ):
-    def toAddress: Option[Address] =
-      for
-        s <- Option.when(street.trim.nonEmpty)(NonEmptyString.unsafe(street.trim))
-        c <- Option.when(city.trim.nonEmpty)(NonEmptyString.unsafe(city.trim))
-        p <- Option.when(postalCode.trim.nonEmpty)(NonEmptyString.unsafe(postalCode.trim))
-        k <- Option.when(countryCode.trim.nonEmpty)(NonEmptyString.unsafe(countryCode.trim))
-      yield Address(s, c, p, k)
-
-  private object AddrDraft:
-    def from(a: Address): AddrDraft =
-      AddrDraft(a.street.value, a.city.value, a.postalCode.value, a.countryCode.value)
-    val empty: AddrDraft = AddrDraft("", "", "", "CZ")
-
-  private final case class AddressEditorState(
-      editing: Boolean = false,
-      billing: AddrDraft = AddrDraft.empty,
-      deliveries: List[AddrDraft] = Nil,
-      defaultIndex: Option[Int] = None,
-      error: Option[String] = None
-  )
-
-  def render(state: StorefrontState): Node = {
-    val addrEditor = VarRef(AddressEditorState())
-    val combined   =
-      state.currentCustomer
-        .combineLatest(state.orders)
-        .combineLatest(state.orderArtworks)
-        .combineLatest(state.paymentModal)
-        .combineLatest(addrEditor)
-        .combineLatest(state.i18n.language)
-
+  def render(state: StorefrontState): Node =
     div(
       display.contents,
-      child <-- combined.map({ case (((((custOpt, orders), artworksMap), payModalOpt), editor), lang) =>
-        val isCs = lang == Language.Cs
-        custOpt match
-          case None =>
-            div(
-              cls        := "mp-card",
-              alignItems := "center",
-              textAlign  := "center",
-              padding    := "48px 24px",
-              h1(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-title")),
-              p(mutedText, margin     := "0", child.text <-- state.i18n.t("account-not-signed-in")),
-              button(
-                cls := "mp-btn mp-btn-primary",
-                onClick.run(state.authModalOpen.set(true)),
-                child.text <-- state.i18n.t("nav-sign-in")
-              )
-            )
+      child <-- state.currentCustomer.splitOption(
+        (_, customer) => accountPage(state, customer.distinct),
+        ifEmpty = notSignedIn(state)
+      )
+    )
 
-          case Some(cust) =>
+  private def notSignedIn(state: StorefrontState): HtmlElement =
+    div(
+      cls        := "mp-card",
+      alignItems := "center",
+      textAlign  := "center",
+      padding    := "48px 24px",
+      h1(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-title")),
+      p(mutedText, margin     := "0", child.text <-- state.i18n.t("account-not-signed-in")),
+      Button(state.i18n.t("nav-sign-in"), state.authModalOpen.set(true)).primary.ui
+    )
+
+  private def accountPage(state: StorefrontState, customer: Signal[CustomerView]): HtmlElement =
+    given AppI18n[Language] = state.i18n
+    val lang                = state.i18n.language.signal
+    val editor              = AddressEditor(state)
+    div(
+      flexDirection.column,
+      gap   := "22px",
+      width := "100%",
+      div(
+        rowBetween,
+        h1(
+          margin     := "0",
+          fontSize   := "26px",
+          fontWeight := "800",
+          color      := ink,
+          child.text <-- state.i18n.t("account-title")
+        ),
+        Button(state.i18n.t("nav-sign-out"), state.signOut).small.ui
+      ),
+      child <-- customer.combineWithFn(lang)(profileCard(state, _, _)),
+      div(
+        cls := "mp-card",
+        child <-- editor.editing.map(
+          if _ then editor.ui
+          else
             div(
-              flexDirection.column,
-              gap   := "22px",
-              width := "100%",
+              display.contents,
               div(
                 rowBetween,
-                h1(
-                  margin     := "0",
-                  fontSize   := "26px",
-                  fontWeight := "800",
-                  color      := ink,
-                  child.text <-- state.i18n.t("account-title")
-                ),
-                button(
-                  cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                  onClick.run(state.signOut),
-                  child.text <-- state.i18n.t("nav-sign-out")
-                )
+                h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-addresses-title")),
+                Button(state.i18n.t("account-edit-addresses"), customer.current.flatMap(editor.open)).small.ui
               ),
-
-              // 1. Organization & Billing Profile
-              div(
-                cls := "mp-card",
-                div(
-                  rowBetween,
-                  h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-profile-title")),
-                  div(
-                    flexDirection.row,
-                    gap := "6px",
-                    badge(cust.segment.toString, BadgeTone.Neutral),
-                    tierBadge(cust.tier)
-                  )
-                ),
-                div(
-                  cls := "mp-field-row",
-                  profileField(
-                    if isCs then "Kontakt" else "Contact",
-                    s"${cust.contact.firstName.value} ${cust.contact.lastName.value} · ${cust.contact.email.value}"
-                  ),
-                  cust.company match
-                    case Some(comp) =>
-                      profileField(
-                        if isCs then "Společnost" else "Company",
-                        s"${comp.legalName.value} (IČO ${comp.registrationNumber.value}${comp.vatId.map(v => s", DIČ ${v.value}").getOrElse("")})"
-                      )
-                    case None => emptyNode,
-                  div(
-                    cls := "mp-field",
-                    span(smallText, fontWeight := "700", child.text <-- state.i18n.t("account-payment-terms")),
-                    cust.paymentTerms match
-                      case PaymentTerms.PrepaidOnly =>
-                        span(
-                          fontSize   := "14px",
-                          fontWeight := "600",
-                          color      := ink,
-                          child.text <-- state.i18n.t("account-prepaid")
-                        )
-                      case PaymentTerms.NetInvoice(days, limit) =>
-                        span(
-                          fontSize   := "14px",
-                          fontWeight := "700",
-                          color      := emeraldInk,
-                          child.text <-- state.i18n.t(
-                            "account-net-invoice",
-                            Map("days" -> days.toString, "limit" -> formatMoney(limit.amount, limit.currency, lang))
-                          )
-                        )
-                  )
-                )
-              ),
-
-              // 2. Billing & Multiple Delivery Addresses (Editable)
-              renderAddressesCard(state, cust, editor, addrEditor, isCs),
-
-              // 3. Order History with Visual Stepper, Decoupled Payment & Artwork Preflight
-              div(
-                cls := "mp-card",
-                div(
-                  rowBetween,
-                  h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-orders-title")),
-                  badge(orders.size.toString, BadgeTone.Neutral)
-                ),
-                if orders.isEmpty then
-                  div(
-                    flexDirection.column,
-                    alignItems := "center",
-                    gap        := "10px",
-                    padding    := "24px 0",
-                    p(mutedText, margin := "0", child.text <-- state.i18n.t("account-orders-empty")),
-                    button(
-                      cls := "mp-btn mp-btn-primary mp-btn-sm",
-                      onClick.run(state.openBuilder()),
-                      child.text <-- state.i18n.t("account-orders-cta")
-                    )
-                  )
-                else
-                  div(
-                    flexDirection.column,
-                    gap := "14px",
-                    orders.map { order =>
-                      OrderCard.render(
-                        state,
-                        order,
-                        OrderAccess.Mine(order.id),
-                        artworksMap.getOrElse(order.id, Nil),
-                        lang
-                      )
-                    }
-                  )
-              ),
-
-              // 4. Payment Options Modal
-              payModalOpt match
-                case Some((ord, instr)) => OrderCard.paymentModal(state, ord, instr, lang)
-                case None               => emptyNode
+              child <-- customer.combineWithFn(lang)(addresses(state, _, _))
             )
-      })
+        )
+      ),
+      orderHistory(state),
+      OrderCard.paymentModal(state)
     )
-  }
 
-  private def renderAddressesCard(
-      state: StorefrontState,
-      cust: CustomerView,
-      editor: AddressEditorState,
-      editorRef: VarRef[AddressEditorState],
-      isCs: Boolean
-  ): Node =
+  /** Organization & Billing Profile */
+  private def profileCard(state: StorefrontState, cust: CustomerView, lang: Language): HtmlElement =
+    val isCs = lang == Language.Cs
     div(
       cls := "mp-card",
       div(
         rowBetween,
-        h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-addresses-title")),
-        if !editor.editing then
-          button(
-            cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(
-              editorRef.set(
-                AddressEditorState(
-                  editing = true,
-                  billing = AddrDraft.from(cust.billingAddress),
-                  deliveries = cust.shippingAddresses.map(AddrDraft.from),
-                  defaultIndex = cust.defaultShippingIndex
+        h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-profile-title")),
+        div(
+          flexDirection.row,
+          gap := "6px",
+          badge(cust.segment.toString, BadgeTone.Neutral),
+          tierBadge(cust.tier)
+        )
+      ),
+      div(
+        cls := "mp-field-row",
+        profileField(
+          if isCs then "Kontakt" else "Contact",
+          s"${cust.contact.firstName.value} ${cust.contact.lastName.value} · ${cust.contact.email.value}"
+        ),
+        cust.company match
+          case Some(comp) =>
+            profileField(
+              if isCs then "Společnost" else "Company",
+              s"${comp.legalName.value} (IČO ${comp.registrationNumber.value}${comp.vatId.map(v => s", DIČ ${v.value}").getOrElse("")})"
+            )
+          case None => emptyNode,
+        div(
+          cls := "mp-field",
+          span(smallText, fontWeight := "700", child.text <-- state.i18n.t("account-payment-terms")),
+          cust.paymentTerms match
+            case PaymentTerms.PrepaidOnly =>
+              span(
+                fontSize   := "14px",
+                fontWeight := "600",
+                color      := ink,
+                child.text <-- state.i18n.t("account-prepaid")
+              )
+            case PaymentTerms.NetInvoice(days, limit) =>
+              span(
+                fontSize   := "14px",
+                fontWeight := "700",
+                color      := emeraldInk,
+                child.text <-- state.i18n.t(
+                  "account-net-invoice",
+                  Map("days" -> days.toString, "limit" -> formatMoney(limit.amount, limit.currency, lang))
                 )
               )
-            ),
-            child.text <-- state.i18n.t("account-edit-addresses")
-          )
-        else
-          div(
-            rowXs,
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(editorRef.set(AddressEditorState())),
-              child.text <-- state.i18n.t("account-cancel-edit")
-            ),
-            button(
-              cls := "mp-btn mp-btn-primary mp-btn-sm",
-              onClick.run({
-                (editor.billing.toAddress, editor.deliveries.map(_.toAddress)) match
-                  case (Some(bill), delivOpts) if delivOpts.forall(_.isDefined) =>
-                    val delivs = delivOpts.flatten
-                    val defIdx =
-                      editor.defaultIndex.filter(i => i >= 0 && i < delivs.size).orElse(Option.when(delivs.nonEmpty)(0))
-                    for
-                      _ <- state.updateMyAddresses(bill, delivs, defIdx)
-                      _ <- editorRef.set(AddressEditorState())
-                    yield ()
-                  case _ =>
-                    editorRef
-                      .updateAndGet(_.copy(error = Some(if isCs then "Vyplňte všechna pole adresy."
-                      else "Please fill in all address fields.")))
-                      .unit
-              }),
-              child.text <-- state.i18n.t("account-save-addresses")
-            )
-          )
-      ),
-      if !editor.editing then
-        div(
-          stackMd,
-          profileField(
-            if isCs then "Fakturační adresa" else "Billing Address",
-            formatAddress(cust.billingAddress)
-          ),
-          div(
-            stackSm,
-            span(smallText, fontWeight := "700", child.text <-- state.i18n.t("account-delivery-addresses")),
-            if cust.shippingAddresses.isEmpty then
-              span(mutedText, if isCs then "Stejná jako fakturační adresa" else "Same as billing address")
-            else
-              div(
-                stackSm,
-                cust.shippingAddresses.zipWithIndex.map { case (addr, idx) =>
-                  val isDef = cust.defaultShippingIndex.contains(idx) || (cust.defaultShippingIndex.isEmpty && idx == 0)
-                  div(
-                    flexDirection.row,
-                    justifyContent  := "space-between",
-                    alignItems      := "center",
-                    gap             := "8px",
-                    padding         := "10px 12px",
-                    borderRadius    := "10px",
-                    backgroundColor := (if isDef then brandSoft else surfaceAlt),
-                    border          := s"1px solid ${(if isDef then brandBorder else Palette.edge)}",
-                    span(fontSize := "13px", fontWeight := "600", color := ink, formatAddress(addr)),
-                    if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Brand) else emptyNode
-                  )
-                }
-              )
-          )
-        )
-      else
-        div(
-          stackMd,
-          editor.error match
-            case Some(err) => alertBanner(BadgeTone.Rose, span(err), Nil)
-            case None      => emptyNode,
-          // Billing editor
-          div(
-            stackSm,
-            padding         := "12px",
-            borderRadius    := "10px",
-            backgroundColor := surfaceAlt,
-            border          := s"1px solid ${Palette.edge}",
-            span(labelStyle, child.text <-- state.i18n.t("account-billing-address")),
-            addressInputs(
-              editor.billing,
-              isCs,
-              next => editorRef.updateAndGet(_.copy(billing = next, error = None)).unit
-            )
-          ),
-          // Multiple delivery addresses editor
-          div(
-            stackSm,
-            div(
-              rowBetween,
-              span(labelStyle, child.text <-- state.i18n.t("account-delivery-addresses")),
-              button(
-                cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                onClick.run(
-                  editorRef
-                    .updateAndGet(cur =>
-                      cur.copy(
-                        deliveries = cur.deliveries :+ AddrDraft.empty,
-                        defaultIndex = cur.defaultIndex.orElse(Some(0))
-                      )
-                    )
-                    .unit
-                ),
-                child.text <-- state.i18n.t("account-add-delivery")
-              )
-            ),
-            if editor.deliveries.isEmpty then
-              span(mutedText, if isCs then "Žádné uložené doručovací adresy." else "No saved delivery addresses yet.")
-            else
-              div(
-                stackSm,
-                editor.deliveries.zipWithIndex.map { case (draft, idx) =>
-                  val isDef = editor.defaultIndex.contains(idx)
-                  div(
-                    flexDirection.column,
-                    gap             := "8px",
-                    padding         := "12px",
-                    borderRadius    := "10px",
-                    backgroundColor := (if isDef then brandSoft else surfaceAlt),
-                    border          := s"1px solid ${(if isDef then brandBorder else Palette.edge)}",
-                    div(
-                      rowBetween,
-                      div(
-                        rowXs,
-                        span(fontWeight := "700", fontSize := "13px", s"#${idx + 1}"),
-                        if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Brand)
-                        else
-                          button(
-                            cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                            onClick.run(editorRef.updateAndGet(_.copy(defaultIndex = Some(idx))).unit),
-                            child.text <-- state.i18n.t("account-set-default")
-                          )
-                      ),
-                      button(
-                        cls := "mp-btn mp-btn-danger mp-btn-sm",
-                        onClick.run(editorRef.updateAndGet { cur =>
-                          val remaining = cur.deliveries.patch(idx, Nil, 1)
-                          val nextDef   = cur.defaultIndex match
-                            case Some(d) if d == idx => Option.when(remaining.nonEmpty)(0)
-                            case Some(d) if d > idx  => Some(d - 1)
-                            case other               => other
-                          cur.copy(deliveries = remaining, defaultIndex = nextDef)
-                        }.unit),
-                        child.text <-- state.i18n.t("account-remove-address")
-                      )
-                    ),
-                    addressInputs(
-                      draft,
-                      isCs,
-                      next =>
-                        editorRef
-                          .updateAndGet(cur => cur.copy(deliveries = cur.deliveries.updated(idx, next), error = None))
-                          .unit
-                    )
-                  )
-                }
-              )
-          )
-        )
-    )
-
-  private def addressInputs(draft: AddrDraft, isCs: Boolean, onChange: AddrDraft => UIO[Unit]): Node =
-    div(
-      cls := "mp-field-row",
-      div(
-        cls := "mp-field",
-        label(smallText, if isCs then "Ulice a č. p." else "Street"),
-        input(
-          cls   := "mp-input",
-          value := draft.street,
-          onInput.mapToValue.runWith(v => onChange(draft.copy(street = v)))
-        )
-      ),
-      div(
-        cls := "mp-field",
-        label(smallText, if isCs then "Město" else "City"),
-        input(cls := "mp-input", value := draft.city, onInput.mapToValue.runWith(v => onChange(draft.copy(city = v))))
-      ),
-      div(
-        cls      := "mp-field",
-        maxWidth := "140px",
-        label(smallText, if isCs then "PSČ" else "Postal Code"),
-        input(
-          cls   := "mp-input",
-          value := draft.postalCode,
-          onInput.mapToValue.runWith(v => onChange(draft.copy(postalCode = v)))
-        )
-      ),
-      div(
-        cls      := "mp-field",
-        maxWidth := "96px",
-        label(smallText, if isCs then "Země" else "Country"),
-        input(
-          cls   := "mp-input",
-          value := draft.countryCode,
-          onInput.mapToValue.runWith(v => onChange(draft.copy(countryCode = v)))
         )
       )
     )
+
+  private def addresses(state: StorefrontState, cust: CustomerView, lang: Language): HtmlElement =
+    val isCs = lang == Language.Cs
+    div(
+      stackMd,
+      profileField(
+        if isCs then "Fakturační adresa" else "Billing Address",
+        formatAddress(cust.billingAddress)
+      ),
+      div(
+        stackSm,
+        span(smallText, fontWeight := "700", child.text <-- state.i18n.t("account-delivery-addresses")),
+        if cust.shippingAddresses.isEmpty then
+          span(mutedText, if isCs then "Stejná jako fakturační adresa" else "Same as billing address")
+        else
+          div(
+            stackSm,
+            cust.shippingAddresses.zipWithIndex.map { case (addr, idx) =>
+              val isDef = cust.defaultShippingIndex.contains(idx) || (cust.defaultShippingIndex.isEmpty && idx == 0)
+              div(
+                flexDirection.row,
+                justifyContent  := "space-between",
+                alignItems      := "center",
+                gap             := "8px",
+                padding         := "10px 12px",
+                borderRadius    := "10px",
+                backgroundColor := (if isDef then brandSoft else surfaceAlt),
+                border          := s"1px solid ${(if isDef then brandBorder else Palette.edge)}",
+                span(fontSize := "13px", fontWeight := "600", color := ink, formatAddress(addr)),
+                if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Brand) else emptyNode
+              )
+            }
+          )
+      )
+    )
+
+  /** Order History with Visual Stepper, Decoupled Payment & Artwork Preflight */
+  private def orderHistory(state: StorefrontState): HtmlElement =
+    div(
+      cls := "mp-card",
+      div(
+        rowBetween,
+        h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("account-orders-title")),
+        child <-- state.orders.mapDistinct(_.size).map(n => badge(n.toString, BadgeTone.Neutral))
+      ),
+      child.maybe <-- state.orders
+        .mapDistinct(_.isEmpty)
+        .map(
+          Option.when(_)(
+            div(
+              flexDirection.column,
+              alignItems := "center",
+              gap        := "10px",
+              padding    := "24px 0",
+              p(mutedText, margin := "0", child.text <-- state.i18n.t("account-orders-empty")),
+              Button(state.i18n.t("account-orders-cta"), state.openBuilder()).primary.small.ui
+            )
+          )
+        ),
+      div(
+        flexDirection.column,
+        gap := "14px",
+        children <-- state.orders.signal.split(_.id)((id, _, order) =>
+          OrderCard.render(
+            state,
+            order,
+            OrderAccess.Mine(id),
+            state.orderArtworks.map(_.getOrElse(id, Nil))
+          )
+        )
+      )
+    )
+
+  /** Edits a copy of the customer's addresses; nothing changes until it is saved. */
+  private final class AddressEditor(state: StorefrontState)(using i18n: AppI18n[Language]):
+
+    /** `number` identifies the row while editing; it is unique within the list, not its position. */
+    private final class Row(val number: Int):
+      val address: AddressFields = AddressFields(s"account-delivery-$number")
+
+    private val opened: VarRef[Boolean]       = VarRef(false)
+    private val billing: AddressFields        = AddressFields("account-billing")
+    private val deliveries: VarRef[List[Row]] = VarRef(Nil)
+    private val default: VarRef[Option[Int]]  = VarRef(None)
+    private val form: Form                    =
+      Form.dynamic(billing.fields ++ deliveries.now().flatMap(_.address.fields))
+
+    val editing: Signal[Boolean] = opened.signal.distinct
+
+    def open(customer: CustomerView): UIO[Unit] =
+      val rows = customer.shippingAddresses.zipWithIndex.map((address, index) => address -> Row(index + 1))
+      for
+        _ <- form.reset
+        _ <- billing.fill(customer.billingAddress)
+        _ <- ZIO.foreachDiscard(rows)((address, row) => row.address.fill(address))
+        _ <- deliveries.set(rows.map(_._2))
+        _ <- default.set(customer.defaultShippingIndex.flatMap(rows.lift).map(_._2.number))
+        _ <- opened.set(true)
+      yield ()
+
+    private def add: UIO[Unit] =
+      val row = Row(deliveries.now().map(_.number).maxOption.getOrElse(0) + 1)
+      deliveries.update(_ :+ row) *>
+        default.update(_.orElse(deliveries.now().headOption.map(_.number))) *>
+        row.address.street.focus
+
+    private def remove(number: Int): UIO[Unit] =
+      deliveries.update(_.filterNot(_.number == number)) *>
+        default.update {
+          case Some(`number`) => deliveries.now().headOption.map(_.number)
+          case other          => other
+        }
+
+    private def save: UIO[Unit] = form.submit(
+      for
+        bill  <- billing.result
+        saved <- deliveries
+          .now()
+          .foldRight[Either[FieldIssue, List[Address]]](Right(Nil))((row, rest) =>
+            for
+              address <- row.address.result
+              others  <- rest
+            yield address :: others
+          )
+      yield (bill, saved)
+    ) { (bill, saved) =>
+      val index = deliveries.now().indexWhere(row => default.now().contains(row.number))
+      state
+        .updateMyAddresses(bill, saved, Option.when(saved.nonEmpty)(index.max(0)))
+        .flatMap(opened.set(false).when(_))
+        .unit
+    }
+
+    def ui: HtmlElement =
+      FormLayout.form(save)(
+        div(
+          rowBetween,
+          h2(sectionTitle, margin := "0", child.text <-- i18n.t("account-addresses-title")),
+          div(
+            rowXs,
+            Button(i18n.t("account-cancel-edit"), opened.set(false)).small.ui,
+            Button.submit(i18n.t("account-save-addresses")).primary.small.loading(form.busy).ui
+          )
+        ),
+        FormLayout.issue(form.issue),
+        div(
+          stackSm,
+          padding         := "12px",
+          borderRadius    := "10px",
+          backgroundColor := surfaceAlt,
+          border          := s"1px solid ${Palette.edge}",
+          span(labelStyle, child.text <-- i18n.t("account-billing-address")),
+          billing.ui("billing", ("Vodičkova 12", "Praha", "11000"))
+        ),
+        div(
+          stackSm,
+          div(
+            rowBetween,
+            span(labelStyle, child.text <-- i18n.t("account-delivery-addresses")),
+            Button(i18n.t("account-add-delivery"), add).small.ui
+          ),
+          child.maybe <-- deliveries
+            .mapDistinct(_.isEmpty)
+            .map(Option.when(_)(span(mutedText, child.text <-- i18n.t("account-no-deliveries")))),
+          div(stackSm, children <-- deliveries.signal.split(_.number)((_, row, _) => rowEditor(row)))
+        )
+      )
+
+    private def rowEditor(row: Row): HtmlElement =
+      val isDefault = default.mapDistinct(_.contains(row.number))
+      div(
+        flexDirection.column,
+        gap          := "8px",
+        padding      := "12px",
+        borderRadius := "10px",
+        backgroundColor <-- isDefault.map(if _ then brandSoft else surfaceAlt),
+        border <-- isDefault.map(on => s"1px solid ${if on then brandBorder else Palette.edge}"),
+        div(
+          rowBetween,
+          div(
+            rowXs,
+            span(
+              fontWeight := "700",
+              fontSize   := "13px",
+              child.text <-- deliveries.map(rows => s"#${rows.indexWhere(_.number == row.number) + 1}")
+            ),
+            child <-- isDefault.map(
+              if _ then reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Brand)
+              else Button(i18n.t("account-set-default"), default.set(Some(row.number))).ghost.small.ui
+            )
+          ),
+          Button(i18n.t("account-remove-address"), remove(row.number)).danger.small.ui
+        ),
+        row.address.ui("shipping", ("Doručovací 5", "Brno", "60200"))
+      )
 
   private def formatAddress(a: Address): String = OrderCard.formatAddress(a)
 

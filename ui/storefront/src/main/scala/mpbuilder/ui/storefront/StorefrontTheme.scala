@@ -28,6 +28,10 @@ object StorefrontTheme:
       |.mp-card-product:hover { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); transform: translate(0, -3px); box-shadow: 0 14px 30px -8px var(--mp-shadow-md); }
       |.mp-card-grid { flex-direction: row; flex-wrap: wrap; gap: 18px; align-items: stretch; }
       |.mp-dock-error { flex-direction: row; align-items: center; gap: 8px; padding: 8px 14px; background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); border-width: 0 0 1px; border-color: transparent transparent var(--mp-rose-border) transparent; font-size: 12px; font-weight: 600; line-height: 1.35; }
+      |.mp-catalog-search { flex: 1 1 300px; max-width: 440px; }
+      |.mp-promo-row { flex-direction: row; align-items: flex-start; gap: 8px; }
+      |.mp-promo-row > .mp-field { flex-grow: 1; min-width: 0; }
+      |.mp-promo-row > .mp-btn { margin: 27px 0 0 0; }
       |.mp-cart-line-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
       |.mp-drawer { flex-direction: column; width: 460px; max-width: 100%; height: 100%; background-color: var(--mp-surface); border-width: 0 0 0 1px; border-color: transparent transparent transparent var(--mp-border); box-shadow: -12px 0 40px 0 var(--mp-shadow-lg); animation: mp-slide-in-right 220ms ease-out both; overflow: hidden; }
       |.mp-drawer-grabber { display: none; }
@@ -35,9 +39,6 @@ object StorefrontTheme:
       |.mp-drawer-body { flex-direction: column; gap: 16px; padding: 18px 20px; flex-grow: 1; min-height: 0; overflow-y: auto; }
       |.mp-drawer-footer { flex-direction: column; gap: 10px; padding: 14px 20px 16px; border-width: 1px 0 0; border-color: var(--mp-border) transparent transparent transparent; background-color: var(--mp-surface); flex-shrink: 0; box-shadow: 0 -8px 24px -12px var(--mp-shadow-md); }
       |.mp-drawer-cta { min-height: 48px; }
-      |.mp-search { position: relative; flex-direction: row; align-items: center; width: 100%; min-width: 0; }
-      |.mp-search-icon { position: absolute; left: 12px; top: 0; bottom: 0; flex-direction: row; align-items: center; color: var(--mp-ink-muted); }
-      |.mp-search-input { padding: 10px 12px 10px 38px; }
       |.mp-product-visual { flex-direction: row; position: relative; align-items: center; justify-content: space-between; gap: 12px; height: 104px; padding: 18px 20px; overflow: hidden; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-product-visual-img { height: 176px; padding: 0; background-color: var(--mp-surface-alt); }
       |.mp-product-glyph { flex-direction: row; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); box-shadow: 0 6px 16px -6px var(--mp-shadow-md); }
@@ -77,7 +78,7 @@ object StorefrontTheme:
       |.mp-pd-link:hover { color: var(--mp-brand-hover); }
       |.mp-pd-qty { flex-direction: column; gap: 8px; padding: 0 0 12px; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-pd-qty-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
-      |.mp-pd-qty-input { width: 96px; padding: 6px 10px; font-size: 13px; }
+      |.mp-pd-qty-input { width: 120px; }
       |.mp-pd-quick { flex-direction: column; gap: 14px; padding: 18px; border-radius: 18px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); }
       |.mp-pd-trust { flex-direction: row; flex-wrap: wrap; gap: 1px; border-radius: 16px; overflow: hidden; background-color: var(--mp-border); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); }
       |.mp-pd-trust-item { flex-direction: row; align-items: center; gap: 12px; padding: 16px 18px; background-color: var(--mp-surface); flex-grow: 1; flex-basis: 220px; }
