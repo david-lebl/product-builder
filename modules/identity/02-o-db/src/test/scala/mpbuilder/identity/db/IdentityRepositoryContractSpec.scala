@@ -5,14 +5,8 @@ import core.*
 import mpbuilder.identity.memory.IdentityMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
-import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
-import scala.concurrent.duration.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
 import mpbuilder.testkit.*
 
 import java.time.Instant
