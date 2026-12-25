@@ -33,6 +33,10 @@ object `package` extends Module {
       def baseDir = dir
       def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ backendTestDeps
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ backendTestDeps
+    }
   }
 
   /** Top kernel: pure primitives, cross-context IDs, measurements, Money, EventBus. */
@@ -44,6 +48,10 @@ object `package` extends Module {
     }
     object js extends BackendJsModule {
       def baseDir = dir
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      object test extends CoreTests
     }
   }
 
@@ -180,17 +188,41 @@ object `package` extends Module {
       )
       def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        shared.native,
+        catalog.`01-c-core`.native,
+        pricing.`01-c-core`.native,
+        customers.`01-c-core`.native,
+        identity.`01-c-core`.native,
+        artwork.`01-c-core`.native,
+        ordering.`01-c-core`.native,
+        manufacturing.`01-c-core`.native,
+        design.`01-c-core`.native,
+        modules.notifications.`01-c-core`.native,
+      )
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ jsonDeps
+      object test extends CoreTests {
+        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.native)
+      }
+    }
   }
 
   /** Cross-compiled transport kernel shared by every BFF API: error envelope, HTTP status mapping, health
     * payload, and shared Tapir endpoint building blocks. The JVM side (`src/main/scala-jvm`) adds OpenAPI
-    * schemas, fs2 streaming helpers, and the http4s rate limiter; the JS side (`src/main/scala-js`) stubs schemas.
+    * schemas; JVM & Native share `src/main/scala-server` (fs2 streaming helpers and the http4s rate limiter);
+    * JS & Native share `src/main/scala-js` (erased schema stub).
     */
   object `api-kernel` extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def sources = Task.Sources(
+        dir / "src" / "main" / "scala",
+        dir / "src" / "main" / "scala-jvm",
+        dir / "src" / "main" / "scala-server",
+      )
       def moduleDeps = Seq(json.jvm, identity.`01-c-core`.jvm)
       def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
     }
@@ -199,6 +231,16 @@ object `package` extends Module {
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(json.js, identity.`01-c-core`.js)
       def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ tapirApiDeps
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def sources = Task.Sources(
+        dir / "src" / "main" / "scala",
+        dir / "src" / "main" / "scala-js",
+        dir / "src" / "main" / "scala-server",
+      )
+      def moduleDeps = Seq(json.native, identity.`01-c-core`.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ jsonDeps ++ httpNativeDeps
     }
   }
 }

@@ -7,17 +7,42 @@ import build.*
 object `package` extends Module {
 
   /** Shared HTTP server assembly & runtime lifecycle (knows nothing about Postgres, the showcase, or config loading). */
-  object core extends BackendJvmModule {
-    def moduleDeps = Seq(
-      modules.storefront.`02-i-http`,
-      modules.backoffice.`02-i-http`,
-      modules.notifications.`01-c-core`.jvm,
-    )
-    def mvnDeps = backendCoreDeps ++ httpDeps
-    /** Route-level tests run the real handlers over the in-memory showcase runtime. */
-    object test extends CoreTests {
-      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.jvm)
+  object core extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def moduleDeps = Seq(
+        modules.storefront.`02-i-http`.jvm,
+        modules.backoffice.`02-i-http`.jvm,
+        modules.notifications.`01-c-core`.jvm,
+      )
+      def mvnDeps = backendCoreDeps ++ httpDeps
+      /** Route-level tests run the real handlers over the in-memory showcase runtime. */
+      object test extends CoreTests {
+        def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.jvm)
+      }
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-native")
+      def moduleDeps = Seq(
+        modules.storefront.`02-i-http`.native,
+        modules.backoffice.`02-i-http`.native,
+        modules.notifications.`01-c-core`.native,
+      )
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ httpNativeDeps
+    }
+  }
+
+  /** Zero-DB in-memory Scala Native API server (`./mill apps.server.memory.nativeLink`). */
+  object memory extends BackendNativeModule {
+    def moduleDeps = Seq(
+      core.native,
+      apps.runtime.showcase.native,
+    )
+    def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ httpNativeDeps
+    def mainClass = Some("mpbuilder.app.memory.NativeMemoryMain")
   }
 
   /** Production composition root (`ProdMain`): `AppAssembly` over PostgreSQL + ARES + configured blobs + catalog/pricing
@@ -25,7 +50,7 @@ object `package` extends Module {
     */
   object prod extends BackendJvmModule {
     def moduleDeps = Seq(
-      core,
+      core.jvm,
       apps.runtime.wiring.jvm,
       apps.runtime.seed.jvm,
       build.platform.config,
@@ -33,8 +58,8 @@ object `package` extends Module {
       build.platform.blob,
       build.platform.mail,
       build.platform.pdf,
-      modules.storefront.`02-i-http`,
-      modules.backoffice.`02-i-http`,
+      modules.storefront.`02-i-http`.jvm,
+      modules.backoffice.`02-i-http`.jvm,
       modules.catalog.`02-o-db`,
       modules.pricing.`02-o-db`,
       modules.customers.`02-o-db`,
