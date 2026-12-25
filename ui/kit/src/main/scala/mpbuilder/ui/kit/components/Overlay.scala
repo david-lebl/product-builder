@@ -48,7 +48,8 @@ object Overlay:
 
   /** Makes the element a layer that leaves the page usable: a click or a focus change outside it and its `anchor`
     * closes it. Without `takeFocus` the focus stays where it is (a text field with suggestions). It opens upwards or
-    * to the left where the window would cut it off (`mp-popup-above`, `mp-popup-end`).
+    * to the left, or to the right if it is aligned to the end of a trigger near the left edge, where the window would cut
+    * it off (`mp-popup-above`, `mp-popup-end`).
     */
   def popup(close: => UIO[Unit], anchor: => dom.Element, takeFocus: Boolean = true): Mod[HtmlElement] =
     Seq[Mod[HtmlElement]](
@@ -201,3 +202,5 @@ object Overlay:
     if box.bottom > dom.window.innerHeight && around.top > dom.window.innerHeight - around.bottom then
       panel.classList.add("mp-popup-above")
     if box.right > dom.window.innerWidth && around.right > box.width then panel.classList.add("mp-popup-end")
+    // Right-aligned panels of triggers near the left edge would be cut off there.
+    else if box.left < 0 && around.left + box.width <= dom.window.innerWidth then panel.classList.remove("mp-popup-end")

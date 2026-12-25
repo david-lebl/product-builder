@@ -191,6 +191,36 @@ object OverlaySpec extends ZSpec:
   }
 
   "Popover" - {
+    "flips an end-aligned panel to the start when the trigger is near the left edge" in {
+      given AppI18n[String]                 = KitI18n.make()
+      val shown                             = VarRef(true)
+      val proto                             = scalajs.js.Dynamic.global.HTMLElement.prototype
+      val original                          = proto.getBoundingClientRect
+      def rect(left: Double, width: Double) = scalajs.js.Dynamic.literal(
+        left = left,
+        right = left + width,
+        top = 0,
+        bottom = 20,
+        width = width,
+        height = 20,
+        x = left,
+        y = 0
+      )
+      // 200 px wide panel, 60 px wide trigger at x = 10; right-aligned it would start at x = -130.
+      proto.getBoundingClientRect = scalajs.js.ThisFunction.fromFunction1 { (self: scalajs.js.Dynamic) =>
+        val classes = self.className.asInstanceOf[String]
+        if classes.contains("mp-popover") then rect(if classes.contains("mp-popup-end") then -130 else 10, 200)
+        else rect(10, 60)
+      }
+      val view =
+        Popover("pop", "Filter", shown.signal, shown.set(false))(button(idAttr := "trigger"))(span("x")).alignEnd.ui
+      Dom
+        .mount(view)
+        .map(page => page.get("#pop").classList.contains("mp-popup-end"))
+        .ensuring(ZIO.succeed(proto.getBoundingClientRect = original))
+        .map(stillEnd => assert(!stillEnd))
+    }
+
     "closes on a click outside and on Escape, not on one inside; the dialog below stays" in {
       given AppI18n[String] = KitI18n.make()
       val shown             = VarRef(false)
