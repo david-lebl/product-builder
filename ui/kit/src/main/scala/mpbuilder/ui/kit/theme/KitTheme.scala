@@ -726,6 +726,7 @@ object KitTheme:
           .gap(8.px)
           .flexShrink(0.0)
       )
+      .rule("mp-dt-search", Style.column.width(230.px).minWidth(160.px).maxWidth(300.px))
       .rule(
         "mp-dt-split",
         Style.row
@@ -889,18 +890,6 @@ object KitTheme:
           .flexGrow(1.0)
       )
       .rule(
-        "mp-dt-ms-box",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.center)
-          .gap(4.px)
-          .padding(4.px, 8.px)
-          .rounded(8.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .minHeight(34.px)
-      )
-      .rule(
         "mp-dt-ms-tag",
         Style.row
           .align(Alignment.center)
@@ -914,15 +903,15 @@ object KitTheme:
           .fontWeight(FontWeight.w700)
       )
       .rule(
-        "mp-dt-ms-input",
+        "mp-dt-ms-tag-remove",
         Style
-          .border(0.px, BorderStyle.none, Color.transparent)
           .bg(Color.transparent)
-          .color(ink)
-          .fontSize(12.px)
-          .flexGrow(1.0)
-          .minWidth(85.px)
-          .padding(3.px, 4.px)
+          .border(0.px, BorderStyle.none, Color.transparent)
+          .color(brandDark)
+          .padding(0.px, 2.px)
+          .cursor(Cursor.pointer)
+          .fontSize(11.px)
+          .fontWeight(FontWeight.w800)
       )
       .rule(
         "mp-dt-ms-menu",

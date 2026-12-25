@@ -962,7 +962,8 @@ class StorefrontUiSpec extends Test[Any]:
       val css = StorefrontTheme.pageStylesheet.render
       locally {
         for
-          i18n    <- StorefrontTranslations.init(Language.En)
+          i18n <- StorefrontTranslations.init(Language.En)
+          given AppI18n[?] = i18n
           dtState <- DataTable.makeState[String]()
           menu    <- ActionMenu.Handle.make
           fullRef <- Signal.initRef[Option[String]](None)

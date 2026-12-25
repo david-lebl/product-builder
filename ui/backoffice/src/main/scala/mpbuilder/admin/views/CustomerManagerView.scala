@@ -518,9 +518,8 @@ object CustomerManagerView:
                   )
                 else None,
               emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
-              else "No customers match the current filters.",
-              locale = Languages.toLocale(lang)
-            )
+              else "No customers match the current filters."
+            )(using state.i18n)
         },
         dialog.render(using state.i18n)
       )
