@@ -70,6 +70,13 @@ class ButtonSpec extends KitTest:
       assert(account.indexOf("JN") < account.indexOf("Jana") && account.indexOf("Jana") < account.indexOf("Gold"))
   }
 
+  "IconButton marks deleting" in {
+    for
+      given AppI18n[Locale] <- initI18n
+      delete                <- html(IconButton(Icon.Trash, "Delete").danger.small.id("b").ui)
+    yield assert(tag(delete, "b").contains("mp-icon-btn-danger"))
+  }
+
   "IconButton submits a form only when asked to" in {
     for
       given AppI18n[Locale] <- initI18n

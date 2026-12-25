@@ -161,7 +161,7 @@ TextField(session.email, t("checkout-email")).required
 | `Tooltip` | Replaces the `data-tooltip` CSS hint |
 | `FormLayout` | `form`, `section`, `row` with weighted `cell`s that wrap where they do not fit, `actions` |
 | `ErrorSummary` | List of issues that focuses the field on click; for long forms |
-| `Button`, `IconButton`, `ButtonGroup` | `Primary` / `Secondary` / `Ghost` / `Danger` / `Success`, `Sm` / `Md` / `Lg`, icons, `busy`, `count`, `fullWidth`, `.submit`; `onColor` on brand backgrounds, `current` for navigation, `iconOnCompact` for headers. `IconButton` requires an accessible label |
+| `Button`, `IconButton`, `ButtonGroup` | `Primary` / `Secondary` / `Ghost` / `Danger` / `Success`, `Sm` / `Md` / `Lg`, icons, `busy`, `count`, `fullWidth`, `.submit`; `onColor` on brand backgrounds, `current` for navigation, `iconOnCompact` for headers. `IconButton` requires an accessible label; `danger` for deleting |
 
 The built-in EN/CS copy goes to `KitLabels`; colours and rules go to `KitTheme`. The field rules in `AdminTheme` are deleted.
 

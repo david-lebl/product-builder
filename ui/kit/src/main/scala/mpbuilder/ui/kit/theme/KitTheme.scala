@@ -434,7 +434,7 @@ object KitTheme:
         Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px)
       )
       .rule("mp-btn-full", Style.width(100.pct))
-      .rule("mp-btn-start", Style.justify(Justification.start))
+      .rule("mp-btn-start", Style.justify(Justification.start).textAlign(TextAlign.left))
       // On coloured backgrounds, the same in both themes
       .rule(
         "mp-btn-light",
@@ -1121,6 +1121,7 @@ object KitTheme:
         "mp-icon-btn-outline",
         Style.bg(surface).border(1.px, border).hover(Style.bg(surfaceAlt).borderColor(borderStrong).color(ink))
       )
+      .rule("mp-icon-btn-danger", Style.color(rose).hover(Style.bg(roseSoft).color(roseInk)))
       .rule(
         "mp-icon-btn-primary",
         Style.bg(brand).color(onBrand).hover(Style.bg(brandHover).color(onBrand))
