@@ -14,6 +14,7 @@ savings.
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | cats-effect 3, http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Laminar 17 |
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) (PR [#333](https://github.com/david-lebl/product-builder/pull/333)) | Ox 1.1.3 (JDK 25 Loom), Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Laminar 17 + `Future` |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) (PR [#341](https://github.com/david-lebl/product-builder/pull/341), [rust.md](rust.md)) | Rust 1.100 (ed. 2024), tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre — **backend only** (PDF stubbed; unchanged Scala.js frontend) |
+| **Scala Native (`cats-native`)** | PRs [#344](https://github.com/david-lebl/product-builder/pull/344) → [#349](https://github.com/david-lebl/product-builder/pull/349) ([scala-native-cats.md](scala-native-cats.md)) | Scala 3.9.0, Scala Native 0.5.14 (`ReleaseFast`), cats-effect 3.7.1, http4s Ember, Tapir, Skunk 2.0, fs2-io SMTP & GCS REST — **backend on Native** (PDF stubbed; unchanged Scala.js frontend) |
 | **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) (PR [#339](https://github.com/david-lebl/product-builder/pull/339)) | Node 24, TypeScript 7, Fastify 5, Zod 4, postgres.js, SolidJS 1.9, Vite 8, Vitest 5 |
 
 ---
@@ -180,6 +181,11 @@ and `BackofficeClient` async `Future` facades + `fromSync` adapters in `ui/files
   fastest warm test suite with zero Node dependency (**22 s**), and typed CSS — at the cost of 2× larger browser
   bundles, highest idle server memory (**951 MB**), slower uploads (**87 MiB/s**), a 32.8 MB OpenAPI spec and pre-1.0
   rough edges.
+- **Scala Native (`cats-native`)** keeps **100% of the Scala 3 domain cores** shared with the Scala.js frontend while
+  cutting startup to **0.03 s** (61× faster than JVM `cats`, matching Rust), idle RSS to **29 MB** (12× less),
+  post-load RSS to **394 MB** (4.9× less than JVM `cats` in the same session), and worst-case latency (`max`) by 6×–8×,
+  with streaming uploads at **202 MiB/s** (93% of JVM). Tradeoff: sustained peak throughput on allocation-heavy
+  `IO` + `circe` endpoints is 0.35×–0.52× HotSpot C2 (section 8), and PDF rendering is stubbed.
 - **TypeScript (`typescript`)** has the smallest browser bundles (**1.33 MB gz** for all six) and the lowest startup time and
   memory of the full stacks, but loses clearly on CPU-bound endpoints because one Node process uses one core (section 7). PDF
   rendering is missing.
@@ -229,6 +235,42 @@ echo 'exec node '"$PWD"'/apps/server/dev/src/memory-main.ts' > /tmp/ts-server.sh
 bench start /tmp/ts-server.sh 18091 /tmp/bench-ts /tmp/bench-ts.log   # then load / upload as below, purpose '"Original"'
 pnpm build:web && gzip -9 -c out/site-prod/main.js | wc -c
 ```
+
+## 8. Scala Native (`cats-native`), measured next to JVM `cats`
+
+Measured 2026-12-25 on the same 12-core Apple Silicon / 32 GB RAM macOS host with the same Gatling 3.16 runner and
+settings as section 1 (32 users, 8 s warm-up + 20 s measured, 0 KO on every run, 2 alternating rounds per endpoint).
+Both servers ran the exact same Cats Effect 3.7.1 + http4s Ember 0.23.39 + Tapir 1.14.2 + circe 0.14.17 codebase
+(`apps.server.memory` linked with Scala Native 0.5.14 `ReleaseFast` / Immix GC / multithreading enabled vs
+`apps.server.dev.jvm` on JDK 25).
+
+**This is a separate session from sections 1 and 2.** JVM `cats` reached 138.2 k / 18.1 k / 64.2 k req/s here
+(mean of 2 rounds), vs 128.0 k / 13.6 k / 55.1 k in section 1. Within the table the comparison is apples-to-apples;
+against the other stacks in sections 1–2, treat it as approximate.
+
+| Metric | Scala Native (`cats-native`, `ReleaseFast`) | JVM `cats` (same session) | Native vs JVM |
+|---|---:|---:|---:|
+| `GET /healthz` (req/s, p99 / max) | 59.3 k (2.00 ms / **11.1–13.8 ms**) | **138.2 k** (1.07 ms / 88.3–124.0 ms) | 0.43× rps · **~8× lower max** |
+| `GET /api/v1/storefront/catalog` (71 KB JSON) | 6.3 k (11.61 ms / 30.9–36.7 ms) | **18.1 k** (4.25 ms / 21.3–40.4 ms) | 0.35× rps |
+| `POST /api/v1/storefront/builder/preset-quote` | 33.1 k (2.93 ms / **10.4–12.1 ms**) | **64.2 k** (1.33 ms / 61.2–80.9 ms) | 0.52× rps · **~6× lower max** |
+| 16 MiB upload over HTTP (best / median of 5) | 0.079 s / 0.081 s (**202 MiB/s**) | 0.073 s / 0.076 s (**218 MiB/s**) | **93 % of JVM** |
+| Start → first `/healthz` 200 (median of 3) | **0.03 s** (0.03–0.45 s) | 1.84 s (1.79–2.92 s) | **61× faster** |
+| RSS 3 s after start (median of 3) | **29 MB** (29.4 MB) | 348 MB (338–354 MB) | **12× less RAM** |
+| RSS right after load runs | **394 MB** | 1 920 MB | **4.9× less RAM** |
+| Prod artifact (`apps.server.prod.native.nativeLink`) | **45.0 MB** native binary (no JRE; 35.5 MB memory) | 145.5 MB fat jar + JRE | **3.2× smaller (no JRE)** |
+| `ReleaseFast` link time (`prod.native.nativeLink`) | **41.1 s** (warm compile cache) | 54.5 s (cold `prod.assembly`) | — |
+| `/openapi.json` (build-time embedded) | **0.28 MB** (278 KB, identical to JVM) | **0.28 MB** (278 KB) | identical |
+
+- **Why startup, memory, and max latency shine:** Scala Native starts in 30 ms once in OS page cache (0.45 s cold),
+  idles at 29 MB RSS, and has no JIT warm-up or long stop-the-world GC spikes (`max` latency stays 10–14 ms on
+  `/healthz` and `preset-quote`, vs 61–124 ms on JVM).
+- **Why peak throughput trails HotSpot C2 (0.35×–0.52×):** `circe` allocates an intermediate `Json` AST tree for every
+  71 KB catalog response, and `cats-effect` + `http4s` allocate heavily per request. HotSpot C2's escape analysis and
+  generational young-gen collector absorb short-lived allocations much faster than LLVM + Immix GC. On streaming 16 MiB
+  uploads (mostly `fs2` byte chunks + `Sha256`), where small-object allocation is minor, Native reaches **93 % of JVM
+  throughput (202 vs 218 MiB/s)**.
+- **Zero-copy domain reuse:** unlike Rust or TypeScript, all 9 domain cores, JSON codecs, and Tapir endpoints remain
+  100% shared with the Scala.js frontend (`ui/` + `apps/web/`).
 
 ---
 
