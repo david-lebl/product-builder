@@ -9,7 +9,7 @@ import mpbuilder.ordering.{BankAccountConfig, CourierServiceOption, DeliveryOpti
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.TabBar
+import mpbuilder.ui.kit.components.{Button, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -284,9 +284,9 @@ object StaffSettingsView:
                               span(loc.address(lang)).style(smallText)
                             ),
                             if canManage then
-                              button
-                                .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                                .onClick(state.deletePickupLocation(loc.id))(state.i18n.t("adm-cat-delete"))
+                              Button(state.i18n.t("adm-cat-delete")).danger.small
+                                .onClick(state.deletePickupLocation(loc.id))
+                                .ui
                             else UI.empty
                           )
                         }*
@@ -380,9 +380,9 @@ object StaffSettingsView:
                                 span(s"${o.id.value} · ${o.estimatedDelivery(lang)}").style(smallText)
                               ),
                               if canManage then
-                                button
-                                  .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                                  .onClick(state.deleteCourierOption(cur, o.id))(state.i18n.t("adm-cat-delete"))
+                                Button(state.i18n.t("adm-cat-delete")).danger.small
+                                  .onClick(state.deleteCourierOption(cur, o.id))
+                                  .ui
                               else UI.empty
                             )
                           }
@@ -463,15 +463,15 @@ object StaffSettingsView:
                                 .style(smallText)
                             ),
                             if canManage then
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                              Button(state.i18n.t("adm-cat-edit")).small
                                 .onClick(
                                   bkCurRef
                                     .set(cur)
                                     .andThen(bkIbanRef.set(acc.iban.value))
                                     .andThen(bkBicRef.set(acc.bic.map(_.value).getOrElse("")))
                                     .andThen(bkHolderRef.set(acc.accountHolder.value))
-                                )(state.i18n.t("adm-cat-edit"))
+                                )
+                                .ui
                             else UI.empty
                           )
                         }*

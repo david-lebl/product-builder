@@ -93,9 +93,11 @@ class AgreementEditorSpec extends Test[Any]:
       SampleShowcaseRuntime.make().map { rt =>
         val client = rt.backoffice
         for
-          i18n    <- AdminTranslations.init(Language.En)
-          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          i18n <- AdminTranslations.init(Language.En)
+          bo   <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
+          _    <- I18n.let(i18n.handle)(
+            bo.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           catalog <- bo.catalog.get
           custs   <- bo.customers.get
           agrs    <- bo.agreements.get
