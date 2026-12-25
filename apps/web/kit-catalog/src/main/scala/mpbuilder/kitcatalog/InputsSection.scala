@@ -221,7 +221,7 @@ object InputsSection extends CatalogSection:
       """val paper = Field("paper", Option.empty[Paper], Rule.chosen[Paper])
         |SelectField(paper, Paper.values.toSeq)(p => i18n.t(s"paper-${p.key}")).required
         |SelectField.of(format, "format", formats)(f => f)
-        |  .groupBy(f => if f.startsWith("L") then "US" else "ISO")""",
+        |  .groupBy(f => i18n.t(if f.startsWith("L") then "group-us" else "group-iso"))""",
       Some(paper.parsed.combineWithFn(format.signal)((p, f) => s"paper=$p  format=$f")),
       Some("inputs-select-note")
     )(
@@ -231,7 +231,7 @@ object InputsSection extends CatalogSection:
         SelectField
           .of(format, "catalog-inputs-format", formats)(f => f)
           .label(i18n.t("field-format"))
-          .groupBy(f => if f.startsWith("L") then "US" else "ISO")
+          .groupBy(f => i18n.t(if f.startsWith("L") then "format-group-us" else "format-group-iso"))
           .ui,
         SelectField(optional, Paper.values.toSeq)(p => i18n.t(s"paper-${p.key}"))
           .label(i18n.t("field-optional-paper"))

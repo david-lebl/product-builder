@@ -38,6 +38,8 @@ object CatalogTheme:
       |.kc-demo-code { margin: 0; padding: 12px 14px; border-radius: 10px; background-color: var(--mp-surface-alt); border: 1px solid var(--mp-border); overflow-x: auto; font-size: 12px; line-height: 1.55; }
       |.kc-demo-code code { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color: var(--mp-ink-secondary); white-space: pre; }
       |.kc-row { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+      |.kc-between { justify-content: space-between; }
+      |.kc-link { color: var(--mp-brand); font-weight: 600; }
       |.kc-stack { gap: 14px; }
       |.kc-labelled { gap: 6px; }
       |.kc-labelled-label { font-size: 12px; font-weight: 700; color: var(--mp-ink-muted); text-transform: uppercase; letter-spacing: .04em; }

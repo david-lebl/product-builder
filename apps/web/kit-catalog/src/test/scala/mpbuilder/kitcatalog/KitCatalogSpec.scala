@@ -146,6 +146,92 @@ object KitCatalogSpec extends ZSpec:
     }
   }
 
+  "the choices" - {
+    "tick every paper through the indeterminate select-all box" in {
+      for
+        (_, page) <- app
+        partly = page.get("#catalog-choices-all").asInstanceOf[dom.HTMLInputElement].indeterminate
+        _ <- page.click("#catalog-choices-all")
+        ticked = page.all("input[name=catalog-choices-papers]").map(_.asInstanceOf[dom.HTMLInputElement].checked)
+      yield
+        assert(partly)
+        assert(ticked == List(true, true, true, true))
+        assert(!page.get("#catalog-choices-all").asInstanceOf[dom.HTMLInputElement].indeterminate)
+    }
+
+    "pick a delivery card" in {
+      for
+        (_, page) <- app
+        _         <- page.click("input[name=catalog-choices-delivery][type=radio]:not(:checked)")
+      yield assert(page.get("#choices .kc-demo-state").textContent.nonEmpty)
+    }
+  }
+
+  "the overlays" - {
+    "open a dialog and close it with Escape, giving back the scroll lock" in {
+      for
+        (_, page) <- app
+        _         <- page.clickText("#overlays button", "Lg")
+        opened = page.find("#catalog-overlays-dialog-lg").isDefined
+        locked = dom.document.body.style.overflow
+        _ <- ZIO.succeed(
+          dom.document.dispatchEvent(
+            new dom.KeyboardEvent("keydown", new dom.KeyboardEventInit { key = "Escape"; bubbles = true })
+          )
+        ) *> Dom.idle
+      yield
+        assert(opened)
+        assert(locked == "hidden")
+        assert(page.find("#catalog-overlays-dialog-lg").isEmpty)
+        assert(dom.document.body.style.overflow == "")
+    }
+
+    "validate the dialog form, then save it and toast" in {
+      for
+        (_, page) <- app
+        _         <- page.clickText("#overlays button", "Invite a colleague")
+        _         <- page.clickText("#catalog-overlays-form button", "Send invitation")
+        issues  = page.all("#catalog-overlays-form .mp-field-error").size
+        focused = focusedId
+        _ <- page.fill("#catalog-overlays-name", "Jana")
+        _ <- page.fill("#catalog-overlays-email", "jana@example.com")
+        _ <- page.clickText("#catalog-overlays-form button", "Send invitation")
+      yield
+        assert(issues == 2)
+        assert(focused == "catalog-overlays-name")
+        assert(page.find("#catalog-overlays-form").isEmpty)
+        assert(page.get(".mp-toast-stack").textContent.contains("Invitation sent to Jana."))
+    }
+  }
+
+  "the feedback" - {
+    "dismisses an alert and shows it again" in {
+      for
+        (_, page) <- app
+        _         <- page.clickText("#feedback button", "Show it again")
+        before = page.text.contains("Delivery delays")
+        _ <- page.click("#feedback .mp-alert-warning .mp-icon-btn")
+        gone = !page.get("#feedback").textContent.contains("Delivery delays")
+        _ <- page.clickText("#feedback button", "Show it again")
+      yield
+        assert(before)
+        assert(gone)
+        assert(page.get("#feedback").textContent.contains("Delivery delays"))
+    }
+
+    "shows a toast and runs its action, which dismisses it" in {
+      for
+        (_, page) <- app
+        _         <- page.clickText("#feedback button", "Toast with an action")
+        shown = page.get(".mp-toast-stack").textContent.contains("Order deleted.")
+        _ <- page.click(".mp-toast-action")
+      yield
+        assert(shown)
+        assert(page.all("#feedback .kc-demo-state").exists(_.textContent.contains("restored")))
+        assert(!page.get(".mp-toast-stack").textContent.contains("Order deleted."))
+    }
+  }
+
   "the icon gallery" - {
     "filters by name and names the chosen call" in {
       for

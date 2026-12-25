@@ -2,7 +2,9 @@ package mpbuilder.kitcatalog
 
 import com.raquo.laminar.api.L.*
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.ToastState
 import mpbuilder.ui.kit.i18n.{AppI18n, Locale}
+import mpbuilder.ui.kit.reactive.UiRuntime
 
 /** The languages of the catalog's own copy. */
 enum Lang(val code: String) derives CanEqual:
@@ -43,8 +45,21 @@ trait CatalogSection:
       demos
     )
 
+/** The toasts of the whole page; [[CatalogApp]] mounts their stack once, any demo may show into it. */
+object CatalogToasts:
+  lazy val state: ToastState = UiRuntime.runNow(ToastState.init())
+
 /** Every section of the catalog, in page order. */
 object Sections:
 
   val all: List[CatalogSection] =
-    List(InputsSection, ButtonsSection, FormsSection, ComponentsSection, IconsSection)
+    List(
+      InputsSection,
+      ChoicesSection,
+      ButtonsSection,
+      FormsSection,
+      OverlaysSection,
+      FeedbackSection,
+      ComponentsSection,
+      IconsSection
+    )
