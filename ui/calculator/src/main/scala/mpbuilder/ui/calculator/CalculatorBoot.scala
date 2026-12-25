@@ -59,6 +59,15 @@ object CalculatorBoot:
       dom.window.location.href = s"mailto:$to?subject=$encSubj&body=$encBody"
     }
 
+  /** The mount's own prefix of DOM ids: a host page may show several calculators, each at its own `selector`.
+    * Characters other than letters, digits and `-` are written as their code, so different selectors never clash.
+    */
+  private[calculator] def idPrefix(selector: String): String =
+    "calc-" + selector.stripPrefix("#").flatMap {
+      case c if c == '-' || (c < 128 && c.isLetterOrDigit) => c.toString
+      case c                                               => s"_${c.toInt.toHexString}_"
+    }
+
   /** Starts the calculator in the element matching `selector`, pricing against `client`. */
   def mount(selector: String, options: js.UndefOr[js.Dynamic], client: => UIO[StorefrontFacade]): Unit =
     val parsed = parseConfig(options)
@@ -79,6 +88,7 @@ object CalculatorBoot:
         ui <- CalculatorView.render(
           client = facade,
           i18n = appI18n,
+          idPrefix = idPrefix(selector),
           config = parsed,
           onCopyText = copyToClipboard,
           onOpenMailto = openMailto
