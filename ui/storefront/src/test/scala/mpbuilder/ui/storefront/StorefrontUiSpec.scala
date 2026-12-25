@@ -930,24 +930,24 @@ object StorefrontUiSpec extends ZSpec:
       locally {
         val dtState = DataTable.makeState[String]()
         for
-          i18n    <- StorefrontTranslations.init(Language.En)
-          menu    <- ActionMenu.Handle.make
-          fullRef <- VarRef.make[Option[String]](None)
+          given AppI18n[Language] <- StorefrontTranslations.init(Language.En)
+          menu                    <- ActionMenu.Handle.make
+          fullRef                 <- VarRef.make[Option[String]](None)
           ui = DataTable.render[Row, String](
             tableId = "test.demo",
-            title = Some(span("Demo Items")),
-            subtitle = Some(span("A long wrapping description that should stay next to controls")),
-            rows = sampleRows,
+            title = Some("Demo Items"),
+            subtitle = Some("A long wrapping description that should stay next to controls"),
+            rows = Val(sampleRows),
             rowKey = _.id,
-            columns = cols,
+            columns = Val(cols),
             state = dtState,
             searchPlaceholder = "Search...",
             matchesSearch = (r, q) => r.name.toLowerCase.contains(q),
-            filterGroups = filters,
-            renderDetail = Some(r => div(span(s"DETAIL:${r.name}"))),
+            filterGroups = Val(filters),
+            renderDetail = Some((_, row) => div(span(child.text <-- row.map(r => s"DETAIL:${r.name}")))),
             onOpenFullScreen = Some(r => fullRef.set(Some(r.id))),
             createConfig = Some(
-              DataTable.CreateConfig(span("+ Add Item"), span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
+              DataTable.CreateConfig("+ Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY")))
             )
           )
           menuUi = menu.render(

@@ -308,6 +308,11 @@ object KitTheme:
       |.mp-dt-ms-menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 45; margin: 4px 0 0; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); border-radius: 10px; padding: 6px; box-shadow: 0 10px 28px 0 var(--mp-shadow-md); flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
       |.mp-dt-ms-option { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
       |.mp-dt-ms-option:hover { background-color: var(--mp-surface-alt); }
+      |.mp-dt-search { flex-grow: 0; flex-shrink: 1; flex-basis: 240px; }
+      |.mp-dt-ms-tag-remove, .mp-dt-ms-toggle { padding: 2px 4px; border-width: 0; background-color: transparent; color: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+      |.mp-dt-ms-menu-foot { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 4px 2px; border-top: 1px solid var(--mp-border); }
+      |.mp-dt-empty { padding: 28px 16px; text-align: center; color: var(--mp-ink-muted); }
+      |.mp-dt-pager-controls { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
       |.mp-dt-table-scroll { width: 100%; overflow-x: auto; }
       |.mp-dt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
       |.mp-dt-th { padding: 10px 12px; background-color: var(--mp-surface-alt); color: var(--mp-ink-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
