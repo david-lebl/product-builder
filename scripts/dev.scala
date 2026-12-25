@@ -95,16 +95,23 @@ object AppSpec:
     subPath = "editor",
     urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
   )
+  // GitHub Pages and local `frontend` only (never the Docker image) ------------------------------------------------
+  val kitCatalog = AppSpec(
+    id = "kit-catalog",
+    module = "apps.web.kit-catalog",
+    subPath = "kit",
+    urls = port => Seq("UI Kit catalog" -> s"http://localhost:$port/kit/"),
+  )
 
 /** Which set of bundles: the GitHub Pages demo (in-memory showcase) or the production Docker image (HTTP). */
 enum Site:
   case Demo, Prod
 
 enum AppTarget:
-  case All, Storefront, Admin, Calculator, Editor
+  case All, Storefront, Admin, Calculator, Editor, Kit
 
   def apps(site: Site): Seq[AppSpec] = (this, site) match
-    case (All, Site.Demo)        => Seq(AppSpec.demo, AppSpec.demoCalculator, AppSpec.studio)
+    case (All, Site.Demo)        => Seq(AppSpec.demo, AppSpec.demoCalculator, AppSpec.studio, AppSpec.kitCatalog)
     case (All, Site.Prod)        => Seq(AppSpec.storefront, AppSpec.backoffice, AppSpec.calculator, AppSpec.studio)
     case (Storefront, Site.Demo) => Seq(AppSpec.demo, AppSpec.studio) // storefront embeds the studio in an iframe
     case (Storefront, Site.Prod) => Seq(AppSpec.storefront, AppSpec.studio)
@@ -113,6 +120,8 @@ enum AppTarget:
     case (Calculator, Site.Demo) => Seq(AppSpec.demoCalculator)
     case (Calculator, Site.Prod) => Seq(AppSpec.calculator)
     case (Editor, _)             => Seq(AppSpec.studio)
+    case (Kit, Site.Demo)        => Seq(AppSpec.kitCatalog)
+    case (Kit, Site.Prod)        => Seq.empty // the catalog is not part of the Docker image
 
 object AppTarget:
   def parse(raw: String): Either[String, AppTarget] = raw match
@@ -121,7 +130,8 @@ object AppTarget:
     case "admin"      => Right(Admin)
     case "calculator" => Right(Calculator)
     case "editor"     => Right(Editor)
-    case other        => Left(s"Unknown --app '$other'. Expected: all | storefront | admin | calculator | editor")
+    case "kit"        => Right(Kit)
+    case other        => Left(s"Unknown --app '$other'. Expected: all | storefront | admin | calculator | editor | kit")
 
 final case class Config(
     app: AppTarget = AppTarget.All,
@@ -171,7 +181,7 @@ object DevRunner:
       |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
       |  site [dir]             Link (fullLinkJS) & assemble the GitHub Pages demo site (default: out/site):
       |                         / demo (+ #/admin), /calculator/ demo calculator, /editor/ studio,
-      |                         /admin/ redirect to /#/admin
+      |                         /kit/ UI kit catalog, /admin/ redirect to /#/admin
       |  site-prod [dir]        Link (fullLinkJS) & assemble the Docker image site (default: out/site-prod):
       |                         / storefront, /admin/ backoffice, /calculator/ calculator, /editor/ studio
       |  build [mill-args...]   Compile/link targets without starting servers
@@ -180,9 +190,10 @@ object DevRunner:
       |  help                   Show this help message
       |
       |Options:
-      |  --app <target>         Frontend(s) to build/serve: all | storefront | admin | calculator | editor
+      |  --app <target>         Frontend(s) to build/serve: all | storefront | admin | calculator | editor | kit
       |                         (default: all; 'storefront' also builds 'editor' for the embedded studio;
-      |                         'admin' is the unified demo page in 'frontend', apps.web.backoffice otherwise)
+      |                         'admin' is the unified demo page in 'frontend', apps.web.backoffice otherwise;
+      |                         'kit' is the UI kit catalog, 'frontend' and 'site' only)
       |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)
       |  --api-port <port>      Backend API server port (default: 8080, env: API_PORT)
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
@@ -325,6 +336,7 @@ object DevRunner:
       case Command.BuildSite(s, _)   => s
       case _                         => Site.Prod
     val (cfg, extra) = loop(restArgs, envDefaultConfig().copy(site = site), Vector.empty)
+    if cfg.app == AppTarget.Kit && site == Site.Prod then fail("--app kit is only available for 'frontend' (the catalog is not in the production image).")
     val finalCmd = baseCmd match
       case Command.Build(_) => Command.Build(extra)
       case Command.Test(_)  => Command.Test(extra)

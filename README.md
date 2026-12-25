@@ -138,7 +138,7 @@ apps/                            Composition roots
 ├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
 ├── server/                      core (HTTP server assembly), prod (ProdMain), dev (MemoryMain, DevPostgresMain)
 └── web/                         one main.js per app × mode: demo, demo-calculator (Pages, in-memory) ·
-                                 storefront, backoffice, calculator (Docker, HTTP) · studio (both)
+                                 storefront, backoffice, calculator (Docker, HTTP) · studio (both) · kit-catalog (Pages only)
 ```
 
 The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and runs in one of
