@@ -250,11 +250,10 @@ private[views] object CustomerDrafts:
     * collapse every other run of characters into a single dash, max 40 characters.
     */
   private[customers] def slug(raw: String): String =
-    val decomposed = java.text.Normalizer.normalize(raw.toLowerCase, java.text.Normalizer.Form.NFD)
-    val sb         = new StringBuilder
-    decomposed.foreach { c =>
-      if c >= '\u0300' && c <= '\u036f' then () // combining diacritical mark
-      else if isIdChar(c) then sb.append(c)
+    val folded = mpbuilder.ui.kit.components.ComboBox.fold(raw)
+    val sb     = new StringBuilder
+    folded.foreach { c =>
+      if isIdChar(c) then sb.append(c)
       else if sb.nonEmpty && sb.last != '-' then sb.append('-')
     }
     val trimmed = sb.result().take(40)

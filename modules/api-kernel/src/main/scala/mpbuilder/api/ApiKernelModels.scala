@@ -15,7 +15,7 @@ object ApiConventions:
 
   /** Percent-encodes one path segment (ids are validated, but stay safe for any character). */
   def segment(raw: String): String =
-    java.net.URLEncoder.encode(raw, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+    java.net.URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
 
   /** Maps a facade error to its HTTP status by inspecting the (possibly wrapped) error case name.
     *

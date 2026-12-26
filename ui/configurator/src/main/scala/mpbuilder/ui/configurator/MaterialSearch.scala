@@ -26,7 +26,7 @@ object MaterialSearch:
 
   def parse(query: String): List[Term] =
     // Join "200 - 300" style ranges before tokenizing
-    val normalized = ComboBox.fold(query).replaceAll("""\s*[-–]\s*(?=\d)""", "-").replaceAll("""(>=|<=|>|<)\s+""", "$1")
+    val normalized = ComboBox.fold(query).replaceAll("""\s*[-–]\s*(\d)""", "-$1").replaceAll("""(>=|<=|>|<)\s+""", "$1")
     normalized.trim.split("\\s+").toList.filter(_.nonEmpty).map {
       case RangeRe(a, b) =>
         val (lo, hi) = (a.toInt, b.toInt)
