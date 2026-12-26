@@ -1,17 +1,17 @@
 package mpbuilder.editor
 
-import com.raquo.laminar.api.L.Node
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.testkit.Dom
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
+import mpbuilder.testkit.ZSpec
 import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
 import mpbuilder.ui.kit.i18n.AppI18n
+import org.scalajs.dom
 
 object EditorUiSpec extends ZSpec:
 
@@ -22,10 +22,31 @@ object EditorUiSpec extends ZSpec:
     for
       i18n  <- EditorTranslations.init(lang)
       store <- InMemoryDesignStore.make
-      ctrl  <- EditorController.init(i18n, EditorHost("device-test", store), launch)
+      ctrl  <- (EditorController.init(i18n, EditorHost("device-test", store), launch))
     yield (ctrl, i18n, store)
 
-  private def html(ui: Node, i18n: AppI18n[Language]): UIO[String] = Dom.renderHtml(ui)
+  private def html(ui: UI, i18n: AppI18n[Language]): UIO[String] =
+    (HtmlSnapshot.html(ui))
+
+  /** `ui` in the document until the end of the test, for real DOM events. */
+  private def mounted(ui: UI): URIO[Scope, dom.Element] =
+    ZIO
+      .acquireRelease(ZIO.succeed {
+        val root = dom.document.createElement("div")
+        dom.document.body.appendChild(root)
+        (root, L.render(root, div(ui)))
+      })((root, view) => ZIO.succeed { view.unmount(); dom.document.body.removeChild(root); () })
+      .map(_._1)
+
+  private def field(root: dom.Element, id: String): dom.HTMLInputElement =
+    root.querySelector(s"#$id").asInstanceOf[dom.HTMLInputElement]
+
+  private def area(root: dom.Element): dom.HTMLTextAreaElement =
+    root.querySelector(s"#${EditorBridge.TextInputId}").asInstanceOf[dom.HTMLTextAreaElement]
+
+  private def enter(input: dom.HTMLInputElement, text: String): Unit =
+    input.value = text
+    val _ = input.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")
 
@@ -53,7 +74,7 @@ object EditorUiSpec extends ZSpec:
       )
       for
         (ctrl, i18n, store) <- boot(launch)
-        _                   <- ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard)
+        _                   <- (ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard))
         doc                 <- ctrl.doc.get
         screen              <- ctrl.screen.get
         saved               <- store.list
@@ -69,7 +90,7 @@ object EditorUiSpec extends ZSpec:
     "adding, editing, undo and redo work as single history steps" in {
       for
         (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _               <- (ctrl.createFromTemplate(None, DesignProductKind.Poster))
         _               <- ctrl.addText(TextPreset.Heading)
         sel             <- ctrl.selection.get
         _               <- ctrl.updateSelectedContent(
@@ -100,7 +121,7 @@ object EditorUiSpec extends ZSpec:
     "pointer gestures move with snapping, resize via handles and commit once" in {
       for
         (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(None, DesignProductKind.Flyer)
+        _               <- (ctrl.createFromTemplate(None, DesignProductKind.Flyer))
         _               <- ctrl.addShape(ShapeKind.Rectangle)
         id              <- ctrl.selection.get.map(_.head)
         start           <- ctrl.selectedElements.map(_.head.frame).current
@@ -131,7 +152,7 @@ object EditorUiSpec extends ZSpec:
       val asset = ImageAsset(AssetId.unsafe("img-a"), "a.jpg", "image/jpeg", 3000, 2000, 1000)
       for
         (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook)
+        _               <- (ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook))
         d0              <- ctrl.doc.get
         _               <- ctrl.selectPage(d0.pages(3).id) // Grid4 page
         slots  = d0.pages(3).elements.filter(_.isImage)
@@ -169,12 +190,14 @@ object EditorUiSpec extends ZSpec:
         store  <- InMemoryDesignStore.make
         result <- Ref.make[Option[EditorResult]](None)
         host = EditorHost("dev", store, onComplete = Some(r => result.set(Some(r))))
-        ctrl <- EditorController.init(
-          i18n,
-          host,
-          EditorLaunch(product = Some(ProductBinding(DesignProductKind.WallCalendar)))
+        ctrl <- (
+          EditorController.init(
+            i18n,
+            host,
+            EditorLaunch(product = Some(ProductBinding(DesignProductKind.WallCalendar)))
+          )
         )
-        _      <- ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar)
+        _      <- (ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar))
         _      <- ctrl.openReview
         review <- html(EditorApp.render(ctrl), i18n)
         _      <- ctrl.complete
@@ -192,7 +215,7 @@ object EditorUiSpec extends ZSpec:
     "reopening a stored design restores it, inspector renders for every element kind" in {
       for
         (ctrl, i18n, store) <- boot()
-        _                   <- ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar)
+        _                   <- (ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar))
         _                   <- ctrl.addClipart(ClipartKind.Heart)
         _                   <- ctrl.addShape(ShapeKind.Ellipse)
         _                   <- ctrl.saveNow
@@ -200,16 +223,96 @@ object EditorUiSpec extends ZSpec:
         d                   <- ctrl.doc.get
         stored              <- store.load(id)
         renders             <- ZIO.foreach(d.pages(1).elements.toList ++ d.pages.head.elements.toList) { el =>
-          (ctrl
-            .selectPage(d.pages.find(_.element(el.id).isDefined).get.id) *> ctrl.select(List(el.id))) *> html(
-            EditorApp.render(ctrl),
-            i18n
-          )
+          ctrl.selectPage(d.pages.find(_.element(el.id).isDefined).get.id) *> ctrl.select(List(el.id)) *>
+            html(EditorApp.render(ctrl), i18n)
         }
       yield
         assert(stored.exists(_.project.document == d))
         assert(renders.forall(noMissingKeys))
-        assert(renders.exists(_.contains("ve-textarea")) || renders.exists(_.contains("Month grid")))
+        assert(renders.exists(_.contains(s"id=\"${EditorBridge.TextInputId}\"")))
+        assert(renders.exists(_.contains("Month grid")))
+    }
+
+    "inspector fields show the element's numbers with units, follow undo and are read-only while it is locked" in {
+      for
+        (ctrl, i18n, _) <- boot()
+        _               <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _               <- ctrl.addShape(ShapeKind.Rectangle)
+        _               <- ctrl.setSelectedPlacement(_.copy(x = 12.345, width = 81))
+        ui = EditorApp.render(ctrl)
+        moved  <- html(ui, i18n)
+        _      <- ctrl.undo
+        undone <- html(ui, i18n)
+        _      <- ctrl.updateSelected(_.copy(locked = true))
+        locked <- html(ui, i18n)
+      yield
+        assert(moved.contains("value=\"12.3\"") && moved.contains("value=\"81\""))
+        assert(moved.contains(">mm<") && moved.contains(">°<") && !moved.contains("readonly"))
+        assert(!undone.contains("value=\"81\""))
+        assert(locked.contains("readonly"))
+    }
+
+    "a number typed in the inspector applies at once in the same input, and a refused one never reaches the design" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addShape(ShapeKind.Rectangle)
+        root         <- mounted(EditorApp.render(ctrl))
+        width = ctrl.selectedElements.map(_.head.frame.width)
+        input = field(root, "ve-width")
+        _ <- ZIO.succeed(enter(input, "62,"))
+        typing = input.value
+        whole <- width.current
+        _     <- ZIO.succeed(enter(input, "62,56"))
+        rounded = input.value
+        exact <- width.current
+        _     <- ZIO.succeed(enter(input, "0"))
+        _     <- ZIO.succeed(input.dispatchEvent(new dom.Event("blur")))
+        kept  <- width.current
+        refused   = input.value
+        isInvalid = input.getAttribute("aria-invalid")
+        isSame    = field(root, "ve-width") eq input
+        _ <- ctrl.setSelectedPlacement(_.copy(width = 55))
+      yield
+        assert(typing == "62," && whole == 62.0)
+        assert(rounded == "62,56" && exact == 62.56)
+        assert(refused == "0" && isInvalid == "true" && kept == 62.56)
+        assert(isSame && (field(root, "ve-width") eq input) && input.value == "55")
+    }
+
+    "typing a text keeps the text box, and selecting another element shows that one" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addText(TextPreset.Heading)
+        first        <- ctrl.selection.get
+        _            <- ctrl.addText(TextPreset.Body)
+        root         <- mounted(EditorApp.render(ctrl))
+        box = area(root)
+        _ <- ZIO.succeed {
+          box.value = "Hello "; box.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+        }
+        text <- ctrl.selectedElements.current.map(_.map(_.content))
+        isSame = (area(root) eq box) && box.value == "Hello "
+        _ <- ctrl.select(first)
+      yield
+        assert(text.collect { case t: ElementContent.Text => t.text } == List("Hello "))
+        assert(isSame)
+        assert(area(root).value == "Heading")
+    }
+
+    "the name of the design survives a save while it is typed, and an empty one is refused" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.rename("Spring sale")
+        root         <- mounted(EditorApp.render(ctrl))
+        input = root.querySelector(".ve-name-input").asInstanceOf[dom.HTMLInputElement]
+        _ <- ZIO.succeed { input.value = "Autumn" }
+        _ <- ctrl.saveNow
+        typing = input.value
+        _ <- ZIO.succeed { input.value = " "; input.dispatchEvent(new dom.Event("change")) }
+      yield assert(typing == "Autumn" && input.value == "Spring sale")
     }
 
     "editor stylesheet covers the workspace and responsive breakpoints" in {
@@ -240,8 +343,8 @@ object EditorUiSpec extends ZSpec:
         i18n  <- EditorTranslations.init(Language.En)
         store <- InMemoryDesignStore.make
         host = EditorHost("dev-stk", store, contourExtractor = fakeExtractor)
-        ctrl   <- EditorController.init(i18n, host, EditorLaunch())
-        _      <- ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker)
+        ctrl   <- (EditorController.init(i18n, host, EditorLaunch()))
+        _      <- (ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker))
         p0     <- ctrl.panel.get
         cutEn  <- html(EditorApp.render(ctrl), i18n)
         _      <- ctrl.enableAutoContour(ContourSource.WholePage)
@@ -312,9 +415,9 @@ object EditorUiSpec extends ZSpec:
         i18n  <- EditorTranslations.init(Language.En)
         store <- InMemoryDesignStore.make
         host = EditorHost("dev-sync", store, sync = Some(sync), customerId = Some(CustomerId.unsafe("c-1")))
-        ctrl   <- EditorController.init(i18n, host, EditorLaunch())
+        ctrl   <- (EditorController.init(i18n, host, EditorLaunch()))
         listed <- ctrl.designs.get
-        _      <- ctrl.openDesign(remoteId)
+        _      <- (ctrl.openDesign(remoteId))
         _      <- ctrl.rename("Edited on Tablet")
         _      <- ctrl.saveNow
         saved  <- serverRef.get.map(_.get(remoteId))
@@ -379,8 +482,8 @@ object EditorUiSpec extends ZSpec:
           assetUploader = Some(uploader),
           onComplete = Some(r => doneRef.set(Some(r)))
         )
-        ctrl <- EditorController.init(i18n, host, EditorLaunch())
-        _    <- ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster)
+        ctrl <- (EditorController.init(i18n, host, EditorLaunch()))
+        _    <- (ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster))
         // Add a1 (lands in empty photo slot -> used) and add a2 to library only (unused)
         _ <- ctrl.addPhoto(a1, "blob:1", None)
         _ <- ctrl.commit(d => DesignOps.addAsset(d, a2))

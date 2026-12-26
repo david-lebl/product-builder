@@ -3,6 +3,7 @@ package mpbuilder.editor.browser
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
+import mpbuilder.ui.kit.components.Tone
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.theme.EditorTheme
@@ -225,7 +226,7 @@ object BrowserEditor:
         }
         fut.failed.foreach { err =>
           dom.console.error(s"Photo import failed: $err")
-          EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed"))
+          EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed", Tone.Danger))
         }
       }
     }
@@ -784,7 +785,7 @@ object BrowserEditor:
           if closest(ev.target, "[data-ve-canvas]").isDefined && closest(ev.target, "[data-ve-el]").isDefined then
             val _ = dom.window.setTimeout(
               () =>
-                Option(dom.document.querySelector("[data-ve-text-input]")).foreach { el =>
+                Option(dom.document.getElementById(EditorBridge.TextInputId)).foreach { el =>
                   val ta = el.asInstanceOf[dom.HTMLTextAreaElement]
                   ta.focus()
                   ta.select()

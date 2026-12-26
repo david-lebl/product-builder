@@ -38,7 +38,11 @@ final case class DraftConfig(
     artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
     /** Artworks that were designed in the Visual Editor (re-openable with "Edit design"). */
     designs: Map[ComponentKey, DesignId] = Map.empty
-)
+):
+  def component(key: ComponentKey): Option[DraftComponent] = components.find(_.key == key)
+
+  def finish(key: ComponentKey, id: FinishId): Option[FinishSelection] =
+    component(key).flatMap(_.finishes.find(_.finishId == id))
 
 /** Request from the configurator to open the (lazily loaded) Visual Editor for one printable component. */
 final case class DesignOnlineRequest(
@@ -147,6 +151,10 @@ final class ConfiguratorController(
       * it edited (see [[hasUserEdits]]).
       */
     private val baseline: VarRef[DraftConfig],
+    /** Counts the drafts loaded over the current one. The fields start again with each: a text they did not accept
+      * belongs to the draft before.
+      */
+    val draftLoads: VarRef[Int],
     /** Background loads observing the draft (event handlers never await them). */
     val loaders: Loaders
 ):
@@ -188,7 +196,7 @@ final class ConfiguratorController(
 
   /** Replaces the draft with a freshly loaded one, which becomes the baseline of [[hasUserEdits]]. */
   private def load(next: DraftConfig): UIO[Unit] =
-    draft.set(next) *> baseline.set(next)
+    draft.set(next) *> baseline.set(next) *> draftLoads.update(_ + 1)
 
   /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
     * note, which stay with the line.
@@ -309,7 +317,7 @@ final class ConfiguratorController(
     draft.update { cur =>
       val keys = next.components.map(_.key).toSet
       next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
-    } *> baseline.set(next)
+    } *> baseline.set(next) *> draftLoads.update(_ + 1)
 
   /** A change the shopper did not make (catalog update, pruned finishes) keeps an unedited draft unedited. */
   private def rebase(before: DraftConfig, after: DraftConfig): UIO[Unit] =
@@ -738,6 +746,7 @@ object ConfiguratorController:
       lineModeRef <- VarRef.make[Option[CartLineMode]](None)
       catRevRef   <- VarRef.make(0)
       baseRef     <- VarRef.make(initDraft)
+      loadsRef    <- VarRef.make(0)
       lds         <- loaders.fold(Loaders.make)(l => ZIO.succeed(l))
       ctrl = new ConfiguratorController(
         client,
@@ -760,6 +769,7 @@ object ConfiguratorController:
         lineModeRef,
         catRevRef,
         baseRef,
+        loadsRef,
         lds
       )
       _ <- ctrl.startLoaders

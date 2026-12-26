@@ -14,7 +14,7 @@ import zio.*
   *   page <- Dom.mount(StorefrontApp.render(state))   // unmounted when the test's Scope closes
   *   _    <- page.click("button.mp-cart-btn")
   *   _    <- state.settled
-  * yield assert(page.html.contains("mp-drawer"))
+  * yield assert(page.html.contains("role=\"dialog\""))
   * }}}
   */
 object Dom:

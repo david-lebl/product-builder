@@ -1,6 +1,10 @@
 package mpbuilder.ui.configurator.i18n
 
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.shared.i18n.Languages
 
@@ -35,12 +39,7 @@ object ConfiguratorTranslations:
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
       |cfg-component-material = Substrate / Material
-      |cfg-material-search-placeholder = Search material, surface or weight (e.g. matte 300, 200-350)…
-      |cfg-material-choose = Choose a material
-      |cfg-material-no-results = No material matches your search.
-      |cfg-material-clear-search = Clear search
-      |cfg-material-keyboard-hint = ↑↓ navigate · Enter select · Esc close
-      |cfg-material-count = { $shown } of { $total } materials
+      |cfg-material-search-hint = Search by name, surface or weight, e.g. matte 300 or 200-350
       |cfg-material-weight-variants = Also available in
       |cfg-component-print-method = Printing Method
       |cfg-component-ink = Ink Configuration
@@ -52,20 +51,21 @@ object ConfiguratorTranslations:
       |cfg-finish-side-back = Back
       |cfg-finish-side-both = Both Sides
       |cfg-param-corners = Corners
-      |cfg-param-radius = Radius (mm)
+      |cfg-param-radius = Radius
       |cfg-param-foil-color = Foil Color
       |cfg-param-spacing = Spacing (mm)
-      |cfg-param-pitch = Pitch (mm)
-      |cfg-param-length = Length (m)
+      |cfg-param-pitch = Pitch
+      |cfg-param-length = Length
       |cfg-param-creases = Creases
       |cfg-param-max-hint = max { $max }
       |cfg-dimensions-label = Dimensions
       |cfg-size-presets = Standard Sizes
       |cfg-custom-option = Custom
-      |cfg-width-mm = Width (mm)
-      |cfg-height-mm = Height (mm)
-      |cfg-length-mm = Length (mm)
-      |cfg-diameter-mm = Diameter (mm)
+      |cfg-width = Width
+      |cfg-height = Height
+      |cfg-length = Length
+      |cfg-diameter = Diameter
+      |cfg-error-positive = Enter a number greater than 0
       |cfg-fold-type = Fold Type
       |cfg-quantity-label = Quantity (pcs)
       |cfg-versions-label = Artwork Versions
@@ -159,12 +159,7 @@ object ConfiguratorTranslations:
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony
       |cfg-component-material = Materiál / substrát
-      |cfg-material-search-placeholder = Hledat materiál, povrch nebo gramáž (např. matný 300, 200-350)…
-      |cfg-material-choose = Vyberte materiál
-      |cfg-material-no-results = Hledání neodpovídá žádný materiál.
-      |cfg-material-clear-search = Vymazat hledání
-      |cfg-material-keyboard-hint = ↑↓ pohyb · Enter výběr · Esc zavřít
-      |cfg-material-count = { $shown } z { $total } materiálů
+      |cfg-material-search-hint = Hledejte podle názvu, povrchu nebo gramáže, např. matný 300 nebo 200-350
       |cfg-material-weight-variants = K dispozici také v gramáži
       |cfg-component-print-method = Technologie tisku
       |cfg-component-ink = Barevnost tisku
@@ -176,20 +171,21 @@ object ConfiguratorTranslations:
       |cfg-finish-side-back = Zadní
       |cfg-finish-side-both = Oboustranně
       |cfg-param-corners = Počet rohů
-      |cfg-param-radius = Poloměr (mm)
+      |cfg-param-radius = Poloměr
       |cfg-param-foil-color = Barva fólie
       |cfg-param-spacing = Rozteč ok (mm)
-      |cfg-param-pitch = Rozteč perforace (mm)
-      |cfg-param-length = Délka (m)
+      |cfg-param-pitch = Rozteč perforace
+      |cfg-param-length = Délka
       |cfg-param-creases = Počet bigů
       |cfg-param-max-hint = max { $max }
       |cfg-dimensions-label = Rozměry
       |cfg-size-presets = Standardní formáty
       |cfg-custom-option = Vlastní
-      |cfg-width-mm = Šířka (mm)
-      |cfg-height-mm = Výška (mm)
-      |cfg-length-mm = Délka (mm)
-      |cfg-diameter-mm = Průměr (mm)
+      |cfg-width = Šířka
+      |cfg-height = Výška
+      |cfg-length = Délka
+      |cfg-diameter = Průměr
+      |cfg-error-positive = Zadejte číslo větší než 0
       |cfg-fold-type = Typ skladu
       |cfg-quantity-label = Náklad (ks)
       |cfg-versions-label = Počet mutací (verzí)

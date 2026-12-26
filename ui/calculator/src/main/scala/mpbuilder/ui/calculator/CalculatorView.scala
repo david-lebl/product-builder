@@ -1,14 +1,18 @@
 package mpbuilder.ui.calculator
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.components.{Alert, Button, Controls, Dialog, FormLayout, TextArea, TextField, Tone}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
+import mpbuilder.ui.kit.form.{Form, FormField, Rule}
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -21,7 +25,7 @@ final case class CalculatorConfig(
     orderEmail: Option[String] = None
 )
 
-/** Standalone embeddable Price Calculator Widget built on the same Laminar `ConfiguratorView`. */
+/** Standalone embeddable Price Calculator Widget built on the same `ConfiguratorView`. */
 object CalculatorView:
 
   def render(
@@ -30,12 +34,12 @@ object CalculatorView:
       config: CalculatorConfig = CalculatorConfig(),
       onCopyText: String => UIO[Unit] = _ => ZIO.unit,
       onOpenMailto: (String, String, String) => UIO[Unit] = (_, _, _) => ZIO.unit
-  ): ZIO[Scope, StorefrontError, HtmlElement] =
+  ): URIO[Scope, HtmlElement] =
     for
-      catalog     <- client.getCatalog
-      currencyRef <- VarRef.make[Currency](config.initialCurrency)
-      noSession   <- VarRef.make[Option[mpbuilder.identity.SessionToken]](None)
-      ctrl        <- ConfiguratorController.init(
+      catalog <- client.getCatalog
+      currencyRef = VarRef[Currency](config.initialCurrency)
+      noSession   = VarRef[Option[mpbuilder.identity.SessionToken]](None)
+      ctrl <- ConfiguratorController.init(
         client = client,
         catalog = catalog,
         i18n = i18n,
@@ -43,20 +47,73 @@ object CalculatorView:
         sessionToken = noSession,
         initialCategoryId = config.initialCategoryId
       )
-      emailModal   <- VarRef.make[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
-      recipientRef <- VarRef.make(config.orderEmail.getOrElse("orders@printcraft.studio"))
-      senderName   <- VarRef.make("")
-      senderEmail  <- VarRef.make("")
-      noteRef      <- VarRef.make("")
-      copiedRef    <- VarRef.make(false)
+      emailModal = VarRef[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
+      copied     = VarRef(false)
+      recipient  = FormField.text(
+        "mp-calc-recipient",
+        Rule.email,
+        initial = config.orderEmail.getOrElse("orders@printcraft.studio")
+      )
+      senderName  = FormField.text("mp-calc-name", Rule.optional(Rule.required))
+      senderEmail = FormField.text("mp-calc-email", Rule.optional(Rule.email))
+      note        = FormField.text("mp-calc-note", Rule.optional(Rule.required))
+      emailForm   = Form(recipient, senderName, senderEmail, note)
     yield
-      val host = ConfiguratorHost.Calculator(
+      given AppI18n[?] = i18n
+      val host         = ConfiguratorHost.Calculator(
         orderEmail = config.orderEmail,
-        onRequestEmailOrder = (draft, quoteRes) => copiedRef.set(false) *> emailModal.set(Some((draft, quoteRes)))
+        onRequestEmailOrder = (draft, quoteRes) => copied.set(false) *> emailModal.set(Some((draft, quoteRes)))
       )
 
-      def switchLanguage(lang: Language): UIO[Unit] =
-        i18n.setLanguage(lang)
+      /** Opens the visitor's e-mail client with the summary under what they filled in. */
+      def openEmail(subject: String, summary: String): UIO[Unit] =
+        val message = for
+          to   <- recipient.valid
+          name <- senderName.valid
+          from <- senderEmail.valid
+          text <- note.valid
+        yield
+          val header = List(name.map(n => s"From: $n"), from.map(e => s"Reply-To: $e"), text.map(n => s"Note: $n"))
+          (to, List(header.flatten.mkString("\n"), summary).filter(_.nonEmpty).mkString("\n\n"))
+        emailForm.submit(message) { case (to, body) => onOpenMailto(to, subject, body) }
+
+      def emailContent(draft: DraftConfig, quoteRes: ProductBuilderQuoteResult, lang: Language): UI =
+        val summary  = formatEmailSummary(catalog, draft, quoteRes, quoteRes.pricing.effectiveQuote.currency, lang)
+        val name     = catalog.categories.get(draft.categoryId).map(_.name(lang)).getOrElse(draft.categoryId.value)
+        val quantity = draft.specs.quantity.value
+        val subject  =
+          if lang == Language.Cs then s"Poptávka tisku: $name ($quantity ks)"
+          else s"Print Quote Request: $name ($quantity pcs)"
+        val copyLabel =
+          copied.signal.flatMapSwitch(done => i18n.t(if done then "calc-email-copied" else "calc-email-copy"))
+        FormLayout.form(openEmail(subject, summary))(
+          FormLayout.row(
+            TextField(recipient, i18n.t("calc-email-recipient"))(_.email),
+            TextField(senderName, i18n.t("calc-email-your-name"))(_.placeholder := "Jan Novák")
+          ),
+          TextField(senderEmail, i18n.t("calc-email-your-email"))(_.email, _.placeholder := "jan@example.com"),
+          TextArea(note, i18n.t("calc-email-note"))(),
+          div(
+            flexDirection.column,
+            gap := "6px",
+            span(cls := "mp-label", i18n.t("calc-email-preview")),
+            pre(
+              margin          := "0",
+              padding         := "12px",
+              borderRadius    := "10px",
+              backgroundColor := surfaceAlt,
+              border          := s"1px solid ${Palette.edge}",
+              fontSize        := "12px",
+              fontFamily      := monoStack,
+              overflowX       := "auto",
+              summary
+            )
+          ),
+          FormLayout.actions(
+            Button(i18n.t("calc-email-open-client"))(_.primary, _.submit),
+            Button(copyLabel)(onClick.run(onCopyText(summary) *> copied.set(true)))
+          )
+        )
 
       div(
         cls := "mp-calc-root", // Top Widget Header
@@ -69,178 +126,18 @@ object CalculatorView:
           div(
             flexDirection.column,
             gap := "2px",
-            h2(
-              margin     := "0",
-              fontSize   := "20px",
-              fontWeight := "800",
-              color      := ink,
-              child.text <-- i18n.t("calc-title")
-            ),
-            span(smallText, child.text <-- i18n.t("brand-name"))
+            h2(margin := "0", fontSize := "20px", fontWeight := ("800"), color := ink, i18n.t("calc-title")),
+            span(cls  := "mp-small", i18n.t("brand-name"))
           ),
-          child <-- i18n.language.map({ lang =>
-            div(
-              flexDirection.row,
-              alignItems := "center",
-              gap        := "8px",
-              flexWrap   := "wrap",
-              div(
-                flexDirection.row,
-                gap             := "2px",
-                padding         := "3px",
-                borderRadius    := "10px",
-                backgroundColor := surface,
-                border          := s"1px solid ${Palette.edge}",
-                List(Language.En -> "EN", Language.Cs -> "CS").map { case (l, code) =>
-                  button(
-                    cls := (if lang == l then "mp-btn mp-btn-primary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
-                    padding  := "4px 8px",
-                    fontSize := "12px",
-                    onClick.run(switchLanguage(l)),
-                    code
-                  )
-                }
-              )
-            )
-          })
-        ),
-
-        // Indicative turnaround notice
-        div(
-          padding         := "10px 14px",
-          borderRadius    := "10px",
-          backgroundColor := brandSoft,
-          border          := s"1px solid ${brandBorder}",
-          color           := brandDark,
-          fontSize        := "13px",
-          child.text <-- i18n.t("calc-disclaimer")
-        ),
-
-        // Shared Product Configurator
+          Controls.languageSwitch("calc-lang", i18n, Languages.switchOptions)(i18n.setLanguage(_))
+        ), // Indicative turnaround notice
+        Alert(Tone.Info, i18n.t("calc-disclaimer"))(),
         ConfiguratorView.render(ctrl, host, showHeader = false),
-
-        // Email Order Modal
-        child <-- emailModal
-          .combineLatest(i18n.language)
-          .combineLatest(copiedRef)
-          .map[Node] { case ((modalOpt, lang), copied) =>
-            modalOpt match
-              case None                    => emptyNode
-              case Some((draft, quoteRes)) =>
-                val summaryText =
-                  formatEmailSummary(catalog, draft, quoteRes, quoteRes.pricing.effectiveQuote.currency, lang)
-                val catName =
-                  catalog.categories.get(draft.categoryId).map(_.name(lang)).getOrElse(draft.categoryId.value)
-                val subject = if lang == Language.Cs then s"Poptávka tisku: $catName (${draft.specs.quantity.value} ks)"
-                else s"Print Quote Request: $catName (${draft.specs.quantity.value} pcs)"
-
-                div(
-                  cls := "mp-modal-backdrop",
-                  div(
-                    cls := "mp-modal",
-                    div(
-                      rowBetween,
-                      h2(sectionTitle, margin := "0", child.text <-- i18n.t("calc-email-title")),
-                      button(
-                        cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                        onClick.run(emailModal.set(None)),
-                        child.text <-- i18n.t("nav-close")
-                      )
-                    ),
-                    div(
-                      cls := "mp-field-row",
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, child.text <-- i18n.t("calc-email-recipient")),
-                        input(
-                          typ := "email",
-                          cls := "mp-input",
-                          value <-- recipientRef.signal,
-                          onInput.mapToValue --> recipientRef.writer
-                        )
-                      ),
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, child.text <-- i18n.t("calc-email-your-name")),
-                        input(
-                          cls := "mp-input",
-                          value <-- senderName.signal,
-                          onInput.mapToValue --> senderName.writer,
-                          placeholder := "Jan Novák"
-                        )
-                      )
-                    ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, child.text <-- i18n.t("calc-email-your-email")),
-                      input(
-                        typ := "email",
-                        cls := "mp-input",
-                        value <-- senderEmail.signal,
-                        onInput.mapToValue --> senderEmail.writer,
-                        placeholder := "jan@example.com"
-                      )
-                    ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, child.text <-- i18n.t("calc-email-note")),
-                      textArea(
-                        cls := "mp-input",
-                        value <-- noteRef.signal,
-                        onInput.mapToValue --> noteRef.writer,
-                        minHeight := "68px"
-                      )
-                    ),
-                    div(
-                      flexDirection.column,
-                      gap := "6px",
-                      label(labelStyle, child.text <-- i18n.t("calc-email-preview")),
-                      pre(
-                        margin          := "0",
-                        padding         := "12px",
-                        borderRadius    := "10px",
-                        backgroundColor := surfaceAlt,
-                        border          := s"1px solid ${Palette.edge}",
-                        fontSize        := "12px",
-                        fontFamily      := "monospace",
-                        overflowX       := "auto",
-                        summaryText
-                      )
-                    ),
-                    div(
-                      flexDirection.row,
-                      flexWrap := "wrap",
-                      gap      := "8px",
-                      button(
-                        cls      := "mp-btn mp-btn-primary",
-                        flexGrow := 1.0,
-                        onClick.run({
-                          for
-                            to   <- recipientRef.get
-                            name <- senderName.get
-                            from <- senderEmail.get
-                            note <- noteRef.get
-                            fullBody =
-                              val header = List(
-                                Option(name.trim).filter(_.nonEmpty).map(n => s"From: $n"),
-                                Option(from.trim).filter(_.nonEmpty).map(e => s"Reply-To: $e"),
-                                Option(note.trim).filter(_.nonEmpty).map(n => s"Note: $n")
-                              ).flatten
-                              if header.isEmpty then summaryText else header.mkString("\n") + "\n\n" + summaryText
-                            _ <- onOpenMailto(to.trim, subject, fullBody)
-                          yield ()
-                        }),
-                        child.text <-- i18n.t("calc-email-open-client")
-                      ),
-                      button(
-                        cls := "mp-btn mp-btn-secondary",
-                        onClick.run(onCopyText(summaryText) *> copiedRef.set(true)),
-                        child.text <-- (if copied then i18n.t("calc-email-copied") else i18n.t("calc-email-copy"))
-                      )
-                    )
-                  )
-                )
-          }
+        Dialog("calc-email", i18n.t("calc-email-title"), emailModal.map(_.isDefined), emailModal.set(None))(
+          _.body(emailModal.signal.combineLatest(i18n.language).render { (open, lang) =>
+            open.fold[UI](UI.empty)((draft, quoteRes) => emailContent(draft, quoteRes, lang))
+          })
+        )
       )
 
   def formatEmailSummary(

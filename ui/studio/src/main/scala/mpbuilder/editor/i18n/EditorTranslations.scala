@@ -1,6 +1,10 @@
 package mpbuilder.editor.i18n
 
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -57,6 +61,7 @@ object EditorTranslations:
       |ve-cut-star-points = Star points
       |ve-cut-star-inner = Inner depth
       |ve-cut-scallops = Scallops
+      |ve-cut-auto-source = Trace
       |ve-cut-auto-whole = Whole design
       |ve-cut-auto-element = Selected image
       |ve-cut-auto-offset = Border width (mm)
@@ -128,12 +133,12 @@ object EditorTranslations:
       |ve-insp-forward = Forward
       |ve-insp-backward = Backward
       |ve-insp-to-back = To back
-      |ve-insp-position = Position & size (mm)
+      |ve-insp-position = Position & size
       |ve-insp-x = X
       |ve-insp-y = Y
       |ve-insp-w = Width
       |ve-insp-h = Height
-      |ve-insp-rotation = Rotation °
+      |ve-insp-rotation = Rotation
       |ve-insp-opacity = Opacity
       |ve-insp-text = Text
       |ve-insp-image = Photo
@@ -144,7 +149,7 @@ object EditorTranslations:
       |ve-insp-multi = Selection
       |ve-insp-multi-count = { $count } elements selected
       |ve-insp-font = Font
-      |ve-insp-size = Size (pt)
+      |ve-insp-size = Size
       |ve-insp-line-height = Line height
       |ve-insp-valign = Vertical alignment
       |ve-insp-letter-spacing = Letter spacing
@@ -270,6 +275,7 @@ object EditorTranslations:
       |ve-cut-star-points = Počet cípů
       |ve-cut-star-inner = Hloubka cípů
       |ve-cut-scallops = Počet obloučků
+      |ve-cut-auto-source = Obrys podle
       |ve-cut-auto-whole = Celý návrh
       |ve-cut-auto-element = Vybraný obrázek
       |ve-cut-auto-offset = Šířka okraje (mm)
@@ -340,12 +346,12 @@ object EditorTranslations:
       |ve-insp-forward = Dopředu
       |ve-insp-backward = Dozadu
       |ve-insp-to-back = Úplně dozadu
-      |ve-insp-position = Poloha a velikost (mm)
+      |ve-insp-position = Poloha a velikost
       |ve-insp-x = X
       |ve-insp-y = Y
       |ve-insp-w = Šířka
       |ve-insp-h = Výška
-      |ve-insp-rotation = Otočení °
+      |ve-insp-rotation = Otočení
       |ve-insp-opacity = Krytí
       |ve-insp-text = Text
       |ve-insp-image = Fotka
@@ -356,7 +362,7 @@ object EditorTranslations:
       |ve-insp-multi = Výběr
       |ve-insp-multi-count = Vybraných prvků: { $count }
       |ve-insp-font = Písmo
-      |ve-insp-size = Velikost (pt)
+      |ve-insp-size = Velikost
       |ve-insp-line-height = Řádkování
       |ve-insp-valign = Svislé zarovnání
       |ve-insp-letter-spacing = Prostrkání

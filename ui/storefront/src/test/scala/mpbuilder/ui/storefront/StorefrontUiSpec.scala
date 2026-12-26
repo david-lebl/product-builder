@@ -894,8 +894,8 @@ object StorefrontUiSpec extends ZSpec:
       }
     }
 
-    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters, and ActionMenu" in {
-      import mpbuilder.ui.kit.components.{ActionMenu, DataTable}
+    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, and checkbox & multi-select filters" in {
+      import mpbuilder.ui.kit.components.DataTable
       final case class Row(id: String, name: String, smallTag: String, bigTag: String)
       val sampleRows = List(
         Row("r1", "Alpha", "One", "G1"),
@@ -922,7 +922,6 @@ object StorefrontUiSpec extends ZSpec:
         val dtState = VarRef(mpbuilder.ui.kit.components.TableState[String]())
         for
           i18n    <- StorefrontTranslations.init(Language.En)
-          menu    <- ActionMenu.Handle.make
           fullRef <- VarRef.make[Option[String]](None)
           ui = DataTable("test.demo", sampleRows)(_.id, cols, dtState)(
             _.title("Demo Items"),
@@ -935,14 +934,6 @@ object StorefrontUiSpec extends ZSpec:
               DataTable.CreateConfig("+ Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY")))
             )
           )(using i18n)
-          menuUi = menu.render(
-            key = "demo-menu",
-            buttonLabel = span("Actions"),
-            items = List(
-              ActionMenu.Item(span("Edit"), () => ZIO.unit, ActionMenu.ItemTone.Primary),
-              ActionMenu.Item(span("Delete"), () => ZIO.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
-            )
-          )
           // 1. Initial unselected state: external header, full-width table, no detail pane or splitter
           htmlInit <- Dom.renderHtml(ui)
           // 2. Select row r2 -> unified Master-Detail split with draggable splitter, scrollable detail body & Full View button
@@ -966,12 +957,6 @@ object StorefrontUiSpec extends ZSpec:
             _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")))
           )
           htmlFilt <- Dom.renderHtml(ui)
-          // 5. ActionMenu closed -> open -> closed
-          menuClosed <- Dom.renderHtml(menuUi)
-          _          <- menu.toggle("demo-menu")
-          menuOpen   <- Dom.renderHtml(menuUi)
-          _          <- menu.close
-          menuAgain  <- Dom.renderHtml(menuUi)
         yield {
           assert(htmlInit.contains("mp-dt-root"))
           assert(htmlInit.contains("mp-dt-header-top"))
@@ -1003,18 +988,11 @@ object StorefrontUiSpec extends ZSpec:
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
 
-          assert(menuClosed.contains("mp-action-menu-wrap"))
-          assert(!menuClosed.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-divider"))
-          assert(menuOpen.contains("mp-action-menu-item-danger"))
-          assert(!menuAgain.contains("mp-action-menu-panel"))
           assert(css.contains(".mp-tab-active"))
           assert(css.contains(".mp-tabs-sm"))
           assert(css.contains(".mp-dt-splitter"))
           assert(css.contains(".mp-detail-head-row"))
           assert(css.contains(".mp-detail-tags-row"))
-          assert(css.contains(".mp-action-menu-panel"))
         }
       }
     }
