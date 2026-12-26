@@ -2,13 +2,38 @@
 
 package build
 
-import mill.*, scalalib.*, scalajslib.*
+import mill.*, scalalib.*, scalajslib.*, scalanativelib.*, scalanativelib.api.*
 
 val scala3Version = "3.9.0"
 val scalaJsVersion = "1.22.0"
+val scalaNativeVersion = "0.5.14"
 val kyoVersion = "1.0.0-RC7"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
+
+/** Release mode for Scala Native binaries; override with `NATIVE_RELEASE_MODE=release-fast` (or `release-full`). */
+def parseReleaseMode(env: Map[String, String]): ReleaseMode =
+  env.get("NATIVE_RELEASE_MODE").map(_.toLowerCase) match
+    case Some("release-fast") => ReleaseMode.ReleaseFast
+    case Some("release-full") => ReleaseMode.ReleaseFull
+    case Some("release-size") => ReleaseMode.ReleaseSize
+    case _                    => ReleaseMode.Debug
+
+/** Native C compile flags (OpenSSL headers on macOS Homebrew). */
+val kyoNativeCompileOptions: Seq[String] =
+  val brewPrefix = Seq("/opt/homebrew/opt/openssl@3", "/usr/local/opt/openssl@3").find(p => os.exists(os.Path(p)))
+  brewPrefix.map(p => s"-I$p/include").toSeq
+
+/** Native linker flags (OpenSSL + Linux io_uring/stdc++ when on Linux). */
+val kyoNativeLinkingOptions: Seq[String] =
+  val osName = sys.props.getOrElse("os.name", "").toLowerCase
+  if osName.contains("mac") then
+    val brewPrefix = Seq("/opt/homebrew/opt/openssl@3", "/usr/local/opt/openssl@3").find(p => os.exists(os.Path(p)))
+    brewPrefix.map(p => s"-L$p/lib").toSeq ++ Seq("-lssl", "-lcrypto")
+  else if osName.contains("linux") then
+    Seq("-lssl", "-lcrypto", "-luring", "-lstdc++")
+  else
+    Seq("-lssl", "-lcrypto")
 
 val commonScalacOptions = Seq(
   "-encoding", "utf-8",
@@ -33,9 +58,10 @@ val backendJsExtraDeps = Seq(
 
 val backendTestDeps = Seq(
   mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+  mvn"org.scala-native::test-interface::${scalaNativeVersion}",
 )
 
-val kyoTestFramework = "kyo.test.runner.SbtFramework"
+val kyoTestFramework = "kyo.test.runner.NativeFramework"
 
 // kyo-net probes native I/O backends through java.lang.foreign; allow it without JDK warnings.
 val kyoForkArgs = Seq("--enable-native-access=ALL-UNNAMED")
@@ -61,20 +87,10 @@ val dbDeps = Seq(
   mvn"io.getkyo::kyo-sql-postgres::${kyoVersion}",
 )
 
-// JVM-only SMTP infrastructure: Jakarta Mail API + Eclipse Angus implementation.
-val smtpDeps = Seq(
-  mvn"org.eclipse.angus:angus-mail:2.0.5",
-)
-
-// JVM-only Google Cloud Storage client for the GCS blob storage adapter.
-val gcsDeps = Seq(
-  mvn"com.google.cloud:google-cloud-storage:2.79.0",
-)
-
-// JVM-only Apache PDFBox 3.x for manufacturing PDF generation (spot /Separation layers, OCGs, boxes, PDF/X-4).
-val pdfDeps = Seq(
-  mvn"org.apache.pdfbox:pdfbox:3.0.4",
-)
+// JVM-only adapters (SMTP, GCS, PDFBox) are stubbed on the Scala Native branch.
+val smtpDeps: Seq[Dep] = Nil
+val gcsDeps: Seq[Dep] = Nil
+val pdfDeps: Seq[Dep] = Nil
 
 // Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
 val dbTestDeps = Seq(
@@ -90,20 +106,45 @@ val kyoUiDeps = Seq(
 // Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
 // ---------------------------------------------------------------------------
 
-trait BackendJvmModule extends ScalaModule {
-  def baseDir: os.Path = moduleDir
+trait SharedNativeModule extends ScalaNativeModule {
   def scalaVersion = scala3Version
+  def scalaNativeVersion = build.scalaNativeVersion
   def scalacOptions = commonScalacOptions
+  def releaseMode = Task { parseReleaseMode(Task.env) }
+  def nativeMultithreading = Some(true)
+  def nativeEmbedResources = true
+  def nativeCompileOptions = super.nativeCompileOptions() ++ kyoNativeCompileOptions
+  def nativeLinkingOptions = super.nativeLinkingOptions() ++ kyoNativeLinkingOptions
+
+  /** Ensure our macOS `KqueueBindingsImpl` patch precedes `kyo-net_native0.5_3.jar` on the linker classpath. */
+  override def runClasspath = Task {
+    val cp = super.runClasspath()
+    val (patches, rest) = cp.partition(_.path.toString.contains("kyo-net-macos"))
+    patches ++ rest
+  }
+}
+
+trait BackendNativeModule extends SharedNativeModule {
+  def baseDir: os.Path = moduleDir
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = backendCoreDeps
-  def forkArgs = kyoForkArgs
+  def mvnDeps = Seq.empty[Dep]
 
-  trait CoreTests extends ScalaTests {
+  trait CoreTests extends ScalaNativeTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
     def mvnDeps = backendTestDeps
     def testFramework = kyoTestFramework
+    def releaseMode = ReleaseMode.Debug
+    def nativeMultithreading = Some(true)
+    def nativeEmbedResources = true
+    def nativeCompileOptions = super.nativeCompileOptions() ++ kyoNativeCompileOptions
+    def nativeLinkingOptions = super.nativeLinkingOptions() ++ kyoNativeLinkingOptions
+    override def runClasspath = Task {
+      val cp = super.runClasspath()
+      val (patches, rest) = cp.partition(_.path.toString.contains("kyo-net-macos"))
+      patches ++ rest
+    }
   }
 }
 
@@ -141,8 +182,8 @@ trait BackendJsModule extends SharedJsModule {
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
-/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform.db` (kyo-sql). */
-trait BackendDbModule extends BackendJvmModule {
+/** Native-only outbound persistence adapter (`<context>/02-o-db`) built on `platform.db` (kyo-sql). */
+trait BackendDbModule extends BackendNativeModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
 
   trait DbTests extends CoreTests {
@@ -153,9 +194,9 @@ trait BackendDbModule extends BackendJvmModule {
 /** Cross-compiled bounded context core (`<context>/01-c-core`): depends ONLY on `modules.shared`. */
 trait DomainCoreModule extends Module {
   private def dir = moduleDir
-  object jvm extends BackendJvmModule {
+  object native extends BackendNativeModule {
     def baseDir = dir
-    def moduleDeps = Seq(build.modules.shared.jvm)
+    def moduleDeps = Seq(build.modules.shared.native)
     object test extends CoreTests
   }
   object js extends BackendJsModule {
@@ -169,9 +210,9 @@ trait DomainCoreModule extends Module {
   */
 trait ContextMemoryModule(core: DomainCoreModule) extends Module {
   private def dir = moduleDir
-  object jvm extends BackendJvmModule {
+  object native extends BackendNativeModule {
     def baseDir = dir
-    def moduleDeps = Seq(core.jvm)
+    def moduleDeps = Seq(core.native)
   }
   object js extends BackendJsModule {
     def baseDir = dir
@@ -184,27 +225,30 @@ trait ContextMemoryModule(core: DomainCoreModule) extends Module {
   * Its contract spec runs the same behaviour against the context's in-memory adapter (`memory`) and PostgreSQL.
   * `contractFixtures` adds the fixture modules (`apps.runtime.seed` / `demo-data`) whose records a spec round-trips.
   */
-trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) extends BackendDbModule {
-  def moduleDeps = Seq(coreJvm, build.platform.db, build.modules.json.jvm)
+trait ContextDbModule(coreNative: BackendNativeModule, memory: ContextMemoryModule) extends BackendDbModule {
+  def moduleDeps = Seq(coreNative, build.platform.db, build.modules.json.native)
   def contractFixtures: Seq[JavaModule] = Nil
   object test extends DbTests {
-    def moduleDeps = super.moduleDeps ++ Seq(memory.jvm, build.platform.db.test) ++ contractFixtures
+    def moduleDeps = super.moduleDeps ++ Seq(memory.native, build.platform.db.test) ++ contractFixtures
   }
 }
 
-trait UiJvmModule extends ScalaModule {
+trait UiNativeModule extends SharedNativeModule {
   def baseDir: os.Path
-  def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = kyoUiDeps
 
-  trait UiTests extends ScalaTests {
+  trait UiTests extends ScalaNativeTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
     def mvnDeps = backendTestDeps
     def testFramework = kyoTestFramework
+    def releaseMode = ReleaseMode.Debug
+    def nativeMultithreading = Some(true)
+    def nativeEmbedResources = true
+    def nativeCompileOptions = super.nativeCompileOptions() ++ kyoNativeCompileOptions
+    def nativeLinkingOptions = super.nativeLinkingOptions() ++ kyoNativeLinkingOptions
   }
 }
 
@@ -244,8 +288,8 @@ val crossContextAdapterDeps: Map[String, Set[String]] = Map(
 )
 
 def verifyDeps() = Task.Command {
-  /** A module's path without its cross-platform suffix: `modules.catalog.01-c-core.jvm` → `modules.catalog.01-c-core`. */
-  def key(m: JavaModule): String = m.moduleSegments.render.stripSuffix(".jvm").stripSuffix(".js")
+  /** A module's path without its cross-platform suffix: `modules.catalog.01-c-core.native` → `modules.catalog.01-c-core`. */
+  def key(m: JavaModule): String = m.moduleSegments.render.stripSuffix(".native").stripSuffix(".jvm").stripSuffix(".js")
   def directDeps(m: JavaModule): Seq[JavaModule] = (m.moduleDeps ++ m.compileModuleDeps ++ m.runModuleDeps).distinct
 
   /** Every dependency reachable from `m` with the path that reaches it (`m → … → dep`). */

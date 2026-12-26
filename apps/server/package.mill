@@ -3,31 +3,31 @@ package build.apps.server
 import mill.*
 import build.*
 
-/** JVM API servers. Staging and production run the same `prod` binary with a different environment. */
+/** Scala Native API servers. Staging and production run the same `prod` binary with a different environment. */
 object `package` extends Module {
 
   /** Shared HTTP server assembly & runtime lifecycle (knows nothing about Postgres, the showcase, or config loading). */
-  object core extends BackendJvmModule {
+  object core extends BackendNativeModule {
     def moduleDeps = Seq(
       modules.storefront.`02-i-http`,
       modules.backoffice.`02-i-http`,
-      modules.notifications.`01-c-core`.jvm,
+      modules.notifications.`01-c-core`.native,
     )
     def mvnDeps = backendCoreDeps ++ httpDeps
     /** Route-level tests run the real handlers over the in-memory showcase runtime. */
     object test extends CoreTests {
-      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.jvm)
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.native)
     }
   }
 
   /** Production composition root (`ProdMain`): `AppAssembly` over PostgreSQL + ARES + configured blobs + catalog/pricing
     * bootstrap. MUST NOT depend on `apps.runtime.showcase` or `apps.runtime.demo-data`.
     */
-  object prod extends BackendJvmModule {
+  object prod extends BackendNativeModule {
     def moduleDeps = Seq(
       core,
-      apps.runtime.wiring.jvm,
-      apps.runtime.seed.jvm,
+      apps.runtime.wiring.native,
+      apps.runtime.seed.native,
       build.platform.config,
       build.platform.db,
       build.platform.blob,
@@ -38,17 +38,17 @@ object `package` extends Module {
       modules.catalog.`02-o-db`,
       modules.pricing.`02-o-db`,
       modules.customers.`02-o-db`,
-      modules.customers.`02-o-ares`.jvm,
+      modules.customers.`02-o-ares`.native,
       modules.identity.`02-o-db`,
       modules.ordering.`02-o-db`,
       modules.artwork.`02-o-db`,
       modules.design.`02-o-db`,
       modules.design.`02-o-pdf`,
-      modules.manufacturing.`02-o-memory`.jvm,
+      modules.manufacturing.`02-o-memory`.native,
       modules.notifications.`02-o-db`,
       modules.notifications.`02-o-email`,
-      modules.notifications.`02-o-templates`.jvm,
-      modules.notifications.`02-i-events`.jvm,
+      modules.notifications.`02-o-templates`.native,
+      modules.notifications.`02-i-events`.native,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.ProdMain")
@@ -59,17 +59,17 @@ object `package` extends Module {
   }
 
   /** Local development entrypoints (`MemoryMain`, `DevPostgresMain`) with full demo fixtures & seeders. */
-  object dev extends BackendJvmModule {
+  object dev extends BackendNativeModule {
     def moduleDeps = Seq(
       prod,
-      apps.runtime.`demo-data`.jvm,
-      apps.runtime.showcase.jvm,
+      apps.runtime.`demo-data`.native,
+      apps.runtime.showcase.native,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.dev.MemoryMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
-      def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.jvm, build.platform.db.test)
+      def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.native, build.platform.db.test)
     }
   }
 }

@@ -9,37 +9,43 @@ import build.*
 object `package` extends Module {
 
   /** Composable, error-accumulating environment-variable reader (`EnvReader`). */
-  object config extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
+  object config extends BackendNativeModule {
+    def moduleDeps = Seq(build.modules.shared.native)
     def mvnDeps = backendCoreDeps ++ configDeps
     object test extends CoreTests
   }
 
+  /** Workaround for Kyo 1.0.0-RC7's Linux-published `kyo-net_native0.5_3` jar missing macOS `KqueueBindingsImpl`. */
+  object `kyo-net-macos` extends BackendNativeModule {
+    def mvnDeps = Nil
+    def compileMvnDeps = backendCoreDeps ++ httpDeps
+  }
+
   /** PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
-  object db extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
+  object db extends BackendNativeModule {
+    def moduleDeps = Seq(build.modules.shared.native, `kyo-net-macos`)
     def mvnDeps = backendCoreDeps ++ dbDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
   }
 
-  /** Filesystem (`LocalFileBlobStorage`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
-  object blob extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
+  /** Filesystem (`LocalFileBlobStorage`) and stubbed GCS (`GcsBlobStorage`) blob storage adapters. */
+  object blob extends BackendNativeModule {
+    def moduleDeps = Seq(build.modules.shared.native)
     def mvnDeps = backendCoreDeps ++ gcsDeps
     object test extends CoreTests
   }
 
-  /** E-mail transport (`MailClient`, `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
-  object mail extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
+  /** E-mail transport (`MailClient`, stubbed `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
+  object mail extends BackendNativeModule {
+    def moduleDeps = Seq(build.modules.shared.native)
     def mvnDeps = backendCoreDeps ++ smtpDeps
     object test extends CoreTests
   }
 
-  /** Manufacturing PDF engine primitives (PDFBox, Chromium HTML→PDF, Ghostscript CMYK/ICC). */
-  object pdf extends BackendJvmModule {
+  /** Stubbed manufacturing PDF engine configuration for Scala Native. */
+  object pdf extends BackendNativeModule {
     def mvnDeps = backendCoreDeps ++ pdfDeps
     object test extends CoreTests
   }
