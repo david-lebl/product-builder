@@ -54,7 +54,7 @@ object BrowserGlue:
       _        <- installCss(css + documentCss)
       _        <- IO(disableScrollRestoration())
       themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
-      _        <- IO(installMasterDetailSplitter())
+      _        <- IO(keepSplitRatios())
       _        <- IO(installArtworkFileBridge(appI18n))
     yield themeCtl
 
@@ -114,19 +114,10 @@ object BrowserGlue:
       catch case _: Throwable => ()
     }
 
-  /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
-    * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
-    * on release the ratio is committed to [[SplitRatio]] under the table's `tableId` (the splitter's
-    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><tableId>`, so each table reopens with
-    * the split the user last chose for it.
+  /** Reopens every split view (`SplitLayout`, `DataTable`) with the width the user last chose for it, and saves each
+    * change as `<SplitRatioStoragePrefix><id>`.
     */
-  def installMasterDetailSplitter(): Unit =
-    def run(eff: IO[Unit]): Unit = Run.now(eff)
-
-    val styleEl = dom.document.createElement("style")
-    styleEl.textContent = "[data-mp-dt-splitter]{cursor:col-resize;user-select:none;touch-action:none;}"
-    dom.document.head.appendChild(styleEl)
-
+  def keepSplitRatios(): Unit =
     val saved =
       try
         val store = dom.window.localStorage
@@ -138,69 +129,11 @@ object BrowserGlue:
           )
           .toMap
       catch case _: Throwable => Map.empty[String, Int]
-    if saved.nonEmpty then run(SplitRatio.restore(saved))
+    if saved.nonEmpty then Run.now(SplitRatio.restore(saved))
     SplitRatio.persistWith { (key, pct) =>
       try dom.window.localStorage.setItem(SplitRatioStoragePrefix + key, pct.toString)
       catch case _: Throwable => ()
     }
-
-    var activeRoot: dom.HTMLElement   = null
-    var activeMaster: dom.HTMLElement = null
-    var activeKey: String             = null
-    var draggedPct: Option[Double]    = None
-
-    /** The split root, master pane and `tableId` of the splitter under `target`. */
-    def splitOf(target: dom.EventTarget): Option[(dom.HTMLElement, dom.HTMLElement, String)] =
-      target match
-        case el: dom.Element =>
-          Option(el.closest("[data-mp-dt-splitter]")).flatMap { splitter =>
-            val key = splitter.getAttribute("data-mp-dt-splitter")
-            Option(splitter.closest("[data-mp-dt-split-root]")).flatMap(root =>
-              Option(root.querySelector("[data-mp-dt-master]"))
-                .map(m => (root.asInstanceOf[dom.HTMLElement], m.asInstanceOf[dom.HTMLElement], key))
-            )
-          }
-        case _ => None
-
-    val onPointerMove: js.Function1[dom.PointerEvent, Unit] = ev =>
-      if activeRoot != null && activeMaster != null then
-        val rect = activeRoot.getBoundingClientRect()
-        if rect.width > 0 then
-          val rawPct  = ((ev.clientX - rect.left) / rect.width) * 100.0
-          val clamped = math.max(SplitRatio.MinPct.toDouble, math.min(SplitRatio.MaxPct.toDouble, rawPct))
-          draggedPct = Some(clamped)
-          activeMaster.style.setProperty("flex-basis", f"$clamped%.2f%%")
-
-    val onPointerUp: js.Function1[dom.PointerEvent, Unit] = _ =>
-      if activeRoot != null then
-        activeRoot = null
-        activeMaster = null
-        dom.document.body.style.cursor = ""
-        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = ""
-        val key = activeKey
-        activeKey = null
-        draggedPct.foreach(pct => run(SplitRatio.set(key, math.round(pct).toInt)))
-        draggedPct = None
-
-    val onPointerDown: js.Function1[dom.PointerEvent, Unit] = ev =>
-      splitOf(ev.target).foreach { (root, master, key) =>
-        ev.preventDefault()
-        activeRoot = root
-        activeMaster = master
-        activeKey = key
-        draggedPct = None
-        dom.document.body.style.cursor = "col-resize"
-        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
-      }
-
-    val onDblClick: js.Function1[dom.MouseEvent, Unit] = ev =>
-      splitOf(ev.target).foreach((_, _, key) => run(SplitRatio.reset(key)))
-
-    dom.document.addEventListener("pointerdown", onPointerDown)
-    dom.window.addEventListener("pointermove", onPointerMove)
-    dom.window.addEventListener("pointerup", onPointerUp)
-    dom.window.addEventListener("pointercancel", onPointerUp)
-    dom.document.addEventListener("dblclick", onDblClick)
 
   def installArtworkFileBridge(appI18n: AppI18n[?]): Unit =
 

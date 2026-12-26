@@ -13,7 +13,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, DataTable, TabBar, TableSort, TableState}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -69,19 +69,13 @@ object CatalogManagerView:
 
   def render(state: BackofficeState): IO[UI] =
     for
-      tabRef   <- Ref.init[Tab](Tab.Categories)
-      catTable <- DataTable
-        .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      matTable <- DataTable
-        .makeState[MaterialId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      finTable <- DataTable
-        .makeState[FinishId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      pmTable <- DataTable
-        .makeState[PrintingMethodId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      ruleTable <- DataTable
-        .makeState[RuleId](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 10)
-      scTable <- DataTable
-        .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("sortOrder", ascending = true)), pageSize = 25)
+      tabRef    <- Ref.init[Tab](Tab.Categories)
+      catTable  <- TableState.init[CategoryId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
+      matTable  <- TableState.init[MaterialId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
+      finTable  <- TableState.init[FinishId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
+      pmTable   <- TableState.init[PrintingMethodId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
+      ruleTable <- TableState.init[RuleId](sort = Some(TableSort("id", ascending = true)), pageSize = 10)
+      scTable   <- TableState.init[CategoryId](sort = Some(TableSort("sortOrder", ascending = true)), pageSize = 25)
     yield
       val combined =
         tabRef
@@ -180,7 +174,7 @@ object CatalogManagerView:
   private def renderCategoriesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: Ref[DataTable.State[CategoryId]],
+      tableState: Ref[TableState[CategoryId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -240,21 +234,16 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[ProductCategory, CategoryId](
-      tableId = "catalog.categories",
-      title = Some(span(if isCs then "Kategorie produktů" else "Product Categories")),
-      rows = rows,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder = if isCs then "Hledat kategorii nebo ID..." else "Search category name or ID...",
-      matchesSearch = (pc, q) =>
+    DataTable("catalog.categories", rows)(_.id, columns, tableState)(
+      _.title(if isCs then "Kategorie produktů" else "Product Categories"),
+      _.search(if isCs then "Hledat kategorii nebo ID..." else "Search category name or ID...")((pc, q) =>
         pc.id.value.toLowerCase.contains(q) ||
           pc.name(Language.En).toLowerCase.contains(q) ||
-          pc.name(Language.Cs).toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(pc => pc.name(lang)),
-      renderDetail = Some { pc =>
+          pc.name(Language.Cs).toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(pc => pc.name(lang)),
+      _.detail { pc =>
         div(
           cls := "mp-stack-md",
           div(
@@ -335,13 +324,13 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter."
+      _.emptyText(if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter.")
     )(using state.i18n)
 
   private def renderMaterialsTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: Ref[DataTable.State[MaterialId]],
+      tableState: Ref[TableState[MaterialId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -398,24 +387,19 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[Material, MaterialId](
-      tableId = "catalog.materials",
-      title = Some(span(if isCs then "Materiály a substráty" else "Materials & Substrates")),
-      rows = rows,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder =
-        if isCs then "Hledat materiál, ID nebo vlastnost..." else "Search material name, ID, or property...",
-      matchesSearch = (m, q) =>
-        m.id.value.toLowerCase.contains(q) ||
-          m.name(Language.En).toLowerCase.contains(q) ||
-          m.name(Language.Cs).toLowerCase.contains(q) ||
-          m.family.toString.toLowerCase.contains(q) ||
-          m.surfaceCoating.toString.toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(m => m.name(lang)),
-      renderDetail = Some { m =>
+    DataTable("catalog.materials", rows)(_.id, columns, tableState)(
+      _.title(if isCs then "Materiály a substráty" else "Materials & Substrates"),
+      _.search(if isCs then "Hledat materiál, ID nebo vlastnost..." else "Search material name, ID, or property...")(
+        (m, q) =>
+          m.id.value.toLowerCase.contains(q) ||
+            m.name(Language.En).toLowerCase.contains(q) ||
+            m.name(Language.Cs).toLowerCase.contains(q) ||
+            m.family.toString.toLowerCase.contains(q) ||
+            m.surfaceCoating.toString.toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(m => m.name(lang)),
+      _.detail { m =>
         div(
           cls := "mp-stack-md",
           div(
@@ -464,13 +448,13 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter."
+      _.emptyText(if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter.")
     )(using state.i18n)
 
   private def renderFinishesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: Ref[DataTable.State[FinishId]],
+      tableState: Ref[TableState[FinishId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -522,22 +506,17 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[Finish, FinishId](
-      tableId = "catalog.finishes",
-      title = Some(span(if isCs then "Zušlechtění" else "Finishes")),
-      rows = rows,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder = if isCs then "Hledat zušlechtění nebo ID..." else "Search finish name, ID, or type...",
-      matchesSearch = (f, q) =>
+    DataTable("catalog.finishes", rows)(_.id, columns, tableState)(
+      _.title(if isCs then "Zušlechtění" else "Finishes"),
+      _.search(if isCs then "Hledat zušlechtění nebo ID..." else "Search finish name, ID, or type...")((f, q) =>
         f.id.value.toLowerCase.contains(q) ||
           f.name(Language.En).toLowerCase.contains(q) ||
           f.name(Language.Cs).toLowerCase.contains(q) ||
-          f.finishType.toString.toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(f => f.name(lang)),
-      renderDetail = Some { f =>
+          f.finishType.toString.toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(f => f.name(lang)),
+      _.detail { f =>
         div(
           cls := "mp-stack-md",
           div(
@@ -571,13 +550,13 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter."
+      _.emptyText(if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter.")
     )(using state.i18n)
 
   private def renderMethodsTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: Ref[DataTable.State[PrintingMethodId]],
+      tableState: Ref[TableState[PrintingMethodId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -640,23 +619,18 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[PrintingMethod, PrintingMethodId](
-      tableId = "catalog.printingMethods",
-      title = Some(span(if isCs then "Tiskové metody" else "Print Methods")),
-      rows = rows,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder =
-        if isCs then "Hledat tiskovou metodu nebo technologii..." else "Search print method or process...",
-      matchesSearch = (pm, q) =>
-        pm.id.value.toLowerCase.contains(q) ||
-          pm.name(Language.En).toLowerCase.contains(q) ||
-          pm.name(Language.Cs).toLowerCase.contains(q) ||
-          pm.processType.toString.toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(pm => pm.name(lang)),
-      renderDetail = Some { pm =>
+    DataTable("catalog.printingMethods", rows)(_.id, columns, tableState)(
+      _.title(if isCs then "Tiskové metody" else "Print Methods"),
+      _.search(if isCs then "Hledat tiskovou metodu nebo technologii..." else "Search print method or process...")(
+        (pm, q) =>
+          pm.id.value.toLowerCase.contains(q) ||
+            pm.name(Language.En).toLowerCase.contains(q) ||
+            pm.name(Language.Cs).toLowerCase.contains(q) ||
+            pm.processType.toString.toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(pm => pm.name(lang)),
+      _.detail { pm =>
         div(
           cls := "mp-stack-md",
           div(
@@ -684,14 +658,14 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage =
-        if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter."
+      _.emptyText(if isCs then "Žádné tiskové metody neodpovídají filtru."
+      else "No print methods match the current filter.")
     )(using state.i18n)
 
   private def renderRulesTable(
       state: BackofficeState,
       rules: List[CompatibilityRule],
-      tableState: Ref[DataTable.State[RuleId]],
+      tableState: Ref[TableState[RuleId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -735,22 +709,17 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[CompatibilityRule, RuleId](
-      tableId = "catalog.rules",
-      title = Some(span(if isCs then "Pravidla kompatibility" else "Compatibility Rules")),
-      rows = rules,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder = if isCs then "Hledat pravidlo nebo důvod..." else "Search rule ID, scope, or reason...",
-      matchesSearch = (r, q) =>
+    DataTable("catalog.rules", rules)(_.id, columns, tableState)(
+      _.title(if isCs then "Pravidla kompatibility" else "Compatibility Rules"),
+      _.search(if isCs then "Hledat pravidlo nebo důvod..." else "Search rule ID, scope, or reason...")((r, q) =>
         r.id.value.toLowerCase.contains(q) ||
           r.reason(Language.En).toLowerCase.contains(q) ||
           r.reason(Language.Cs).toLowerCase.contains(q) ||
-          r.scope.toString.toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(r => r.id.value),
-      renderDetail = Some { r =>
+          r.scope.toString.toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(r => r.id.value),
+      _.detail { r =>
         div(
           cls := "mp-stack-md",
           div(
@@ -799,14 +768,14 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage =
-        if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter."
+      _.emptyText(if isCs then "Žádná pravidla neodpovídají filtru."
+      else "No compatibility rules match the current filter.")
     )(using state.i18n)
 
   private def renderShowcasesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: Ref[DataTable.State[CategoryId]],
+      tableState: Ref[TableState[CategoryId]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -861,23 +830,18 @@ object CatalogManagerView:
       )
     )
 
-    DataTable.render[ShowcaseListing, CategoryId](
-      tableId = "catalog.showcase",
-      title = Some(span(if isCs then "Výloha e-shopu" else "Storefront Showcase")),
-      rows = rows,
-      rowKey = _.categoryId,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder =
-        if isCs then "Hledat produkt, sekci nebo popis..." else "Search product, group, or tagline...",
-      matchesSearch = (sc, q) =>
-        catName(sc).toLowerCase.contains(q) ||
-          sc.categoryId.value.toLowerCase.contains(q) ||
-          sc.tagline(Language.En).toLowerCase.contains(q) ||
-          sc.tagline(Language.Cs).toLowerCase.contains(q),
-      filterGroups = filters,
-      detailTitle = Some(catName),
-      renderDetail = Some { sc =>
+    DataTable("catalog.showcase", rows)(_.categoryId, columns, tableState)(
+      _.title(if isCs then "Výloha e-shopu" else "Storefront Showcase"),
+      _.search(if isCs then "Hledat produkt, sekci nebo popis..." else "Search product, group, or tagline...")(
+        (sc, q) =>
+          catName(sc).toLowerCase.contains(q) ||
+            sc.categoryId.value.toLowerCase.contains(q) ||
+            sc.tagline(Language.En).toLowerCase.contains(q) ||
+            sc.tagline(Language.Cs).toLowerCase.contains(q)
+      ),
+      _.filters(filters*),
+      _.detailTitle(catName),
+      _.detail { sc =>
         val parentDisabled = cat.categories.get(sc.categoryId).exists(!_.enabled)
         div(
           cls := "mp-stack-md",
@@ -926,6 +890,6 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage =
-        if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter."
+      _.emptyText(if isCs then "Žádné karty výlohy neodpovídají filtru."
+      else "No showcase listings match the current filter.")
     )(using state.i18n)

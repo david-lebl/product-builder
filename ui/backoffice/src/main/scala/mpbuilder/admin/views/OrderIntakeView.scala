@@ -13,7 +13,7 @@ import mpbuilder.shared.{Language, OrderId}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, DataTable}
+import mpbuilder.ui.kit.components.{Button, DataTable, TableSort, TableState}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -59,8 +59,8 @@ object OrderIntakeView:
 
   def render(state: BackofficeState): IO[UI] =
     for
-      tableState <- DataTable.makeState[OrderId](
-        defaultSort = Some(DataTable.SortSpec("number", ascending = false)),
+      tableState <- TableState.init[OrderId](
+        sort = Some(TableSort("number", ascending = false)),
         pageSize = 10
       )
       embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
@@ -222,29 +222,24 @@ object OrderIntakeView:
           )
         )
 
-        DataTable.render[OrderView, OrderId](
-          tableId = "orders.intake",
-          title = Some(span(state.i18n.t("adm-orders-title"))),
-          subtitle = Some(span(state.i18n.t("adm-orders-subtitle"))),
-          rows = allOrders,
-          rowKey = _.id,
-          columns = columns,
-          state = tableState,
-          searchPlaceholder = if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."
-          else "Search order #, customer, company, email, or instructions...",
-          matchesSearch = (ord, q) =>
+        DataTable("orders.intake", allOrders)(_.id, columns, tableState)(
+          _.title(state.i18n.t("adm-orders-title")),
+          _.subtitle(state.i18n.t("adm-orders-subtitle")),
+          _.search(if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."
+          else "Search order #, customer, company, email, or instructions...")((ord, q) =>
             ord.orderNumber.value.toLowerCase.contains(q) ||
               ord.customer.fullName.value.toLowerCase.contains(q) ||
               ord.customer.email.value.toLowerCase.contains(q) ||
               ord.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
-              ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q))),
-          filterGroups = filterGroups,
-          onRowSelect = Some(ord => state.selectedOrder.set(Some(ord)).flatMap(_ => state.refreshOrderDetail(ord.id))),
-          renderDetail = Some(_ => embeddedDetailUI),
-          detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
-          onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          headerExtra = Button(state.i18n.t("adm-refresh"))(_.small, onClick.run(state.refreshOrders)),
-          emptyMessage =
-            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters."
+              ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q)))
+          ),
+          _.filters(filterGroups*),
+          _.onSelect(ord => state.selectedOrder.set(Some(ord)).flatMap(_ => state.refreshOrderDetail(ord.id))),
+          _.detail(_ => embeddedDetailUI),
+          _.detailTitle(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
+          _.fullView(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
+          _.toolbar(Button(state.i18n.t("adm-refresh"))(_.small, onClick.run(state.refreshOrders))),
+          _.emptyText(if isCs then "Aktuálním filtrům neodpovídají žádné objednávky."
+          else "No orders match the current filters.")
         )(using state.i18n)
       }

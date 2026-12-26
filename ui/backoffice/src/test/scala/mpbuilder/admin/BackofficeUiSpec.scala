@@ -354,7 +354,7 @@ class BackofficeUiSpec extends CESpec:
         yield {
           assert(ordersHtml.contains("mp-dt-root"))
           assert(ordersHtml.contains("mp-dt-table"))
-          assert(ordersHtml.contains("Order # ↓"))
+          assert(ordersHtml.contains("aria-sort=\"descending\""))
           assert(
             ordersHtml.indexOf("ORD-2026-0904") < ordersHtml.indexOf("ORD-2026-0903") &&
               ordersHtml.indexOf("ORD-2026-0903") < ordersHtml.indexOf("ORD-2026-0902") &&
@@ -363,8 +363,7 @@ class BackofficeUiSpec extends CESpec:
           assert(ordersHtml.contains("mp-dt-header-top"))
           assert(ordersHtml.contains("mp-dt-title-block"))
           assert(ordersHtml.contains("mp-dt-header-filters"))
-          assert(ordersHtml.contains("mp-dt-ms-wrap"))
-          assert(ordersHtml.contains("mp-dt-check"))
+          assert(ordersHtml.contains("mp-choices-pills"))
           assert(!ordersHtml.contains(">Open<"))
           assert(ordersHtml.contains("Intake Status"))
           assert(ordersHtml.contains("Payment Status"))
