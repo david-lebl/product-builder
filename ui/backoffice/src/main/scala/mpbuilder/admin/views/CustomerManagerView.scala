@@ -3,7 +3,7 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.admin.form.AdminRules
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.views.customers.*
 import mpbuilder.admin.views.customers.CustomerDrafts.Section
@@ -55,7 +55,7 @@ object CustomerManagerView:
       terms          <- PaymentTermsForm.init(state)
       _              <- Kyo.foreachDiscard(initialSel.toList)(d => terms.load(d.customer.paymentTerms))
       createSession  <- CustomerCreateForm.Session.init(state)
-      note           <- FormField.text("cust-note", AdminRules.text)
+      note           <- FormField.text("cust-note", DomainRules.nonEmpty)
       noteForm       <- Form.init(state.loaders)(note)
     yield
       val resetDetailState: Unit < Async =

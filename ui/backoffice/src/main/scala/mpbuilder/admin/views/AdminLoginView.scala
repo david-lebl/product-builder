@@ -3,7 +3,6 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.admin.form.AdminRules
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.identity.IdentityError
@@ -73,7 +72,7 @@ object AdminLoginView:
     def init(state: BackofficeState): Session < Sync =
       for
         email    <- FormField.text("adm-login-email", DomainRules.email, "admin@printshop.cz")
-        password <- FormField.text("adm-login-password", AdminRules.text, "staff1234")
+        password <- FormField.text("adm-login-password", DomainRules.nonEmpty, "staff1234")
         form     <- Form.init(state.loaders)(email, password)
         error    <- Signal.initRef[Option[String]](None)
       yield Session(state, email, password, form, error)
