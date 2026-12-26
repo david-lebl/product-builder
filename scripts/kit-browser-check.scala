@@ -349,6 +349,13 @@ final class Checks(tab: Tab, base: String):
     check("typing goes on", s"${value("pw-new")} === 'abcd'", value("pw-new"))
     check("for a new password", "el('pw-new').autocomplete === 'new-password'", "el('pw-new').autocomplete")
 
+    click("#pw-region")
+    tab.typeText("abc")
+    click("#pw-region ~ button")
+    check("showing the password works inside a region", "el('pw-region').type === 'text'", "el('pw-region').type")
+    click("#pw-region ~ button")
+    check("and hiding it", "el('pw-region').type === 'password'", "el('pw-region').type")
+
     page("search-field")
     click("#search-md")
     tab.typeText("letak")
