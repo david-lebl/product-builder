@@ -1,6 +1,6 @@
 # UI Component Catalog — Plan
 
-**Status:** Accepted (2026-12-25), wave 1 in progress. Waves 2–4 are scoped only.
+**Status:** Accepted (2026-12-25), wave 1 implemented. Waves 2–4 are scoped only.
 **Goal:** every control in the apps comes from `ui/kit`, and every kit component is shown in all its states in a runnable catalog. Input fields come first.
 **Current design system:** [ui-design-system.md](ui-design-system.md). **Prior art:** the ZIO + Laminar kit in PRs #335, #336 and #338.
 
@@ -187,7 +187,7 @@ Steps 4–6 depend on 1–3 but not on each other.
 
 ### 4.6 Keeping it that way
 
-Step 6 adds a CI check that fails when `"mp-input"` or `"mp-btn"` appears in `ui/*/src/main` outside `ui/kit`. Until then, each migration PR removes its files from an allow-list. `AGENTS.md` gets one line: use kit components, and add missing options to the kit.
+`scripts/check-ui-kit-use.sh` (run by CI) fails when `mp-input`, `mp-btn` or `mp-icon-btn` appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
 
 ### 4.7 Tests
 
