@@ -11,7 +11,7 @@ One session on 2026-12-26 covering all eight stacks. These numbers replace all e
 |---|---|---|---|
 | `develop` | `c9c6ece1` | `typescript` | `9f7171dd` |
 | `zio` | `d39aca87` | `rust` | `44e670fa` |
-| `cats` | `758f07f4` | `cats-native` | `352f5d6d` |
+| `cats` | `79386c53` ([#380](https://github.com/david-lebl/product-builder/pull/380)) | `cats-native` | `352f5d6d` |
 | `ox` | `4bb202e2` | `kyo-native` | `1d164e4b` |
 
 ## Throughput and latency
@@ -24,7 +24,7 @@ Median of the three rounds; no request failed.
 |---|---:|---:|---:|---:|---:|---:|
 | Kyo | 156.7 k | 0.37 ms | 34.0 k | 2.48 ms | 89.0 k | 0.85 ms |
 | ZIO | 163.9 k | 0.48 ms | 74.4 k | 1.57 ms | 83.8 k | 1.22 ms |
-| cats-effect | 136.8 k | 1.11 ms | 11.7 k | 6.77 ms | 59.7 k | 1.44 ms |
+| cats-effect | 135.9 k | 1.20 ms | 39.9 k | 2.15 ms | 79.9 k | 1.43 ms |
 | Ox | 156.4 k | 0.89 ms | 42.7 k | 2.29 ms | 89.1 k | 1.12 ms |
 | TypeScript | 168.7 k | 0.37 ms | 5.8 k | 10.70 ms | 22.6 k | 2.71 ms |
 | Rust | **188.6 k** | **0.28 ms** | **87.3 k** | **1.04 ms** | **126.1 k** | **0.62 ms** |
@@ -33,12 +33,13 @@ Median of the three rounds; no request failed.
 
 - `/healthz` says little about the fast servers: Rust used only about 3 of 12 cores there, so the load generator is
   probably the limit. The CPU table below separates them better.
-- Rounds agree within about 5 %, except `cats` quotes (36.1 k in one round, 60 k in the others) and `kyo-native`
-  (catalog 1.2–3.0 k, quotes 20.4–23.8 k).
+- Rounds agree within about 5 %, except `kyo-native` (catalog 1.2–3.0 k, quotes 20.4–23.8 k).
 - `kyo-native` stops for garbage collection: the slowest catalog request took 3.0–5.5 s, the slowest quote 1.8–3.0 s.
   Everywhere else the slowest request stayed below 0.14 s.
-- `cats` loses the catalog in circe, which builds a JSON tree and a string before the bytes
-  ([Typelevel #15](findings/typelevel-ecosystem-findings.md)).
+- `cats` was re-measured on the same day and machine after migrating JSON from circe to jsoniter-scala
+  ([#380](https://github.com/david-lebl/product-builder/pull/380)), which raised catalog throughput **3.4×** (11.7 k →
+  39.9 k req/s, p99 6.77 → 2.15 ms, payload 71 → 59 KB) and quotes **+34 %** (59.7 k → 79.9 k req/s; see
+  [Typelevel #15](findings/typelevel-ecosystem-findings.md)).
 
 ### CPU time per request
 
@@ -48,7 +49,7 @@ Approximate: server CPU time divided by requests, assuming the warm-up ran at th
 |---|---:|---:|---:|
 | Kyo | 13 µs | 286 µs | 68 µs |
 | ZIO | 32 µs | 116 µs | 87 µs |
-| cats-effect | 57 µs | 762 µs | 163 µs |
+| cats-effect | 55 µs | 253 µs | 113 µs |
 | Ox | 41 µs | 239 µs | 94 µs |
 | TypeScript | **6 µs** | 172 µs | **47 µs** |
 | Rust | 16 µs | **100 µs** | 59 µs |
@@ -65,7 +66,7 @@ median of three rounds.
 
 | Kyo | ZIO | cats-effect | Ox | TypeScript | Rust | cats-native | kyo-native |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 80 MiB/s | 197 | 200 | 200 | **827** | 326 | 202 | 66 |
+| 80 MiB/s | 197 | 191 | 200 | **827** | 326 | 202 | 66 |
 
 `kyo-native` hung (no answer within 60 s) in one of three fresh rounds and in all three rounds after the load test. The
 other stacks upload equally fast after load.
@@ -89,7 +90,7 @@ With one run each this is a warning, not a ranking: treat JVM differences below 
 |---|---:|---:|---:|---:|---:|
 | Kyo | 1.63–1.97 s | 947 MiB | 2 311 MiB | 124.8 MB jar | 32.8 MB |
 | ZIO | 2.38–2.62 s | 358 MiB | 1 552 MiB | 117.2 MB jar | 0.42 MB |
-| cats-effect | 1.91–2.79 s | 371 MiB | 1 701 MiB | 145.5 MB jar | **0.28 MB** |
+| cats-effect | 1.77–2.55 s | 357 MiB | 1 704 MiB | 147.1 MB jar | **0.28 MB** |
 | Ox | 2.47–3.58 s | 558 MiB | 1 715 MiB | 151.3 MB jar | 0.29 MB |
 | TypeScript | 0.26–0.46 s | 179 MiB | 277 MiB | **4.7 MB** JS file | **0.28 MB** |
 | Rust | **0.02–0.06 s** | **16 MiB** | **23 MiB** | 34.3 MB binary | 0.42 MB |
@@ -109,15 +110,15 @@ Production bundles (`fullLinkJS`; Vite for TypeScript) in MB, **gzip -9**. Backe
 
 | Bundle | Kyo | ZIO | cats-effect | Ox | TypeScript |
 |---|---:|---:|---:|---:|---:|
-| `demo` (in-memory) | 1.68 | 0.86 | 0.83 | 0.72 | **0.38** |
+| `demo` (in-memory) | 1.68 | 0.86 | 0.82 | 0.72 | **0.38** |
 | `demo-calculator` | 0.84 | 0.51 | 0.48 | 0.41 | **0.23** |
-| `storefront` | 1.39 | 0.62 | 0.69 | 0.62 | **0.21** |
-| `backoffice` | 1.49 | 0.70 | 0.70 | 0.66 | **0.20** |
-| `calculator` | 0.95 | 0.46 | 0.57 | 0.53 | **0.15** |
-| `studio` | 1.01 | 0.54 | 0.64 | 0.58 | **0.17** |
-| **All six, gzip** | 7.36 | 3.68 | 3.92 | 3.51 | **1.33** |
-| All six, raw | 40.59 | 14.73 | 15.65 | 14.09 | **4.85** |
-| All six, brotli -q 11 | 4.98 | 2.79 | 2.95 | 2.65 | **1.08** |
+| `storefront` | 1.39 | 0.62 | 0.70 | 0.62 | **0.21** |
+| `backoffice` | 1.49 | 0.70 | 0.74 | 0.66 | **0.20** |
+| `calculator` | 0.95 | 0.46 | 0.58 | 0.53 | **0.15** |
+| `studio` | 1.01 | 0.54 | 0.65 | 0.58 | **0.17** |
+| **All six, gzip** | 7.36 | 3.68 | 3.95 | 3.51 | **1.33** |
+| All six, raw | 40.59 | 14.73 | 15.94 | 14.09 | **4.85** |
+| All six, brotli -q 11 | 4.98 | 2.79 | 2.98 | 2.65 | **1.08** |
 
 - `ox` lacks the AI assistant, so its `demo` and `storefront` are slightly smaller than they would be at feature parity.
 - `cats` and `ox` include the shared Tapir client, which costs about 70 KB per HTTP bundle.
@@ -149,7 +150,7 @@ Lines in `src`, including blanks and comments. "Backend" is `modules/`, `platfor
 
 | | Kyo | ZIO | cats-effect | Ox | TypeScript | Rust | cats-native | kyo-native |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Backend, main | 36.7 k | 38.0 k | 38.6 k | 38.8 k | **30.3 k** | 56.4 k \* | 39.9 k | 34.8 k |
+| Backend, main | 36.7 k | 38.0 k | 38.7 k | 38.8 k | **30.3 k** | 56.4 k \* | 39.9 k | 34.8 k |
 | Backend, tests | 13.6 k | 13.9 k | 14.1 k | 13.4 k | 14.7 k | 29.4 k \* | 14.2 k | 13.0 k |
 | UI, main | 36.7 k | 37.6 k | 37.1 k | 38.6 k | 37.7 k | — | — | — |
 | UI, tests | 4.9 k | 4.9 k | 5.3 k | 4.3 k | 7.9 k | — | — | — |

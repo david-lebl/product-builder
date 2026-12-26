@@ -26,7 +26,7 @@ column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, ca
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Kyo | 34.0 k | 89.0 k | 80 | 1.8 s | 947 / 2 311 | 125 MB jar | 7.36 MB |
 | ZIO | 74.4 k | 83.8 k | 197 | 2.6 s | 358 / 1 552 | 117 MB jar | 3.68 MB |
-| cats-effect | 11.7 k | 59.7 k | 200 | 2.3 s | 371 / 1 701 | 145 MB jar | 3.92 MB |
+| cats-effect | 39.9 k | 79.9 k | 191 | 1.9 s | 357 / 1 704 | 147 MB jar | 3.95 MB |
 | Ox | 42.7 k | 89.1 k | 200 | 3.0 s | 558 / 1 715 | 151 MB jar | 3.51 MB |
 | TypeScript | 5.8 k | 22.6 k | **827** | 0.4 s | 179 / 277 | 4.7 MB + Node | **1.33 MB** |
 | Rust | **87.3 k** | **126.1 k** | 326 | **< 0.1 s** | **16 / 23** | 34 MB binary | — |
@@ -43,8 +43,9 @@ column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, ca
   finished full stack.
 - **Kyo** has one effect system from UI to database and the shortest Scala test run, without Node. It pays with the
   largest bundles, slow uploads and the highest idle memory of the JVM stacks.
-- **cats-effect** has the most established libraries and one endpoint definition for server, OpenAPI and client. JSON
-  encoding with circe makes large responses slow.
+- **cats-effect** has the most established libraries and one endpoint definition for server, OpenAPI and client. With
+  jsoniter-scala ([#380](https://github.com/david-lebl/product-builder/pull/380)) it beats Kyo on catalog and nearly
+  matches ZIO on quotes.
 - **TypeScript** has by far the smallest bundles and the fastest feedback loop. One Node process uses one CPU core, so
   CPU-heavy requests are slow, and it still needs a PDF renderer.
 - **cats-native** starts instantly and idles at 29 MiB while sharing all domain code with the Scala frontend, at about half
