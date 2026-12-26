@@ -17,7 +17,8 @@ description: >
 - **Never discard an effect (`-Wvalue-discard`):** A Kyo computation is a value. Writing `def save(x: T): Unit < Async = ref.updateAndGet(_ + …)` compiles via value discarding and **silently never runs**. Use `ref.update(f)` or append `.unit`. Treat `-Wvalue-discard` warnings as errors.
 - **Mixed pure/effect branches:** In a `for`-comprehension, `x <- if cond then pure else Abort.fail(e)` fails to compile (`value flatMap is not a member of A | Nothing < Abort[E]`). Ascribe the branch expression: `(if cond then pure else Abort.fail(e)): A < Abort[E]`.
 - **Opaque types & `Money`:** Validate IDs and value objects via `mpbuilder.shared.Validation[E, A]` (use `.unsafe` only in tests/seed fixtures). `Money` wraps `BigDecimal` (`HALF_UP`); never use `Double` for money.
-- **IDs & blobs:** Facades draw IDs from `IdSequence` (never an in-memory counter). Artwork bytes stream to `BlobStorage` via staged uploads (`beginUpload` → `PUT` parts → `FileUpload`); aggregates store `StoredFile` keys, never URLs.
+- **Server-side pricing authority:** Never accept client-supplied prices or `CartLine` price snapshots on checkout/quick-order routes; accept configuration inputs and re-configure/re-price server-side in the facade.
+- **IDs & blobs:** Facades draw IDs from `IdSequence` (never an in-memory counter). Artwork bytes stream to `BlobStorage` via staged uploads (`beginUpload` → `PUT` parts → `FileUpload`); aggregates store `StoredFile` keys, never URLs (`BlobLinks` resolves root-relative `/api/v1/blobs/...` against `apiBaseUrl` for cross-origin SPAs).
 
 ## 2. PostgreSQL Persistence (`02-o-db` & `02-o-memory`)
 

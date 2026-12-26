@@ -38,6 +38,9 @@ Kyo UI's DOM backend runs **every** event handler (`onClick`, `onInput`, …) se
   ```
 - **Heterogeneous `signal.render` branches:** When branches return different element types (e.g., `button(...)` vs `UI.empty`), ascribe the branches as `: UI`.
 - **Text inputs with `.value(SignalRef)`:** Avoid heavy per-keystroke work on the input; submit with `form.onSubmit` rather than `onKeyDown`, and bind `disabled(signal)` on the submit button instead of re-rendering the input on unrelated signals.
+- **Numeric inputs (`type="text"` + `InputFilter`, not `type="number"`):** `type="number"` does not expose `selectionStart`, so Kyo UI cannot restore the caret after re-renders and the next keystroke overwrites the value. Use `type="text"` with `Digits` / `Decimal` `InputFilter` (accepting `,` as decimal separator) and validate ranges in state handlers.
+- **Stable modal/dialog shells while typing:** Re-render a modal shell only when its config changes; bind text/error signals inside child nodes and read the latest ref value on confirm/submit instead of capturing it in a render closure (prevents flicker and focus loss).
+- **Scoped CSS resets for embedded widgets:** Never scope a reset as `.mp-calculator *` (specificity `(0,1,0)` overrides bare `button`/`input`/`select` rules). Wrap it in zero-specificity `:where(.mp-calculator *)`.
 - **Programmatic navigation to builder:** `StorefrontState.navigate` writes `location.hash`, triggering `hashchange` → `navigate(..., syncHash = false)`. Load configurator state *after* navigating, and do not rely on re-navigating to the same builder route to reset a draft.
 
 ## 4. Scala.js ES2015 Target Pitfalls

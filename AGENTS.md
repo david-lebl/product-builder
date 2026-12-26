@@ -100,6 +100,7 @@ Four top-level folders, each with its own `package.mill` (Mill paths mirror fold
   - [docs/architecture/module-layout.md](docs/architecture/module-layout.md) — full module map, dependency graph, `verifyDeps` rules, web bundles.
   - [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — PostgreSQL, kyo-sql, kyo-http, OpenAPI, uploads.
   - [docs/architecture/ui-design-system.md](docs/architecture/ui-design-system.md) — `ui/kit` tokens, themes, icons, loading UX.
+  - [docs/guides/style-and-lessons-learned.md](docs/guides/style-and-lessons-learned.md) — preferred engineering style and recurring mistakes distilled from past sessions.
   - [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — known build, Kyo, Scala.js, and Docker issues.
   - [docs/features/README.md](docs/features/README.md) — business & feature specs; module-local READMEs (`modules/{design,artwork,notifications}/README.md`); [HOW_TO_RUN.md](HOW_TO_RUN.md).
 - **Stack alternatives:** `develop` is the Kyo stack. Other stacks live on long-lived branches (`zio`, `cats`, `ox`, `typescript`, `rust`, `cats-native`, `kyo-native`) with their own `AGENTS.md`; [alternatives/](alternatives/README.md) is maintained on `develop` only.
