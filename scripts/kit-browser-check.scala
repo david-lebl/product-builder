@@ -33,6 +33,7 @@ trait Tab:
   def sendsFocusEvents: Boolean
   /** Runs the page `times` slower, as a busy machine does. Does nothing where that is not supported. */
   def slowDown(times: Int): Unit
+  def pressShiftTab(): Unit
 
 /** JSON messages with ids over a WebSocket (Chrome DevTools Protocol and WebDriver BiDi share this shape). */
 final class JsonSocket(url: String):
@@ -93,6 +94,12 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
     ws.call(
       "Input.dispatchMouseEvent",
       ujson.Obj("type" -> kind, "x" -> x, "y" -> y, "button" -> "left", "clickCount" -> 1)
+    )
+  }
+  def pressShiftTab(): Unit = List("rawKeyDown", "keyUp").foreach { kind =>
+    ws.call(
+      "Input.dispatchKeyEvent",
+      ujson.Obj("type" -> kind, "key" -> "Tab", "windowsVirtualKeyCode" -> 9, "modifiers" -> 8)
     )
   }
   def sendsFocusEvents: Boolean = true
@@ -156,6 +163,16 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
       )
     )
   )
+  def pressShiftTab(): Unit =
+    val (shift, tab) = ("\uE008", "\uE004")
+    def act(kind: String, key: String) = ujson.Obj("type" -> kind, "value" -> key)
+    perform(
+      ujson.Obj(
+        "type"    -> "key",
+        "id"      -> "keyboard",
+        "actions" -> ujson.Arr(act("keyDown", shift), act("keyDown", tab), act("keyUp", tab), act("keyUp", shift))
+      )
+    )
   def compose(steps: Seq[String], result: String): Boolean = false
   def sendsFocusEvents: Boolean = eval("document.hasFocus()").bool
 
@@ -243,6 +260,7 @@ final class Checks(tab: Tab, base: String):
     choices()
     comboBoxes()
     looks()
+    overlays()
 
   private def typing(): Unit =
     println("Typing")
@@ -563,6 +581,69 @@ final class Checks(tab: Tab, base: String):
     checkFocus("and leaves the focus where it was", s"$focused === 'tf-email-tip-btn'")
     check("autofill is set", "el('tf-email').autocomplete === 'email'", "el('tf-email').autocomplete")
     check("text inputs have no second outline", "getComputedStyle(el('tf-email')).outlineStyle === 'none'")
+
+  private def overlays(): Unit =
+    println("Overlays")
+    page("dialog")
+    val width = "document.querySelector('.kit-main').getBoundingClientRect().width"
+    tab.eval(s"window.before = $width")
+    click("#dlg-open")
+    check("a dialog focuses its first field", s"$focused === 'dlg-name'", focused)
+    check("the page behind does not scroll", "getComputedStyle(document.body).overflowY === 'hidden'")
+    check("and does not jump", s"$width === window.before", s"[$width, window.before]")
+    val order = List("dlg-email", "dlg-cancel", "dlg-save", "", "dlg-name")
+    order.foreach { next =>
+      tab.press("Tab")
+      check(s"Tab stays inside (${if next.isEmpty then "close" else next})", s"$focused === '$next' && el('dlg-form').contains(document.activeElement)", focused)
+    }
+    tab.pressShiftTab()
+    tab.pressShiftTab()
+    check("and Shift+Tab too", s"$focused === 'dlg-save'", focused)
+    tab.press("Escape")
+    check("Escape closes it", "el('dlg-form') === null")
+    check("and gives the focus back", s"$focused === 'dlg-open'", focused)
+    check("the page scrolls again", "getComputedStyle(document.body).overflowY !== 'hidden'")
+
+    click("#dlg-open")
+    tab.typeText("Jana")
+    click("#dlg-email")
+    tab.typeText("a@b.cz")
+    tab.press("Enter")
+    check("Enter submits", "el('dlg-save').ariaBusy === 'true'")
+    tab.press("Escape")
+    stays("a dialog that is saving stays open", "el('dlg-form') !== null")
+    check("then it closes by itself", "el('dlg-form') === null && el('dlg-saved').textContent === 'Saved 1×'", "el('dlg-saved').textContent")
+
+    val shown = "(() => { const i = [...document.querySelectorAll('[role=menuitem]')].at(-1); if (!i) return false; const r = i.getBoundingClientRect(); return i.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })()"
+    click("#nest-open")
+    click("#nest-menu")
+    check("a menu is not cut off by a dialog", shown)
+    click("#nest-open-2")
+    check("a click outside closes the menu and still works", "document.querySelector('[role=menu]') === null && el('nest-2') !== null")
+    tab.press("Escape")
+    check("Escape closes the upper dialog", s"el('nest-2') === null && el('nest-1') !== null && $focused === 'nest-open-2'", focused)
+    tab.press("Escape")
+    check("then the lower one", s"el('nest-1') === null && $focused === 'nest-open'", focused)
+    click("#confirm-danger")
+    check("a destructive action starts on Cancel", "document.activeElement.textContent === 'Cancel'")
+
+    page("menu")
+    click("#menu-btn")
+    check("a menu focuses its first item", s"$focused === 'menu-edit'", focused)
+    tab.press("Tab")
+    check("Tab closes it and moves on", s"document.querySelector('[role=menu]') === null && $focused === 'menu-next'", focused)
+    click("#menu-btn")
+    if tab.sendsFocusEvents then tab.press("Enter") else click("#menu-edit")
+    check("Enter chooses", s"el('menu-chosen').textContent === 'Edit' && $focused === 'menu-btn'", focused)
+    click("#pop-btn")
+    check("a popover focuses its field", s"$focused === 'pop-email'", focused)
+    click(".kit-h1")
+    check("a click on the page closes it", "el('pop') === null")
+    val inWindow = "(() => { const r = document.querySelector('[role=menu]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight })()"
+    for side <- List("left", "middle", "right") do
+      tab.eval(s"(() => { const b = el('edge-$side'); b.scrollIntoView({block: 'end', behavior: 'instant'}); b.click(); return 1 })()")
+      check(s"a menu near an edge is seen whole ($side)", inWindow, "JSON.stringify(document.querySelector('[role=menu]').getBoundingClientRect())")
+      tab.press("Escape")
 end Checks
 
 object Browsers:

@@ -21,6 +21,9 @@ object UI:
   /** Several pieces rendered in place, in order. */
   def fragment(parts: UI*): UI = Modifier[HtmlElement](el => parts.foreach(_.apply(el)))
 
+  /** `ui` built anew for every element it goes into, for content that is mounted repeatedly. */
+  def deferred(ui: => UI): UI = Modifier[HtmlElement](el => ui.apply(el))
+
   /** `ui` while `cond` holds, nothing otherwise. */
   def when(cond: Signal[Boolean])(ui: => UI): UI = cond.distinct.render(on => if on then ui else empty)
 

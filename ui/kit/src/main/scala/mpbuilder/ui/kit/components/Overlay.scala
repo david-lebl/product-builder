@@ -24,7 +24,8 @@ object Overlay:
       val anchor: Option[dom.Element],
       val isModal: Boolean,
       val close: () => IO[Unit],
-      var opener: Option[dom.HTMLElement]
+      var opener: Option[dom.HTMLElement],
+      val onClosed: () => Unit = () => ()
   ):
     def owns(target: dom.Node): Boolean = panel.contains(target) || anchor.exists(_.contains(target))
 
@@ -48,14 +49,14 @@ object Overlay:
     * closes it. Without `takeFocus` the focus stays where it is, e.g. in a text field with suggestions.
     *
     * Give the element the class `mp-popup`: it opens under the anchor's positioned parent, or upwards or aligned to the
-    * other edge where the window would cut it off.
+    * other edge where the window would cut it off. It also leaves a scrolling box that would cut it off.
     */
   def popup(close: => IO[Unit], anchor: => dom.Element, takeFocus: Boolean = true): UI = UI.fragment(
     if takeFocus then tabIndex := -1 else UI.empty,
     layer { el =>
-      fit(el, anchor)
-      val opener = if takeFocus then currentOpener else None
-      open(new Layer(el, Some(anchor), false, () => close, opener), takeFocus)
+      val release = fit(el, anchor)
+      val opener  = if takeFocus then currentOpener else None
+      open(new Layer(el, Some(anchor), false, () => close, opener, release), takeFocus)
     }
   )
 
@@ -78,6 +79,7 @@ object Overlay:
   private def remove(closed: Layer): Unit =
     val wasTop = layers.headOption.contains(closed)
     layers = layers.filterNot(_ eq closed)
+    closed.onClosed()
     layers.foreach(above => if above.opener.exists(closed.panel.contains) then above.opener = closed.opener)
     if closed.isModal && !layers.exists(_.isModal) then unlockPage()
     val active = dom.document.activeElement
@@ -193,10 +195,64 @@ object Overlay:
     style.overflow = pageOverflow
     style.paddingRight = pagePadding
 
-  private def fit(panel: dom.HTMLElement, anchor: dom.Element): Unit =
+  private val Gap = 6.0
+
+  /** Turns a popup to where the window shows it whole, if there is such a side. Returns what to do when it closes. */
+  private def fit(panel: dom.HTMLElement, anchor: dom.Element): () => Unit =
     val (box, around) = (panel.getBoundingClientRect(), anchor.getBoundingClientRect())
-    if box.bottom > dom.window.innerHeight && around.top > dom.window.innerHeight - around.bottom then
-      panel.classList.add("mp-popup-above")
-    if box.right > dom.window.innerWidth && around.right > box.width then panel.classList.add("mp-popup-end")
-    else if box.left < 0 && around.left + box.width <= dom.window.innerWidth then panel.classList.remove("mp-popup-end")
+    if scroller(panel).map(_.getBoundingClientRect()).exists(cutsOff(_, box)) then float(panel, anchor)
+    else
+      val width = dom.window.innerWidth
+      if box.bottom > dom.window.innerHeight && around.top > dom.window.innerHeight - around.bottom then
+        panel.classList.add("mp-popup-above")
+      if box.right > width && around.right >= box.width then panel.classList.add("mp-popup-end")
+      else if box.left < 0 && around.left + box.width <= width then panel.classList.remove("mp-popup-end")
+      // Neither edge fits, e.g. a button in the middle of a phone.
+      val now   = panel.getBoundingClientRect()
+      val shift = within(now.left, now.width, width) - now.left
+      if now.right > width || now.left < 0 then panel.style.setProperty("translate", s"${shift.round}px 0")
+      () => ()
+
+  /** Lifts a popup out of a scrolling box, e.g. the body of a dialog, and keeps it at its anchor. */
+  private def float(panel: dom.HTMLElement, anchor: dom.Element): () => Unit =
+    val style      = panel.style
+    val atEnd      = panel.classList.contains("mp-popup-end")
+    val (box, win) = (panel.getBoundingClientRect(), dom.window)
+    style.width = s"${box.width}px"
+    style.animation = "none" // it would shift what is measured below
+    panel.classList.add("mp-popup-floating")
+
+    def place(): Unit =
+      val around  = anchor.getBoundingClientRect()
+      val isAbove = around.bottom + Gap + box.height > win.innerHeight && around.top > win.innerHeight - around.bottom
+      val top     = if isAbove then around.top - Gap - box.height else around.bottom + Gap
+      val left    = within(if atEnd then around.right - box.width else around.left, box.width, win.innerWidth)
+      style.top = "0"
+      style.left = "0"
+      // Not the corner of the window when an element around it has a transform.
+      val origin = panel.getBoundingClientRect()
+      style.top = s"${within(top, box.height, win.innerHeight) - origin.top}px"
+      style.left = s"${left - origin.left}px"
+
+    place()
+    val onMove: js.Function1[dom.Event, Unit] = _ => place()
+    dom.document.addEventListener("scroll", onMove, useCapture = true)
+    win.addEventListener("resize", onMove)
+    () =>
+      dom.document.removeEventListener("scroll", onMove, useCapture = true)
+      win.removeEventListener("resize", onMove)
+  end float
+
+  /** `start` moved so that `size` is inside the window, its beginning at least. */
+  private def within(start: Double, size: Double, window: Double): Double = start.min(window - size - Gap).max(Gap)
+
+  private def cutsOff(clip: dom.DOMRect, box: dom.DOMRect): Boolean =
+    box.top < clip.top || box.bottom > clip.bottom || box.left < clip.left || box.right > clip.right
+
+  /** The nearest box around the element that cuts off or scrolls its content. */
+  private def scroller(element: dom.Node): Option[dom.Element] = element.parentNode match
+    case box: dom.Element if box != dom.document.body =>
+      if Set("auto", "scroll", "hidden", "clip").contains(dom.window.getComputedStyle(box).overflowY) then Some(box)
+      else scroller(box)
+    case _ => None
 end Overlay

@@ -1,28 +1,33 @@
 package mpbuilder.ui.kit.components
 
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{*, given}
 import cats.effect.IO
 import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
-import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.state.Ref
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Reusable confirmation modal dialog supporting optional or required reason text. */
+/** Asks before an action with consequences, optionally for the reason of it.
+  *
+  * {{{
+  * dialog.render                                                  // once in the page
+  * Button(t("delete"))(_.danger, onClick.run(dialog.open(ConfirmDialog.Config(…))))
+  * }}}
+  */
 object ConfirmDialog:
 
+  /** `reasonErrorText` shows when a required reason is missing; without it, the kit's own text. */
   final case class Config(
-      title: String,
-      message: String,
-      confirmLabel: String,
-      cancelLabel: String,
+      title: Live[String],
+      message: Live[String],
+      confirmLabel: Live[String],
+      cancelLabel: Live[String],
       tone: ButtonTone = ButtonTone.Primary,
-      reasonLabel: Option[String] = None,
-      reasonPlaceholder: Option[String] = None,
+      reasonLabel: Option[Live[String]] = None,
+      reasonPlaceholder: Option[Live[String]] = None,
       reasonRequired: Boolean = false,
-      reasonErrorText: String = "Please provide a reason",
+      reasonErrorText: String = "",
       onConfirm: Option[String] => IO[Unit]
   )
 
@@ -41,40 +46,34 @@ object ConfirmDialog:
         case Right(text)   => close *> cfg.onConfirm(text)
       }
 
-    def render(using i18n: AppI18n[?]): UI =
-      config.render {
-        case None      => UI.empty: UI
-        case Some(cfg) =>
-          div(
-            cls := "mp-modal-backdrop",
-            div(
-              cls := "mp-modal",
-              div(
-                cls := "mp-row-between",
-                h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
-                IconButton(Icons.Icon.Close, i18n.locale.map(KitLabels.of(_).close))(_.small, onClick.run(close))
-              ),
-              p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
-              cfg.reasonLabel.fold(UI.empty) { label =>
-                TextArea(reason, label)(
-                  _.placeholder := cfg.reasonPlaceholder.getOrElse(""),
-                  if cfg.reasonRequired then _.required else identity
-                )
-              },
-              div(
-                flexDirection.row,
-                justifyContent := "flex-end",
-                gap            := "10px",
-                padding        := "8px 0 0 0",
-                Button(cfg.cancelLabel)(onClick.run(close)),
-                Button(cfg.confirmLabel)(
-                  _.tone := cfg.tone,
-                  onClick.run(confirm(cfg))
-                )
-              )
+    def render(using AppI18n[?]): UI =
+      config.render(_.fold(UI.empty)(dialog))
+
+    private def dialog(cfg: Config)(using AppI18n[?]): HtmlElement =
+      val id         = "confirm-dialog"
+      val asksReason = cfg.reasonLabel.isDefined
+      // Enter must not destroy anything by accident.
+      val startsOnCancel = cfg.tone == ButtonTone.Danger
+      Dialog(id, cfg.title, Val(true), close)(
+        _.body(
+          p(idAttr := s"$id-text", cls := "mp-dialog-text", child.text <-- cfg.message.signal),
+          cfg.reasonLabel.fold(UI.empty) { label =>
+            TextArea(reason, label)(
+              _.placeholder <-- cfg.reasonPlaceholder.fold(Val(""))(_.signal),
+              if cfg.reasonRequired then _.required else identity
             )
-          )
-      }
+          }
+        ),
+        _.footer(
+          Button(cfg.cancelLabel)(autoFocus := (startsOnCancel && !asksReason), onClick.run(close)),
+          Button(cfg.confirmLabel)(_.tone := cfg.tone, _.submit, autoFocus := (!startsOnCancel && !asksReason))
+        ),
+        _.onSubmit(confirm(cfg)),
+        _.alert,
+        aria.describedBy := s"$id-text"
+      )
+    end dialog
+  end Handle
 
   object Handle:
     def make: IO[Handle] = IO {
@@ -83,8 +82,11 @@ object ConfirmDialog:
       // Asked for only when the dialog shows the field.
       val rule = config.signal.map {
         case Some(cfg) if cfg.reasonLabel.isDefined && cfg.reasonRequired =>
-          Rule.required.or(FieldIssue.Message(cfg.reasonErrorText)).to(text => Right(Some(text)))
+          val issue =
+            if cfg.reasonErrorText.isEmpty then FieldIssue.Required else FieldIssue.Message(cfg.reasonErrorText)
+          Rule.required.or(issue).to(text => Right(Some(text)))
         case _ => optional
       }
       new Handle(config, FormField.dynamic("confirm-reason", "", rule))
     }
+end ConfirmDialog
