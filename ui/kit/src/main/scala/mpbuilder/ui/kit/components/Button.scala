@@ -82,8 +82,8 @@ end ButtonBuilder
 final case class Button private (
     options: ButtonOptions,
     tone: ButtonTone,
-    start: Option[Int => UI],
-    end: Option[Int => UI],
+    start: Option[Icon],
+    end: Option[Icon],
     isSubmit: Boolean,
     isFullWidth: Boolean,
     isAlignedStart: Boolean,
@@ -111,16 +111,10 @@ final case class Button private (
   def large: Button = size(ButtonSize.Lg)
 
   /** An icon before the label. */
-  def icon(value: Icon): Button = copy(start = Some(Icons(value, _)))
+  def icon(value: Icon): Button = copy(start = Some(value))
 
   /** An icon after the label. */
-  def iconEnd(value: Icon): Button = copy(end = Some(Icons(value, _)))
-
-  /** Small content before the label in place of an icon, e.g. an avatar. */
-  def leading(content: UI): Button = copy(start = Some(_ => content))
-
-  /** Small content after the label in place of an icon, e.g. a badge. */
-  def trailing(content: UI): Button = copy(end = Some(_ => content))
+  def iconEnd(value: Icon): Button = copy(end = Some(value))
 
   /** Submits the form around it. The form's action belongs to `FormLayout.form`, not to `onClick`. */
   def submit: Button = copy(isSubmit = true)
@@ -173,10 +167,11 @@ final case class Button private (
           case ButtonSize.Md => 16
           case ButtonSize.Lg => 18
         val content = UI.fragment(
-          if s.busy then span.cssClass("mp-spinner").aria("hidden", "true") else start.fold(UI.empty)(_(iconSize)),
+          if s.busy then span.cssClass("mp-spinner").aria("hidden", "true")
+          else start.fold(UI.empty)(Icons(_, iconSize)),
           labelClass.fold(span(s.label))(span(s.label).cssClass(_)),
           if s.count > 0 then span(s.count.toString).cssClass("mp-count-pill") else UI.empty,
-          end.fold(UI.empty)(_(iconSize))
+          end.fold(UI.empty)(Icons(_, iconSize))
         )
         link match
           case Some(url) if !s.blocked =>
@@ -209,10 +204,11 @@ object Button:
   *
   * {{{
   * IconButton(Icon.Close, t("close")).small.onClick(close).ui
+  * IconButton.avatar(user.name, user.name).tooltip.onClick(openAccount).ui
   * }}}
   */
 final case class IconButton private (
-    icon: Icon,
+    content: Int => UI,
     options: ButtonOptions,
     isPrimary: Boolean,
     isOutlined: Boolean,
@@ -252,7 +248,7 @@ final case class IconButton private (
       val plain = if isSubmit then button else button.notSubmit
       val base  = ButtonChrome.wire(plain.disabled(s.disabled), options, s).cssClass(classes)
       (if hasTooltip then base.data("tooltip", s.label) else base) (
-        Icons(icon, if small then 15 else 18),
+        content(if small then 15 else 18),
         if s.count > 0 then span(if s.count > 99 then "99+" else s.count.toString).cssClass("mp-count-badge")
         else UI.empty
       )
@@ -260,9 +256,14 @@ final case class IconButton private (
 end IconButton
 
 object IconButton:
-  def apply(icon: Icon, label: Prop[String]): IconButton =
+  def apply(icon: Icon, label: Prop[String]): IconButton = of(Icons(icon, _), label)
+
+  /** Shows the initials of `name` in place of an icon, e.g. for the account of the signed-in person. */
+  def avatar(name: String, label: Prop[String]): IconButton = of(_ => Avatar(name, AvatarSize.Sm), label)
+
+  private def of(content: Int => UI, label: Prop[String]): IconButton =
     new IconButton(
-      icon,
+      content,
       ButtonOptions(label),
       isPrimary = false,
       isOutlined = false,

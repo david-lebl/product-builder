@@ -201,14 +201,14 @@ object StorefrontApp:
 
             Controls.themeToggle(state.theme, state.i18n),
 
-            // Account (desktop)
+            // Account (desktop): initials only, the row has no room for a name of any length next to the navigation
             div.cssClass("mp-desktop-nav")(
               sessOpt match
                 case Some(sess) =>
-                  Button(sess.displayName).extraSmall
-                    .leading(Avatar(sess.displayName, AvatarSize.Sm))
-                    .trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true)))
-                    .iconOnCompact
+                  val label = (sess.displayName :: custOpt.map(c => tierLabel(c.tier)).toList).mkString(" · ")
+                  IconButton
+                    .avatar(sess.displayName, label)
+                    .tooltip
                     .onClick(state.openAccount)
                     .ui
                 case None =>

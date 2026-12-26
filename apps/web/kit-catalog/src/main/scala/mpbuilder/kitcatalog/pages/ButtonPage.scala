@@ -80,6 +80,7 @@ object ButtonPage:
             IconButton(Icon.Cart, t("cart")).outlined.count(3).ui,
             IconButton(Icon.Star, t("favourite")).pressed(true).ui,
             IconButton(Icon.ArrowRight, t("save")).primary.ui,
+            IconButton.avatar("Jana Nováková", "Jana Nováková").tooltip.ui,
             IconButton(Icon.Trash, t("delete")).small.ui,
             IconButton(Icon.Trash, t("delete")).small.disabled(true).ui
           )

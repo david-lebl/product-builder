@@ -36,7 +36,7 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 | Checkbox, switch | `Checkbox`, `Switch` | One yes or no; `Checkbox.card` opens more fields |
 | Button | `Button(label)…ui` | Six tones, four sizes, icons, count, busy, pressed, link; only `.submit` submits a form |
 | Button group | `ButtonGroup(label)(buttons)` | Joined buttons |
-| Icon button | `IconButton(icon, label)…ui` | Icon-only actions; the label is required for screen readers |
+| Icon button | `IconButton(icon, label)…ui` | Icon-only actions; the label is required for screen readers. `IconButton.avatar(name, label)` shows initials instead |
 | Chip, card button | `Chip(label)`, `RemovableTag`, `CardButton` | Actions that look like choices: suggestions, filters, demo accounts |
 | Card | `Card(title)(content)`, `Card.plain` | A framed part of a page, with badges and buttons in its head |
 | Tabs | `Tabs(id, label, active, onSelect)(items).panel(content)` | One of several parts of a page; arrow keys |
@@ -59,6 +59,7 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 
 ## Responsive Behavior
 
+- All widths: the account button of the storefront header shows only initials; name and tier are in its tooltip.
 - ≤ 1200px: storefront header nav becomes icon-only (labels kept for screen readers).
 - ≤ 960px: desktop nav hidden, hamburger menu shown; backoffice sidebar replaced by a slide-down nav.
 - ≤ 640px: single-column cards, full-width drawer and toasts.
