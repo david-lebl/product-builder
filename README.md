@@ -184,14 +184,14 @@ server environment variables, and demo logins.
 ## Documentation
 
 - **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
-- **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
+- **[docs/README.md](docs/README.md)**: evergreen documentation index (features, architecture, guides)
 - **[alternatives/](alternatives/README.md)**: the platform on other stacks, with benchmarks and library findings
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
 - **[modules/design/README.md](modules/design/README.md)**: Design Studio architecture, document model and manufacturing PDF pipeline
 - **[AGENTS.md](AGENTS.md)** (`CLAUDE.md`): build commands and coding conventions for contributors and AI assistants
-- **[docs/guides/troubleshooting.md](docs/guides/troubleshooting.md)** and **[docs/changelog/](docs/changelog/)**: known issues and work history
+- **[.dev/](.dev/README.md)**: troubleshooting, tactical backlog, work history, and archived plans
 
 ## License
 

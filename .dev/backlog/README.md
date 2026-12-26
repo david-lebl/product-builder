@@ -1,0 +1,22 @@
+# Engineering & Workflow Backlog
+
+> Tactical inbox for opportunistic improvements spotted while working on something else.
+> **Rule:** Never pollute a feature PR with unrelated cleanups. Keep short **S** items as 1–2 line rows here; put larger **M/L** or multi-paragraph items in their own `.dev/backlog/<slug>.md` file and link them from the index below.
+>
+> For major product features and pre-production hardening, use [PLAN.md](../../PLAN.md).
+
+## AI Workflow & Automation
+
+| Size | Item | Area / File |
+|---|---|---|
+| S | Add fast `./mill verifyConventions` zero-compile guard (unregistered `V<n>__*.sql` migrations not in `MigrationSet`, ES2015-unsafe `\p{L}`/`\p{M}`/lookbehind regexes in cross-compiled code, `Instant.now()` in `01-c-core`) | `build.mill` |
+| S | Add changed-file verifier script mapping `git diff` paths to exact targeted `./mill` test suites + `verifyDeps` + `checkFormatAll` | `scripts/verify.scala` |
+| S | Evaluate agent hooks (`.claude/settings.json`): post-edit/stop `./mill verifyDeps` and pre-edit guard protecting `mill-jvm-version` in `build.mill` | `.claude/settings.json` |
+| S | Evaluate promoting `-Wvalue-discard` to an error (`-Wconf:msg=discarded non-Unit value:e` or `-Werror`) so discarded Kyo effects fail compilation | `build.mill` |
+
+## Code & Docs Hygiene
+
+| Size | Item | Area / File |
+|---|---|---|
+| S | Fix stale `docs/analysis/` references in CI comments (files now live under `.dev/archive/`) | `.github/workflows/ci.yml:50,89` |
+| S | Return `PricingError` instead of silently returning `None` (zero ink cost) when ink-pricing basis and print-method rules are incompatible | `modules/pricing/01-c-core` |

@@ -1,12 +1,12 @@
 # Archive
 
-Completed implementation plans, pre-implementation analyses, and historical milestone documents kept for reference. These documents are **not** maintained — for current behaviour and architecture see [../features/](../features/README.md), [../architecture/](../architecture/README.md), and the module `README.md` files.
+Completed implementation plans, pre-implementation analyses, and historical milestone documents kept for reference. These documents are **not** maintained — for current behaviour and architecture see [docs/features/](../../docs/features/README.md), [docs/architecture/](../../docs/architecture/README.md), and the module `README.md` files.
 
 ## Completed Architecture & Refactoring Analyses
 
 | Document | Notes |
 |---|---|
-| [module-layout-restructure.md](module-layout-restructure.md) | Completed 6-PR migration to `platform/ · modules/ · ui/ · apps/` (current rules in [../architecture/module-layout.md](../architecture/module-layout.md)) |
+| [module-layout-restructure.md](module-layout-restructure.md) | Completed 6-PR migration to `platform/ · modules/ · ui/ · apps/` (current rules in [docs/architecture/module-layout.md](../../docs/architecture/module-layout.md)) |
 | [storefront-js-bundle-size.md](storefront-js-bundle-size.md) | Pre-restructure Scala.js bundle size baseline & optimization plan (folded into `module-layout-restructure.md`) |
 | [visual-editor-architecture.md](visual-editor-architecture.md) | Original Design Studio design & phases 1–4 analysis (current summary in [modules/design/README.md](../../modules/design/README.md)) |
 | [sticker-die-cut-and-pdf.md](sticker-die-cut-and-pdf.md) | Original die-cut stickers & PDF/X-4 pipeline analysis (current summary in [modules/design/README.md](../../modules/design/README.md)) |
@@ -23,10 +23,10 @@ Completed implementation plans, pre-implementation analyses, and historical mile
 | [customer-portal-plan.md](customer-portal-plan.md) | Early customer order-tracking portal plan |
 | [manufacturing-implementation-plan.md](manufacturing-implementation-plan.md) | Early Laminar/`ui-framework` manufacturing phases 1–8 plan |
 | [manufacturing-workflow-analysis.md](manufacturing-workflow-analysis.md) | Early workshop queue / workflow planning doc |
-| [express-manufacturing-analysis.md](express-manufacturing-analysis.md) | Pre-implementation express tier analysis (live spec in [../features/manufacturing-speed-pipeline.md](../features/manufacturing-speed-pipeline.md)) |
+| [express-manufacturing-analysis.md](express-manufacturing-analysis.md) | Pre-implementation express tier analysis (live spec in [docs/features/manufacturing-speed-pipeline.md](../../docs/features/manufacturing-speed-pipeline.md)) |
 | [catalog-editor-architecture.md](catalog-editor-architecture.md) | Early Phase 9 catalog editor decision record |
 | [domain-model-gap-analysis.md](domain-model-gap-analysis.md) | Feb 2026 domain model gap analysis |
 | [ink-configuration-pricing.md](ink-configuration-pricing.md) | Pre-implementation additive ink pricing proposal (implemented) |
-| [sheet-based-pricing.md](sheet-based-pricing.md) | Sheet-based imposition pricing design (live spec in [../features/pricing.md](../features/pricing.md)) |
+| [sheet-based-pricing.md](sheet-based-pricing.md) | Sheet-based imposition pricing design (live spec in [docs/features/pricing.md](../../docs/features/pricing.md)) |
 | [new-product-specification.md](new-product-specification.md) | Early promotional merchandise product catalog expansion spec |
 | [roll-up.md](roll-up.md) | Early roll-up banner product specification |
