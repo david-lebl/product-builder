@@ -64,6 +64,7 @@ apps/                             composition roots
   web/                            Scala.js — one Mill module = one main.js bundle
     demo/                         GitHub Pages: unified storefront + #/admin over showcase
     demo-calculator/              GitHub Pages: calculator widget over showcase
+    kit-catalog/                  GitHub Pages: live catalog of ui/kit components (sees only ui.kit)
     storefront/                   Docker: production storefront over HTTP
     backoffice/                   Docker: production backoffice over HTTP (/admin/)
     calculator/                   Docker: production embeddable calculator over HTTP (/calculator/)
@@ -169,6 +170,7 @@ All `ui/*` libraries (except the JS-only `ui/browser` and JVM-only `ui/e2e`) cro
 |---|---|---|---|
 | `apps.web.demo` | GitHub Pages `/` (+ `#/admin`; `/admin/` redirects here) | In-memory showcase (storefront + backoffice share one `SampleShowcaseRuntime`) | `mpbuilder.ui.Main` |
 | `apps.web.demo-calculator` | GitHub Pages `/calculator/` | In-memory showcase | `mpbuilder.calculator.DemoCalculatorWidget` |
+| `apps.web.kit-catalog` | GitHub Pages `/kit/` | None; `ui.kit` only | `mpbuilder.kitcatalog.KitCatalogMain` |
 | `apps.web.storefront` | Docker `/` | HTTP (`StorefrontFacade` via `ui/http-client`) | `mpbuilder.ui.StorefrontMain` |
 | `apps.web.backoffice` | Docker `/admin/` | HTTP (`BackofficeFacade` via `ui/http-client`) | `mpbuilder.admin.AdminMain` |
 | `apps.web.calculator` | Docker `/calculator/` | HTTP (`apiBaseUrl` mount option or page origin) | `mpbuilder.calculator.CalculatorWidget` |

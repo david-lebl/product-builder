@@ -41,7 +41,8 @@ This platform is under active development and **has never been deployed to produ
 # Scala.js bundles (out/apps/web/<module>/{fastLinkJS,fullLinkJS}.dest/main.js)
 # Mill 1.x runs only the first task in `./mill a b` — use wildcards for fastLinkJS,
 # and link ONE bundle per ./mill invocation for fullLinkJS (OOM guard).
-./mill 'apps.web._.fastLinkJS'           # all 6 bundles: demo, demo-calculator, storefront, backoffice, calculator, studio
+./mill 'apps.web._.fastLinkJS'           # all 7 bundles: demo, demo-calculator, storefront, backoffice, calculator, studio, kit-catalog
+./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala  # UI kit catalog + browser check (chrome/firefox)
 ./mill apps.web.storefront.fullLinkJS    # single production bundle
 
 # Local dev servers & static site assembly (see HOW_TO_RUN.md for env vars & demo logins)
@@ -80,6 +81,7 @@ Four top-level folders, each with its own `package.mill` (Mill paths mirror fold
 ### Laminar + cats-effect UI & Scala.js
 - **Event handlers never await network I/O:** Handlers use `onClick.run(…)` / `runWith` (`Run.handle` executes the synchronous prefix via `syncStep` inside the DOM event and forks async work; nested `IO[IO[…]]` is rejected at compile time). Background loads observe state via `mpbuilder.ui.kit.task.Loaders` (`Resource`).
 - **Laminar gotchas:** Build reactive regions with `signal.render` / `onMountInsert` (never reuse a bare `child <--` modifier across remounts — it renders empty). Import `scala.concurrent.duration.DurationInt`, **never** `scala.concurrent.duration.*` (its `span` shadows Laminar's `span`). Guard `Subscription.kill()` with `!sub.isKilled`. Base CSS makes `div`/`header`/`section` flex columns (set `flex-direction: row` explicitly).
+- **UI kit & forms:** Use kit components (`form`: `FormField`/`Rule`/`Form`; `TextField`, `Tooltip` on `FieldChrome`) with options like `_.required` / `_.disabled <-- busy`. Create a `FormField` in form state (never inside `signal.render`) and keep fields outside regions that depend on their value. See [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md).
 - **UI purity & i18n:** `ui/kit` never imports `modules.*`; no `ui/*` main module depends on `apps.runtime.showcase`. Direct `org.scalajs.dom` access lives in `ui/browser`, `*Boot`, and `mpbuilder.editor.browser`. Keep EN & CS Fluent translations complete in the lowest owning UI library (`ui.e2e.test` enforces parity and single ownership).
 - **Scala.js ES2015:** Never use Unicode-property regex (`\p{L}`, `\p{M}`), lookbehinds, or named groups in cross-compiled code.
 
@@ -100,6 +102,7 @@ Four top-level folders, each with its own `package.mill` (Mill paths mirror fold
   - [docs/architecture/module-layout.md](docs/architecture/module-layout.md) — full module map, dependency graph, `verifyDeps` rules, web bundles.
   - [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — PostgreSQL/Doobie, Tapir/http4s, OpenAPI, uploads.
   - [docs/architecture/ui-design-system.md](docs/architecture/ui-design-system.md) — `ui/kit` tokens, themes, icons, loading UX.
+  - [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md) — `ui/kit` reusable component catalog, form/validation API, and waves.
   - [docs/guides/style-and-lessons-learned.md](docs/guides/style-and-lessons-learned.md) — preferred engineering style and recurring mistakes distilled from past sessions.
   - [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — known build, cats-effect, Tapir/http4s, Laminar, Scala.js, and Docker issues.
   - [docs/features/README.md](docs/features/README.md) — business & feature specs; module-local READMEs (`modules/{design,artwork,notifications}/README.md`); [HOW_TO_RUN.md](HOW_TO_RUN.md).

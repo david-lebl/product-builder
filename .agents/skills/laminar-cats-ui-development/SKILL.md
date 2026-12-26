@@ -52,5 +52,5 @@ description: >
 ./mill verifyDeps
 ./mill ui.kit.test               # or ui.storefront / ui.calculator / ui.backoffice / ui.studio (.test)
 ./mill ui.e2e.test               # cross-app flows + EN/CS bundle parity
-./mill 'apps.web._.fastLinkJS'   # catches Scala.js linking issues across all 6 bundles
+./mill 'apps.web._.fastLinkJS'   # catches Scala.js linking issues across all 7 bundles
 ```

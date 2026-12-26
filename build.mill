@@ -433,13 +433,16 @@ def verifyDeps() = Task.Command {
       if k.startsWith("apps.web.demo") then
         forbid("6: demo web bundles never depend on ui.http-client")(_ == "ui.http-client")
       else Nil
+    val ruleCatalog =
+      if k == "apps.web.kit-catalog" then forbid("6: the kit catalog depends only on ui.kit")(_ != "ui.kit")
+      else Nil
     val rule7 =
       if k == "apps.server.prod" then
         forbid("7: apps.server.prod never depends on apps.runtime.showcase / demo-data") { d =>
           d == "apps.runtime.showcase" || d == "apps.runtime.demo-data"
         }
       else Nil
-    rulePlatform ++ rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ rule7
+    rulePlatform ++ rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ ruleCatalog ++ rule7
   }
 
   // A module that breaks a rule only through a dependency that already breaks the same rule adds nothing: keep the root cause.

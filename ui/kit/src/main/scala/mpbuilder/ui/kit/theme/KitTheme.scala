@@ -80,6 +80,8 @@ object KitTheme:
     val shadowMedium: String = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
     val shadowStrong: String = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
     val focusRing: String    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
+    val roseRing: String     = token("rose-ring", "rgba(220, 38, 38, 0.22)", "rgba(239, 68, 68, 0.36)")
+    val amberRing: String    = token("amber-ring", "rgba(217, 119, 6, 0.22)", "rgba(245, 158, 11, 0.36)")
     // Inverse surfaces (toasts, tooltips) stay dark-on-light in both themes
     val inverseBg: String  = token("inverse-bg", "#0F172A", "#1E293B")
     val inverseInk: String = token("inverse-ink", "#F8FAFC", "#F8FAFC")
@@ -361,8 +363,8 @@ object KitTheme:
       |}
       |""".stripMargin
 
-  /** Everything the kit components need: reset, tokens, motion, utilities and components. */
-  val css: String = baseCss + themeCss + motionCss + utilityCss + componentCss
+  /** Everything the kit components need: reset, tokens, motion, utilities, components and fields. */
+  val css: String = baseCss + themeCss + motionCss + utilityCss + componentCss + FieldTheme.css
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =
