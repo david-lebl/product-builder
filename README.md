@@ -79,7 +79,7 @@ branch, to compare them on real code. Measured in one session on 2026-12-26 (12-
 |---|---|---:|---:|---:|---:|---:|
 | [Kyo](alternatives/kyo.md) (`develop`) | Full stack | 34.0 k req/s | 89.0 k req/s | 1.8 s | 947 MiB | 7.36 MB |
 | [ZIO + Laminar](alternatives/zio.md) (`zio`) | Full stack | 74.4 k | 83.8 k | 2.6 s | 358 MiB | 3.68 MB |
-| [cats-effect + Laminar](alternatives/cats.md) (`cats`) | Full stack | 11.7 k | 59.7 k | 2.3 s | 371 MiB | 3.92 MB |
+| [cats-effect + Laminar](alternatives/cats.md) (`cats`) | Full stack | 39.9 k | 79.9 k | 1.9 s | 357 MiB | 3.95 MB |
 | [Ox + Laminar](alternatives/ox.md) (`ox`) | Full stack | 42.7 k | 89.1 k | 3.0 s | 558 MiB | 3.51 MB |
 | [TypeScript + SolidJS](alternatives/typescript.md) (`typescript`) | Full stack, no PDF | 5.8 k | 22.6 k | 0.4 s | 179 MiB | **1.33 MB** |
 | [Rust](alternatives/rust.md) (`rust`) | Backend, no PDF | **87.3 k** | **126.1 k** | **< 0.1 s** | **16 MiB** | — |
