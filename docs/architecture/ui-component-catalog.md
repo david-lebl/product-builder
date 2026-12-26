@@ -1,6 +1,6 @@
 # UI Component Catalog — Plan (cats-effect + Laminar)
 
-**Status:** wave 1 is implemented (steps 0–6 of section 5). Waves 2–4 are scoped only.
+**Status:** wave 1 is implemented (steps 0–6 of section 5). Waves 2–4 have their own plan: [ui-component-catalog-waves-2-4.md](ui-component-catalog-waves-2-4.md).
 **Goal:** every control in the apps comes from `ui/kit`, and every kit component is shown in all its states in a runnable catalog. Input fields come first.
 **Current design system:** [ui-design-system.md](ui-design-system.md). **Design followed:** the Kyo kit on `develop` (PRs #343–#360).
 

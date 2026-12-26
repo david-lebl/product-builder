@@ -8,6 +8,7 @@ Cross-cutting technical architecture of the platform — how modules, persistenc
 | [persistence-and-http-api.md](persistence-and-http-api.md) | PostgreSQL persistence (`kyo-sql`, schema per context, migrations), `kyo-http` API & OpenAPI, `BlobStorage`, HTTP clients, and Kyo conventions |
 | [ui-design-system.md](ui-design-system.md) | Shared Kyo UI design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |
 | [ui-component-catalog.md](ui-component-catalog.md) | Plan and API of the reusable UI components in `ui/kit`: form fields, validation, buttons, catalog app, later waves |
+| [ui-component-catalog-waves-2-4.md](ui-component-catalog-waves-2-4.md) | Detailed plan of the later waves: choices, overlays, feedback, layout, data, dates |
 | [saas-multitenancy.md](saas-multitenancy.md) | Proposed SaaS & multi-tenancy architecture: `Env[CallContext]`, ambient transactions, PostgreSQL RLS, and phased rollout |
 
 ## Module-Local Technical Docs
