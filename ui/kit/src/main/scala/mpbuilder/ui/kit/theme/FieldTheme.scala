@@ -54,7 +54,7 @@ object FieldTheme:
       |.mp-input-chevron { flex-direction: row; flex-shrink: 0; color: var(--mp-ink-muted); pointer-events: none; }
       |.mp-input-box-select:has(input) .mp-input-chevron { display: none; }
       |.mp-form-row { flex-direction: row; flex-wrap: wrap; gap: 10px 14px; width: 100%; }
-      |.mp-form-row > * { flex: 1 1 170px; min-width: 0; }
+      |.mp-form-row > *, .mp-form-row > .mp-contents > * { flex: 1 1 170px; min-width: 0; }
       |.mp-form-section { gap: 10px; width: 100%; }
       |.mp-form-section-title { font-size: 15px; font-weight: 700; color: var(--mp-ink); }
       |.mp-form-section-note { font-size: 13px; line-height: 1.5; color: var(--mp-ink-secondary); }
