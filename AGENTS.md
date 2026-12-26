@@ -90,17 +90,21 @@ Four top-level folders, each with its own `package.mill` (Mill paths mirror fold
 ## Skills & Documentation
 
 - **Skills** (canonical under `.agents/skills/`, symlinked at `.claude/skills/` — read before matching work):
+  - [.agents/skills/feature-workflow/SKILL.md](.agents/skills/feature-workflow/SKILL.md) — risk-tiered (S/M/L) feature pipeline: spec-with-defaults confirmation, vertical slices, review loops, selective checks, and `.dev/backlog/` capture.
+  - [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) — dual-axis (white-box + black-box) review checklist across spec, DDD/architecture, Kyo/UI pitfalls, security, and test strength.
   - [.agents/skills/platform-and-adapters/SKILL.md](.agents/skills/platform-and-adapters/SKILL.md) — deciding where backend code belongs (`01-c-core` vs `02-*` vs `platform/*`).
+  - [.agents/skills/scala-ddd-style/SKILL.md](.agents/skills/scala-ddd-style/SKILL.md) — Scala 3 / DDD / FP house rules (ADTs, opaque types, illegal states unrepresentable, pure transitions, review checklist).
   - [.agents/skills/kyo-backend-and-persistence/SKILL.md](.agents/skills/kyo-backend-and-persistence/SKILL.md) — Kyo effects, PostgreSQL (`kyo-sql`) persistence, `kyo-http` routes, and contract tests.
   - [.agents/skills/kyo-ui-development/SKILL.md](.agents/skills/kyo-ui-development/SKILL.md) — Kyo UI idioms, `Loaders`, Scala.js ES2015 gotchas, CSS/i18n ownership.
   - [.agents/skills/add-product-or-pricing/SKILL.md](.agents/skills/add-product-or-pricing/SKILL.md) — checklist for adding products, materials, finishes, compatibility rules, or pricing rules.
   - [.agents/skills/verify-and-pr/SKILL.md](.agents/skills/verify-and-pr/SKILL.md) — pre-commit / pre-PR verification workflow (`verifyDeps`, tests, scalafmt, Scala.js linking).
-  - [.agents/skills/post-work-docs/SKILL.md](.agents/skills/post-work-docs/SKILL.md) — post-task changelog, troubleshooting, and doc updates.
-- **Documentation index:** **[docs/README.md](docs/README.md)**
+  - [.agents/skills/pr-description-style/SKILL.md](.agents/skills/pr-description-style/SKILL.md) — writing reviewer-first PR titles and descriptions (map & decisions, not diff inventory).
+  - [.agents/skills/post-work-docs/SKILL.md](.agents/skills/post-work-docs/SKILL.md) — post-task changelog, troubleshooting, backlog, and doc updates.
+- **Evergreen docs index:** **[docs/README.md](docs/README.md)**
   - [docs/architecture/module-layout.md](docs/architecture/module-layout.md) — full module map, dependency graph, `verifyDeps` rules, web bundles.
   - [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — PostgreSQL, kyo-sql, kyo-http, OpenAPI, uploads.
   - [docs/architecture/ui-design-system.md](docs/architecture/ui-design-system.md) — `ui/kit` tokens, themes, icons, loading UX.
   - [docs/guides/style-and-lessons-learned.md](docs/guides/style-and-lessons-learned.md) — preferred engineering style and recurring mistakes distilled from past sessions.
-  - [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — known build, Kyo, Scala.js, and Docker issues.
   - [docs/features/README.md](docs/features/README.md) — business & feature specs; module-local READMEs (`modules/{design,artwork,notifications}/README.md`); [HOW_TO_RUN.md](HOW_TO_RUN.md).
+- **Volatile dev memory:** **[.dev/README.md](.dev/README.md)** — [.dev/backlog/](.dev/backlog/README.md) (opportunistic tech debt & cleanups — capture here instead of polluting feature PRs), [.dev/troubleshooting/](.dev/troubleshooting/README.md) (indexed build, Kyo, Scala.js, pricing, and Docker issues), `.dev/changelog/`, `.dev/archive/`.
 - **Stack alternatives:** `develop` is the Kyo stack. Other stacks live on long-lived branches (`zio`, `cats`, `ox`, `typescript`, `rust`, `cats-native`, `kyo-native`) with their own `AGENTS.md`; [alternatives/](alternatives/README.md) is maintained on `develop` only.

@@ -54,4 +54,4 @@ To auto-format modified files: `./mill mill.scalalib.scalafmt/reformatAll`.
 
 - Check `git status` and `git diff --stat` to ensure no stray files, debug logs, or dead code remain.
 - Follow `.agents/skills/post-work-docs/SKILL.md` for changelog entries (notable changes), troubleshooting updates (non-obvious issues solved), and affected feature/architecture/module docs.
-- In PR descriptions / changelogs, explicitly call out any notable breaking changes.
+- Follow `.agents/skills/pr-description-style/SKILL.md` when writing the PR title and description, and explicitly call out any notable breaking changes.
