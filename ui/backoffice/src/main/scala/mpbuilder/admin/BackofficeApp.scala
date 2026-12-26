@@ -13,7 +13,7 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -91,7 +91,7 @@ object BackofficeApp:
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
-        renderToast(state)
+        ToastStack(state.toast)(using state.i18n)
       )
 
   private final case class NavItem(route: AdminRoute, icon: Icon, labelKey: String)
@@ -363,9 +363,3 @@ object BackofficeApp:
         )
       }
     )
-
-  private def renderToast(state: BackofficeState): UI =
-    state.toast.render {
-      case None      => UI.empty
-      case Some(msg) => Controls.toast(msg, state.dismissToast)
-    }

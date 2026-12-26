@@ -7,7 +7,8 @@ import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
-import mpbuilder.editor.views.{EditorView, EditorWidgets, HomeView}
+import mpbuilder.ui.kit.components.ToastStack
+import mpbuilder.editor.views.{EditorView, HomeView}
 
 /** Root of the Visual Editor: the home screen ("My designs" / templates) or the editing workspace. */
 object EditorApp:
@@ -19,15 +20,5 @@ object EditorApp:
         case EditorScreen.Home    => HomeView.render(ctrl)
         case EditorScreen.Editing => EditorView.render(ctrl)
       },
-      ctrl.toast.render {
-        case None      => (UI.empty: UI)
-        case Some(key) =>
-          div(
-            cls       := "mp-toast ve-toast",
-            role      := "status",
-            aria.live := "polite",
-            span(ctrl.i18n.t(key)),
-            EditorWidgets.closeButton(ctrl.i18n, ctrl.dismissToast)(cls := "mp-toast-close")
-          )
-      }
+      ToastStack(ctrl.toast)(using ctrl.i18n)
     )

@@ -155,7 +155,6 @@ object EditorTheme:
       |.ve-review-page{display:flex;flex-direction:column;align-items:center;gap:6px}
       |.ve-review-art{height:190px;width:100%}
       |.ve-review-actions{flex-direction:row;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-      |.ve-toast{position:fixed;z-index:130}
       |.ve-home{flex:1 1 auto;height:100%;overflow-y:auto;padding:28px clamp(16px,4vw,48px) 48px;display:flex;flex-direction:column;gap:26px}
       |.ve-home-head{flex-direction:row;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
       |.ve-home-brand{flex-direction:row;display:flex;align-items:center;gap:14px}

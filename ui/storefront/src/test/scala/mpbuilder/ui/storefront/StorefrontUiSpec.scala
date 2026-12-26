@@ -1437,7 +1437,7 @@ class StorefrontUiSpec extends CESpec:
           _          <- state.settled
           routeAfter <- state.route.get
           myOrders   <- state.orders.get
-          toastAfter <- state.toast.get
+          toastAfter <- state.toast.messages
           // Re-opening the old private link now shows NotFound.
           _            <- (state.navigate(AppRoute.OrderLink(key)))
           _            <- state.settled

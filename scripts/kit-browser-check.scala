@@ -644,6 +644,29 @@ final class Checks(tab: Tab, base: String):
       tab.eval(s"(() => { const b = el('edge-$side'); b.scrollIntoView({block: 'end', behavior: 'instant'}); b.click(); return 1 })()")
       check(s"a menu near an edge is seen whole ($side)", inWindow, "JSON.stringify(document.querySelector('[role=menu]').getBoundingClientRect())")
       tab.press("Escape")
+
+    println("Feedback")
+    page("toast")
+    val toasts = "document.querySelectorAll('.mp-toast').length"
+    click("#toast-Success")
+    check(
+      "a toast shows at the top centre",
+      "(() => { const t = document.querySelector('.mp-toast'); if (!t) return false; const r = t.getBoundingClientRect(); return r.top < 120 && Math.abs(r.x + r.width / 2 - document.documentElement.clientWidth / 2) < 2 })()",
+      "JSON.stringify(document.querySelector('.mp-toast')?.getBoundingClientRect())"
+    )
+    // The real click leaves the pointer on the toast; it must not count as one outside the dialog.
+    click("#toast-dialog")
+    click("#toast-above")
+    click(".mp-toast:last-child .mp-toast-text")
+    stays("a toast above a dialog takes clicks and the dialog stays", "document.querySelector('[role=dialog]') !== null")
+    Thread.sleep(5000)
+    check("the pointer on it keeps it", s"$toasts > 0", toasts)
+    click(".mp-toast:last-child .mp-toast-close")
+    tab.press("Escape")
+    check("Escape still closes the dialog", "document.querySelector('[role=dialog]') === null")
+    click("#toast-undo")
+    click(".mp-toast-action")
+    check("the action runs and dismisses", "el('toast-undone').textContent === 'Undone 1×' && document.querySelector('.mp-toast-action') === null", "el('toast-undone').textContent")
 end Checks
 
 object Browsers:

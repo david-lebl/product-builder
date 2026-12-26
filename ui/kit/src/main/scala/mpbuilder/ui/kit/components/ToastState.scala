@@ -1,43 +1,168 @@
 package mpbuilder.ui.kit.components
 
-import cats.effect.IO
-import scala.concurrent.duration.*
-import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.state.Ref
+import scala.concurrent.duration.{Duration, DurationInt, FiniteDuration}
 import scala.scalajs.js.timers
 
-/** Transient notification bar state that automatically dismisses after a timeout.
+import cats.effect.IO
+import com.raquo.laminar.api.L.{*, given}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import mpbuilder.ui.kit.state.Ref
+import org.scalajs.dom
+
+/** A message that shows for a while at the top of the page. */
+final case class Toast(id: Long, text: Live[String], tone: Tone, action: Option[Toast.Action], timeout: Duration)
+
+object Toast:
+  /** A button in the toast, e.g. "Undo". It also dismisses the toast. */
+  final case class Action(label: Live[String], run: IO[Unit])
+
+/** The toasts that show now, oldest first; [[ToastStack]] is their view.
   *
-  * Showing a new message replaces the current one and resets the timeout so an earlier timer can never dismiss a newer
-  * notification.
+  * {{{
+  * toasts.show(t("saved"))
+  * toasts.show(t("save-failed"), Tone.Danger)
+  * toasts.show(t("removed"), action = Some(Toast.Action(t("undo"), restore)))
+  * }}}
   */
-final class ToastState private (val signal: Ref[Option[String]], defaultTimeout: FiniteDuration):
+final class ToastState private (defaultTimeout: FiniteDuration):
 
-  private var pending: Option[timers.SetTimeoutHandle] = None
+  val toasts: Ref[List[Toast]] = Ref.make(Nil)
 
-  def get: IO[Option[String]] = signal.get
+  private var lastId   = 0L
+  private var running  = Map.empty[Long, timers.SetTimeoutHandle]
+  private var isPaused = false
 
-  def show(message: String, timeout: FiniteDuration = defaultTimeout): IO[Unit] =
-    IO {
-      pending.foreach(timers.clearTimeout)
-      signal.setNow(Some(message))
-      pending = Some(timers.setTimeout(timeout.toMillis.toDouble) {
-        pending = None
-        signal.setNow(None)
-      })
-    }
+  /** The texts that show now. */
+  def messages: IO[List[String]] = toasts.get.map(_.map(_.text.signal.peek()))
 
-  def render(f: Option[String] => UI): UI = signal.render(f)
+  /** Adds a toast; the oldest one beyond [[ToastState.MaxShown]] goes away. Without a `timeout`, it stays for the
+    * default time, or twice as long when there is more to do than to read: a problem or an action. `Duration.Inf` keeps
+    * it until it is dismissed.
+    */
+  def show(
+      text: Live[String],
+      tone: Tone = Tone.Success,
+      action: Option[Toast.Action] = None,
+      timeout: Option[Duration] = None
+  ): IO[Unit] = IO {
+    lastId += 1
+    val needsTime = tone == Tone.Danger || tone == Tone.Warning || action.isDefined
+    val toast = Toast(lastId, text, tone, action, timeout.getOrElse(defaultTimeout * (if needsTime then 2L else 1L)))
+    val (gone, shown) = (toasts.now() :+ toast).splitAt(toasts.now().size + 1 - ToastState.MaxShown)
+    gone.foreach(old => stop(old.id))
+    toasts.setNow(shown)
+    if !isPaused then start(toast)
+  }
 
-  def dismiss: IO[Unit] =
-    IO {
-      pending.foreach(timers.clearTimeout)
-      pending = None
-      signal.setNow(None)
-    }
+  def dismiss(id: Long): IO[Unit] = IO(remove(id))
+
+  def dismissAll: IO[Unit] = IO(toasts.now().foreach(toast => remove(toast.id)))
+
+  /** Keeps every toast until [[resume]]. */
+  def pause: IO[Unit] = IO {
+    isPaused = true
+    running.keys.foreach(stop)
+  }
+
+  /** Gives every toast its full time again. */
+  def resume: IO[Unit] = IO {
+    if isPaused then
+      isPaused = false
+      toasts.now().foreach(start)
+  }
+
+  private def start(toast: Toast): Unit = toast.timeout match
+    case time: FiniteDuration =>
+      running += toast.id -> timers.setTimeout(time.toMillis.toDouble)(remove(toast.id))
+    case _ => ()
+
+  private def stop(id: Long): Unit =
+    running.get(id).foreach(timers.clearTimeout)
+    running -= id
+
+  private def remove(id: Long): Unit =
+    stop(id)
+    toasts.updateNow(_.filterNot(_.id == id))
+    // Nothing is left that the pointer could leave.
+    if toasts.now().isEmpty then isPaused = false
+end ToastState
 
 object ToastState:
   val DefaultTimeout: FiniteDuration = 4.seconds
+  val MaxShown: Int                  = 4
 
-  def init(timeout: FiniteDuration = DefaultTimeout): IO[ToastState] =
-    Ref.init(Option.empty[String]).map(new ToastState(_, timeout))
+  def init(timeout: FiniteDuration = DefaultTimeout): IO[ToastState] = IO(new ToastState(timeout))
+
+/** The view of a [[ToastState]]: put it once at the end of the page, for good. Screen readers announce only what is added
+  * to a region that is already there.
+  *
+  * It shows at the top centre, above dialogs: the main actions of drawers and phone pages are at the bottom. While the
+  * pointer or the focus is on it, no toast goes away.
+  */
+object ToastStack:
+
+  def apply(state: ToastState)(using AppI18n[?]): HtmlElement =
+    var hovered                           = false
+    var focused                           = false
+    var cameFrom                          = Option.empty[dom.HTMLElement]
+    val settle                            = IO.defer(if hovered || focused then state.pause else state.resume)
+    def isIn(ev: dom.FocusEvent): Boolean = ev.relatedTarget match
+      case node: dom.Node => ev.currentTarget.asInstanceOf[dom.Node].contains(node)
+      case _              => false
+
+    lazy val stack: HtmlElement = div(
+      cls                := "mp-toast-stack",
+      aria.live          := "polite",
+      ariaAttr("atomic") := "false",
+      Overlay.aboveLayers,
+      eventProp[dom.Event]("pointerenter").run(IO { hovered = true } *> settle),
+      eventProp[dom.Event]("pointerleave").run(IO { hovered = false } *> settle),
+      eventProp[dom.FocusEvent]("focusin").runWith { ev =>
+        IO {
+          focused = true
+          if !isIn(ev) then
+            cameFrom = ev.relatedTarget match
+              case element: dom.HTMLElement => Some(element)
+              case _                        => None
+        } *> settle
+      },
+      eventProp[dom.FocusEvent]("focusout").runWith(ev => IO { focused = isIn(ev) } *> settle),
+      children <-- state.toasts.signal.split(_.id)((id, toast, _) => view(toast, dismiss(id)))
+    )
+
+    // A button that is removed takes the focus with it, in some browsers without a `focusout`.
+    def dismiss(id: Long): IO[Unit] =
+      IO(focused).flatMap { had =>
+        state.dismiss(id) *> IO {
+          focused = false
+          if had then
+            Option(stack.ref.querySelector("button"))
+              .map(_.asInstanceOf[dom.HTMLElement])
+              .orElse(cameFrom.filter(dom.document.contains(_)))
+              .foreach(_.focus())
+        } *> settle
+      }
+
+    stack
+  end apply
+
+  private def view(toast: Toast, dismiss: IO[Unit])(using i18n: AppI18n[?]): HtmlElement =
+    div(
+      cls := s"mp-toast ${toast.tone.cssClass}",
+      // Toasts are dark in both themes; so are the tone and the buttons in them.
+      dataAttr("theme") := "dark",
+      role              := (if toast.tone == Tone.Danger then "alert" else "status"),
+      span(cls := "mp-toast-icon", Icons(toast.tone.icon, 18)),
+      span(cls := "mp-toast-text", child.text <-- toast.text.signal),
+      toast.action.fold(UI.empty)(action =>
+        Button(action.label)(_.small, cls := "mp-toast-action", onClick.run(dismiss *> action.run))
+      ),
+      IconButton(Icon.Close, i18n.locale.map(KitLabels.of(_).close))(
+        _.small,
+        cls := "mp-toast-close",
+        onClick.run(dismiss)
+      )
+    )
+end ToastStack

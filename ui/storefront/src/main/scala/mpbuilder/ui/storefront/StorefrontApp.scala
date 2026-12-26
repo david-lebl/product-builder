@@ -11,7 +11,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, KitMod, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, KitMod, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.storefront.assistant.AssistantPanel
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
@@ -137,7 +137,7 @@ object StorefrontApp:
         cartDrawerUI,
         AuthModal.render(state, signIn),
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
-        renderToast(state)
+        ToastStack(state.toast)(using state.i18n)
       )
 
   private def logoMark(size: Int = 34): UI =
@@ -334,9 +334,3 @@ object StorefrontApp:
         )
       }
     )
-
-  private def renderToast(state: StorefrontState): UI =
-    state.toast.render {
-      case None      => UI.empty
-      case Some(msg) => Controls.toast(msg, state.dismissToast)
-    }
