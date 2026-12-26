@@ -120,7 +120,7 @@ object AdminLoginView:
         ),
         div(
           cls := "mp-row-sm",
-          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
+          Controls.languageSwitch("login-lang", state.i18n, Languages.switchOptions)(state.setLanguage),
           Controls.themeToggle(state.theme, state.i18n, outlined = true)
         )
       ),

@@ -166,10 +166,10 @@ object ProductDetailView:
         flexWrap := "wrap",
         gap      := "8px",
         c.group.map(g => Badge(catalogGroupLabel(g, c.lang))(_.tone := Tone.Info)).getOrElse(UI.empty),
-        span(cls := "mp-chip", Icons(Icon.Zap, 13), c.t("detail-feat-live-price")),
-        span(cls := "mp-chip", Icons(Icon.CheckCircle, 13), c.t("detail-feat-preflight")),
+        Badge(c.t("detail-feat-live-price"))(_.icon := Icon.Zap),
+        Badge(c.t("detail-feat-preflight"))(_.icon := Icon.CheckCircle),
         if c.onDesignInStudio.isDefined || c.designStudioHref.isDefined then
-          span(cls := "mp-chip", Icons(Icon.Palette, 13), c.t("detail-feat-design-online"))
+          Badge(c.t("detail-feat-design-online"))(_.icon := Icon.Palette)
         else UI.empty
       )
     )
@@ -198,14 +198,12 @@ object ProductDetailView:
         div(
           cls := "mp-row-wrap",
           UI.fragment(
-            c.cat.components.toList.map(tpl => span(cls := "mp-chip", Icons(Icon.Layers, 13), tpl.label(c.lang)))*
+            c.cat.components.toList.map(tpl => Badge(tpl.label(c.lang))(_.icon := Icon.Layers))*
           ),
           if presets.nonEmpty then
-            span(
-              cls := "mp-chip",
-              Icons(Icon.Sparkles, 13),
+            Badge(
               c.state.i18n.t(pluralKey("catalog-presets", presets.size, c.lang), Map("count" -> presets.size.toString))
-            )
+            )(_.icon := Icon.Sparkles)
           else UI.empty
         ),
         renderFromPrice(c, presets)

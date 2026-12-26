@@ -8,7 +8,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Button, Icons, SelectField}
+import mpbuilder.ui.kit.components.{Button, Icons, RadioGroup, SelectField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -175,30 +175,29 @@ object SidePanels:
       }
     )
 
-  private def segment(label: Signal[String], isActive: Boolean, onSelect: => IO[Unit]): HtmlElement =
-    button(cls := (if isActive then "ve-seg-btn ve-seg-btn-active" else "ve-seg-btn"), onClick.run(onSelect), label)
-
   /** Cut mode: none, die-cut or kiss-cut. */
   private def cutModeSection(ctrl: EditorController, cut: Option[CutSpec]): UI =
+    given AppI18n[?]                                      = ctrl.i18n
     def setKind(kind: CutKind, first: CutShape): IO[Unit] =
       if cut.isDefined then ctrl.setCutKind(kind) else ctrl.setCutSpec(Some(CutSpec(kind, first)))
     val kind = cut.map(_.kind)
     panelSection(
       ctrl.i18n.t("ve-cut-mode"),
-      div(
-        cls := "ve-seg",
-        segment(ctrl.i18n.t("ve-cut-none"), cut.isEmpty, ctrl.setCutSpec(None)),
-        segment(
-          ctrl.i18n.t("ve-cut-thru"),
-          kind.contains(CutKind.ThruCut),
-          setKind(CutKind.ThruCut, CutShape.Ellipse)
-        ),
-        segment(
-          ctrl.i18n.t("ve-cut-kiss"),
-          kind.contains(CutKind.KissCut),
-          setKind(CutKind.KissCut, CutShape.Rectangle(6.0))
-        )
-      ),
+      RadioGroup(
+        FieldPort.of("ve-cut-mode", Val(kind)) {
+          case None                  => ctrl.setCutSpec(None)
+          case Some(CutKind.ThruCut) => setKind(CutKind.ThruCut, CutShape.Ellipse)
+          case Some(CutKind.KissCut) => setKind(CutKind.KissCut, CutShape.Rectangle(6.0))
+        },
+        ctrl.i18n.t("ve-cut-mode")
+      )(
+        Seq(None, Some(CutKind.ThruCut), Some(CutKind.KissCut)),
+        {
+          case None                  => ctrl.i18n.t("ve-cut-none")
+          case Some(CutKind.ThruCut) => ctrl.i18n.t("ve-cut-thru")
+          case Some(CutKind.KissCut) => ctrl.i18n.t("ve-cut-kiss")
+        }
+      )(_.segmented, _.small, _.hideLabel, _.compact),
       p(
         cls := "ve-hint",
         ctrl.i18n.t(kind match
@@ -259,30 +258,30 @@ object SidePanels:
     )
 
   private def cutBorderSection(ctrl: EditorController, fill: BorderFill): UI =
-    val hintKey = fill match
+    given AppI18n[?] = ctrl.i18n
+    val hintKey      = fill match
       case BorderFill.Material  => "ve-cut-fill-hint-material"
       case BorderFill.FullBleed => "ve-cut-fill-hint-bleed"
       case _: BorderFill.Solid  => "ve-cut-fill-hint-solid"
     panelSection(
       ctrl.i18n.t("ve-cut-border-fill"),
-      div(
-        cls := "ve-seg",
-        segment(
-          ctrl.i18n.t("ve-cut-fill-material"),
-          fill == BorderFill.Material,
-          ctrl.setCutBorderFill(BorderFill.Material)
-        ),
-        segment(
-          ctrl.i18n.t("ve-cut-fill-bleed"),
-          fill == BorderFill.FullBleed,
-          ctrl.setCutBorderFill(BorderFill.FullBleed)
-        ),
-        segment(
-          ctrl.i18n.t("ve-cut-fill-solid"),
-          fill.isInstanceOf[BorderFill.Solid],
-          ctrl.setCutBorderFill(BorderFill.Solid(DesignColor.White))
-        )
-      ),
+      RadioGroup(
+        // The colour of a solid fill is chosen below.
+        FieldPort.of(
+          "ve-cut-fill",
+          Val(fill match
+            case _: BorderFill.Solid => BorderFill.Solid(DesignColor.White)
+            case other               => other)
+        )(ctrl.setCutBorderFill),
+        ctrl.i18n.t("ve-cut-border-fill")
+      )(
+        Seq[BorderFill](BorderFill.Material, BorderFill.FullBleed, BorderFill.Solid(DesignColor.White)),
+        {
+          case BorderFill.Material  => ctrl.i18n.t("ve-cut-fill-material")
+          case BorderFill.FullBleed => ctrl.i18n.t("ve-cut-fill-bleed")
+          case _: BorderFill.Solid  => ctrl.i18n.t("ve-cut-fill-solid")
+        }
+      )(_.segmented, _.small, _.hideLabel, _.compact),
       p(cls := "ve-hint", ctrl.i18n.t(hintKey)),
       fill match
         case BorderFill.Solid(c) => colorPicker(Val(Some(c)), nc => ctrl.setCutBorderFill(BorderFill.Solid(nc)))
@@ -309,7 +308,7 @@ object SidePanels:
       selectedImageId: Option[ElementId],
       stripBg: Boolean,
       acStatus: AutoContourStatus
-  ): UI = shape match
+  )(using AppI18n[?]): UI = shape match
     case CutShape.Rectangle(r) =>
       fixedSlider(ctrl.i18n.t("ve-cut-corner-radius"), r, 0, 25, 0.5, mm(1))(v =>
         ctrl.setCutShape(CutShape.Rectangle(v))
@@ -375,24 +374,22 @@ object SidePanels:
           )
       div(
         cls := "ve-stack-xs ve-auto-box",
-        div(
-          cls := "ve-seg",
-          button(
-            cls := (if ac.source == ContourSource.WholePage then "ve-seg-btn ve-seg-btn-active" else "ve-seg-btn"),
-            onClick.run(ctrl.updateAutoContour(_.copy(source = ContourSource.WholePage), forceMask = true)),
-            ctrl.i18n.t("ve-cut-auto-whole")
-          ),
-          button(
-            cls := (if ac.source.isInstanceOf[ContourSource.Element] then "ve-seg-btn ve-seg-btn-active"
-                    else "ve-seg-btn"),
-            disabled.bind(selectedImageId.isEmpty && !ac.source.isInstanceOf[ContourSource.Element]),
-            onClick.run(
-              selectedImageId.fold(IO.unit: IO[Unit])(id =>
-                ctrl.updateAutoContour(_.copy(source = ContourSource.Element(id)), forceMask = true)
-              )
-            ),
-            ctrl.i18n.t("ve-cut-auto-element")
-          )
+        RadioGroup(
+          FieldPort.of("ve-contour-source", Val(ac.source.isInstanceOf[ContourSource.Element])) { ofElement =>
+            val source =
+              if ofElement then selectedImageId.map(ContourSource.Element(_)) else Some(ContourSource.WholePage)
+            source.fold(IO.unit)(src => ctrl.updateAutoContour(_.copy(source = src), forceMask = true))
+          },
+          ctrl.i18n.t("ve-cut-auto-source")
+        )(
+          Seq(false, true),
+          ofElement => ctrl.i18n.t(if ofElement then "ve-cut-auto-element" else "ve-cut-auto-whole")
+        )(
+          _.segmented,
+          _.small,
+          _.hideLabel,
+          _.compact,
+          _.optionDisabled(ofElement => ofElement && selectedImageId.isEmpty)
         ),
         fixedSlider(ctrl.i18n.t("ve-cut-auto-offset"), ac.offsetMm, 0, 10, 0.5, mm(1))(v =>
           ctrl.updateAutoContour(_.copy(offsetMm = v), coalesceKey = Some("ac-offset"))

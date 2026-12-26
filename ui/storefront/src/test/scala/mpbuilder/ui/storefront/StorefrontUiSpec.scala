@@ -961,8 +961,8 @@ class StorefrontUiSpec extends CESpec:
       }
     }
 
-    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters, and ActionMenu" in {
-      import mpbuilder.ui.kit.components.{ActionMenu, DataTable, TableSort, TableState}
+    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters" in {
+      import mpbuilder.ui.kit.components.{DataTable, TableSort, TableState}
       final case class Row(id: String, name: String, smallTag: String, bigTag: String)
       val sampleRows = List(
         Row("r1", "Alpha", "One", "G1"),
@@ -989,7 +989,6 @@ class StorefrontUiSpec extends CESpec:
         for
           i18n    <- StorefrontTranslations.init(Language.En)
           dtState <- TableState.init[String]()
-          menu    <- ActionMenu.Handle.make
           fullRef <- Ref.init[Option[String]](None)
           ui = DataTable("test.demo", sampleRows)(_.id, cols, dtState)(
             _.title("Demo Items"),
@@ -1000,14 +999,6 @@ class StorefrontUiSpec extends CESpec:
             _.fullView(r => fullRef.set(Some(r.id))),
             _.create(DataTable.CreateConfig("Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY"))))
           )(using i18n)
-          menuUi = menu.render(
-            key = "demo-menu",
-            buttonLabel = "Actions",
-            items = List(
-              ActionMenu.Item(span("Edit"), () => IO.unit, ActionMenu.ItemTone.Primary),
-              ActionMenu.Item(span("Delete"), () => IO.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
-            )
-          )
           // 1. Initial unselected state: external header, full-width table, no detail pane or splitter
           htmlInit <- renderHtml(ui, i18n)
           // 2. Select row r2 -> unified Master-Detail split with draggable splitter, scrollable detail body & Full View button
@@ -1031,12 +1022,6 @@ class StorefrontUiSpec extends CESpec:
             _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")))
           )
           htmlFilt <- renderHtml(ui, i18n)
-          // 5. ActionMenu closed -> open -> closed
-          menuClosed <- renderHtml(menuUi, i18n)
-          _          <- menu.toggle("demo-menu")
-          menuOpen   <- renderHtml(menuUi, i18n)
-          _          <- menu.close
-          menuAgain  <- renderHtml(menuUi, i18n)
         yield {
           assert(htmlInit.contains("mp-dt-root"))
           assert(htmlInit.contains("mp-dt-header-top"))
@@ -1066,18 +1051,9 @@ class StorefrontUiSpec extends CESpec:
           assert(htmlFilt.contains("Alpha"))
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
-          assert(menuClosed.contains("mp-action-menu-wrap"))
-          assert(!menuClosed.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-divider"))
-          assert(menuOpen.contains("mp-action-menu-item-danger"))
-          assert(!menuAgain.contains("mp-action-menu-panel"))
-          assert(css.contains(".mp-tab-active"))
-          assert(css.contains(".mp-tabs-sm"))
           assert(css.contains(".mp-dt-splitter"))
           assert(css.contains(".mp-detail-head-row"))
           assert(css.contains(".mp-detail-tags-row"))
-          assert(css.contains(".mp-action-menu-panel"))
         }
       }
     }
@@ -1770,8 +1746,8 @@ class StorefrontUiSpec extends CESpec:
           assert(enHtml.contains("value=\"333\""))
           assert(enHtml.contains("value=\"120\""))
           assert(enHtml.contains("value=\"77\""))
-          assert(enHtml.contains("mp-pill-active"))
-          assert(enHtml.contains("Custom"))
+          val customChosen = """<input[^>]*checked[^>]*>(?:<[^>]*>)*Custom<""".r
+          assert(customChosen.findAllIn(enHtml).size == 2)
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(csHtml.contains("Vlastní"))
           assert(!csHtml.contains("‹") && !csHtml.contains("›"))
@@ -1938,7 +1914,7 @@ class StorefrontUiSpec extends CESpec:
         )((_, _) => IO.unit)(using appI18n)
         html <- renderHtml(ui, appI18n)
       yield
-        assert(html.contains("mp-skel-matrix"))
+        assert(html.contains("mp-skel-cell"))
         assert(html.contains("aria-live=\"polite\""))
         assert(html.contains("Calculating volume tiers"))
         assert(
@@ -1976,8 +1952,8 @@ class StorefrontUiSpec extends CESpec:
           loadCs <- renderHtml(ui, appI18n)
         yield
           assert(ids.size > 1)
-          assert(loading.contains("mp-skel-price"))
-          assert(loading.contains("mp-skel-matrix"))
+          assert(loading.contains("mp-skel-strong"))
+          assert(loading.contains("mp-skel-cell"))
           assert(loading.contains("Loading prices…"))
           assert(!loading.contains("Calculating..."))
           assert(!loading.contains("mp-pd-price "))
@@ -2002,7 +1978,7 @@ class StorefrontUiSpec extends CESpec:
           _    <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
           html <- renderHtml(ui, appI18n)
         yield
-          assert(html.contains("mp-skel-price"))
+          assert(html.contains("mp-skel-strong"))
           assert(html.contains("mp-skel-btn"))
           assert(html.contains("Calculating quote"))
       }

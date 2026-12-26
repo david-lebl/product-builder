@@ -51,14 +51,7 @@ object Catalog:
 
   /** An on/off switch of a playground. */
   def toggle(name: String, state: Ref[Boolean]): UI =
-    button(
-      typ := "button",
-      cls <-- state.signal.map(on => if on then "mp-pill-active" else "mp-pill"),
-      aria.pressed <-- state.signal.map(_.toString),
-      dataAttr("knob") := name,
-      onClick.run(state.update(!_)),
-      name
-    )
+    Button(name)(_.small, _.pressed <-- state, dataAttr("knob") := name, onClick.run(state.update(!_)))
 
   // ── Shell ──────────────────────────────────────────────────────────────────
 
@@ -86,7 +79,9 @@ object Catalog:
         div(
           cls := "kit-top-actions",
           Controls
-            .languageSwitch(i18n, Seq(CatalogTranslations.en -> "EN", CatalogTranslations.cs -> "CS"), onLanguage),
+            .languageSwitch("lang", i18n, Seq(CatalogTranslations.en -> "EN", CatalogTranslations.cs -> "CS"))(
+              onLanguage
+            ),
           Controls.themeToggle(theme, i18n, outlined = true)
         )
       ),

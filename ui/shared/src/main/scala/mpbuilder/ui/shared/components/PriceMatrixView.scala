@@ -82,26 +82,26 @@ object PriceMatrixView:
   def skeleton(label: Signal[String], rows: Int = DefaultMatrixRows, cols: Int = defaultMatrixCols): UI =
     val r = math.max(1, rows)
     val c = math.max(1, cols)
-    LoadingIndicators.region(label, "mp-skel-matrix")(
+    Skeleton(label)(
       div(
         cls := "mp-matrix-scroll",
         div(
           cls := "mp-matrix-grid",
           div(
             cls := "mp-matrix-header",
-            div(cls := "mp-matrix-qty-col", LoadingIndicators.block("56px", 12)),
-            UI.fragment((1 to c).map(_ => div(cls := "mp-matrix-speed-col", LoadingIndicators.block("64px", 12)))*)
+            div(cls := "mp-matrix-qty-col", Skeleton.block("56px", 12)),
+            UI.fragment((1 to c).map(_ => div(cls := "mp-matrix-speed-col", Skeleton.block("64px", 12)))*)
           ),
           UI.fragment(
             (1 to r).map { _ =>
               div(
                 cls := "mp-matrix-row",
-                div(cls := "mp-matrix-qty-col", LoadingIndicators.block("64px", 14)),
+                div(cls := "mp-matrix-qty-col", Skeleton.block("64px", 14)),
                 UI.fragment(
                   (1 to c).map(_ =>
                     div(
                       cls := "mp-matrix-speed-col",
-                      div(cls := "mp-skel-cell", LoadingIndicators.block("70%", 12), LoadingIndicators.block("50%", 10))
+                      div(cls := "mp-skel-cell", Skeleton.block("70%", 12), Skeleton.block("50%", 10))
                     )
                   )*
                 )

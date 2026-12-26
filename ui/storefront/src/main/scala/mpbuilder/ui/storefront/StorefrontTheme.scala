@@ -46,7 +46,6 @@ object StorefrontTheme:
       |.mp-product-visual-img { height: 176px; padding: 0; background-color: var(--mp-surface-alt); }
       |.mp-product-glyph { flex-direction: row; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); box-shadow: 0 6px 16px -6px var(--mp-shadow-md); }
       |.mp-product-body { flex-direction: column; gap: 10px; padding: 16px 20px 20px 20px; flex-grow: 1; }
-      |.mp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background-color: var(--mp-surface-alt); color: var(--mp-ink-secondary); border-width: 1px; border-style: solid; border-color: var(--mp-border); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
       |.mp-pd-top { flex-direction: row; align-items: flex-start; gap: 36px; width: 100%; }
       |.mp-pd-gallery { flex-direction: column; gap: 12px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; position: sticky; top: 82px; }
       |.mp-pd-media { flex-direction: row; position: relative; align-items: center; justify-content: center; width: 100%; height: 460px; border-radius: 22px; overflow: hidden; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); box-shadow: 0 18px 40px -24px var(--mp-shadow-md); }
@@ -105,7 +104,6 @@ object StorefrontTheme:
       |.mp-studio-card { flex-direction: row; gap: 12px; align-items: center; width: 230px; height: 132px; padding: 14px; border-radius: 8px; background-color: #ffffff; box-shadow: 0 14px 28px -10px rgba(15, 23, 42, 0.5); }
       |.mp-studio-card-photo { width: 80px; height: 100px; flex-shrink: 0; border-radius: 6px; background: linear-gradient(to bottom right, #F472B6 0%, #6366F1 100%); }
       |.mp-studio-card-lines { flex-direction: column; gap: 8px; flex-grow: 1; }
-      |.mp-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: var(--mp-brand); }
       |.mp-assistant-launcher { position: fixed; right: 24px; bottom: 24px; z-index: 60; flex-direction: row; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 999px; border: 0; background-color: var(--mp-brand); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 12px 28px -8px var(--mp-shadow-lg); }
       |.mp-assistant-launcher:hover { background-color: var(--mp-brand-hover); }
       |.mp-assistant-launcher-open { width: 56px; height: 56px; padding: 0; }

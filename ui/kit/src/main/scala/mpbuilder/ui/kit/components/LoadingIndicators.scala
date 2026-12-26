@@ -32,20 +32,12 @@ object LoadingIndicators:
       else UI.empty
     }
 
-  /** One shimmering placeholder block. */
-  def block(widthCss: String, heightPx: Int, extraClass: String = ""): UI =
-    Skeleton.block(widthCss, heightPx).amend(cls := extraClass)
-
-  /** Polite live region announcing `label` to assistive tech, with the visual skeleton hidden from it. */
-  def region(label: Signal[String], extraClass: String = "")(skeleton: UI*): UI =
-    Skeleton(label)(skeleton*).amend(cls := extraClass)
-
   /** Price headline + "excl. VAT · per piece" subline, matching the buy box / quote panel price block. */
   def priceBlock(label: Signal[String], compact: Boolean = false): UI =
-    region(label, "mp-skel-price")(
-      block(if compact then "45%" else "55%", if compact then 22 else 34, "mp-skel-strong"),
-      block("80%", 12),
-      if compact then UI.empty else block("65%", 12)
+    Skeleton(label)(
+      Skeleton.block(if compact then "45%" else "55%", if compact then 22 else 34).amend(cls := "mp-skel-strong"),
+      Skeleton.block("80%", 12),
+      if compact then UI.empty else Skeleton.block("65%", 12)
     )
 
   /** Short inline price (preset option / comparison card) — keeps the line height of the final amount. */

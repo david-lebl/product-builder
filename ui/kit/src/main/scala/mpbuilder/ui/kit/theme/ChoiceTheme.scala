@@ -58,7 +58,7 @@ object ChoiceTheme:
       |.mp-choices-seg > .mp-choice { flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 14px; border-radius: 8px; color: var(--mp-ink-muted); font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; transition: all 140ms ease-out; }
       |.mp-choices-seg.mp-choices-sm > .mp-choice { min-height: 24px; padding: 2px 10px; font-size: 12px; }
       |.mp-choices-seg > .mp-choice:not(.mp-check-off):hover { color: var(--mp-ink); }
-      |.mp-choices-seg > .mp-choice:has(> input:checked) { background-color: var(--mp-surface); color: var(--mp-ink); box-shadow: 0 1px 3px 0 var(--mp-shadow-md); }
+      |.mp-choices-seg > .mp-choice:has(> input:checked) { background-color: var(--mp-surface); color: var(--mp-ink); box-shadow: 0 0 0 1px var(--mp-border-strong), 0 1px 3px 0 var(--mp-shadow-md); }
       |.mp-choices-seg > .mp-check-off { opacity: 0.6; }
       |.mp-choices-seg > .mp-choice:has(> input:focus-visible) { box-shadow: 0 0 0 3px var(--mp-focus-ring); }
       |.mp-input-box-combo { position: relative; cursor: pointer; }

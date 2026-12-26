@@ -53,7 +53,7 @@ object HomeView:
         (ctrl.host.onClose match
           case Some(cb) =>
             Button(ctrl.i18n.t("ve-back-to-shop"))(_.small, _.icon := Icon.ArrowLeft, onClick.run(cb()))
-          case None => Controls.languageSwitch(ctrl.i18n, Languages.switchOptions, l => ctrl.i18n.setLanguage(l))
+          case None => Controls.languageSwitch("ve-lang", ctrl.i18n, Languages.switchOptions)(ctrl.i18n.setLanguage(_))
         )
       ),
       launchFormatBanner(ctrl),

@@ -11,7 +11,8 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Button, Icons}
+import mpbuilder.ui.kit.components.{Alert, Button, Dialog, Icons, Tone}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.components.Icons.Icon
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
@@ -178,63 +179,52 @@ object EditorView:
   // ── Review ("proof") dialog ──────────────────────────────────────────────
 
   private def reviewDialog(ctrl: EditorController): UI =
-    ctrl.reviewOpen.render {
-      case false => (UI.empty: UI)
-      case true  =>
-        ctrl.doc.combineLatest(ctrl.assetUrls).combineLatest(ctrl.language).render { case ((d, urls), lang) =>
-          val issues = DesignPreflight.check(d)
-          val errors = issues.count(_.severity == IssueSeverity.Error)
-          val warns  = issues.count(_.severity == IssueSeverity.Warning)
+    given AppI18n[Language] = ctrl.i18n
+    Dialog("ve-review", ctrl.i18n.t("ve-review-title"), ctrl.reviewOpen)(
+      _.large,
+      _.subtitle <-- ctrl.i18n.t("ve-review-subtitle"),
+      _.body(ctrl.doc.combineLatest(ctrl.assetUrls).combineLatest(ctrl.language).render { case ((doc, urls), lang) =>
+        UI.fragment(
           div(
-            cls := "mp-modal-backdrop ve-review-backdrop",
-            div(
-              cls               := "mp-modal ve-review",
-              role              := "dialog",
-              ariaAttr("modal") := "true",
+            cls := "ve-review-pages",
+            doc.pages.toList.map { page =>
               div(
-                cls := "ve-review-head",
-                h2(cls := "ve-review-title", ctrl.i18n.t("ve-review-title")),
-                closeButton(ctrl.i18n, ctrl.reviewOpen.set(false))()
-              ),
-              p(cls := "ve-hint", ctrl.i18n.t("ve-review-subtitle")),
-              div(
-                cls := "ve-review-pages",
-                d.pages.toList.map { page =>
-                  div(
-                    cls := "ve-review-page",
-                    pageArt(
-                      DesignSvg.renderPage(
-                        d,
-                        page,
-                        RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)
-                      ),
-                      "ve-review-art"
-                    ),
-                    span(cls := "ve-thumb-label", DesignSvg.pageLabel(d, page, lang))
-                  )
-                }
-              ),
-              if errors + warns == 0 then
-                div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 16), span(ctrl.i18n.t("ve-checks-ok")))
-              else InspectorView.checksPanel(ctrl, d, lang),
-              p(cls := "ve-hint", ctrl.i18n.t("ve-review-colour-note")),
-              div(
-                cls := "ve-review-actions",
-                Button(ctrl.i18n.t("ve-review-download"))(
-                  _.icon := Icon.Download,
-                  dataAttr("ve-download-preview") := "1"
+                cls := "ve-review-page",
+                pageArt(
+                  DesignSvg.renderPage(
+                    doc,
+                    page,
+                    RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)
+                  ),
+                  "ve-review-art"
                 ),
-                div(cls := "ve-topbar-spacer"),
-                Button(ctrl.i18n.t("ve-review-back"))(onClick.run(ctrl.reviewOpen.set(false))),
-                if ctrl.host.onComplete.isDefined then
-                  Button(ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey))(
-                    _.primary,
-                    _.icon := Icon.Check,
-                    onClick.run(ctrl.complete)
-                  )
-                else UI.empty
+                span(cls := "ve-thumb-label", DesignSvg.pageLabel(doc, page, lang))
               )
+            }
+          ),
+          if countOf(doc, IssueSeverity.Error) + countOf(doc, IssueSeverity.Warning) == 0 then
+            Alert(Tone.Success, ctrl.i18n.t("ve-checks-ok"))()
+          else InspectorView.checksPanel(ctrl, doc, lang),
+          p(cls := "ve-hint", ctrl.i18n.t("ve-review-colour-note"))
+        )
+      }),
+      _.footer(
+        Button(ctrl.i18n.t("ve-review-download"))(
+          _.icon := Icon.Download,
+          dataAttr("ve-download-preview") := "1",
+          marginRight                     := "auto"
+        ),
+        Button(ctrl.i18n.t("ve-review-back"))(onClick.run(ctrl.reviewOpen.set(false))),
+        if ctrl.host.onComplete.isDefined then
+          val confirm = ctrl.doc
+            .mapDistinct(countOf(_, IssueSeverity.Error) > 0)
+            .flatMapSwitch(wrong =>
+              ctrl.i18n.t(if wrong then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey)
             )
-          )
-        }
-    }
+          Button(confirm)(_.primary, _.icon := Icon.Check, onClick.run(ctrl.complete))
+        else UI.empty
+      )
+    )
+
+  private def countOf(doc: DesignDocument, severity: IssueSeverity): Int =
+    DesignPreflight.check(doc).count(_.severity == severity)

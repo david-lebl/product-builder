@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, TextArea, TextField}
+import mpbuilder.ui.kit.components.{Alert, Button, Controls, Dialog, FormLayout, TextArea, TextField, Tone}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.{Form, FormField, Rule}
 import mpbuilder.ui.kit.state.Ref
@@ -74,51 +74,41 @@ object CalculatorView:
         }
         emailForm.submit(message)((to, body) => onOpenMailto(to, subject, body))
 
-      def emailDialog(draft: DraftConfig, quoteRes: ProductBuilderQuoteResult, lang: Language): UI =
-        val summaryText = formatEmailSummary(catalog, draft, quoteRes, quoteRes.pricing.effectiveQuote.currency, lang)
-        val catName     = catalog.categories.get(draft.categoryId).map(_.name(lang)).getOrElse(draft.categoryId.value)
-        val subject     = if lang == Language.Cs then s"Poptávka tisku: $catName (${draft.specs.quantity.value} ks)"
-        else s"Print Quote Request: $catName (${draft.specs.quantity.value} pcs)"
+      def emailContent(draft: DraftConfig, quoteRes: ProductBuilderQuoteResult, lang: Language): UI =
+        val summary  = formatEmailSummary(catalog, draft, quoteRes, quoteRes.pricing.effectiveQuote.currency, lang)
+        val name     = catalog.categories.get(draft.categoryId).map(_.name(lang)).getOrElse(draft.categoryId.value)
+        val quantity = draft.specs.quantity.value
+        val subject  =
+          if lang == Language.Cs then s"Poptávka tisku: $name ($quantity ks)"
+          else s"Print Quote Request: $name ($quantity pcs)"
         val copyLabel =
           copied.signal.flatMapSwitch(done => i18n.t(if done then "calc-email-copied" else "calc-email-copy"))
-
-        div(
-          cls := "mp-modal-backdrop",
+        FormLayout.form(openEmail(subject, summary))(
+          FormLayout.row(
+            TextField(recipient, i18n.t("calc-email-recipient"))(_.email),
+            TextField(senderName, i18n.t("calc-email-your-name"))(_.placeholder := "Jan Novák")
+          ),
+          TextField(senderEmail, i18n.t("calc-email-your-email"))(_.email, _.placeholder := "jan@example.com"),
+          TextArea(note, i18n.t("calc-email-note"))(),
           div(
-            cls := "mp-modal",
-            div(
-              cls := "mp-row-between",
-              h2(cls := "mp-section-title", margin := "0", i18n.t("calc-email-title")),
-              Button(i18n.t("nav-close"))(_.ghost, _.small, onClick.run(emailModal.set(None)))
-            ),
-            FormLayout.form(openEmail(subject, summaryText))(
-              FormLayout.row(
-                TextField(recipient, i18n.t("calc-email-recipient"))(_.email),
-                TextField(senderName, i18n.t("calc-email-your-name"))(_.placeholder := "Jan Novák")
-              ),
-              TextField(senderEmail, i18n.t("calc-email-your-email"))(_.email, _.placeholder := "jan@example.com"),
-              TextArea(note, i18n.t("calc-email-note"))(),
-              div(
-                flexDirection.column,
-                gap := "6px",
-                span(cls := "mp-label", i18n.t("calc-email-preview")),
-                pre(
-                  margin          := "0",
-                  padding         := "12px",
-                  borderRadius    := "10px",
-                  backgroundColor := surfaceAlt,
-                  border          := s"1px solid ${Palette.borderDefault}",
-                  fontSize        := "12px",
-                  fontFamily      := monoStack,
-                  overflowX       := "auto",
-                  summaryText
-                )
-              ),
-              FormLayout.actions(
-                Button(i18n.t("calc-email-open-client"))(_.primary, _.submit),
-                Button(copyLabel)(onClick.run(onCopyText(summaryText) *> copied.set(true)))
-              )
+            flexDirection.column,
+            gap := "6px",
+            span(cls := "mp-label", i18n.t("calc-email-preview")),
+            pre(
+              margin          := "0",
+              padding         := "12px",
+              borderRadius    := "10px",
+              backgroundColor := surfaceAlt,
+              border          := s"1px solid ${Palette.borderDefault}",
+              fontSize        := "12px",
+              fontFamily      := monoStack,
+              overflowX       := "auto",
+              summary
             )
+          ),
+          FormLayout.actions(
+            Button(i18n.t("calc-email-open-client"))(_.primary, _.submit),
+            Button(copyLabel)(onClick.run(onCopyText(summary) *> copied.set(true)))
           )
         )
 
@@ -136,21 +126,15 @@ object CalculatorView:
             h2(margin := "0", fontSize := "20px", fontWeight := ("800"), color := ink, i18n.t("calc-title")),
             span(cls  := "mp-small", i18n.t("brand-name"))
           ),
-          Controls.languageSwitch(i18n, Languages.switchOptions, i18n.setLanguage(_))
+          Controls.languageSwitch("calc-lang", i18n, Languages.switchOptions)(i18n.setLanguage(_))
         ), // Indicative turnaround notice
-        div(
-          padding         := "10px 14px",
-          borderRadius    := "10px",
-          backgroundColor := brandSoft,
-          border          := s"1px solid ${brandBorder}",
-          color           := brandDark,
-          fontSize        := "13px",
-          i18n.t("calc-disclaimer")
-        ),                                                       // Shared Product Configurator
-        ConfiguratorView.render(ctrl, host, showHeader = false), // Email Order Modal
-        emailModal.signal.combineLatest(i18n.language).render { (open, lang) =>
-          open.fold[UI](UI.empty)((draft, quoteRes) => emailDialog(draft, quoteRes, lang))
-        }
+        Alert(Tone.Info, i18n.t("calc-disclaimer"))(),
+        ConfiguratorView.render(ctrl, host, showHeader = false),
+        Dialog("calc-email", i18n.t("calc-email-title"), emailModal.map(_.isDefined), emailModal.set(None))(
+          _.body(emailModal.signal.combineLatest(i18n.language).render { (open, lang) =>
+            open.fold[UI](UI.empty)((draft, quoteRes) => emailContent(draft, quoteRes, lang))
+          })
+        )
       )
 
   def formatEmailSummary(

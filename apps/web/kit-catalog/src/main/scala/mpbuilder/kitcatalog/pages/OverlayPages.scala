@@ -165,7 +165,7 @@ object OverlayPages:
           option,
           _.icon := Icon.Cart,
           _.actions(Button(t("reset"))(_.ghost, _.small)),
-          _.body((1 to 4).map(n => div(cls := "mp-card", s"Item $n"))),
+          _.body((1 to 4).map(n => Card()(s"Item $n"))),
           _.footer(Button(t("save"))(_.primary, _.large, _.fullWidth, onClick.run(open.set(false))))
         )
       }

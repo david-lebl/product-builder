@@ -10,7 +10,7 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, EmptyState, FilterPills, Icons, SearchField}
+import mpbuilder.ui.kit.components.{Badge, Button, EmptyState, FilterPills, Icons, SearchField}
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -236,26 +236,18 @@ object CatalogView:
                       flexWrap := "wrap",
                       gap      := "6px",
                       if presetCount > 0 then
-                        span(
-                          cls := "mp-chip",
-                          Icons(Icon.Sparkles, 13),
-                          span(
-                            state.i18n.t(
-                              pluralKey("catalog-presets", presetCount, lang),
-                              Map("count" -> presetCount.toString)
-                            )
+                        Badge(
+                          state.i18n.t(
+                            pluralKey("catalog-presets", presetCount, lang),
+                            Map("count" -> presetCount.toString)
                           )
-                        )
+                        )(_.icon := Icon.Sparkles)
                       else UI.empty,
                       if compCount > 1 then
-                        span(
-                          cls := "mp-chip",
-                          Icons(Icon.Layers, 13),
-                          span(
-                            state.i18n
-                              .t(pluralKey("catalog-parts", compCount, lang), Map("count" -> compCount.toString))
-                          )
-                        )
+                        Badge(
+                          state.i18n
+                            .t(pluralKey("catalog-parts", compCount, lang), Map("count" -> compCount.toString))
+                        )(_.icon := Icon.Layers)
                       else UI.empty
                     ),
                     div(
