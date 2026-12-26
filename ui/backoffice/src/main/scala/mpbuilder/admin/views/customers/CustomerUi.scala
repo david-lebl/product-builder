@@ -9,7 +9,7 @@ import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{FormLayout, Icons, InputFilter, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -113,77 +113,33 @@ private[views] object CustomerUi:
       kind: FieldKind = FieldKind.Text,
       hint: Option[String] = None
   ): Node =
-    val classes       = if error.isDefined then "mp-input mp-input-invalid" else "mp-input"
-    val invalid       = error.isDefined.toString
-    val control: Node = kind match
-      case FieldKind.Email =>
-        input(
-          typ           := "email",
-          cls           := classes,
-          L.value       := value,
-          L.placeholder := placeholder,
-          aria.invalid  := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Phone =>
-        input(
-          typ           := "tel",
-          cls           := classes,
-          L.value       := value,
-          L.placeholder := placeholder,
-          aria.invalid  := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Number =>
-        input(
-          typ           := "number",
-          cls           := classes,
-          L.value       := value,
-          L.placeholder := placeholder,
-          aria.invalid  := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Text =>
-        input(
-          cls           := classes,
-          L.value       := value,
-          L.placeholder := placeholder,
-          aria.invalid  := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-    div(
-      cls := "mp-field",
-      label(
-        smallText,
-        fontWeight := "600",
-        color      := inkSecondary,
-        lbl,
-        if required then span(cls := "mp-field-required", " *") else emptyNode
-      ),
-      control,
-      error match
-        case Some(msg) => span(cls := "mp-field-error", msg)
-        case None      => hint.map(h => span(smallText, h)).getOrElse(emptyNode)
+    val (inputType, inputFilter, leadingIcon, inputMods) = kind match
+      case FieldKind.Email  => ("email", None, Some(Icon.Mail), Seq(attr("inputmode") := "email"))
+      case FieldKind.Phone  => ("tel", None, Some(Icon.Phone), Seq(attr("inputmode") := "tel"))
+      case FieldKind.Number => ("text", Some(InputFilter.Decimal), None, Nil)
+      case FieldKind.Text   => ("text", None, None, Nil)
+    TextField.controlled(
+      value = value,
+      onInput = onChange,
+      label = Some(lbl),
+      placeholder = placeholder,
+      required = required,
+      helperText = hint.map(span(_)),
+      error = error,
+      leadingIcon = leadingIcon,
+      inputType = inputType,
+      inputFilter = inputFilter,
+      inputMods = inputMods
     )
 
   /** Rose summary box listing validation problems after a failed save attempt. */
   def errorSummary(errors: Iterable[String], lang: Language): Node =
-    if errors.isEmpty then emptyNode
-    else
-      div(
-        cls  := "mp-cust-error-box",
-        role := "alert",
-        div(
-          rowXs,
-          Icons(Icon.AlertTriangle, 15),
-          span(
-            fontWeight := "700",
-            if lang == Language.Cs then "Opravte prosím zvýrazněná pole:"
-            else "Please fix the highlighted fields:"
-          )
-        ),
-        ul(margin := "0", padding := "0 0 0 18px", errors.toList.distinct.map(e => li(e)))
-      )
+    FormLayout.errorSummaryStatic(
+      errors = errors,
+      heading =
+        if lang == Language.Cs then "Opravte prosím zvýrazněná pole:"
+        else "Please fix the highlighted fields:"
+    )
 
   // ── Cards ──────────────────────────────────────────────────────────────────
 

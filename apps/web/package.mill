@@ -61,4 +61,11 @@ object `package` extends Module {
     def scalaJSUseMainModuleInitializer = true
     def moduleDeps = Seq(ui.studio, ui.`http-client`.js)
   }
+
+  /** Interactive Vaadin-style UI Kit component catalog (`/kit/`), zero domain dependencies. */
+  object `kit-catalog` extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(ui.kit)
+  }
 }

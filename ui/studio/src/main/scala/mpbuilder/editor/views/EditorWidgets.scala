@@ -6,7 +6,7 @@ import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{FieldSize, Icons, SelectField}
 import mpbuilder.ui.kit.components.Icons.Icon
 
 /** Small form controls used by the editor panels (all styled by `EditorTheme.css`). */
@@ -134,14 +134,12 @@ object EditorWidgets:
     )
 
   def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => UIO[Unit])(using CanEqual[A, A]): Node =
-    val indexed = options.zipWithIndex
-    select(
-      cls   := "mp-input ve-select",
-      value := indexed.find(_._1._1 == current).map(_._2.toString).getOrElse("0"),
-      onChange.mapToValue.runWith(raw =>
-        raw.toIntOption.flatMap(i => options.lift(i)).fold(ZIO.unit: UIO[Unit])(o => onSelect(o._1))
-      ),
-      indexed.map { case ((a, label), i) => option(value := i.toString, selected := (a == current), label) }
+    SelectField.controlled(
+      current = current,
+      options = options.map { case (a, label) => SelectField.OptionItem(a, label) },
+      onSelect = onSelect,
+      size = FieldSize.Sm,
+      extraClass = "ve-select"
     )
 
   /** Live SVG render of a page (thumbnails, template cards, review). */

@@ -11,7 +11,8 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.files.BlobLinks
 import mpbuilder.ui.shared.files.UploadZone
-import mpbuilder.ui.kit.components.{ComboBox, Controls, InputFilter, LoadingIndicators}
+import mpbuilder.ui.kit.components.{ComboBox, Controls, FieldSize, LoadingIndicators, NumberField, SelectField}
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.shared.components.{ArtworkComponents, CommonComponents, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -163,17 +164,12 @@ object ConfiguratorView:
           .map(sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand))
           .getOrElse(emptyNode)
       ),
-      div(
-        cls := "mp-field",
-        label(labelStyle, child.text <-- ctrl.i18n.t("cfg-category-label")),
-        select(
-          cls   := "mp-input",
-          value := d.categoryId.value,
-          onChange.mapToValue.runWith(v => ctrl.selectCategory(CategoryId.unsafe(v))),
-          orderedCategories.map { c =>
-            option(value := c.id.value, selected := (c.id == d.categoryId), c.name(lang))
-          }
-        )
+      SelectField.controlled(
+        current = d.categoryId,
+        options = orderedCategories.map(c => SelectField.OptionItem(c.id, c.name(lang))),
+        onSelect = ctrl.selectCategory,
+        label = Some(span(child.text <-- ctrl.i18n.t("cfg-category-label"))),
+        locale = toLocale(lang)
       ),
       cat.description.map(desc => p(mutedText, margin := "0", desc(lang))).getOrElse(emptyNode),
       if availablePresets.nonEmpty then
@@ -588,12 +584,15 @@ object ConfiguratorView:
             gap        := "8px",
             alignItems := "center",
             span(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-param-radius")),
-            bindIntInput(
-              input(cls := "mp-input", width := "84px", padding := "5px 8px"),
+            NumberField.intControlled(
               current = curRad,
-              minVal = minR,
-              maxVal = maxR
-            )(r => ctrl.updateFinishParams(compKey, finish.id, FinishParams.RoundCorners(curCount, r)))
+              onValid = r => ctrl.updateFinishParams(compKey, finish.id, FinishParams.RoundCorners(curCount, r)),
+              min = Some(minR),
+              max = Some(maxR),
+              unit = Some("mm"),
+              size = FieldSize.Sm,
+              locale = toLocale(lang)
+            )
           )
         )
 
@@ -655,12 +654,15 @@ object ConfiguratorView:
           gap        := "8px",
           alignItems := "center",
           span(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-param-pitch")),
-          bindIntInput(
-            input(cls := "mp-input", width := "90px", padding := "5px 8px"),
+          NumberField.intControlled(
             current = curP,
-            minVal = minP,
-            maxVal = effMax
-          )(p => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Perforation(p)))
+            onValid = p => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Perforation(p)),
+            min = Some(minP),
+            max = Some(effMax),
+            unit = Some("mm"),
+            size = FieldSize.Sm,
+            locale = toLocale(lang)
+          )
         )
 
       case FinishParamSchema.LinearLengthSchema(minM, maxM) =>
@@ -673,11 +675,15 @@ object ConfiguratorView:
           gap        := "8px",
           alignItems := "center",
           span(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-param-length")),
-          bindDecimalInput(
-            input(cls := "mp-input", width := "90px", padding := "5px 8px"),
+          NumberField.decimalControlled(
             current = curM,
-            accept = m => m >= minM && m <= effMax
-          )(m => ctrl.updateFinishParams(compKey, finish.id, FinishParams.LinearLength(m)))
+            onValid = m => ctrl.updateFinishParams(compKey, finish.id, FinishParams.LinearLength(m)),
+            min = Some(minM),
+            max = Some(effMax),
+            unit = Some("m"),
+            size = FieldSize.Sm,
+            locale = toLocale(lang)
+          )
         )
 
       case FinishParamSchema.CreaseCountSchema(minC, maxC) =>
@@ -690,12 +696,14 @@ object ConfiguratorView:
           gap        := "8px",
           alignItems := "center",
           span(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-param-creases")),
-          bindIntInput(
-            input(cls := "mp-input", width := "84px", padding := "5px 8px"),
+          NumberField.intControlled(
             current = curC,
-            minVal = minC,
-            maxVal = effMax
-          )(c => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Scoring(c))),
+            onValid = c => ctrl.updateFinishParams(compKey, finish.id, FinishParams.Scoring(c)),
+            min = Some(minC),
+            max = Some(effMax),
+            size = FieldSize.Sm,
+            locale = toLocale(lang)
+          ),
           span(smallText, child.text <-- ctrl.i18n.t("cfg-param-max-hint", Map("max" -> effMax.toString)))
         )
 
@@ -754,26 +762,24 @@ object ConfiguratorView:
         ),
         div(
           cls := "mp-field-row",
-          div(
-            cls := "mp-field",
-            label(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-quantity-label")),
-            bindIntInput(
-              input(cls := "mp-input"),
-              current = specs.quantity.value,
-              minVal = 1,
-              maxVal = 1000000
-            )(q => ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q))))
+          NumberField.intControlled(
+            current = specs.quantity.value,
+            onValid = q => ctrl.updateSpecs(_.copy(quantity = Quantity.unsafe(q))),
+            label = Some(span(child.text <-- ctrl.i18n.t("cfg-quantity-label"))),
+            min = Some(1),
+            max = Some(1000000),
+            stepButtons = true,
+            locale = toLocale(lang)
           ),
-          div(
-            cls := "mp-field",
-            label(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-versions-label")),
-            bindIntInput(
-              input(cls := "mp-input"),
-              current = specs.versionCount.value,
-              minVal = 1,
-              maxVal = 50
-            )(vc => ctrl.updateSpecs(_.copy(versionCount = VersionCount.unsafe(vc)))),
-            span(smallText, child.text <-- ctrl.i18n.t("cfg-versions-hint"))
+          NumberField.intControlled(
+            current = specs.versionCount.value,
+            onValid = vc => ctrl.updateSpecs(_.copy(versionCount = VersionCount.unsafe(vc))),
+            label = Some(span(child.text <-- ctrl.i18n.t("cfg-versions-label"))),
+            min = Some(1),
+            max = Some(50),
+            stepButtons = true,
+            helperText = Some(span(child.text <-- ctrl.i18n.t("cfg-versions-hint"))),
+            locale = toLocale(lang)
           )
         )
       ),
@@ -827,15 +833,14 @@ object ConfiguratorView:
           ),
           div(
             cls := "mp-field-row",
-            div(
-              cls := "mp-field",
-              label(smallText, fontWeight := "600", child.text <-- ctrl.i18n.t("cfg-binding-pages")),
-              bindIntInput(
-                input(cls := "mp-input"),
-                current = curBind.totalPages,
-                minVal = 4,
-                maxVal = 1000
-              )(p => ctrl.updateSpecs(_.copy(binding = Some(curBind.copy(totalPages = p)))))
+            NumberField.intControlled(
+              current = curBind.totalPages,
+              onValid = p => ctrl.updateSpecs(_.copy(binding = Some(curBind.copy(totalPages = p)))),
+              label = Some(span(child.text <-- ctrl.i18n.t("cfg-binding-pages"))),
+              min = Some(4),
+              max = Some(1000),
+              stepButtons = true,
+              locale = toLocale(lang)
             ),
             div(
               flexDirection.row,
@@ -919,10 +924,10 @@ object ConfiguratorView:
           ),
           div(
             cls := "mp-field-row",
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value) { w =>
+            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value, lang) { w =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(Dimension2D(w, size.height))))
             },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value) { h =>
+            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value, lang) { h =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(Dimension2D(size.width, h))))
             }
           )
@@ -961,10 +966,10 @@ object ConfiguratorView:
           ),
           div(
             cls := "mp-field-row",
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value) { w =>
+            mmInputField(ctrl.i18n.t("cfg-width-mm"), size.width.value, lang) { w =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(Dimension2D(w, size.height), foldType)))
             },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value) { h =>
+            mmInputField(ctrl.i18n.t("cfg-height-mm"), size.height.value, lang) { h =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Folded2D(Dimension2D(size.width, h), foldType)))
             }
           ),
@@ -996,13 +1001,13 @@ object ConfiguratorView:
           label(labelStyle, child.text <-- ctrl.i18n.t("cfg-dimensions-label")),
           div(
             cls := "mp-field-row",
-            mmInputField(ctrl.i18n.t("cfg-length-mm"), box.length.value) { l =>
+            mmInputField(ctrl.i18n.t("cfg-length-mm"), box.length.value, lang) { l =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(length = l), customBlank)))
             },
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), box.width.value) { w =>
+            mmInputField(ctrl.i18n.t("cfg-width-mm"), box.width.value, lang) { w =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(width = w), customBlank)))
             },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), box.height.value) { h =>
+            mmInputField(ctrl.i18n.t("cfg-height-mm"), box.height.value, lang) { h =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Box3D(box.copy(height = h), customBlank)))
             }
           )
@@ -1015,7 +1020,7 @@ object ConfiguratorView:
           label(labelStyle, child.text <-- ctrl.i18n.t("cfg-dimensions-label")),
           div(
             cls := "mp-field-row",
-            mmInputField(ctrl.i18n.t("cfg-diameter-mm"), diameter.value) { d =>
+            mmInputField(ctrl.i18n.t("cfg-diameter-mm"), diameter.value, lang) { d =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Circular(d)))
             }
           )
@@ -1032,67 +1037,34 @@ object ConfiguratorView:
           ),
           div(
             cls := "mp-field-row",
-            mmInputField(ctrl.i18n.t("cfg-width-mm"), area.width.value) { w =>
+            mmInputField(ctrl.i18n.t("cfg-width-mm"), area.width.value, lang) { w =>
               ctrl.updateSpecs(
                 _.copy(dimensions = ProductDimensions.PrintArea(Dimension2D(w, area.height), variantOpt))
               )
             },
-            mmInputField(ctrl.i18n.t("cfg-height-mm"), area.height.value) { h =>
+            mmInputField(ctrl.i18n.t("cfg-height-mm"), area.height.value, lang) { h =>
               ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.PrintArea(Dimension2D(area.width, h), variantOpt)))
             }
           )
         )
 
-  // Numeric fields are rendered as text inputs (with a digit / decimal keystroke filter) rather than
-  // `<input type="number">`: every accepted keystroke updates the draft, which re-renders the whole
-  // configurator, and the focus keeper (`FocusKeeper`) can only restore the caret on inputs exposing `selectionStart`.
-  // Number inputs don't, so the refocused field came back fully selected and the next digit overwrote it.
-  private def bindIntInput(
-      inp: Input,
-      current: Int,
-      minVal: Int,
-      maxVal: Int
-  )(onValid: Int => UIO[Unit]): Input =
-    def applyInt(raw: String): UIO[Unit] =
-      raw.trim.toIntOption match
-        case Some(n) if n >= minVal && n <= maxVal && n != current => onValid(n)
-        case _                                                     => ZIO.unit
-    inp.amend(
-      value := current.toString,
-      InputFilter.Digits.modifier,
-      onInput.mapToValue.runWith(applyInt),
-      onChange.mapToValue.runWith(applyInt)
-    )
+  private def toLocale(lang: Language): Locale =
+    Locale(if lang == Language.Cs then "cs" else "en")
 
-  private def bindDecimalInput(
-      inp: Input,
-      current: BigDecimal,
-      accept: BigDecimal => Boolean
-  )(onValid: BigDecimal => UIO[Unit]): Input =
-    def applyBd(raw: String): UIO[Unit] =
-      scala.util.Try(BigDecimal(raw.trim.replace(',', '.'))).toOption match
-        case Some(bd) if accept(bd) && bd != current => onValid(bd)
-        case _                                       => ZIO.unit
-    inp.amend(
-      value := current.bigDecimal.stripTrailingZeros.toPlainString,
-      InputFilter.Decimal.modifier,
-      onInput.mapToValue.runWith(applyBd),
-      onChange.mapToValue.runWith(applyBd)
-    )
-
-  private def mmInputField(lbl: Signal[String], current: BigDecimal)(onValid: PositiveMm => UIO[Unit]): Node =
-    div(
-      cls := "mp-field",
-      label(smallText, fontWeight := "600", child.text <-- lbl),
-      bindDecimalInput(
-        input(cls := "mp-input"),
-        current = current,
-        accept = _ > BigDecimal(0)
-      ) { bd =>
+  private def mmInputField(lbl: Signal[String], current: BigDecimal, lang: Language)(
+      onValid: PositiveMm => UIO[Unit]
+  ): Node =
+    NumberField.decimalControlled(
+      current = current,
+      onValid = bd =>
         PositiveMm(bd).toOption match
           case Some(mm) => onValid(mm)
           case None     => ZIO.unit
-      }
+      ,
+      label = Some(span(child.text <-- lbl)),
+      min = Some(BigDecimal("0.1")),
+      unit = Some("mm"),
+      locale = toLocale(lang)
     )
 
   // ── Step 4: Production Speed Tiers ─────────────────────────────────────────

@@ -95,9 +95,6 @@ object AdminTheme:
       |.mp-cust-form-legend { font-size: 12px; font-weight: 800; color: var(--mp-ink-secondary); text-transform: uppercase; letter-spacing: 0.4px; }
       |.mp-cust-form-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 0; }
       |.mp-cust-error-box { flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background-color: var(--mp-rose-soft); border-width: 1px; border-style: solid; border-color: var(--mp-rose-border) var(--mp-rose-border) var(--mp-rose-border) var(--mp-rose-border); color: var(--mp-rose-ink); font-size: 12px; }
-      |.mp-field-required { color: var(--mp-rose); }
-      |.mp-field-error { font-size: 12px; font-weight: 600; color: var(--mp-rose); }
-      |.mp-input-invalid { border-color: var(--mp-rose) var(--mp-rose) var(--mp-rose) var(--mp-rose); }
       |.mp-cust-order-row { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); color: var(--mp-ink-muted); text-align: left; cursor: pointer; transition: all 140ms ease-out; }
       |.mp-cust-order-row:hover { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); background-color: var(--mp-surface); }
       |.mp-cust-order-row:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }

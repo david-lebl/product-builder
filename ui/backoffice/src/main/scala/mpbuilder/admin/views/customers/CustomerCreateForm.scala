@@ -1,6 +1,5 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
@@ -10,7 +9,7 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Controls, EmailField, Icons, PhoneField, TextField}
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -130,65 +129,7 @@ private[views] object CustomerCreateForm:
   ): Node =
     val isCs               = lang == Language.Cs
     def t(k: String): Node = span(child.text <-- state.i18n.t(k))
-
-    /** Input bound to `ref`, with required marker and a reactive inline error (or hint). */
-    def boundField(
-        lbl: Node,
-        ref: VarRef[String],
-        key: String,
-        required: Boolean = false,
-        placeholder: String = "",
-        kind: FieldKind = FieldKind.Text,
-        hint: Option[String] = None
-    ): Node =
-      val control: Node = kind match
-        case FieldKind.Email =>
-          input(
-            typ := "email",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-        case FieldKind.Phone =>
-          input(
-            typ := "tel",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-        case FieldKind.Number =>
-          input(
-            typ := "number",
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-        case FieldKind.Text =>
-          input(
-            cls := "mp-input",
-            value <-- ref.signal,
-            L.placeholder := placeholder,
-            onInput.mapToValue.runWith(v => ref.set(v))
-          )
-      div(
-        cls := "mp-field",
-        label(
-          smallText,
-          fontWeight := "600",
-          color      := inkSecondary,
-          lbl,
-          if required then span(cls := "mp-field-required", " *") else emptyNode
-        ),
-        control,
-        child <-- refs.errors.map({ errs =>
-          errs.get(key) match
-            case Some(msg) => span(cls := "mp-field-error", msg)
-            case None      => hint.map(h => span(smallText, h)).getOrElse(emptyNode)
-        })
-      )
+    val loc                = state.i18n.locale
 
     val submit: UIO[Unit] =
       refs.busy.get.flatMap { busy =>
@@ -268,14 +209,23 @@ private[views] object CustomerCreateForm:
               ),
               div(
                 cls := "mp-field-row",
-                boundField(
-                  t("adm-cust-f-company"),
-                  refs.companyName,
-                  "companyName",
+                TextField.of(
+                  ref = refs.companyName,
+                  label = Some(t("adm-cust-f-company")),
+                  placeholder = Val("Atelier Nova s.r.o."),
                   required = true,
-                  placeholder = "Atelier Nova s.r.o."
+                  error = refs.errors.map(_.get("companyName")),
+                  clearable = true,
+                  locale = loc
                 ),
-                boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991125")
+                TextField.of(
+                  ref = refs.vatId,
+                  label = Some(t("adm-cust-f-vat")),
+                  placeholder = Val("CZ28991125"),
+                  error = refs.errors.map(_.get("vatId")),
+                  clearable = true,
+                  locale = loc
+                )
               )
             )
         })
@@ -286,11 +236,13 @@ private[views] object CustomerCreateForm:
         display.contents,
         child <-- refs.segment.map({ seg =>
           if seg.isB2b then
-            boundField(
-              t("adm-cust-f-role"),
-              refs.role,
-              "contact.roleTitle",
-              placeholder = if isCs then "Např. nákup" else "e.g. Purchasing"
+            TextField.of(
+              ref = refs.role,
+              label = Some(t("adm-cust-f-role")),
+              placeholder = Val(if isCs then "Např. nákup" else "e.g. Purchasing"),
+              error = refs.errors.map(_.get("contact.roleTitle")),
+              clearable = true,
+              locale = loc
             )
           else emptyNode
         })
@@ -332,31 +284,43 @@ private[views] object CustomerCreateForm:
         span(cls := "mp-cust-form-legend", if isCs then "Hlavní kontaktní osoba" else "Primary contact"),
         div(
           cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-first"),
-            refs.firstName,
-            "contact.firstName",
+          TextField.of(
+            ref = refs.firstName,
+            label = Some(t("adm-cust-f-first")),
+            placeholder = Val("Tereza"),
             required = true,
-            placeholder = "Tereza"
+            error = refs.errors.map(_.get("contact.firstName")),
+            clearable = true,
+            locale = loc
           ),
-          boundField(t("adm-cust-f-last"), refs.lastName, "contact.lastName", required = true, placeholder = "Králová")
+          TextField.of(
+            ref = refs.lastName,
+            label = Some(t("adm-cust-f-last")),
+            placeholder = Val("Králová"),
+            required = true,
+            error = refs.errors.map(_.get("contact.lastName")),
+            clearable = true,
+            locale = loc
+          )
         ),
         div(
           cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-email"),
-            refs.email,
-            "contact.email",
+          EmailField.of(
+            ref = refs.email,
+            label = Some(t("adm-cust-f-email")),
+            placeholder = Val("tereza@ateliernova.cz"),
             required = true,
-            kind = FieldKind.Email,
-            placeholder = "tereza@ateliernova.cz"
+            error = refs.errors.map(_.get("contact.email")),
+            clearable = true,
+            locale = loc
           ),
-          boundField(
-            t("adm-cust-f-phone"),
-            refs.phone,
-            "contact.phone",
-            kind = FieldKind.Phone,
-            placeholder = "+420 601 234 567"
+          PhoneField.of(
+            ref = refs.phone,
+            label = Some(t("adm-cust-f-phone")),
+            placeholder = Val("+420 601 234 567"),
+            error = refs.errors.map(_.get("contact.phone")),
+            clearable = true,
+            locale = loc
           ),
           roleField
         )
@@ -368,36 +332,60 @@ private[views] object CustomerCreateForm:
         span(cls := "mp-cust-form-legend", t("adm-cust-billing")),
         div(
           cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-street"),
-            refs.street,
-            "billing.street",
+          TextField.of(
+            ref = refs.street,
+            label = Some(t("adm-cust-f-street")),
+            placeholder = Val("Vinohradská 12"),
             required = true,
-            placeholder = "Vinohradská 12"
+            error = refs.errors.map(_.get("billing.street")),
+            clearable = true,
+            locale = loc
           ),
-          boundField(t("adm-cust-f-city"), refs.city, "billing.city", required = true, placeholder = "Praha")
+          TextField.of(
+            ref = refs.city,
+            label = Some(t("adm-cust-f-city")),
+            placeholder = Val("Praha"),
+            required = true,
+            error = refs.errors.map(_.get("billing.city")),
+            clearable = true,
+            locale = loc
+          )
         ),
         div(
           cls := "mp-field-row",
-          boundField(
-            t("adm-cust-f-postal"),
-            refs.postalCode,
-            "billing.postalCode",
+          TextField.of(
+            ref = refs.postalCode,
+            label = Some(t("adm-cust-f-postal")),
+            placeholder = Val("120 00"),
             required = true,
-            placeholder = "120 00"
+            error = refs.errors.map(_.get("billing.postalCode")),
+            clearable = true,
+            locale = loc
           ),
-          boundField(
-            t("adm-cust-f-country"),
-            refs.countryCode,
-            "billing.countryCode",
+          TextField.of(
+            ref = refs.countryCode,
+            label = Some(t("adm-cust-f-country")),
+            placeholder = Val("CZ"),
             required = true,
-            placeholder = "CZ"
+            error = refs.errors.map(_.get("billing.countryCode")),
+            locale = loc
           )
         )
       ),
 
       // 5. Customer ID (auto-generated unless overridden)
-      div(stackSm, boundField(t("adm-cust-f-id"), refs.customId, "customId", placeholder = "cust-…"), idPreview),
+      div(
+        stackSm,
+        TextField.of(
+          ref = refs.customId,
+          label = Some(t("adm-cust-f-id")),
+          placeholder = Val("cust-…"),
+          error = refs.errors.map(_.get("customId")),
+          clearable = true,
+          locale = loc
+        ),
+        idPreview
+      ),
       div(
         cls := "mp-cust-form-actions",
         button(

@@ -31,7 +31,22 @@ final case class KitLabels(
     back: String,
     close: String,
     detail: String,
-    fullView: String
+    fullView: String,
+    clearField: String,
+    showPassword: String,
+    hidePassword: String,
+    increase: String,
+    decrease: String,
+    required: String,
+    invalidEmail: String,
+    invalidNumber: String,
+    minValue: String => String,
+    maxValue: String => String,
+    rangeValue: (String, String) => String,
+    minLength: Int => String,
+    maxLength: Int => String,
+    fixErrorsTitle: String,
+    helpInfo: String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -63,7 +78,22 @@ object KitLabels:
     back = "Back",
     close = "Close",
     detail = "Detail",
-    fullView = "⤢ Full View"
+    fullView = "⤢ Full View",
+    clearField = "Clear field",
+    showPassword = "Show password",
+    hidePassword = "Hide password",
+    increase = "Increase",
+    decrease = "Decrease",
+    required = "This field is required",
+    invalidEmail = "Enter a valid email address",
+    invalidNumber = "Enter a valid number",
+    minValue = v => s"Must be at least $v",
+    maxValue = v => s"Must be at most $v",
+    rangeValue = (a, b) => s"Must be between $a and $b",
+    minLength = n => s"Must be at least $n characters",
+    maxLength = n => s"Must be at most $n characters",
+    fixErrorsTitle = "Please fix the highlighted fields:",
+    helpInfo = "More information"
   )
 
   val cs: KitLabels = KitLabels(
@@ -89,7 +119,22 @@ object KitLabels:
     back = "Zpět",
     close = "Zavřít",
     detail = "Detail",
-    fullView = "⤢ Celá stránka"
+    fullView = "⤢ Celá stránka",
+    clearField = "Vymazat pole",
+    showPassword = "Zobrazit heslo",
+    hidePassword = "Skrýt heslo",
+    increase = "Zvýšit",
+    decrease = "Snížit",
+    required = "Toto pole je povinné",
+    invalidEmail = "Zadejte platnou e-mailovou adresu",
+    invalidNumber = "Zadejte platné číslo",
+    minValue = v => s"Hodnota musí být alespoň $v",
+    maxValue = v => s"Hodnota smí být nejvýše $v",
+    rangeValue = (a, b) => s"Hodnota musí být mezi $a a $b",
+    minLength = n => s"Alespoň $n znaků",
+    maxLength = n => s"Nejvýše $n znaků",
+    fixErrorsTitle = "Opravte prosím zvýrazněná pole:",
+    helpInfo = "Více informací"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

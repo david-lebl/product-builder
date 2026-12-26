@@ -8,7 +8,7 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Controls, EmailField, Icons, PasswordField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -141,27 +141,17 @@ object AdminLoginView:
         // Credentials Form
         div(
           stackSm,
-          div(
-            cls := "mp-field",
-            label(labelStyle, child.text <-- state.i18n.t("adm-login-email")),
-            input(
-              typ := "email",
-              cls := "mp-input",
-              value <-- emailRef.signal,
-              onInput.mapToValue --> emailRef.writer,
-              onInput.mapToValue.runWith(v => emailRef.set(v))
-            )
+          EmailField.of(
+            ref = emailRef,
+            label = Some(span(child.text <-- state.i18n.t("adm-login-email"))),
+            onEnter = Some(submitLogin),
+            locale = state.i18n.locale
           ),
-          div(
-            cls := "mp-field",
-            label(labelStyle, child.text <-- state.i18n.t("adm-login-password")),
-            input(
-              typ := "password",
-              cls := "mp-input",
-              value <-- passwordRef.signal,
-              onInput.mapToValue --> passwordRef.writer,
-              onInput.mapToValue.runWith(v => passwordRef.set(v))
-            )
+          PasswordField.of(
+            ref = passwordRef,
+            label = Some(span(child.text <-- state.i18n.t("adm-login-password"))),
+            onEnter = Some(submitLogin),
+            locale = state.i18n.locale
           )
         ),
 

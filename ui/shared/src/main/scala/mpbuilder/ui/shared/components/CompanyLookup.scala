@@ -7,11 +7,13 @@ import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.customers.*
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.validation.{FieldMessage, FieldTone}
 import mpbuilder.shared.Language
+import org.scalajs.dom
 
 /** IČO / DIČ field with company registry (ARES) autofill, shared by the storefront checkout and the backoffice
   * customer forms.
@@ -126,40 +128,89 @@ object CompanyLookup:
       required: Boolean = false,
       error: Signal[Option[String]] = Val(None)
   ): Node =
-    div(
-      cls := "mp-field mp-lookup-field",
-      L.label(
-        labelStyle,
-        span(
-          flexDirection.row,
-          gap := "2px",
-          label,
-          if required then span(cls := "mp-field-required", " *") else emptyNode
-        )
-      ),
+    val inputId = FieldChrome.freshId("mp-lookup")
+    val descId  = s"$inputId-desc"
+
+    var nativeEl: Option[dom.HTMLInputElement] = None
+
+    val msgSig: Signal[Option[FieldMessage]] =
+      error
+        .combineWithFn(ctl.status, i18n.t("company-lookup-invalid")) { (errOpt, st, invalidMsg) =>
+          errOpt
+            .map(FieldMessage(FieldTone.Error, _))
+            .orElse {
+              st match
+                case Status.Failed(_: CompanyLookupError.InvalidIdentifier) =>
+                  Some(FieldMessage(FieldTone.Error, invalidMsg))
+                case _ => None
+            }
+        }
+        .distinct
+
+    val inp = input(
+      cls    := "mp-input-native",
+      idAttr := inputId,
+      typ    := "text",
+      L.value <-- ctl.query.signal,
+      L.placeholder := placeholder,
+      aria.invalid <-- msgSig.map(_.exists(_.tone == FieldTone.Error).toString),
+      if required then attr("aria-required") := "true" else emptyMod,
+      attr("aria-describedby") := descId,
+      onMountCallback(ctx => nativeEl = Some(ctx.thisNode.ref)),
+      onInput.mapToValue.runWith(v => ctl.input(v)),
+      onKeyDown.runWith { ev =>
+        if ev.key == "Enter" then
+          ev.preventDefault()
+          ctl.search
+        else ZIO.unit
+      }
+    )
+
+    val clearButton: Node =
       div(
-        cls := "mp-lookup-row",
-        L.input(
-          cls := "mp-input",
-          value <-- ctl.query.signal,
-          L.placeholder := placeholder,
-          onInput.mapToValue.runWith(v => ctl.input(v))
-        ),
-        child <-- ctl.status.map({ st =>
+        display.contents,
+        child <-- ctl.query.signal.combineWithFn(i18n.locale) { (q, loc) =>
+          if q.nonEmpty then
+            button(
+              typ        := "button",
+              cls        := "mp-input-action mp-field-clear",
+              aria.label := KitLabels.of(loc).clearField,
+              onClick.run(ctl.input("") *> ZIO.succeed(nativeEl.foreach(_.focus()))),
+              Icons(Icon.Close, 13)
+            )
+          else emptyNode
+        }
+      )
+
+    val lookupBtn: Node =
+      div(
+        display.contents,
+        child <-- ctl.status.map { st =>
           button(
+            typ      := "button",
             cls      := "mp-btn mp-btn-ghost mp-btn-sm mp-lookup-btn",
             disabled := (st == Status.Searching),
             onClick.run(ctl.search),
             Icons(Icon.Search, 14),
             span(child.text <-- i18n.t("company-lookup-button"))
           )
-        })
-      ),
-      child <-- error
-        .combineLatest(ctl.status)
-        .map({
-          case (Some(msg), _) => span(cls := "mp-field-error", msg)
-          case (None, st)     => statusLine(i18n, st)
-        })
+        }
+      )
+
+    FieldChrome.render(
+      inputId = inputId,
+      label = Some(label),
+      required = required,
+      helperText = Some(div(display.contents, child <-- ctl.status.map(st => statusLine(i18n, st)))),
+      message = msgSig,
+      locale = i18n.locale,
+      extraClass = "mp-lookup-field"
+    )(
+      div(
+        cls := "mp-lookup-row",
+        inp,
+        clearButton,
+        lookupBtn
+      )
     )
 end CompanyLookup
