@@ -104,7 +104,7 @@ object Controls:
       case single :: Nil => single.take(2).toUpperCase
       case first :: rest => s"${first.head}${rest.last.head}".toUpperCase
 
-  def avatar(name: String, size: String = "md"): UI =
+  def avatar(name: String, size: String = "md"): HtmlElement =
     val sizeCls = size match
       case "sm" => " mp-avatar-sm"
       case "lg" => " mp-avatar-lg"

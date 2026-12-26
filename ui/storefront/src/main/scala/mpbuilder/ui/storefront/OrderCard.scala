@@ -12,7 +12,7 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, IconButton, Icons}
 import mpbuilder.ui.shared.components.LineSpecFormat
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.QrCodeVisual
@@ -61,10 +61,9 @@ object OrderCard:
           gap        := "10px",
           flexWrap   := "wrap",
           if !order.isPaid && !order.status.isTerminal then
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(state.openPaymentInstructions(order, access)),
-              state.i18n.t("account-view-payment")
+            Button(state.i18n.t("account-view-payment"))(
+              _.small,
+              onClick.run(state.openPaymentInstructions(order, access))
             )
           else UI.empty,
           span(
@@ -229,10 +228,9 @@ object OrderCard:
                           div(
                             cls      := "mp-row-xs",
                             flexWrap := "wrap",
-                            button(
-                              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                              onClick.run(state.artworkPreview.open(art, contextTitle = ctxTitle)),
-                              state.i18n.t("cfg-artwork-preview")
+                            Button(state.i18n.t("cfg-artwork-preview"))(
+                              _.small,
+                              onClick.run(state.artworkPreview.open(art, contextTitle = ctxTitle))
                             ),
                             mpbuilder.ui.shared.components.ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                             mpbuilder.ui.shared.components.ArtworkComponents.copyLinkButton(
@@ -242,15 +240,15 @@ object OrderCard:
                               onCopied = state.notifyLinkCopied
                             ), // Demo shortcut: re-upload a corrected press-ready sample file as the next revision.
                             if needsReupload then
-                              button(
-                                cls := "mp-btn mp-btn-primary mp-btn-sm",
+                              Button(state.i18n.t("account-artwork-reupload"))(
+                                _.primary,
+                                _.small,
                                 onClick.run(
                                   replaceZone.pick(
                                     mpbuilder.ui.shared.components.ArtworkComponents
                                       .demoPrintReadyFile(comp.key, expectedTrim)
                                   )
-                                ),
-                                state.i18n.t("account-artwork-reupload")
+                                )
                               )
                             else UI.empty
                           )
@@ -352,11 +350,9 @@ object OrderCard:
               s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
             )
           ),
-          button(
-            cls        := "mp-icon-btn mp-icon-btn-sm",
-            aria.label := "Close",
-            onClick.run(state.closePaymentInstructions),
-            Icons(Icons.Icon.Close, 16)
+          IconButton(Icons.Icon.Close, state.i18n.t("action-close"))(
+            _.small,
+            onClick.run(state.closePaymentInstructions)
           )
         ),
         (instr match
@@ -407,11 +403,7 @@ object OrderCard:
         div(
           flexDirection.row,
           justifyContent := "flex-end",
-          button(
-            cls := "mp-btn mp-btn-primary mp-btn-sm",
-            onClick.run(state.closePaymentInstructions),
-            state.i18n.t("account-close")
-          )
+          Button(state.i18n.t("action-close"))(_.primary, _.small, onClick.run(state.closePaymentInstructions))
         )
       )
     )
@@ -419,7 +411,7 @@ object OrderCard:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-  def profileField(title: String, value: String): UI =
+  def profileField(title: UI, value: String): UI =
     div(
       cls := "mp-field",
       span(cls      := "mp-small", fontWeight := ("700"), title),

@@ -86,7 +86,7 @@ class StorefrontBackofficeE2ESpec extends CESpec:
           sessOpt     <- sfState.checkoutSession.get
           sess        <- IO.fromOption(sessOpt)(new AssertionError("Expected checkout session"))
           _           <- sess.selectedPay.set(PaymentMethod.InvoiceOnAccount)
-          _           <- (sess.submitOrder(sfState))
+          _           <- (sess.submitOrder)
           conf        <- sess.confirmationRef.get.flatMap(opt =>
             IO.fromOption(opt)(new AssertionError("Expected confirmation"))
           )

@@ -7,11 +7,13 @@ import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.task.Run
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorController, QuoteStatus}
@@ -56,7 +58,7 @@ object ProductDetailView:
           div(
             cls := "mp-card",
             alertBanner(BadgeTone.Rose, span(state.i18n.t("detail-not-found-title")), List(categoryId.value)),
-            button(cls := "mp-btn mp-btn-secondary", onClick.run(state.openCatalog), state.i18n.t("detail-back"))
+            Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog))
           )
         case Some(cat) if !cat.enabled =>
           div(
@@ -66,7 +68,7 @@ object ProductDetailView:
               span(state.i18n.t("detail-unavailable-title")),
               List(cat.name(lang))
             ),
-            button(cls := "mp-btn mp-btn-secondary", onClick.run(state.openCatalog), state.i18n.t("detail-back"))
+            Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog))
           )
         case Some(cat) =>
           val listingOpt       = catalog.showcases.get(categoryId)
@@ -379,24 +381,24 @@ object ProductDetailView:
     def dist(q: Int): Double = math.abs(math.log(q.toDouble) - math.log(default.toDouble))
     (default :: ladder).distinct.sortBy(dist).take(6).sorted
 
-  private val MaxPresetQuantity = 1000000
+  private val quantityRule: Rule[String, Int] = Rule.int(min = Some(1), max = Some(1000000))
 
   private def renderQuantityPicker(c: Ctx, preset: CategoryPreset): UI =
     val current                  = c.qtyOf(preset)
     def setQty(q: Int): IO[Unit] =
       if q == current then IO.unit else c.state.setPresetQuantity(c.cat.id, preset.id, Quantity.unsafe(q))
-    // Commit on change (blur / Enter) only: re-pricing re-renders the box, which would fight the caret while typing.
-    def applyRaw(raw: String): IO[Unit] =
-      raw.trim.toIntOption match
-        case Some(n) if n >= 1 && n <= MaxPresetQuantity => setQty(n)
-        case _                                           => IO.unit
+    // Taken over with Enter or by leaving the field, because re-pricing re-renders the box. Until then the page does
+    // not depend on the typed text. What is not a quantity goes back to the current one.
+    val typed   = Ref.make(current.toString)
+    val confirm = typed.get.flatMap(quantityRule(_).fold(_ => typed.set(current.toString), setQty))
+    val field   = FieldPort.of[String]("detail-quantity", typed.signal, onBlur = () => Run.handle(confirm))(typed.set)
     val choices = quantityChoices(preset.defaultSpecs.quantity.value)
 
     div(
       cls := "mp-pd-qty",
       div(
         cls := "mp-row-between",
-        label(cls := "mp-label", c.t("detail-quantity-label")),
+        span(cls := "mp-label", c.t("detail-quantity-label")),
         if current != preset.defaultSpecs.quantity.value then
           button(
             cls := "mp-pd-link",
@@ -417,12 +419,11 @@ object ProductDetailView:
             )
           }*
         ),
-        input(
-          cls        := "mp-input mp-pd-qty-input",
-          aria.label := (if c.isCs then "Vlastní počet kusů" else "Custom quantity"),
-          bindValue(current.toString),
-          inputFilter(InputFilter.Digits),
-          onChange.mapToValue.runWith(applyRaw)
+        div(
+          cls := "mp-pd-qty-input",
+          NumberField(field, c.t("detail-quantity-custom"))(_.whole, _.small, _.hideLabel, onEnter.run(confirm))(using
+            c.state.i18n
+          )
         )
       )
     )
@@ -496,25 +497,20 @@ object ProductDetailView:
         flexDirection.row,
         gap      := "8px",
         flexWrap := "wrap",
-        button(
-          cls       := "mp-btn mp-btn-secondary",
-          flexGrow  := "1",
-          flexBasis := "150px",
-          onClick.run(c.state.addPresetToCart(c.cat.id, preset.id)),
-          Icons(Icon.Cart, 16),
-          span(c.t("detail-add-cart"))
+        Button(c.t("detail-add-cart"))(
+          _.icon := Icon.Cart,
+          flexGrow := 1,
+          onClick.run(c.state.addPresetToCart(c.cat.id, preset.id))
         ),
         quote.render {
           case QuoteStatus.Ready(_) =>
-            button(
-              cls       := "mp-btn mp-btn-ghost",
-              flexGrow  := "1",
-              flexBasis := "130px",
-              onClick.run(c.state.startPresetQuickOrder(c.cat.id, preset.id)),
-              Icons(Icon.Zap, 15),
-              span(c.t("detail-quick-order"))
-            ): UI
-          case _ => UI.empty: UI
+            Button(c.t("detail-quick-order"))(
+              _.ghost,
+              _.icon := Icon.Zap,
+              flexGrow := 1,
+              onClick.run(c.state.startPresetQuickOrder(c.cat.id, preset.id))
+            )
+          case _ => UI.empty
         }
       )
     )
@@ -633,11 +629,11 @@ object ProductDetailView:
                 case QuoteStatus.Failed(_) => span(cls := "mp-muted", "—")
                 case QuoteStatus.Loading => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 88, height = 20)
               },
-              button(
-                cls := (if isActive then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
-                disabled.bind(isActive),
-                onClick.run(selectedRef.set(Some(preset.id))),
-                c.t(if isActive then "detail-selected" else "detail-select")
+              Button(c.t(if isActive then "detail-selected" else "detail-select"))(
+                _.small,
+                _.tone     := (if isActive then ButtonTone.Secondary else ButtonTone.Ghost),
+                _.disabled := isActive,
+                onClick.run(selectedRef.set(Some(preset.id)))
               )
             )
           )
@@ -731,22 +727,24 @@ object ProductDetailView:
     val cta: UI =
       (c.onDesignInStudio, active) match
         case (Some(open), Some(preset)) =>
-          button(
-            cls := "mp-btn mp-studio-cta",
-            onClick.run(open(c.cat, preset.id)),
-            Icons(Icon.Palette, 17),
-            span(c.t("detail-design-studio-cta")),
-            Icons(Icon.ArrowRight, 16)
+          Button(c.t("detail-design-studio-cta"))(
+            _.primary,
+            _.onColor,
+            _.large,
+            _.icon    := Icon.Palette,
+            _.iconEnd := Icon.ArrowRight,
+            onClick.run(open(c.cat, preset.id))
           )
         case _ =>
           c.designStudioHref match
             case Some(href) =>
-              a(
-                cls := "mp-btn mp-studio-cta",
-                L.href.bind(href),
-                Icons(Icon.Palette, 17),
-                span(c.t("studio-open")),
-                Icons(Icon.ArrowRight, 16)
+              Button(c.t("studio-open"))(
+                _.primary,
+                _.onColor,
+                _.large,
+                _.icon    := Icon.Palette,
+                _.iconEnd := Icon.ArrowRight,
+                _.href    := href
               )
             case None => UI.empty
     if c.onDesignInStudio.isEmpty && c.designStudioHref.isEmpty then UI.empty

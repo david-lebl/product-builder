@@ -20,6 +20,7 @@ import mpbuilder.ui.kit.components.{LoadingIndicators, SplitRatio}
 import mpbuilder.ui.ports.NetworkActivity
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
@@ -93,7 +94,7 @@ class StorefrontUiSpec extends CESpec:
       assert(storefrontCss.contains(".mp-split-layout"))
       assert(storefrontCss.contains(".mp-header"))
       // Compact desktop: the header nav collapses to icon-only buttons
-      assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-nav-label"))
+      assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-hide-lg"))
     }
 
     "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
@@ -170,7 +171,7 @@ class StorefrontUiSpec extends CESpec:
           coHtml   <- renderHtml(CheckoutView.render(state, sess), appI18n)
           _        <- sess.toggleDock
           coOpen   <- renderHtml(CheckoutView.render(state, sess), appI18n)
-          _        <- (sess.submitOrder(state))
+          _        <- (sess.submitOrder)
           coErr    <- renderHtml(CheckoutView.render(state, sess), appI18n)
           _        <- appI18n.setLanguage(Language.Cs)
           coCs     <- renderHtml(CheckoutView.render(state, sess), appI18n)
@@ -592,7 +593,7 @@ class StorefrontUiSpec extends CESpec:
           sessOpt  <- state.checkoutSession.get
           sess     <- IO.fromOption(sessOpt)(new AssertionError("Expected initialized CheckoutSession"))
           _        <- sess.selectedPay.set(PaymentMethod.BankTransferQR)
-          _        <- (sess.submitOrder(state))
+          _        <- (sess.submitOrder)
           confOpt  <- sess.confirmationRef.get
           ui       <- (StorefrontApp.render(state))
           confHtml <- renderHtml(ui, appI18n)
@@ -636,8 +637,8 @@ class StorefrontUiSpec extends CESpec:
           _           <- (state.startCartCheckout)
           sessOpt     <- state.checkoutSession.get
           sess        <- IO.fromOption(sessOpt)(new AssertionError("Expected initialized CheckoutSession"))
-          nameBefore  <- sess.fullNameRef.get
-          emailBefore <- sess.emailRef.get
+          nameBefore  <- sess.fullName.get
+          emailBefore <- sess.email.get
           ui          <- (StorefrontApp.render(state))
           guestHtml   <- renderHtml(ui, appI18n)
           _           <- appI18n.setLanguage(Language.Cs)
@@ -651,11 +652,11 @@ class StorefrontUiSpec extends CESpec:
           _          <- (state.completeAuth(auth))
           _          <- state.settled
           sameSess   <- state.checkoutSession.get
-          name       <- sess.fullNameRef.get
-          email      <- sess.emailRef.get
-          ico        <- sess.icoRef.get
-          street     <- sess.billStreetRef.get
-          city       <- sess.billCityRef.get
+          name       <- sess.fullName.get
+          email      <- sess.email.get
+          ico        <- sess.ico.get
+          street     <- sess.billing.street.get
+          city       <- sess.billing.city.get
           authedHtml <- renderHtml(ui, appI18n)
         yield
           assert(nameBefore.isEmpty && emailBefore.isEmpty)
@@ -699,18 +700,18 @@ class StorefrontUiSpec extends CESpec:
           partial   <- sess.companyLookup.status.get
           _         <- sess.companyLookup.input("28991125")
           found     <- sess.companyLookup.status.get
-          company   <- sess.companyRef.get
-          dic       <- sess.dicRef.get
-          street    <- sess.billStreetRef.get
-          city      <- sess.billCityRef.get
+          company   <- sess.companyName.get
+          dic       <- sess.dic.get
+          street    <- sess.billing.street.get
+          city      <- sess.billing.city.get
           foundHtml <- renderHtml(ui, appI18n)
           // A wrong check digit is reported immediately, and submit is blocked client-side
           _    <- sess.companyLookup.input("28991126")
           bad  <- sess.companyLookup.status.get
-          _    <- sess.fullNameRef.set("Tereza Králová")
-          _    <- sess.emailRef.set("tereza@ateliernova.cz")
-          _    <- (sess.submitOrder(state))
-          err  <- sess.errorRef.get
+          _    <- sess.fullName.load("Tereza Králová")
+          _    <- sess.email.load("tereza@ateliernova.cz")
+          _    <- (sess.submitOrder)
+          err  <- sess.ico.issue.current
           conf <- sess.confirmationRef.get
         yield
           assert(!personHtml.contains("Load from ARES"))
@@ -724,7 +725,7 @@ class StorefrontUiSpec extends CESpec:
           assert(street == "Korunní 2569/108" && city == "Praha 10")
           assert(foundHtml.contains("filled in from ARES"))
           assert(bad.isInstanceOf[CompanyLookup.Status.Failed])
-          assert(err.exists(_.contains("Invalid IČO")))
+          assert(err.contains(FieldIssue.App("company-id-invalid-ico")))
           assert(conf.isEmpty)
       }
     }
@@ -746,18 +747,18 @@ class StorefrontUiSpec extends CESpec:
           before  <- sess.previewRef.get
           ui      <- (StorefrontApp.render(state))
           html    <- renderHtml(ui, appI18n)
-          _       <- sess.promoOverride.set("SAVE10")
-          _       <- (sess.applyPromo(state))
+          _       <- sess.promo.load("SAVE10")
+          _       <- (sess.applyPromo)
           after   <- sess.previewRef.get
           cart    <- state.cart.get
           // Re-entering checkout prefills the code already applied to the cart
           _        <- (state.startCartCheckout)
           sess2Opt <- state.checkoutSession.get
           sess2    <- IO.fromOption(sess2Opt)(new AssertionError("Expected CheckoutSession"))
-          prefill  <- sess2.promoOverride.get
+          prefill  <- sess2.promo.get
           // Clearing the field removes the promo from the cart
-          _       <- sess2.promoOverride.set("")
-          _       <- (sess2.applyPromo(state))
+          _       <- sess2.promo.load("")
+          _       <- (sess2.applyPromo)
           cleared <- state.cart.get
           after2  <- sess2.previewRef.get
         yield
@@ -798,7 +799,7 @@ class StorefrontUiSpec extends CESpec:
           _          <- sess.selectedDeliv.set(Some(courier))
           saved      <- sess.savedShipRef.get
           sameInit   <- sess.sameShipRef.get
-          streetInit <- sess.shipStreetRef.get
+          streetInit <- sess.shipping.street.get
           ui         <- (StorefrontApp.render(state))
           enHtml     <- renderHtml(ui, appI18n)
           _          <- appI18n.setLanguage(Language.Cs)
@@ -807,13 +808,13 @@ class StorefrontUiSpec extends CESpec:
           // One click on the other saved address fills the shipping fields
           _        <- sess.selectSavedShipping(saved.find(!_.isDefault).get.address)
           same2    <- sess.sameShipRef.get
-          street2  <- sess.shipStreetRef.get
-          city2    <- sess.shipCityRef.get
-          postal2  <- sess.shipPostalRef.get
-          country2 <- sess.shipCountryRef.get
+          street2  <- sess.shipping.street.get
+          city2    <- sess.shipping.city.get
+          postal2  <- sess.shipping.postalCode.get
+          country2 <- sess.shipping.country.get
           // "Different address" clears the fields for a one-off address
           _       <- sess.selectNewShipping
-          street3 <- sess.shipStreetRef.get
+          street3 <- sess.shipping.street.get
           same3   <- sess.sameShipRef.get
         yield
           assert(saved.map(_.address.street.value) == List("Průmyslová 45, Sklad B", "Vinohradská 10"))
@@ -1621,7 +1622,7 @@ class StorefrontUiSpec extends CESpec:
           bare = cart3.get.lines.last
           _        <- (state.startCartCheckout)
           checkout <- state.checkoutSession.get
-          _        <- checkout.get.fullNameRef.set("Anna Nová")
+          _        <- checkout.get.fullName.load("Anna Nová")
           chkHtml  <- renderHtml(appUi, i18n)
           _        <- (state.editCartLine(bare.lineId, CartLineReturn.Checkout))
           _        <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
@@ -1629,7 +1630,7 @@ class StorefrontUiSpec extends CESpec:
           _        <- (state.addDraftToCart(draft4))
           backTo   <- state.route.get
           sameSess <- state.checkoutSession.get
-          keptName <- sameSess.get.fullNameRef.get
+          keptName <- sameSess.get.fullName.get
           cart4    <- state.cart.get
         yield {
           assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))

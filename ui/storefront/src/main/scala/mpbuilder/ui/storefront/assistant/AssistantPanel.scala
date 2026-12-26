@@ -4,9 +4,10 @@ import com.raquo.laminar.api.L.{Span as _, *, given}
 import cats.effect.IO
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, FormLayout, IconButton, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -71,12 +72,7 @@ object AssistantPanel:
             span(cls := "mp-assistant-badge", state.i18n.t("assistant-badge"))
           )
         ),
-        button(
-          cls := "mp-icon-btn mp-icon-btn-sm mp-assistant-close",
-          aria.label <-- state.i18n.t("assistant-close"),
-          onClick.run(chat.close),
-          Icons(Icon.Close, 17)
-        )
+        IconButton(Icon.Close, state.i18n.t("assistant-close"))(_.small, onClick.run(chat.close))
       ),
       div(cls := "mp-assistant-disclosure", state.i18n.t("assistant-disclosure")),
       if !chat.requiresSignIn then conversation(state, chat)
@@ -92,11 +88,10 @@ object AssistantPanel:
       span(cls  := "mp-assistant-gate-icon", Icons(Icon.Lock, 22)),
       h3(margin := "0px", fontSize    := "17px", color := ink, state.i18n.t("assistant-gate-title")),
       p(cls     := "mp-muted", margin := "0px", state.i18n.t("assistant-gate-text")),
-      button(
-        cls := "mp-btn mp-btn-primary mp-assistant-sign-in",
-        onClick.run(state.authModalOpen.set(true)),
-        Icons(Icon.LogIn, 16),
-        span(state.i18n.t("assistant-gate-sign-in"))
+      Button(state.i18n.t("assistant-gate-sign-in"))(
+        _.primary,
+        _.icon := Icon.LogIn,
+        onClick.run(state.authModalOpen.set(true))
       )
     )
 
@@ -111,22 +106,21 @@ object AssistantPanel:
       ),
       div(
         cls := "mp-assistant-footer",
-        form(
-          cls := "mp-assistant-compose",
-          onSubmit.preventDefault.run(chat.input.get.flatMap(chat.send)),
-          input(
-            cls := "mp-input mp-assistant-input",
-            placeholder <-- state.i18n.t("assistant-input-placeholder"),
-            aria.label <-- state.i18n.t("assistant-input-placeholder"),
-            bindValue(chat.input),
-            onMountCallback(ctx => ctx.thisNode.ref.focus())
-          ),
-          button(
-            cls := "mp-btn mp-btn-primary mp-assistant-send",
-            typ := "submit",
-            aria.label <-- state.i18n.t("assistant-input-placeholder"),
-            disabled <-- chat.status.map(_ == AssistantStatus.Thinking),
-            Icons(Icon.ArrowRight, 18)
+        FormLayout.form(chat.input.get.flatMap(chat.send))(
+          div(
+            cls := "mp-assistant-compose",
+            TextField(FieldPort.over("assistant-input", chat.input), state.i18n.t("assistant-input-placeholder"))(
+              _.hideLabel,
+              _.compact,
+              _.placeholder <-- state.i18n.t("assistant-input-placeholder"),
+              autoComplete := "off",
+              onMountFocus
+            )(using state.i18n),
+            IconButton(Icon.ArrowRight, state.i18n.t("assistant-send"))(
+              _.primary,
+              _.submit,
+              _.disabled <-- chat.status.map(_ == AssistantStatus.Thinking)
+            )
           )
         )
       )
@@ -168,11 +162,7 @@ object AssistantPanel:
           div(
             cls := "mp-assistant-failed",
             span(state.i18n.t("assistant-failed")),
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(chat.retry),
-              state.i18n.t("assistant-retry")
-            )
+            Button(state.i18n.t("assistant-retry"))(_.small, onClick.run(chat.retry))
           )
         case AssistantStatus.Idle => UI.empty
     )
@@ -249,11 +239,11 @@ object AssistantPanel:
         span(cls := "mp-assistant-proposal-speed", speedLabel(proposal.speed, lang))
       ),
       span(cls := "mp-small", state.i18n.t("assistant-card-source")),
-      button(
-        cls := "mp-btn mp-btn-primary mp-assistant-apply",
-        onClick.run(state.applyAssistantProposal(proposal)),
-        Icons(Icon.Wand, 16),
-        span(state.i18n.t("assistant-card-apply"))
+      Button(state.i18n.t("assistant-card-apply"))(
+        _.primary,
+        _.fullWidth,
+        _.icon := Icon.Wand,
+        onClick.run(state.applyAssistantProposal(proposal))
       )
     )
 
