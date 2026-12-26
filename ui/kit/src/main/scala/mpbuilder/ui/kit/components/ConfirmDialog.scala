@@ -2,136 +2,93 @@ package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dom.KitDom
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.*
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
 
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
-
-/** Reusable confirmation modal dialog supporting optional or required reason text. */
+/** Asks before an action with consequences, optionally for the reason of it.
+  *
+  * {{{
+  * dialog.render                                                  // once in the page
+  * Button(t("delete"))(_.danger, onClick.run(dialog.open(ConfirmDialog.Config(…))))
+  * }}}
+  */
 object ConfirmDialog:
 
-  enum DialogTone:
-    case Primary, Amber, Danger
-
+  /** `reasonErrorText` shows when a required reason is missing; without it, the kit's own text. */
   final case class Config(
-      title: String,
-      message: String,
-      confirmLabel: String,
-      cancelLabel: String,
-      tone: DialogTone = DialogTone.Primary,
-      reasonLabel: Option[String] = None,
-      reasonPlaceholder: Option[String] = None,
+      title: Live[String],
+      message: Live[String],
+      confirmLabel: Live[String],
+      cancelLabel: Live[String],
+      tone: ButtonTone = ButtonTone.Primary,
+      reasonLabel: Option[Live[String]] = None,
+      reasonPlaceholder: Option[Live[String]] = None,
       reasonRequired: Boolean = false,
-      reasonErrorText: String = "Please provide a reason",
+      reasonErrorText: String = "",
       onConfirm: Option[String] => UIO[Unit]
   )
 
   /** Stateful dialog handle that can be opened from any action bar button. */
   final class Handle(
       val config: VarRef[Option[Config]],
-      val reason: VarRef[String],
-      val error: VarRef[Option[String]]
+      val reason: FormField[String, Option[String]]
   ):
-    def open(cfg: Config): UIO[Unit] =
-      for
-        _ <- reason.set("")
-        _ <- error.set(None)
-        _ <- config.set(Some(cfg))
-      yield ()
+    def open(cfg: Config): UIO[Unit] = reason.load("") *> config.set(Some(cfg))
 
-    def close: UIO[Unit] =
-      for
-        _ <- config.set(None)
-        _ <- reason.set("")
-        _ <- error.set(None)
-      yield ()
+    def close: UIO[Unit] = config.set(None) *> reason.load("")
 
-    def render: Node =
-      div(
-        display.contents,
-        child <-- config.map({
-          case None      => emptyNode: Node
-          case Some(cfg) =>
-            val confirmClass = cfg.tone match
-              case DialogTone.Danger  => "mp-btn mp-btn-danger"
-              case DialogTone.Amber   => "mp-btn mp-btn-secondary"
-              case DialogTone.Primary => "mp-btn mp-btn-primary"
+    private def confirm(cfg: Config): UIO[Unit] =
+      reason.reveal *> reason.valid.either.flatMap {
+        case Left(invalid) => KitDom.focus(invalid.fieldId)
+        case Right(text)   => close *> cfg.onConfirm(text)
+      }
 
-            val confirmStyle = cfg.tone match
-              case DialogTone.Amber =>
-                Seq(backgroundColor := amberSoft, color := amberInk, border := s"1px solid ${amberBorder}")
-              case _ => Seq()
+    def render(using AppI18n[?]): UI =
+      config.render(_.fold(UI.empty)(dialog))
 
-            div(
-              cls := "mp-modal-backdrop",
-              div(
-                cls := "mp-modal",
-                div(
-                  rowBetween,
-                  h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
-                  button(
-                    cls        := "mp-icon-btn mp-icon-btn-sm",
-                    aria.label := "Close",
-                    onClick.run(close),
-                    Icons(Icons.Icon.Close, 16)
-                  )
-                ),
-                p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
-                cfg.reasonLabel match
-                  case Some(lbl) =>
-                    div(
-                      stackXs,
-                      label(labelStyle, lbl),
-                      textArea(
-                        cls       := "mp-input",
-                        minHeight := "84px",
-                        value <-- reason.signal,
-                        placeholder := cfg.reasonPlaceholder.getOrElse(""),
-                        onInput.mapToValue.runWith(v =>
-                          reason
-                            .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
-                        )
-                      ),
-                      child <-- error.map({
-                        case Some(e) =>
-                          span(fontSize := "12px", fontWeight := "600", color := roseInk, e)
-                        case None => emptyNode: Node
-                      })
-                    )
-                  case None => emptyNode,
-                div(
-                  flexDirection.row,
-                  justifyContent := "flex-end",
-                  gap            := "10px",
-                  padding        := "8px 0 0 0",
-                  button(cls := "mp-btn mp-btn-secondary", onClick.run(close), cfg.cancelLabel),
-                  button(
-                    cls := confirmClass,
-                    confirmStyle,
-                    onClick.run({
-                      for
-                        raw <- reason.get
-                        trimmed = raw.trim
-                        _ <-
-                          if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
-                            error.set(Some(cfg.reasonErrorText))
-                          else
-                            val arg = Option.when(trimmed.nonEmpty)(trimmed)
-                            for
-                              _ <- close
-                              _ <- cfg.onConfirm(arg)
-                            yield ()
-                      yield ()
-                    }),
-                    cfg.confirmLabel
-                  )
-                )
-              )
+    private def dialog(cfg: Config)(using AppI18n[?]): HtmlElement =
+      val id         = "confirm-dialog"
+      val asksReason = cfg.reasonLabel.isDefined
+      // Enter must not destroy anything by accident.
+      val startsOnCancel = cfg.tone == ButtonTone.Danger
+      Dialog(id, cfg.title, Val(true), close)(
+        _.body(
+          p(idAttr := s"$id-text", cls := "mp-dialog-text", child.text <-- cfg.message.signal),
+          cfg.reasonLabel.fold(UI.empty) { label =>
+            TextArea(reason, label)(
+              _.placeholder <-- cfg.reasonPlaceholder.fold(Val(""))(_.signal),
+              if cfg.reasonRequired then _.required else identity
             )
-        })
+          }
+        ),
+        _.footer(
+          Button(cfg.cancelLabel)(autoFocus := (startsOnCancel && !asksReason), onClick.run(close)),
+          Button(cfg.confirmLabel)(_.tone := cfg.tone, _.submit, autoFocus := (!startsOnCancel && !asksReason))
+        ),
+        _.onSubmit(confirm(cfg)),
+        _.alert,
+        aria.describedBy := s"$id-text"
       )
+    end dialog
+  end Handle
 
   object Handle:
-    def apply(): Handle = new Handle(VarRef(None), VarRef(""), VarRef(None))
+    def apply(): Handle = UiRuntime.runNow(make)
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: UIO[Handle] = ZIO.succeed {
+      val config                                 = VarRef(Option.empty[Config])
+      val optional: Rule[String, Option[String]] = Rule.optional(Rule.text)
+      // Asked for only when the dialog shows the field.
+      val rule = config.signal.map {
+        case Some(cfg) if cfg.reasonLabel.isDefined && cfg.reasonRequired =>
+          val issue =
+            if cfg.reasonErrorText.isEmpty then FieldIssue.Required else FieldIssue.Message(cfg.reasonErrorText)
+          Rule.required.or(issue).to(text => Right(Some(text)))
+        case _ => optional
+      }
+      new Handle(config, FormField.dynamic("confirm-reason", "", rule))
+    }
+end ConfirmDialog

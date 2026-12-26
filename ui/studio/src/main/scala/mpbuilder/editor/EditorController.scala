@@ -2,6 +2,7 @@ package mpbuilder.editor
 
 import com.raquo.laminar.api.L.Signal
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
@@ -1192,10 +1193,10 @@ final class EditorController private (
 
   /** Shows a transient message (an i18n key, translated by the view). */
   def toastMessage(key: String): UIO[Unit] =
-    toast.show(key)
+    toast.show(i18n.t(key))
 
   def dismissToast: UIO[Unit] =
-    toast.dismiss
+    toast.dismissAll
 
 end EditorController
 

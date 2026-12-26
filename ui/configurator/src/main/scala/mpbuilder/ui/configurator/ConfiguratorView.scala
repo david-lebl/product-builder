@@ -2,6 +2,9 @@ package mpbuilder.ui.configurator
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -360,19 +363,6 @@ object ConfiguratorView:
       )
     )
 
-  private def materialItem(mat: Material, lang: Language): ComboBox.Item[MaterialId] =
-    val facets =
-      surfaceCoatingLabel(mat.surfaceCoating, lang) ::
-        mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))
-    ComboBox.Item(
-      key = mat.id,
-      label = mat.name(lang),
-      group = Some(materialFamilyLabel(mat.family, lang)),
-      leading = Some(span(cls := s"mp-combo-swatch mp-swatch-${mat.surfaceCoating.toString.toLowerCase}")),
-      meta = Some(span(facets.mkString(" · "))),
-      trailing = Some(span(cls := "mp-combo-weight", formatMaterialWeight(mat.weight)))
-    )
-
   private def renderMaterialPicker(
       ctrl: ConfiguratorController,
       allowedMaterials: List[Material],
@@ -383,28 +373,36 @@ object ConfiguratorView:
     val variants    = selectedMat.map(MaterialSearch.weightVariants(_, allowedMaterials)).getOrElse(Nil)
     val i18n        = ctrl.i18n
 
+    val materialId = ctrl.draft.signal.map(_.components.find(_.key == comp.key).map(_.materialId)).distinct
+    val port       = FieldPort.of(s"material-${comp.key.value}", materialId)(
+      _.fold(ZIO.unit)(id => ctrl.updateMaterial(comp.key, id))
+    )
+    given AppI18n[?]                  = i18n
+    val byId                          = allowedMaterials.map(m => m.id -> m).toMap
+    def facets(mat: Material): String =
+      (surfaceCoatingLabel(mat.surfaceCoating, lang) ::
+        mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))).mkString(" · ")
+
     div(
       flexDirection.column,
       gap := "8px",
-      label(labelStyle, child.text <-- i18n.t("cfg-component-material")),
-      ComboBox.render[MaterialId](
-        handle = ctrl.materialPicker,
-        selected = selectedMat.map(materialItem(_, lang)),
-        search = q => MaterialSearch.search(allowedMaterials, q, lang).map(materialItem(_, lang)),
-        totalCount = allowedMaterials.size,
-        onSelect = id => ctrl.updateMaterial(comp.key, id),
-        labels = ComboBox.Labels(
-          searchPlaceholder = i18n.t("cfg-material-search-placeholder"),
-          emptyTrigger = i18n.t("cfg-material-choose"),
-          noResults = i18n.t("cfg-material-no-results"),
-          clearSearch = i18n.t("cfg-material-clear-search"),
-          keyboardHint = i18n.t("cfg-material-keyboard-hint"),
-          resultCount =
-            (shown, total) => i18n.t("cfg-material-count", Map("shown" -> shown.toString, "total" -> total.toString))
+      ComboBox.optional(port, i18n.t("cfg-component-material"))(
+        allowedMaterials.map(_.id),
+        id => byId.get(id).fold("")(_.name(lang))
+      )(
+        _.groupBy(id => byId.get(id).fold("")(m => materialFamilyLabel(m.family, lang))),
+        _.leading(id =>
+          byId
+            .get(id)
+            .fold(UI.empty)(m => span(cls := s"mp-combo-swatch mp-swatch-${m.surfaceCoating.toString.toLowerCase}"))
         ),
-        highlightTerms = MaterialSearch.highlightTerms,
-        ariaLabel = if lang == Language.Cs then "Materiál" else "Material",
-        idKey = s"material-${comp.key.value}"
+        _.meta(id => byId.get(id).fold("")(facets)),
+        _.trailing(id =>
+          byId.get(id).fold(UI.empty)(m => span(cls := "mp-combo-weight", formatMaterialWeight(m.weight)))
+        ),
+        _.search((_, q) => MaterialSearch.search(allowedMaterials, q, lang).map(_.id)),
+        _.highlight(MaterialSearch.highlightTerms),
+        _.placeholder <-- i18n.t("cfg-material-search-placeholder")
       ),
       if variants.size > 1 then
         div(

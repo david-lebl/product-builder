@@ -803,7 +803,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(variants.flatMap(_.weight.grammageGsm) == variants.flatMap(_.weight.grammageGsm).sorted)
           assert(variants.forall(_.surfaceCoating == SurfaceCoating.CoatedGloss))
           // Highlight segments are diacritic-insensitive and preserve original text
-          val segs = mpbuilder.ui.kit.components.ComboBox.highlightSegments("Křídový papír matný", List("matny"))
+          val segs = mpbuilder.ui.kit.components.TextMatch.highlightSegments("Křídový papír matný", List("matny"))
           assert(segs.map(_._1).mkString == "Křídový papír matný")
           assert(segs.contains("matný" -> true))
         }
@@ -819,23 +819,19 @@ object StorefrontUiSpec extends ZSpec:
           noTok   <- VarRef.make[Option[SessionToken]](None)
           ctrl    <- ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None)
           host = ConfiguratorHost.Calculator(None, (_, _) => ZIO.unit)
-          ui   = ConfiguratorView.render(ctrl, host)
-          closed   <- Dom.renderHtml(ui)
-          _        <- ctrl.materialPicker.openAt(0)
-          _        <- ctrl.materialPicker.query.set("gloss")
-          openEn   <- Dom.renderHtml(ui)
-          _        <- appI18n.setLanguage(Language.Cs)
-          openCs   <- Dom.renderHtml(ui)
-          _        <- ctrl.materialPicker.close
-          reClosed <- Dom.renderHtml(ui)
+          page <- Dom.mount(ConfiguratorView.render(ctrl, host))
+          closed = page.html
+          _ <- page.fill("input[role=combobox]", "gloss")
+          openEn = page.html
+          _ <- appI18n.setLanguage(Language.Cs)
+          openCs = page.html
         yield {
-          assert(closed.contains("mp-combo-trigger"))
-          assert(!closed.contains("mp-combo-panel"))
-          assert(openEn.contains("mp-combo-panel") && openEn.contains("mp-combo-option"))
-          assert(openEn.contains("mp-combo-mark"))
-          assert(openEn.contains("materials"))
-          assert(openCs.contains("materiálů"))
-          assert(reClosed.contains("mp-combo-trigger") && !reClosed.contains("mp-combo-panel"))
+          assert(closed.contains("role=\"combobox\""))
+          assert(!closed.contains("role=\"listbox\""))
+          assert(openEn.contains("role=\"listbox\"") && openEn.contains("role=\"option\""))
+          assert(openEn.contains("<mark>"))
+          assert(openEn.contains(" of "))
+          assert(openCs.contains(" z "))
           List(closed, openEn, openCs).foreach(h => assert(!h.contains("‹") && !h.contains("›")))
         }
       }
@@ -1353,7 +1349,7 @@ object StorefrontUiSpec extends ZSpec:
           _          <- state.settled
           routeAfter <- state.route.get
           myOrders   <- state.orders.get
-          toastAfter <- state.toast.get
+          toastAfter <- state.toast.messages.map(_.lastOption)
           // Re-opening the old private link now shows NotFound.
           _            <- state.navigate(AppRoute.OrderLink(key))
           _            <- state.settled

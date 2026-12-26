@@ -2,6 +2,7 @@ package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.components.InputFilter
 
@@ -187,7 +188,7 @@ object PricingManagerView:
                 )
           )
       }),
-      dialog.render
+      dialog.render(using state.i18n)
     )
 
   // Every `<select>` below marks its current `<option>` as `selected`: when a reactive region re-renders a
@@ -729,7 +730,7 @@ object PricingManagerView:
                   else s"Delete promo code “${p.code.value}”?",
                   confirmLabel = if isCs then "Smazat" else "Delete",
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                  tone = ConfirmDialog.DialogTone.Danger,
+                  tone = mpbuilder.ui.kit.components.ButtonTone.Danger,
                   onConfirm = _ => state.deletePromoCode(p.id)
                 )
               ),
@@ -1016,7 +1017,7 @@ object PricingManagerView:
                             else s"Delete agreement for ${targetDisplay(a.target)} (${a.currency})?",
                             confirmLabel = if isCs then "Smazat" else "Delete",
                             cancelLabel = if isCs then "Zrušit" else "Cancel",
-                            tone = ConfirmDialog.DialogTone.Danger,
+                            tone = mpbuilder.ui.kit.components.ButtonTone.Danger,
                             onConfirm = _ => state.deleteAgreement(a.target, a.currency)
                           )
                         ),

@@ -6,8 +6,6 @@ import zio.*
 
 import scala.language.implicitConversions
 
-export mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
-
 /** Reactive state for ZIO code and Laminar views: an Airstream [[Var]] with an effectful, `Ref`-like API.
   *
   * State classes read and write it inside ZIO programs ([[get]], [[set]], [[update]], [[modify]] — each a lazy
@@ -78,7 +76,3 @@ extension [A](source: Signal[A])
         val owner = new com.raquo.airstream.ownership.ManualOwner
         try derived.observe(using owner).now()
         finally owner.killSubscriptions())
-
-/** Signal combinators for pairing a `Signal` with a [[VarRef]]. */
-extension [A](source: Signal[A])
-  def combineLatest[B](other: VarRef[B]): Signal[(A, B)] = source.combineWithFn(other.signal)((a, b) => (a, b))

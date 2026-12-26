@@ -40,8 +40,11 @@ final case class KitLabels(
     increase: String => String,
     decrease: String => String,
     choose: String,
+    shownOf: (Int, Int) => String,
+    comboHint: String,
     errorSummary: String,
-    issue: FieldIssue => String
+    issue: FieldIssue => String,
+    percent: Int => String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -84,6 +87,8 @@ object KitLabels:
     increase = label => s"Increase: $label",
     decrease = label => s"Decrease: $label",
     choose = "Choose…",
+    shownOf = (shown, total) => s"$shown of $total",
+    comboHint = "↑ ↓ navigate · Enter pick · Esc close",
     errorSummary = "Please correct these fields",
     issue = {
       case FieldIssue.Required                         => "This field is required"
@@ -99,7 +104,8 @@ object KitLabels:
       case FieldIssue.OutOfRange(None, None)           => "Enter a different number"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
-    }
+    },
+    percent = n => s"$n%"
   )
 
   val cs: KitLabels = KitLabels(
@@ -133,6 +139,8 @@ object KitLabels:
     increase = label => s"Zvýšit: $label",
     decrease = label => s"Snížit: $label",
     choose = "Vyberte…",
+    shownOf = (shown, total) => s"$shown z $total",
+    comboHint = "↑ ↓ pohyb · Enter vybrat · Esc zavřít",
     errorSummary = "Opravte prosím tato pole",
     issue = {
       case FieldIssue.Required                         => "Toto pole je povinné"
@@ -148,7 +156,8 @@ object KitLabels:
       case FieldIssue.OutOfRange(None, None)           => "Zadejte jiné číslo"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
-    }
+    },
+    percent = n => s"$n\u00a0%"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

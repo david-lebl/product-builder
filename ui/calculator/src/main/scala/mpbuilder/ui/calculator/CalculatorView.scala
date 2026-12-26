@@ -2,6 +2,7 @@ package mpbuilder.ui.calculator
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*

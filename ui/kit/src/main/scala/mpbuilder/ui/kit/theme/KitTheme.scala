@@ -411,9 +411,10 @@ object KitTheme:
       |.mp-toast-close:hover { background-color: rgba(255, 255, 255, 0.12); color: white; }
       |""".stripMargin
 
-  /** Everything the kit renders: reset, tokens, motion, tones, components and fields. */
+  /** Everything the kit renders: reset, tokens, motion, tones, components, fields, choices and overlays. */
   val css: String =
-    baseCss + themeCss + motionCss + "\n" + ToneTheme.css + "\n" + componentsCss + "\n" + toastCss + "\n" + FieldTheme.css
+    baseCss + themeCss + motionCss + "\n" + ToneTheme.css + "\n" + componentsCss + "\n" + toastCss + "\n" +
+      FieldTheme.css + "\n" + ChoiceTheme.css + "\n" + OverlayTheme.css
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =

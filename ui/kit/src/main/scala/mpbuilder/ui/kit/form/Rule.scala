@@ -35,6 +35,12 @@ object Rule:
   /** A choice that must be made. */
   def chosen[A]: Rule[Option[A], A] = _.toRight(FieldIssue.Required)
 
+  /** At least one choice of several. */
+  def someChosen[A]: Rule[Set[A], Set[A]] = s => Either.cond(s.nonEmpty, s, FieldIssue.Required)
+
+  /** A box that must be ticked, e.g. the terms. */
+  val ticked: Rule[Boolean, Boolean] = on => Either.cond(on, on, FieldIssue.Required)
+
   def minLength(min: Int): Rule[String, String] =
     s => Either.cond(s.length >= min, s, FieldIssue.TooShort(min))
 

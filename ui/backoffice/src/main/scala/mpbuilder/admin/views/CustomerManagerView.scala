@@ -2,6 +2,7 @@ package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -200,7 +201,7 @@ object CustomerManagerView:
                     else (if isCs then "Schválit"
                           else "Approve"),
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                  tone = ConfirmDialog.DialogTone.Primary,
+                  tone = mpbuilder.ui.kit.components.ButtonTone.Primary,
                   onConfirm = _ => state.approveCustomer(c.id).unit
                 )
               )
@@ -214,7 +215,7 @@ object CustomerManagerView:
                     else s"Suspend “$title”? You can reactivate it later. This is recorded in the audit log.",
                   confirmLabel = if isCs then "Pozastavit účet" else "Suspend account",
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                  tone = ConfirmDialog.DialogTone.Amber,
+                  tone = mpbuilder.ui.kit.components.ButtonTone.Warning,
                   reasonLabel = Some(if isCs then "Důvod pozastavení" else "Suspension reason"),
                   reasonPlaceholder =
                     Some(if isCs then "Např. neuhrazené faktury po splatnosti..." else "e.g. Overdue invoices..."),
@@ -237,7 +238,7 @@ object CustomerManagerView:
                   ,
                   confirmLabel = if isCs then "Deaktivovat" else "Deactivate",
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                  tone = ConfirmDialog.DialogTone.Danger,
+                  tone = mpbuilder.ui.kit.components.ButtonTone.Danger,
                   reasonLabel = Some(if isCs then "Důvod deaktivace" else "Deactivation reason"),
                   reasonPlaceholder = Some(if isCs then "Např. ukončení spolupráce..."
                   else "e.g. Account closed at customer request..."),
@@ -557,7 +558,7 @@ object CustomerManagerView:
             locale = Languages.toLocale(lang)
           )
       }),
-      dialog.render
+      dialog.render(using state.i18n)
     )
 
   // ── Orders tab ─────────────────────────────────────────────────────────────
