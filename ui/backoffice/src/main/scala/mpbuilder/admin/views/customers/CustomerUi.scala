@@ -5,8 +5,7 @@ import mpbuilder.ui.kit.dsl.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Icons, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -22,11 +21,11 @@ private[views] object CustomerUi:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-  def statusTone(s: CustomerStatus): BadgeTone = s match
-    case CustomerStatus.Active          => BadgeTone.Emerald
-    case CustomerStatus.PendingApproval => BadgeTone.Amber
-    case CustomerStatus.Suspended       => BadgeTone.Rose
-    case CustomerStatus.Deactivated     => BadgeTone.Neutral
+  def statusTone(s: CustomerStatus): Tone = s match
+    case CustomerStatus.Active          => Tone.Success
+    case CustomerStatus.PendingApproval => Tone.Warning
+    case CustomerStatus.Suspended       => Tone.Danger
+    case CustomerStatus.Deactivated     => Tone.Neutral
 
   def statusLabel(s: CustomerStatus, lang: Language): String = (s, lang) match
     case (CustomerStatus.Active, Language.Cs)          => "Aktivní"

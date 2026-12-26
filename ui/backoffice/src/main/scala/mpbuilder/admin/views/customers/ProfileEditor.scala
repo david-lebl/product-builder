@@ -10,8 +10,7 @@ import mpbuilder.admin.views.customers.CustomerUi.emptyHint
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, FormLayout, TextField}
+import mpbuilder.ui.kit.components.{Badge, Button, FormLayout, TextField, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
@@ -264,7 +263,7 @@ final private[views] class ProfileEditor(state: BackofficeState):
             defaultShipping.mapDistinct(_.contains(key)).render {
               case true =>
                 state.i18n.language
-                  .render(l => badge(if l == Language.Cs then "Výchozí" else "Default", BadgeTone.Emerald))
+                  .render(l => Badge(if l == Language.Cs then "Výchozí" else "Default")(_.tone := Tone.Success))
               case false =>
                 Button(t("adm-cust-set-default"))(
                   _.ghost,

@@ -54,7 +54,7 @@ object BackofficeBoot:
     guardBoot {
       for
         appI18n  <- Resource.eval(AdminTranslations.init(detectInitialLanguage))
-        themeCtl <- Resource.eval(installPage(appI18n, AdminTheme.pageCss, AdminTheme.pageDocumentCss))
+        themeCtl <- Resource.eval(installPage(AdminTheme.pageCss, AdminTheme.pageDocumentCss))
         boState  <- state(
           ports,
           appI18n,

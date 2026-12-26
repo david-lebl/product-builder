@@ -478,7 +478,7 @@ class BackofficeUiSpec extends CESpec:
           )
           assert(rerun.revisionCount == updated.revisionCount)
           assert(rerun.latestRevision.preflight.isDefined)
-          assert(prevHtml.contains("mp-art-preview-modal"))
+          assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("Order #0902 · Main"))
           assert(selDet.exists(_.artworks.nonEmpty))
           assert(selDet.exists(_.artworks.exists(_.orderId == ord2Id)))

@@ -1,10 +1,10 @@
-package mpbuilder.ui.browser
+package mpbuilder.ui.shared.files
 
-import cats.effect.{IO, Resource}
+import cats.effect.IO
 import cats.data.EitherT
 import cats.syntax.all.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.ui.ports.*
-import mpbuilder.ui.shared.files.*
 import org.scalajs.dom
 
 import java.util.concurrent.atomic.AtomicLong
@@ -23,8 +23,51 @@ object PickedFileRegistry:
   private val nextId = new AtomicLong(0L)
   private val byZone = mutable.HashMap.empty[String, Picked]
 
+  /** Describes `file`, picked in drop zone `zoneId`, for an [[UploadZone]]: a `blob:` preview URL and, for an image,
+    * its pixel size. The bytes stay in the file until the [[slicer]] reads them while uploading.
+    */
+  def describe(zoneId: String, file: dom.File): IO[BrowserPickedFile] =
+    for
+      mime                 <- IO.pure(mediaType(file))
+      (handle, previewUrl) <- IO(register(zoneId, file))
+      pixels               <- if mime.startsWith("image/") then pixelSize(previewUrl) else IO.none
+    yield BrowserPickedFile(
+      fileName = file.name,
+      size = ByteSize.fromBytes(file.size.toLong),
+      mediaTypeHint = Some(mime),
+      pixels = pixels,
+      localPreviewUrl = Some(previewUrl),
+      source = UploadSource.Picked(handle)
+    )
+
+  private def mediaType(file: dom.File): String =
+    Option(file.`type`).map(_.trim).filter(_.nonEmpty).getOrElse {
+      file.name.toLowerCase.split('.').last match
+        case "pdf"          => "application/pdf"
+        case "png"          => "image/png"
+        case "jpg" | "jpeg" => "image/jpeg"
+        case "svg"          => "image/svg+xml"
+        case "tif" | "tiff" => "image/tiff"
+        case _              => "application/octet-stream"
+    }
+
+  /** `None` for an image the browser cannot show. */
+  private def pixelSize(url: String): IO[Option[PixelSize]] = IO.async_ { done =>
+    val probe = new dom.Image()
+    probe.onload = _ =>
+      done(
+        Right(
+          Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(
+            PixelSize(probe.naturalWidth, probe.naturalHeight)
+          )
+        )
+      )
+    probe.addEventListener("error", (_: dom.Event) => done(Right(None)))
+    probe.src = url
+  }
+
   /** Registers `file` as `zoneId`'s current file; returns its handle and a `blob:` preview URL. */
-  def register(zoneId: String, file: dom.File): (PickedFileHandle, String) =
+  private def register(zoneId: String, file: dom.File): (PickedFileHandle, String) =
     byZone.get(zoneId).foreach(prev => dom.URL.revokeObjectURL(prev.previewUrl))
     val picked = Picked(PickedFileHandle(nextId.incrementAndGet()), file, dom.URL.createObjectURL(file))
     byZone.update(zoneId, picked)

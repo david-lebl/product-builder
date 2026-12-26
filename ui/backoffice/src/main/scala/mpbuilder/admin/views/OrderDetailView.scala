@@ -13,11 +13,20 @@ import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutco
 import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, Button, ButtonTone, ConfirmDialog, SelectField, TabBar}
+import mpbuilder.ui.kit.components.{
+  ActionMenu,
+  Alert,
+  Badge,
+  Button,
+  ButtonTone,
+  ConfirmDialog,
+  SelectField,
+  TabBar,
+  Tone
+}
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.{ArtworkComponents, LineSpecFormat}
@@ -363,9 +372,9 @@ object OrderDetailView:
                 // or side-by-side in full-screen OrderDetail route)
                 val statusBanners: UI = ord.status match
                   case OrderStatus.OnHold(reason) =>
-                    alertBanner(BadgeTone.Amber, span(orderStatusLabel(ord.status, lang)), List(reason.value))
+                    Alert(Tone.Warning, orderStatusLabel(ord.status, lang))(_.text := reason.value)
                   case OrderStatus.Cancelled(reason) =>
-                    alertBanner(BadgeTone.Rose, span(orderStatusLabel(ord.status, lang)), List(reason.value))
+                    Alert(Tone.Danger, orderStatusLabel(ord.status, lang))(_.text := reason.value)
                   case _ => UI.empty
 
                 val summaryStrip: UI =
@@ -418,7 +427,7 @@ object OrderDetailView:
                     div(
                       cls := "mp-row-between",
                       h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-lines-card")),
-                      badge(ord.lines.size.toString, BadgeTone.Neutral)
+                      Badge(ord.lines.size.toString)()
                     ),
                     div(
                       cls := "mp-stack-sm",
@@ -432,19 +441,13 @@ object OrderDetailView:
                         }
                         val lineArtworkBadge: UI =
                           if lineArts.isEmpty then
-                            reactiveBadge(state.i18n.t("adm-od-artwork-missing-badge"), BadgeTone.Rose)
+                            Badge(state.i18n.t("adm-od-artwork-missing-badge"))(_.tone := Tone.Danger)
                           else if lineArts.forall(_.status.isInstanceOf[ArtworkStatus.OperatorApproved]) then
-                            badge(
-                              if isCs then s"✓ Data schválena (${lineArts.size})"
-                              else s"✓ Artwork Approved (${lineArts.size})",
-                              BadgeTone.Emerald
-                            )
+                            Badge(if isCs then s"✓ Data schválena (${lineArts.size})"
+                            else s"✓ Artwork Approved (${lineArts.size})")(_.tone := Tone.Success)
                           else
-                            badge(
-                              if isCs then s"⚠ Data ke kontrole (${lineArts.size})"
-                              else s"⚠ Artwork Review (${lineArts.size})",
-                              BadgeTone.Amber
-                            )
+                            Badge(if isCs then s"⚠ Data ke kontrole (${lineArts.size})"
+                            else s"⚠ Artwork Review (${lineArts.size})")(_.tone := Tone.Warning)
 
                         div(
                           flexDirection.column,
@@ -465,10 +468,9 @@ object OrderDetailView:
                                 color      := ink,
                                 s"#${lineIdx + 1} ${ln.product.categoryName(lang)}"
                               ),
-                              badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}", BadgeTone.Brand),
-                              badge(
-                                speedLabel(ln.speed, lang),
-                                if ln.speed == ManufacturingSpeed.Express then BadgeTone.Rose else BadgeTone.Neutral
+                              Badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}")(_.tone := Tone.Info),
+                              Badge(speedLabel(ln.speed, lang))(
+                                _.tone := (if ln.speed == ManufacturingSpeed.Express then Tone.Danger else Tone.Neutral)
                               ),
                               lineArtworkBadge,
                               span(cls := "mp-small", s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}")
@@ -519,9 +521,9 @@ object OrderDetailView:
                                     s"${comp.key.value}: ${comp.materialName(lang)}"
                                   ),
                                   comp.printingMethodId
-                                    .map(pm => badge(pm.value, BadgeTone.Neutral))
+                                    .map(pm => Badge(pm.value)())
                                     .getOrElse(UI.empty),
-                                  comp.inkNotation.map(inkN => badge(inkN, BadgeTone.Brand)).getOrElse(UI.empty)
+                                  comp.inkNotation.map(inkN => Badge(inkN)(_.tone := Tone.Info)).getOrElse(UI.empty)
                                 ),
                                 span(
                                   cls := "mp-small",
@@ -671,13 +673,10 @@ object OrderDetailView:
                       h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-artwork-card")),
                       div(
                         cls := "mp-row-xs",
-                        badge(artworks.size.toString, BadgeTone.Neutral),
+                        Badge(artworks.size.toString)(),
                         if missingArtworkSlots.nonEmpty then
-                          badge(
-                            if isCs then s"Chybí: ${missingArtworkSlots.size}"
-                            else s"Missing: ${missingArtworkSlots.size}",
-                            BadgeTone.Rose
-                          )
+                          Badge(if isCs then s"Chybí: ${missingArtworkSlots.size}"
+                          else s"Missing: ${missingArtworkSlots.size}")(_.tone := Tone.Danger)
                         else UI.empty
                       )
                     ),
@@ -734,7 +733,7 @@ object OrderDetailView:
                                     artworkStatusBadge(art.status, lang),
                                     (art.source match
                                       case _: ArtworkSource.DesignStudio =>
-                                        reactiveBadge(state.i18n.t("adm-od-design-badge"), BadgeTone.Brand)
+                                        Badge(state.i18n.t("adm-od-design-badge"))(_.tone := Tone.Info)
                                       case ArtworkSource.CustomerUpload => UI.empty
                                     )
                                   ),
@@ -745,14 +744,13 @@ object OrderDetailView:
                                   div(
                                     cls      := "mp-row-xs",
                                     flexWrap := "wrap",
-                                    badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                                    badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
-                                    badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                                    badge(
-                                      s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
-                                      BadgeTone.Neutral
-                                    ),
-                                    badge(s"${rev.extractedSpecs.pageCount}p", BadgeTone.Neutral)
+                                    Badge(s"${rev.extractedSpecs.resolutionDpi} DPI")(),
+                                    Badge(formatDimension(rev.extractedSpecs.trimSize))(),
+                                    Badge(rev.extractedSpecs.colorSpace.toString)(_.tone := Tone.Info),
+                                    Badge(
+                                      s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}"
+                                    )(),
+                                    Badge(s"${rev.extractedSpecs.pageCount}p")()
                                   )
                                 )
                               ),
@@ -779,13 +777,13 @@ object OrderDetailView:
                                     cls := "mp-stack-xs",
                                     rep.checks.map { ch =>
                                       val (tone, detail) = ch.outcome match
-                                        case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                                        case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                                        case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                                        case CheckOutcome.Passed       => (Tone.Success, "OK")
+                                        case CheckOutcome.Warning(msg) => (Tone.Warning, msg)
+                                        case CheckOutcome.Failed(msg)  => (Tone.Danger, msg)
                                       div(
                                         cls      := "mp-row-sm",
                                         flexWrap := "wrap",
-                                        badge(ch.kind.toString, tone),
+                                        Badge(ch.kind.toString)(_.tone := tone),
                                         span(fontSize := "12px", color := inkSecondary, detail)
                                       )
                                     }
@@ -795,16 +793,12 @@ object OrderDetailView:
                             ),
                             (art.status match {
                               case ArtworkStatus.ChangesRequested(notes) =>
-                                alertBanner(
-                                  BadgeTone.Amber,
-                                  span(if isCs then "Požadavek na opravu" else "Re-upload Feedback"),
-                                  List(notes.value)
+                                Alert(Tone.Warning, if isCs then "Požadavek na opravu" else "Re-upload Feedback")(
+                                  _.text := notes.value
                                 )
                               case ArtworkStatus.Rejected(reason) =>
-                                alertBanner(
-                                  BadgeTone.Rose,
-                                  span(if isCs then "Důvod zamítnutí" else "Rejection Reason"),
-                                  List(reason.value)
+                                Alert(Tone.Danger, if isCs then "Důvod zamítnutí" else "Rejection Reason")(
+                                  _.text := reason.value
                                 )
                               case _ => UI.empty
                             }),
@@ -992,10 +986,9 @@ object OrderDetailView:
                                     div(
                                       cls      := "mp-row-xs",
                                       flexWrap := "wrap",
-                                      badge(
-                                        s"v${r.revisionNumber}",
-                                        if r.revisionNumber == rev.revisionNumber then BadgeTone.Brand
-                                        else BadgeTone.Neutral
+                                      Badge(s"v${r.revisionNumber}")(
+                                        _.tone := (if r.revisionNumber == rev.revisionNumber then Tone.Info
+                                                   else Tone.Neutral)
                                       ),
                                       span(
                                         fontSize   := "12px",
@@ -1049,7 +1042,7 @@ object OrderDetailView:
                                 color      := ink,
                                 s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}"
                               ),
-                              reactiveBadge(state.i18n.t("adm-od-artwork-missing-badge"), BadgeTone.Rose)
+                              Badge(state.i18n.t("adm-od-artwork-missing-badge"))(_.tone := Tone.Danger)
                             ),
                             ArtworkComponents.dropZone(
                               i18n = state.i18n,
@@ -1174,7 +1167,7 @@ object OrderDetailView:
                           s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}"
                     ),
                     ord.customerNote
-                      .map(cn => alertBanner(BadgeTone.Brand, state.i18n.t("adm-od-customer-note"), List(cn)))
+                      .map(cn => Alert(Tone.Info, state.i18n.t("adm-od-customer-note"))(_.text := cn))
                       .getOrElse(UI.empty)
                   )
 
@@ -1217,7 +1210,7 @@ object OrderDetailView:
                     div(
                       cls := "mp-row-between",
                       h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-notes-card")),
-                      badge(ord.internalNotes.size.toString, BadgeTone.Neutral)
+                      Badge(ord.internalNotes.size.toString)()
                     ),
                     if ord.internalNotes.isEmpty then
                       p(cls := "mp-small", margin := "0px", state.i18n.t("adm-od-notes-empty"))
@@ -1269,7 +1262,7 @@ object OrderDetailView:
                             ev.from
                               .map(f => span(cls := "mp-small", s"${orderStatusLabel(f, lang)} → "))
                               .getOrElse(UI.empty),
-                            badge(orderStatusLabel(ev.to, lang), orderStatusTone(ev.to))
+                            Badge(orderStatusLabel(ev.to, lang))(_.tone := orderStatusTone(ev.to))
                           ),
                           div(cls := "mp-small", s"$actorText · ${formatInstant(ev.occurredAt)}"),
                           ev.note
@@ -1317,15 +1310,11 @@ object OrderDetailView:
                             items = secondaryMenuItems
                           )
                         )
-                      else
-                        badge(
-                          if isCs then "Pouze čtení (Prepress)" else "Read-only Intake (Prepress)",
-                          BadgeTone.Neutral
-                        )
+                      else Badge(if isCs then "Pouze čtení (Prepress)" else "Read-only Intake (Prepress)")()
                     ),
                     div(
                       cls := "mp-detail-tags-row",
-                      badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+                      Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status)),
                       paymentStatusBadge(ord.payment.status, lang),
                       priorityBadge(ord.priority, lang),
                       span(
@@ -1484,7 +1473,7 @@ object OrderDetailView:
                   cls := "mp-row-xs",
                   Icons(Icon.FileText, 14),
                   span(fontWeight := ("700"), fontSize := "13px", color := ink, state.i18n.t("adm-od-pdf-title")),
-                  badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
+                  Badge(s"${snap.name} · r${snap.sourceRevision}")()
                 ),
                 if hasPending then
                   Button(state.i18n.t("adm-od-pdf-refresh"))(_.small, onClick.run(state.refreshOrderDetail(orderId)))
@@ -1517,10 +1506,10 @@ object OrderDetailView:
                   cls := "mp-stack-xs",
                   snapOutputs.map { out =>
                     val (stKey, stTone) = out.status match
-                      case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", BadgeTone.Emerald)
-                      case ProductionOutputStatus.Generating => ("adm-od-pdf-status-generating", BadgeTone.Amber)
-                      case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", BadgeTone.Neutral)
-                      case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", BadgeTone.Rose)
+                      case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", Tone.Success)
+                      case ProductionOutputStatus.Generating => ("adm-od-pdf-status-generating", Tone.Warning)
+                      case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", Tone.Neutral)
+                      case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", Tone.Danger)
 
                     div(
                       flexDirection.column,
@@ -1536,8 +1525,8 @@ object OrderDetailView:
                           cls      := "mp-row-xs",
                           flexWrap := "wrap",
                           span(fontWeight := ("600"), fontSize := "12px", color := ink, out.profileName),
-                          badge(out.ripProvider.toString, BadgeTone.Brand),
-                          reactiveBadge(state.i18n.t(stKey), stTone),
+                          Badge(out.ripProvider.toString)(_.tone := Tone.Info),
+                          Badge(state.i18n.t(stKey))(_.tone := stTone),
                           span(cls := "mp-small", formatInstant(out.createdAt))
                         ),
                         if out.files.nonEmpty then

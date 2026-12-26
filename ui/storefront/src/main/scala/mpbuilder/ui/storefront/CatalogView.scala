@@ -10,7 +10,7 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, Icons, SearchField}
+import mpbuilder.ui.kit.components.{Button, Controls, EmptyState, FilterPills, Icons, SearchField}
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -147,59 +147,25 @@ object CatalogView:
               )
             }
           ),
-          groupRef.combineLatest(state.listingsRef).combineLatest(state.i18n.language).render {
-            case ((activeGroup, listings), lang) =>
-              def countFor(g: Option[CatalogGroup]): Int = listings.count(l => g.forall(_ == l.group))
-              def pillCount(n: Int, active: Boolean): UI =
-                span(
-                  padding         := "1px 7px",
-                  borderRadius    := "999px",
-                  fontSize        := "11px",
-                  fontWeight      := ("700"),
-                  backgroundColor := (if active then "rgba(255, 255, 255, 0.22)" else surfaceAlt),
-                  color           := (if active then "#FFFFFF" else inkMuted),
-                  n.toString
-                )
-              div(
-                flexDirection.row,
-                flexWrap := "wrap",
-                gap      := "8px",
-                role     := "group",
-                button(
-                  cls          := (if activeGroup.isEmpty then "mp-pill-active" else "mp-pill"),
-                  aria.pressed := activeGroup.isEmpty.toString,
-                  onClick.run(groupRef.set(None)),
-                  Icons(Icon.Grid, 14),
-                  span(state.i18n.t("catalog-filter-all")),
-                  pillCount(countFor(None), activeGroup.isEmpty)
-                ),
-                UI.fragment(
-                  CatalogGroup.values.toList.map { grp =>
-                    val isSel = activeGroup.contains(grp)
-                    button(
-                      cls          := (if isSel then "mp-pill-active" else "mp-pill"),
-                      aria.pressed := isSel.toString,
-                      onClick.run(groupRef.set(Some(grp))),
-                      Icons(groupGlyph(grp), 14),
-                      span(catalogGroupLabel(grp, lang)),
-                      pillCount(countFor(Some(grp)), isSel)
-                    )
-                  }*
-                )
-              )
-          }
+          FilterPills(FieldPort.over("catalog-group", groupRef), state.i18n.t("catalog-filter-label"))(
+            None +: CatalogGroup.values.toSeq.map(Some(_)),
+            _.fold(state.i18n.t("catalog-filter-all"))(g => state.i18n.language.map(catalogGroupLabel(g, _)))
+          )(
+            _.leading(g => Icons(g.fold(Icon.Grid)(groupGlyph), 14)),
+            _.count(g => state.listingsRef.mapDistinct(_.count(l => g.forall(_ == l.group))))
+          )
         ), // Product Card Grid
         combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
           val filtered = filteredListings(catalog, listings, query, groupOpt, lang)
 
           if filtered.isEmpty then
-            Controls.emptyState(
-              Icon.Search,
-              span(state.i18n.t("catalog-empty-title")),
-              span(state.i18n.t("catalog-empty-desc")),
-              Button(state.i18n.t("catalog-clear-filters"))(
-                _.icon := Icon.Refresh,
-                onClick.run(searchRef.set("") *> groupRef.set(None))
+            EmptyState(Icon.Search, state.i18n.t("catalog-empty-title"))(
+              _.text <-- state.i18n.t("catalog-empty-desc"),
+              _.action(
+                Button(state.i18n.t("catalog-clear-filters"))(
+                  _.icon := Icon.Refresh,
+                  onClick.run(searchRef.set("") *> groupRef.set(None))
+                )
               )
             )
           else

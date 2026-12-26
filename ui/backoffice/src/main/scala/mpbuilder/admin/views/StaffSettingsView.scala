@@ -8,9 +8,8 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.StoreDeliverySettingsView
 import mpbuilder.identity.EmployeeRole
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, TabBar}
+import mpbuilder.ui.kit.components.{Alert, Badge, Button, ButtonTone, TabBar, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -81,14 +80,10 @@ object StaffSettingsView:
           case true  => div(cls := "mp-card", sectionTitle(t("adm-set-staff-add")), staff.ui)
           case false =>
             lang.render(l =>
-              alertBanner(
-                BadgeTone.Amber,
-                span("Admin Role Required"),
-                List(
-                  if l == Language.Cs then "Zakládání zaměstnanců a změna rolí vyžaduje roli Admin."
-                  else "Staff creation and role management require the Admin role."
-                )
-              )
+              Alert(Tone.Warning, "Admin Role Required")(
+                _.text := (if l == Language.Cs then "Zakládání zaměstnanců a změna rolí vyžaduje roli Admin."
+                           else "Staff creation and role management require the Admin role.")
+              )(using state.i18n)
             )
         },
         div(cls := "mp-card", staffList(state, isAdmin))
@@ -107,7 +102,7 @@ object StaffSettingsView:
                 div(
                   cls := "mp-row-sm",
                   span(fontWeight := "700", color := ink, loc.name(l)),
-                  badge(loc.id.value, BadgeTone.Neutral)
+                  Badge(loc.id.value)()
                 ),
                 span(cls := "mp-small", loc.address(l))
               )(if manage then deleteButton(state, state.deletePickupLocation(loc.id)) else UI.empty)
@@ -126,10 +121,10 @@ object StaffSettingsView:
                     cls      := "mp-row-sm",
                     flexWrap := "wrap",
                     span(fontWeight := "700", color := ink, o.name(l)),
-                    badge(cur.toString, BadgeTone.Brand),
-                    badge(formatMoney(o.feeNet, cur, l), BadgeTone.Neutral),
+                    Badge(cur.toString)(_.tone := Tone.Info),
+                    Badge(formatMoney(o.feeNet, cur, l))(),
                     o.freeShippingThresholdNet
-                      .map(f => badge(s"Free > ${formatMoney(f, cur, l)}", BadgeTone.Emerald))
+                      .map(f => Badge(s"Free > ${formatMoney(f, cur, l)}")(_.tone := Tone.Success))
                       .getOrElse(UI.empty)
                   ),
                   span(cls := "mp-small", s"${o.id.value} · ${o.estimatedDelivery(l)}")
@@ -152,7 +147,7 @@ object StaffSettingsView:
               listRow(
                 div(
                   cls := "mp-row-sm",
-                  badge(cur.toString, BadgeTone.Brand),
+                  Badge(cur.toString)(_.tone := Tone.Info),
                   span(fontWeight := "700", color := ink, acc.accountHolder.value)
                 ),
                 span(
@@ -218,11 +213,9 @@ object StaffSettingsView:
                 cls      := "mp-row-sm",
                 flexWrap := "wrap",
                 span(fontWeight := "700", color := ink, emp.displayName.value),
-                badge(emp.employeeId.value, BadgeTone.Neutral),
-                badge(
-                  if emp.isActive then "Active" else "Inactive",
-                  if emp.isActive then BadgeTone.Emerald else BadgeTone.Rose
-                )
+                Badge(emp.employeeId.value)(),
+                Badge(if emp.isActive then "Active" else "Inactive")(_.tone := (if emp.isActive then Tone.Success
+                                                                                else Tone.Danger))
               ),
               span(cls := "mp-small", emp.email.value),
               div(
@@ -239,7 +232,7 @@ object StaffSettingsView:
                       ),
                       r.toString
                     )
-                  else if has then badge(r.toString, BadgeTone.Brand)
+                  else if has then Badge(r.toString)(_.tone := Tone.Info)
                   else UI.empty
                 }
               )

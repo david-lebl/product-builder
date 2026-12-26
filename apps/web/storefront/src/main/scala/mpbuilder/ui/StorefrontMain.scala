@@ -2,7 +2,7 @@ package mpbuilder.ui
 
 import cats.effect.{IO, IOApp}
 import mpbuilder.httpclient.{ApiBase, HttpClients}
-import mpbuilder.ui.browser.PickedFileRegistry
+import mpbuilder.ui.shared.files.PickedFileRegistry
 import mpbuilder.ui.storefront.{StorefrontBoot, StorefrontPorts}
 
 /** Production storefront (`/`) over the HTTP API; "Admin" links the separate backoffice page at `admin/`. */

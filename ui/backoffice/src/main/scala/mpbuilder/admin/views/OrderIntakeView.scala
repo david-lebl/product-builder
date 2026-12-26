@@ -10,10 +10,9 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
 import mpbuilder.shared.{Language, OrderId}
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, DataTable, TableSort, TableState}
+import mpbuilder.ui.kit.components.{Badge, Button, DataTable, TableSort, TableState, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -111,7 +110,8 @@ object OrderIntakeView:
                   cls      := "mp-row-xs",
                   flexWrap := "wrap",
                   priorityBadge(ord.priority, lang),
-                  if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else UI.empty
+                  if ord.hasMixedSpeeds then Badge(if isCs then "Smíšené" else "Mixed")(_.tone := Tone.Warning)
+                  else UI.empty
                 ),
                 span(cls := "mp-small", fontWeight := ("600"), formatInstant(ord.calculatedDeadline))
               )
@@ -120,7 +120,7 @@ object OrderIntakeView:
             id = "status",
             header = if isCs then "Stav příjmu" else "Intake Status",
             sortKey = Some(o => orderStatusLabel(o.status, lang)),
-            cell = ord => badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status))
+            cell = ord => Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status))
           ),
           DataTable.Column[OrderView](
             id = "payment",
@@ -150,7 +150,7 @@ object OrderIntakeView:
                   val label =
                     if isCs then s"Pokyny zákazníka · $withNotes"
                     else s"Customer instructions · $withNotes"
-                  div(cls := "mp-intake-instructions", alignSelf := "flex-start", badge(label, BadgeTone.Amber))
+                  div(cls := "mp-intake-instructions", alignSelf := "flex-start", Badge(label)(_.tone := Tone.Warning))
                 else UI.empty
               )
           ),

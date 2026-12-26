@@ -10,9 +10,8 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.task.Run
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons.Icon
@@ -55,20 +54,14 @@ object ProductDetailView:
     combined.render { case (((((catalog, cur), lang), selectedOpt), qtyMap), speedMap) =>
       catalog.categories.get(categoryId) match
         case None =>
-          div(
-            cls := "mp-card",
-            alertBanner(BadgeTone.Rose, span(state.i18n.t("detail-not-found-title")), List(categoryId.value)),
-            Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog))
+          EmptyState(Icon.Package, state.i18n.t("detail-not-found-title"))(
+            _.text := categoryId.value,
+            _.action(Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog)))
           )
         case Some(cat) if !cat.enabled =>
-          div(
-            cls := "mp-card",
-            alertBanner(
-              BadgeTone.Amber,
-              span(state.i18n.t("detail-unavailable-title")),
-              List(cat.name(lang))
-            ),
-            Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog))
+          EmptyState(Icon.Package, state.i18n.t("detail-unavailable-title"))(
+            _.text := cat.name(lang),
+            _.action(Button(state.i18n.t("detail-back"))(onClick.run(state.openCatalog)))
           )
         case Some(cat) =>
           val listingOpt       = catalog.showcases.get(categoryId)
@@ -139,21 +132,9 @@ object ProductDetailView:
   // ── Breadcrumb ─────────────────────────────────────────────────────────────
 
   private def renderBreadcrumb(c: Ctx): UI =
-    navTag(
-      cls        := "mp-pd-breadcrumb",
-      aria.label := "Breadcrumb",
-      button(cls := "mp-pd-crumb", onClick.run(c.state.openCatalog), Icons(Icon.ArrowLeft, 14), c.t("nav-catalog")),
-      c.group
-        .map(g =>
-          UI.fragment(
-            span(color := inkMuted, flexDirection.row, alignItems := "center", Icons(Icon.ChevronRight, 13)),
-            span(color := inkMuted, catalogGroupLabel(g, c.lang))
-          )
-        )
-        .getOrElse(UI.empty),
-      span(color := inkMuted, flexDirection.row, alignItems := "center", Icons(Icon.ChevronRight, 13)),
-      span(color := ink, fontWeight                         := ("600"), c.cat.name(c.lang))
-    )
+    val crumbs = List(Crumb(c.t("nav-catalog"))(onClick.run(c.state.openCatalog))) ++
+      c.group.map(g => Crumb(catalogGroupLabel(g, c.lang))()) :+ Crumb(c.cat.name(c.lang))()
+    Breadcrumbs(crumbs*)(using c.state.i18n)
 
   // ── Left: Gallery ──────────────────────────────────────────────────────────
 
@@ -184,7 +165,7 @@ object ProductDetailView:
         flexDirection.row,
         flexWrap := "wrap",
         gap      := "8px",
-        c.group.map(g => badge(catalogGroupLabel(g, c.lang), BadgeTone.Brand)).getOrElse(UI.empty),
+        c.group.map(g => Badge(catalogGroupLabel(g, c.lang))(_.tone := Tone.Info)).getOrElse(UI.empty),
         span(cls := "mp-chip", Icons(Icon.Zap, 13), c.t("detail-feat-live-price")),
         span(cls := "mp-chip", Icons(Icon.CheckCircle, 13), c.t("detail-feat-preflight")),
         if c.onDesignInStudio.isDefined || c.designStudioHref.isDefined then
@@ -194,7 +175,6 @@ object ProductDetailView:
     )
 
   // ── Right: Buy Box ─────────────────────────────────────────────────────────
-  //
   // Custom configuration is the primary path: the buy box leads with "configure your own" and
   // "design it online"; ready-made presets are a secondary quick start for newcomers (and for
   // reorder-style products such as business cards) with their own add-to-cart / quick-order.
@@ -409,16 +389,10 @@ object ProductDetailView:
       ),
       div(
         cls := "mp-pd-qty-row",
-        UI.fragment(
-          choices.map { q =>
-            button(
-              cls     := (if q == current then "mp-pill-active" else "mp-pill"),
-              padding := "6px 12px",
-              onClick.run(setQty(q)),
-              q.toString
-            )
-          }*
-        ),
+        RadioGroup.optional(
+          FieldPort.of("detail-quantity", Val(Some(current)))(_.fold(IO.unit)(setQty)),
+          c.t("detail-quantity-label")
+        )(choices, _.toString)(_.pills, _.hideLabel, _.compact)(using c.state.i18n),
         div(
           cls := "mp-pd-qty-input",
           NumberField(field, c.t("detail-quantity-custom"))(_.whole, _.small, _.hideLabel, onEnter.run(confirm))(using
@@ -466,7 +440,7 @@ object ProductDetailView:
                 .map(pct =>
                   span(
                     padding := "0px 0px 4px 0px",
-                    badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B", BadgeTone.Emerald)
+                    Badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B")(_.tone := Tone.Success)
                   )
                 )
                 .getOrElse(UI.empty)
@@ -487,9 +461,8 @@ object ProductDetailView:
         span(color := emerald, flexDirection.row, alignItems := "center", Icons(Icon.Truck, 15)),
         span(cls   := "mp-small", c.t("detail-dispatch-note")),
         if c.speedOf(preset) != ManufacturingSpeed.Standard then
-          reactiveBadge(
-            c.state.i18n.t("matrix-speed-selected", Map("speed" -> speedLabel(c.speedOf(preset), c.lang))),
-            if c.speedOf(preset) == ManufacturingSpeed.Economy then BadgeTone.Emerald else BadgeTone.Amber
+          Badge(c.state.i18n.t("matrix-speed-selected", Map("speed" -> speedLabel(c.speedOf(preset), c.lang))))(
+            _.tone := (if c.speedOf(preset) == ManufacturingSpeed.Economy then Tone.Success else Tone.Warning)
           )
         else UI.empty
       ),
@@ -523,16 +496,11 @@ object ProductDetailView:
       case _                      => Nil
     }
     c.matrixOf(preset).combineLatest(speedOpts).render { case (status, opts) =>
-      PriceMatrixView.render(
-        status = status,
-        selectedQuantity = Quantity.unsafe(c.qtyOf(preset)),
-        selectedSpeed = c.speedOf(preset),
-        i18n = c.state.i18n,
-        lang = c.lang,
-        subtitle = c.state.i18n.t("matrix-preset-subtitle", Map("preset" -> preset.name(c.lang))),
-        onSelect = (qty, speed) => c.state.setPresetQuantityAndSpeed(c.cat.id, preset.id, qty, speed),
-        speedOptions = opts
-      )
+      PriceMatrixView.card(
+        PriceMatrixView.Shown(status, Quantity.unsafe(c.qtyOf(preset)), c.speedOf(preset), opts),
+        c.lang,
+        c.state.i18n.t("matrix-preset-subtitle", Map("preset" -> preset.name(c.lang)))
+      )(c.state.setPresetQuantityAndSpeed(c.cat.id, preset.id, _, _))(using c.state.i18n)
     }
 
   // ── Trust strip ────────────────────────────────────────────────────────────
@@ -563,9 +531,7 @@ object ProductDetailView:
   private def renderDescription(c: Ctx): UI =
     val long    = c.listing.map(_.detailedDescription(c.lang)).filter(_.nonEmpty)
     val catDesc = c.cat.description.map(_(c.lang)).filter(d => !long.contains(d))
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", c.t("detail-about-title")),
+    Card(_.title(c.t("detail-about-title")))(
       long
         .map(d => p(fontSize := "15px", lineHeight := "1.7", color := inkSecondary, margin := "0px", d))
         .getOrElse(UI.empty),
@@ -661,20 +627,13 @@ object ProductDetailView:
   // ── Below: Specifications ──────────────────────────────────────────────────
 
   private def renderSpecs(c: Ctx, active: Option[CategoryPreset]): UI =
-    def row(label: UI, value: String): UI =
-      div(
-        cls := "mp-pd-spec-row",
-        span(cls      := "mp-label", label),
-        span(fontSize := "13px", color := ink, textAlign := "right", value)
-      )
-
     val compRows = c.cat.components.toList.map { tpl =>
       val mats  = tpl.allowedMaterialIds.count(id => c.catalog.materials.get(id).exists(_.enabled))
       val fins  = tpl.allowedFinishIds.count(id => c.catalog.finishes.get(id).exists(_.enabled))
       val value =
         if c.isCs then s"$mats materiálů · $fins úprav"
         else s"$mats materials · $fins finishes"
-      row(span(tpl.label(c.lang)), value)
+      Fact(tpl.label(c.lang))(value)
     }
     val methods = c.cat.allowedPrintingMethodIds.toList
       .flatMap(c.catalog.printingMethods.get)
@@ -682,24 +641,12 @@ object ProductDetailView:
       .map(_.name(c.lang))
       .sorted
 
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", c.t("detail-specs-title")),
-      div(
-        flexDirection.column,
-        UI.fragment(
-          (compRows ++
-            Option.when(methods.nonEmpty)(row(span(c.t("detail-spec-printing")), methods.mkString(", "))).toList ++
-            active
-              .map(p =>
-                row(span(c.t("detail-starting-specs")), presetSummary(p, c.lang, p.defaultSpecs.quantity.value))
-              )
-              .toList ++
-            active
-              .flatMap(_.defaultSpecs.bleed)
-              .map(b => row(span(c.t("detail-spec-bleed")), s"${b.value} mm"))
-              .toList)*
-        )
+    Card(_.title(c.t("detail-specs-title")))(
+      Facts(_.inline)(
+        compRows,
+        if methods.isEmpty then UI.empty else Fact(c.t("detail-spec-printing"))(methods.mkString(", ")),
+        active.map(p => Fact(c.t("detail-starting-specs"))(presetSummary(p, c.lang, p.defaultSpecs.quantity.value))),
+        active.flatMap(_.defaultSpecs.bleed).map(b => Fact(c.t("detail-spec-bleed"))(s"${b.value} mm"))
       )
     )
 
@@ -709,9 +656,7 @@ object ProductDetailView:
         span(cls      := "mp-pd-step-num", n.toString),
         span(fontSize := "13px", color := inkSecondary, lineHeight := "1.45", c.t(key))
       )
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", c.t("detail-how-title")),
+    Card(_.title(c.t("detail-how-title")))(
       ol(
         cls := "mp-pd-steps",
         step(1, "detail-how-1"),

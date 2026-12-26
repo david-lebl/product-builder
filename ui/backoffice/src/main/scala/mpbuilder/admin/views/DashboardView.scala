@@ -10,9 +10,8 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.OrderStatus
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, Icons}
+import mpbuilder.ui.kit.components.{Badge, Button, Controls, Icons, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -62,42 +61,42 @@ object DashboardView:
                 state.i18n.t("adm-kpi-awaiting-intake"),
                 d.ordersAwaitingIntake.toString,
                 Icon.Inbox,
-                BadgeTone.Amber,
+                Tone.Warning,
                 () => state.navigate(AdminRoute.Orders)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-awaiting-payment"),
                 d.ordersAwaitingPayment.toString,
                 Icon.CreditCard,
-                BadgeTone.Amber,
+                Tone.Warning,
                 () => state.navigate(AdminRoute.Orders)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-accepted"),
                 d.ordersAccepted.toString,
                 Icon.CheckCircle,
-                BadgeTone.Emerald,
+                Tone.Success,
                 () => state.navigate(AdminRoute.Orders)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-in-production"),
                 d.ordersInProduction.toString,
                 Icon.Printer,
-                BadgeTone.Brand,
+                Tone.Info,
                 () => state.navigate(AdminRoute.Orders)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-ready-dispatch"),
                 d.ordersReadyForDispatch.toString,
                 Icon.Truck,
-                BadgeTone.Brand,
+                Tone.Info,
                 () => state.navigate(AdminRoute.Orders)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-on-hold"),
                 d.ordersOnHold.toString,
                 Icon.Pause,
-                if d.ordersOnHold > 0 then BadgeTone.Rose else BadgeTone.Neutral,
+                if d.ordersOnHold > 0 then Tone.Danger else Tone.Neutral,
                 () => state.navigate(AdminRoute.Orders)
               )
             ),
@@ -107,21 +106,21 @@ object DashboardView:
                 state.i18n.t("adm-kpi-pending-b2b"),
                 d.pendingB2BCustomers.toString,
                 Icon.Building,
-                if d.pendingB2BCustomers > 0 then BadgeTone.Amber else BadgeTone.Emerald,
+                if d.pendingB2BCustomers > 0 then Tone.Warning else Tone.Success,
                 () => state.navigate(AdminRoute.Customers)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-active-promos"),
                 d.activePromoCodes.toString,
                 Icon.Percent,
-                BadgeTone.Brand,
+                Tone.Info,
                 () => state.navigate(AdminRoute.Pricing)
               ),
               kpiCard(
                 state.i18n.t("adm-kpi-catalog"),
                 s"${d.catalogCategoryCount} / ${d.catalogMaterialCount}",
                 Icon.Layers,
-                BadgeTone.Neutral,
+                Tone.Neutral,
                 () => state.navigate(AdminRoute.Catalog)
               )
             ), // Two-column operational lists
@@ -134,7 +133,7 @@ object DashboardView:
                   div(
                     cls := "mp-row-between",
                     h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-dash-urgent-orders")),
-                    badge(d.totalOrders.toString, BadgeTone.Brand)
+                    Badge(d.totalOrders.toString)(_.tone := Tone.Info)
                   ),
                   if d.recentOrders.isEmpty then
                     p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-dash-no-orders"))
@@ -167,7 +166,7 @@ object DashboardView:
                                 cls      := "mp-row-sm",
                                 flexWrap := "wrap",
                                 span(fontWeight := ("800"), fontSize := "14px", color := ink, ord.orderNumber.value),
-                                badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+                                Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status)),
                                 paymentStatusBadge(ord.payment.status, lang)
                               ),
                               div(cls := "mp-small", s"$custName · $linesLbl · ${formatInstant(ord.placedAt)}")
@@ -211,10 +210,8 @@ object DashboardView:
                   div(
                     cls := "mp-row-between",
                     h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-dash-pending-customers")),
-                    badge(
-                      d.pendingB2BCustomers.toString,
-                      if d.pendingB2BCustomers > 0 then BadgeTone.Amber else BadgeTone.Emerald
-                    )
+                    Badge(d.pendingB2BCustomers.toString)(_.tone := (if d.pendingB2BCustomers > 0 then Tone.Warning
+                                                                     else Tone.Success))
                   ),
                   if d.pendingCustomers.isEmpty then
                     p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-dash-no-pending-customers"))
@@ -239,7 +236,7 @@ object DashboardView:
                                 .map(_.legalName.value)
                                 .getOrElse(s"${cust.contact.firstName.value} ${cust.contact.lastName.value}")
                             ),
-                            badge(cust.segment.toString, BadgeTone.Amber)
+                            Badge(cust.segment.toString)(_.tone := Tone.Warning)
                           ),
                           div(
                             cls := "mp-small",
@@ -274,15 +271,15 @@ object DashboardView:
       labelNode: UI,
       value: String,
       icon: Icon,
-      tone: BadgeTone,
+      tone: Tone,
       onClickAction: () => IO[Unit]
   ): UI =
     val (accent, soft) = tone match
-      case BadgeTone.Brand   => (brand, brandSoft)
-      case BadgeTone.Emerald => (emerald, emeraldSoft)
-      case BadgeTone.Amber   => (amber, amberSoft)
-      case BadgeTone.Rose    => (rose, roseSoft)
-      case BadgeTone.Neutral => (inkSecondary, surfaceAlt)
+      case Tone.Info    => (brand, brandSoft)
+      case Tone.Success => (emerald, emeraldSoft)
+      case Tone.Warning => (amber, amberSoft)
+      case Tone.Danger  => (rose, roseSoft)
+      case Tone.Neutral => (inkSecondary, surfaceAlt)
     button(
       cls := "mp-kpi-card",
       onClick.run(onClickAction()),
@@ -294,5 +291,5 @@ object DashboardView:
         span(cls := "mp-small", fontWeight         := ("600"), color := inkSecondary, lineHeight := "1.35", labelNode),
         div(cls  := "mp-kpi-icon", backgroundColor := soft, color    := accent, Icons(icon, 17))
       ),
-      span(cls := "mp-kpi-value", color := (if tone == BadgeTone.Rose then rose else ink), value)
+      span(cls := "mp-kpi-value", color := (if tone == Tone.Danger then rose else ink), value)
     )

@@ -329,7 +329,7 @@ object KitTheme:
       |@keyframes mp-skel-shimmer{from{background-position:150% 0}to{background-position:-50% 0}}
       |@keyframes mp-net-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
       |.mp-skel{background-image:linear-gradient(90deg,transparent 0,var(--mp-surface-alt) 45%,transparent 90%);background-size:200% 100%;background-repeat:no-repeat;animation:mp-skel-shimmer 1.4s ease-in-out infinite}
-      |.mp-net-bar-fill,.mp-upload-fill-indeterminate{animation:mp-net-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
-      |@media (prefers-reduced-motion: reduce){.mp-skel{animation:none!important;background-image:none}.mp-net-bar-fill,.mp-upload-fill-indeterminate{animation:none!important;width:100%;opacity:.55}}
+      |.mp-net-bar-fill{animation:mp-net-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
+      |@media (prefers-reduced-motion: reduce){.mp-skel{animation:none!important;background-image:none}.mp-net-bar-fill{animation:none!important;width:100%;opacity:.55}}
       |@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
       |""".stripMargin

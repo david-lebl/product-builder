@@ -90,7 +90,7 @@ object BackofficeApp:
       UI.fragment(
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
-        state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
+        state.artworkPreview.render(state.notifyLinkCopied)(using state.i18n),
         ToastStack(state.toast)(using state.i18n)
       )
 

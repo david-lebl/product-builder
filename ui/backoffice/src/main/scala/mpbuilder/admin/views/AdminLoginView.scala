@@ -9,9 +9,8 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.identity.IdentityError
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, Icons, PasswordField, TextField}
+import mpbuilder.ui.kit.components.{Alert, Badge, Button, Controls, FormLayout, Icons, PasswordField, TextField, Tone}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.form.DomainRules
@@ -28,7 +27,7 @@ object AdminLoginView:
       email: String,
       roles: List[String],
       roleKey: String,
-      tone: BadgeTone
+      tone: Tone
   )
 
   private val demoStaff: List[DemoStaff] = List(
@@ -37,21 +36,21 @@ object AdminLoginView:
       "admin@printshop.cz",
       List("Admin", "Manager", "Operator"),
       "adm-login-role-admin",
-      BadgeTone.Brand
+      Tone.Info
     ),
     DemoStaff(
       "Operations Manager",
       "manager@printshop.cz",
       List("Manager", "Operator"),
       "adm-login-role-manager",
-      BadgeTone.Emerald
+      Tone.Success
     ),
     DemoStaff(
       "Prepress Specialist",
       "prepress@printshop.cz",
       List("Prepress"),
       "adm-login-role-prepress",
-      BadgeTone.Amber
+      Tone.Warning
     )
   )
 
@@ -137,7 +136,7 @@ object AdminLoginView:
           case Some(key) =>
             div(
               role := "alert",
-              t(key).render(text => alertBanner(BadgeTone.Rose, span(t("adm-login-failed")), List(text)))
+              t(key).render(text => Alert(Tone.Danger, t("adm-login-failed"))(_.text := text))
             )
           case None => UI.empty
         },
@@ -188,7 +187,7 @@ object AdminLoginView:
                         flexDirection.row,
                         gap      := "4px",
                         flexWrap := "wrap",
-                        staff.roles.map(r => badge(r, staff.tone))
+                        staff.roles.map(r => Badge(r)(_.tone := staff.tone))
                       )
                     ),
                     span(cls      := "mp-small", staff.email),

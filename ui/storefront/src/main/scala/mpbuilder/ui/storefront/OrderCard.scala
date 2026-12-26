@@ -11,11 +11,10 @@ import mpbuilder.artwork.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, IconButton, Icons}
+import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.LineSpecFormat
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.QrCodeVisual
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -51,9 +50,9 @@ object OrderCard:
           gap        := "8px",
           flexWrap   := "wrap",
           span(fontWeight := ("800"), fontSize := "15px", color := ink, order.orderNumber.value),
-          badge(orderStatusLabel(order.status, lang), statusTone),
+          Badge(orderStatusLabel(order.status, lang))(_.tone := statusTone),
           paymentStatusBadge(order.payment.status, lang),
-          badge(paymentMethodLabel(order.payment.method, lang), BadgeTone.Neutral)
+          Badge(paymentMethodLabel(order.payment.method, lang))()
         ),
         div(
           flexDirection.row,
@@ -85,11 +84,8 @@ object OrderCard:
         )
       ), // 5-Step Visual Order Progress Bar
       div(
-        padding         := "8px 12px",
-        borderRadius    := "10px",
-        backgroundColor := surface,
-        border          := s"1px solid ${Palette.borderDefault}",
-        orderProgressStepper(order.status, lang)
+        cls := "mp-order-progress",
+        orderProgress(order.status)(using state.i18n)
       ), // Order Lines & Per-Line Print Artwork (upload/replace before acceptance or on changes requested)
       div(
         flexDirection.column,
@@ -101,10 +97,9 @@ object OrderCard:
           flexWrap := "wrap",
           span(cls := "mp-small", fontWeight := ("800"), state.i18n.t("account-artwork-title")),
           if !order.status.allowsCustomerArtworkUpload then
-            badge(
-              s"🔒 ${if isCs then "Objednávka přijata — nahrávání uzamčeno" else "Order accepted — uploads locked"}",
-              BadgeTone.Neutral
-            )
+            Badge(
+              s"🔒 ${if isCs then "Objednávka přijata — nahrávání uzamčeno" else "Order accepted — uploads locked"}"
+            )()
           else UI.empty
         ),
         div(
@@ -219,8 +214,8 @@ object OrderCard:
                                   mpbuilder.ui.shared.components.ArtworkComponents
                                     .formatFileSize(rev.file.original.size)
                                 ),
-                                badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                                badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
+                                Badge(s"${rev.extractedSpecs.resolutionDpi} DPI")(),
+                                Badge(rev.extractedSpecs.colorSpace.toString)(_.tone := Tone.Info),
                                 span(cls := "mp-small", formatInstant(rev.uploadedAt))
                               )
                             )
@@ -243,6 +238,7 @@ object OrderCard:
                               Button(state.i18n.t("account-artwork-reupload"))(
                                 _.primary,
                                 _.small,
+                                whiteSpace := "normal",
                                 onClick.run(
                                   replaceZone.pick(
                                     mpbuilder.ui.shared.components.ArtworkComponents
@@ -253,19 +249,7 @@ object OrderCard:
                             else UI.empty
                           )
                         ),
-                        (noteOpt match
-                          case Some(msg) =>
-                            div(
-                              padding         := "6px 10px",
-                              borderRadius    := "8px",
-                              backgroundColor := amberSoft,
-                              color           := amberInk,
-                              border          := s"1px solid ${amberBorder}",
-                              fontSize        := "12px",
-                              s"⚠ $msg"
-                            )
-                          case None => UI.empty
-                        ),
+                        noteOpt.fold(UI.empty)(note => Alert(Tone.Warning, note)()(using state.i18n)),
                         if canUploadOrReplace then
                           mpbuilder.ui.shared.components.ArtworkComponents.dropZone(
                             zoneId = s"acct-replace-${order.id.value}-$lineIdx-${comp.key.value}",
@@ -275,8 +259,8 @@ object OrderCard:
                             upload = replaceZone,
                             i18n = state.i18n,
                             titleOpt = Some(
-                              if isCs then s"Nahradit tisková data (${comp.key.value}) — přetáhněte soubor"
-                              else s"Replace artwork (${comp.key.value}) — drag & drop or browse"
+                              if isCs then s"Nahradit tisková data (${comp.key.value})"
+                              else s"Replace artwork (${comp.key.value})"
                             ),
                             compact = true,
                             showDemoQuickAttach = true
@@ -296,8 +280,8 @@ object OrderCard:
                             OrderArtworkSlot.Line(access, lineIdx, comp.key, expectedTrim, expectedPages)
                           ),
                           titleOpt = Some(
-                            if isCs then s"Nahrát tisková data pro ${comp.key.value} — přetáhněte nebo klikněte"
-                            else s"Upload print artwork for ${comp.key.value} — drag & drop or browse"
+                            if isCs then s"Nahrát tisková data pro ${comp.key.value}"
+                            else s"Upload print artwork for ${comp.key.value}"
                           ),
                           compact = true,
                           showDemoQuickAttach = true
@@ -323,97 +307,55 @@ object OrderCard:
       )
     )
 
-  /** Payment instructions of an unpaid order (bank transfer QR, scheduled invoice, pending card). */
-  def paymentModal(
-      state: StorefrontState,
-      order: OrderView,
-      instr: PaymentInstructions,
-      lang: Language
-  ): UI =
-    div(
-      cls := "mp-modal-backdrop",
+  /** How to pay the order whose payment the customer has opened: bank transfer with a QR code, invoice or card. Once
+    * per page.
+    */
+  def paymentDialog(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
+    Dialog(
+      "order-payment",
+      i18n.t("account-payment-modal-title"),
+      state.paymentModal.map(_.isDefined),
+      state.closePaymentInstructions
+    )(
+      _.subtitle <-- state.paymentModal.combineLatest(i18n.language).map {
+        case (Some((order, _)), lang) =>
+          s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
+        case (None, _) => ""
+      },
+      _.body(state.paymentModal.combineLatest(i18n.language).render {
+        case (Some((_, instructions)), lang) => paymentInstructions(instructions, lang)
+        case (None, _)                       => UI.empty
+      }),
+      _.footer(Button(i18n.t("action-close"))(_.primary, onClick.run(state.closePaymentInstructions)))
+    )
+
+  /** Shown after an order is placed, too. */
+  def paymentInstructions(instructions: PaymentInstructions, lang: Language)(using
+      i18n: AppI18n[Language]
+  ): UI = instructions match
+    case PaymentInstructions.BankTransferQR(iban, bic, holder, symbol, amount, currency, qrPayload) =>
       div(
-        cls := "mp-modal",
+        cls := "mp-pay-transfer",
         div(
-          cls := "mp-row-between",
-          div(
-            cls := "mp-stack-xs",
-            h3(
-              margin     := "0px",
-              fontSize   := "18px",
-              fontWeight := ("800"),
-              color      := ink,
-              state.i18n.t("account-payment-modal-title")
-            ),
-            span(
-              cls := "mp-muted",
-              s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
-            )
-          ),
-          IconButton(Icons.Icon.Close, state.i18n.t("action-close"))(
-            _.small,
-            onClick.run(state.closePaymentInstructions)
-          )
+          cls := "mp-pay-qr",
+          QrCodeVisual(qrPayload, 160),
+          span(cls := "mp-small", i18n.t("confirm-qr-title"))
         ),
-        (instr match
-          case PaymentInstructions.BankTransferQR(iban, bicOpt, holder, vs, amount, cur, qrPayload) =>
-            div(
-              cls := "mp-stack-md",
-              div(
-                flexDirection.row,
-                flexWrap   := "wrap",
-                gap        := "16px",
-                alignItems := "center",
-                QrCodeVisual(qrPayload, 148),
-                div(
-                  cls      := "mp-stack-xs",
-                  flexGrow := "1",
-                  profileField(if lang == Language.Cs then "IBAN" else "IBAN", iban.value),
-                  bicOpt.fold(UI.empty: UI)(b => profileField("BIC / SWIFT", b.value)),
-                  profileField(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value),
-                  profileField(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value),
-                  profileField(if lang == Language.Cs then "Částka" else "Amount Due", formatMoney(amount, cur, lang))
-                )
-              ),
-              div(
-                padding         := "8px 10px",
-                borderRadius    := "8px",
-                backgroundColor := surfaceAlt,
-                fontSize        := "11px",
-                color           := inkSecondary,
-                qrPayload
-              )
-            )
-          case PaymentInstructions.InvoiceScheduled(dueDays, ref) =>
-            alertBanner(
-              BadgeTone.Emerald,
-              span(state.i18n.t("confirm-invoice-title")),
-              List(
-                if lang == Language.Cs then s"Faktura č. ${ref.value} se splatností $dueDays dní."
-                else s"Invoice ${ref.value} scheduled with $dueDays-day net terms."
-              )
-            )
-          case PaymentInstructions.CardPending(_, message) =>
-            alertBanner(
-              BadgeTone.Brand,
-              span(state.i18n.t("confirm-card-title")),
-              List(message)
-            )
-        ),
-        div(
-          flexDirection.row,
-          justifyContent := "flex-end",
-          Button(state.i18n.t("action-close"))(_.primary, _.small, onClick.run(state.closePaymentInstructions))
+        Facts()(
+          Fact(i18n.t("confirm-iban"))(iban.value),
+          bic.fold(UI.empty)(code => Fact(i18n.t("confirm-bic"))(code.value)),
+          Fact(i18n.t("confirm-holder"))(holder.value),
+          Fact(i18n.t("confirm-vs"))(symbol.value),
+          Fact(i18n.t("confirm-amount"))(formatMoney(amount, currency, lang)),
+          Fact(i18n.t("confirm-qr-payload"))(code(cls := "mp-pay-code", qrPayload))
         )
       )
-    )
+    case PaymentInstructions.InvoiceScheduled(dueDays, invoice) =>
+      Alert(Tone.Success, i18n.t("confirm-invoice-title"))(
+        _.text <-- i18n.t("confirm-invoice-desc", Map("ref" -> invoice.value, "days" -> dueDays.toString))
+      )
+    case PaymentInstructions.CardPending(_, message) =>
+      Alert(Tone.Info, i18n.t("confirm-card-title"))(_.text := message)
 
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
-
-  def profileField(title: UI, value: String): UI =
-    div(
-      cls := "mp-field",
-      span(cls      := "mp-small", fontWeight := ("700"), title),
-      span(fontSize := "14px", fontWeight     := ("600"), color := ink, value)
-    )

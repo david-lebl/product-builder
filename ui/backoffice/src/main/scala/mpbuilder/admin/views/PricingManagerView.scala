@@ -13,18 +13,20 @@ import mpbuilder.catalog.ProductCatalog
 import mpbuilder.customers.CustomerView
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.{
   ActionMenu,
+  Alert,
+  Badge,
   Button,
   ButtonTone,
   ConfirmDialog,
   DataTable,
   TabBar,
   TableSort,
-  TableState
+  TableState,
+  Tone
 }
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -47,10 +49,10 @@ object PricingManagerView:
   )
 
   private def promoStatusBadge(st: PromoLifecycleStatus, isCs: Boolean): UI = st match
-    case PromoLifecycleStatus.Active    => badge(if isCs then "Aktivní" else "Active", BadgeTone.Emerald)
-    case PromoLifecycleStatus.Expired   => badge(if isCs then "Expirovaný" else "Expired", BadgeTone.Rose)
-    case PromoLifecycleStatus.Exhausted => badge(if isCs then "Vyčerpaný" else "Exhausted", BadgeTone.Amber)
-    case PromoLifecycleStatus.Inactive  => badge(if isCs then "Neaktivní" else "Inactive", BadgeTone.Neutral)
+    case PromoLifecycleStatus.Active    => Badge(if isCs then "Aktivní" else "Active")(_.tone := Tone.Success)
+    case PromoLifecycleStatus.Expired   => Badge(if isCs then "Expirovaný" else "Expired")(_.tone := Tone.Danger)
+    case PromoLifecycleStatus.Exhausted => Badge(if isCs then "Vyčerpaný" else "Exhausted")(_.tone := Tone.Warning)
+    case PromoLifecycleStatus.Inactive  => Badge(if isCs then "Neaktivní" else "Inactive")()
 
   private def agreementKey(a: CustomerPriceAgreement): String = AgreementForm.keyOf(a)
 
@@ -126,12 +128,10 @@ object PricingManagerView:
                 p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-pri-subtitle"))
               ),
               if !canManage && activeTab != "simulator" then
-                alertBanner(
-                  BadgeTone.Amber,
-                  span(if isCs then "Pouze čtení" else "Read-Only"),
-                  List(if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
-                  else "Pricing & promo mutations require Manager or Admin role.")
-                )
+                Alert(Tone.Warning, if isCs then "Pouze čtení" else "Read-Only")(
+                  _.text := (if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
+                             else "Pricing & promo mutations require Manager or Admin role.")
+                )(using state.i18n)
               else UI.empty, // Underline TabBar (distinct from rounded filter chips)
               TabBar.render[String](
                 items = tabs,
@@ -214,7 +214,7 @@ object PricingManagerView:
         id = "benefit",
         header = if isCs then "Sleva" else "Benefit",
         sortKey = Some(benefitLabel),
-        cell = p => badge(benefitLabel(p), BadgeTone.Brand)
+        cell = p => Badge(benefitLabel(p))(_.tone := Tone.Info)
       ),
       DataTable.Column[PromoCode](
         id = "lifecycle",
@@ -340,9 +340,9 @@ object PricingManagerView:
             ),
             div(
               cls := "mp-detail-tags-row",
-              badge(benefitLabel(p), BadgeTone.Brand),
+              Badge(benefitLabel(p))(_.tone := Tone.Info),
               promoStatusBadge(p.lifecycleStatus(now), isCs),
-              badge(p.id.value, BadgeTone.Neutral)
+              Badge(p.id.value)()
             )
           ),
           div(
@@ -365,12 +365,14 @@ object PricingManagerView:
           ),
           div(
             cls := "mp-row-wrap",
-            p.constraints.minimumOrderNet.map(m => badge(s"Min net: ${m.value}", BadgeTone.Amber)).getOrElse(UI.empty),
+            p.constraints.minimumOrderNet
+              .map(m => Badge(s"Min net: ${m.value}")(_.tone := Tone.Warning))
+              .getOrElse(UI.empty),
             if p.constraints.allowedSegments.nonEmpty then
-              badge(s"Segments: ${p.constraints.allowedSegments.mkString(", ")}", BadgeTone.Neutral)
+              Badge(s"Segments: ${p.constraints.allowedSegments.mkString(", ")}")()
             else UI.empty,
             if p.constraints.allowedCategories.nonEmpty then
-              badge(s"Categories: ${p.constraints.allowedCategories.map(_.value).mkString(", ")}", BadgeTone.Neutral)
+              Badge(s"Categories: ${p.constraints.allowedCategories.map(_.value).mkString(", ")}")()
             else UI.empty
           )
         )
@@ -438,7 +440,7 @@ object PricingManagerView:
             case AgreementTarget.SpecificCustomer(cid) =>
               div(
                 cls := "mp-row-xs",
-                badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
+                Badge(if isCs then "Zákazník" else "Customer")(_.tone := Tone.Info),
                 span(fontWeight := ("700"), color := ink, targetDisplay(a.target))
               )
       ),
@@ -446,7 +448,7 @@ object PricingManagerView:
         id = "currency",
         header = if isCs then "Měna" else "Currency",
         sortKey = Some(_.currency.toString),
-        cell = a => badge(a.currency.toString, BadgeTone.Neutral)
+        cell = a => Badge(a.currency.toString)()
       ),
       DataTable.Column[CustomerPriceAgreement](
         id = "global",
@@ -454,7 +456,7 @@ object PricingManagerView:
         numericSortKey = Some(a => a.globalDiscount.map(_.value).getOrElse(BigDecimal(0))),
         cell = a =>
           a.globalDiscount match
-            case Some(d) => badge(s"${d.value}%", BadgeTone.Emerald)
+            case Some(d) => Badge(s"${d.value}%")(_.tone := Tone.Success)
             case None    => span(cls := "mp-small", "—")
       ),
       DataTable.Column[CustomerPriceAgreement](
@@ -473,7 +475,7 @@ object PricingManagerView:
         alignRight = true,
         cell = a =>
           val total = scopedCount(a)
-          if total > 0 then badge(s"$total", BadgeTone.Brand) else span(cls := "mp-small", "0")
+          if total > 0 then Badge(s"$total")(_.tone := Tone.Info) else span(cls := "mp-small", "0")
       )
     )
 
@@ -606,14 +608,14 @@ object PricingManagerView:
                   (a.target match
                     case AgreementTarget.TierDefault(t)      => tierBadge(t)
                     case AgreementTarget.SpecificCustomer(_) =>
-                      badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand)
+                      Badge(if isCs then "Zákazník" else "Customer")(_.tone := Tone.Info)
                   ),
-                  badge(a.currency.toString, BadgeTone.Neutral),
+                  Badge(a.currency.toString)(),
                   a.globalDiscount
-                    .map(d => badge(s"${if isCs then "Globální" else "Global"} −${d.value}%", BadgeTone.Emerald))
+                    .map(d => Badge(s"${if isCs then "Globální" else "Global"} −${d.value}%")(_.tone := Tone.Success))
                     .getOrElse(UI.empty),
                   a.minimumOrderOverride
-                    .map(m => badge(s"Min: ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
+                    .map(m => Badge(s"Min: ${formatMoney(m, a.currency, lang)}")(_.tone := Tone.Warning))
                     .getOrElse(UI.empty)
                 )
               ),
@@ -661,7 +663,7 @@ object PricingManagerView:
           div(
             cls := "mp-row-xs",
             span(fontWeight := ("700"), color := ink, r.pricelistId.value),
-            badge(r.currency.toString, BadgeTone.Brand)
+            Badge(r.currency.toString)(_.tone := Tone.Info)
           )
       ),
       DataTable.Column[PricelistEntryRow](
@@ -681,8 +683,8 @@ object PricingManagerView:
         header = if isCs then "Fáze" else "Phase",
         sortKey = Some(_.entry.phase.toString),
         cell = r =>
-          val tone = if r.entry.phase == ChargePhase.OneTimeSetup then BadgeTone.Amber else BadgeTone.Neutral
-          badge(r.entry.phase.toString, tone)
+          val tone = if r.entry.phase == ChargePhase.OneTimeSetup then Tone.Warning else Tone.Neutral
+          Badge(r.entry.phase.toString)(_.tone := tone)
       ),
       DataTable.Column[PricelistEntryRow](
         id = "rate",
@@ -725,7 +727,7 @@ object PricingManagerView:
               div(
                 cls := "mp-row-xs",
                 span(fontWeight := ("800"), color := ink, s"${pl.id.value} (${pl.currency})"),
-                badge(s"v${pl.version.value}", BadgeTone.Brand)
+                Badge(s"v${pl.version.value}")(_.tone := Tone.Info)
               ),
               if canManage then
                 Button(if isCs then "Navýšit verzi" else "Bump Version")(
@@ -736,11 +738,11 @@ object PricingManagerView:
             ),
             div(
               cls := "mp-row-wrap",
-              badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}", BadgeTone.Neutral),
-              badge(s"VAT ${pl.taxPolicy.defaultRate.value}%", BadgeTone.Neutral),
-              badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}", BadgeTone.Neutral),
+              Badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}")(),
+              Badge(s"VAT ${pl.taxPolicy.defaultRate.value}%")(),
+              Badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}")(),
               pl.minimumOrderNet
-                .map(m => badge(s"Min: ${formatMoney(m, pl.currency, lang)}", BadgeTone.Amber))
+                .map(m => Badge(s"Min: ${formatMoney(m, pl.currency, lang)}")(_.tone := Tone.Warning))
                 .getOrElse(UI.empty)
             )
           )
@@ -768,12 +770,10 @@ object PricingManagerView:
               ),
               div(
                 cls := "mp-detail-tags-row",
-                badge(s"${r.pricelistId.value} v${r.version.value}", BadgeTone.Brand),
-                badge(r.currency.toString, BadgeTone.Neutral),
-                badge(
-                  r.entry.phase.toString,
-                  if r.entry.phase == ChargePhase.OneTimeSetup then BadgeTone.Amber else BadgeTone.Neutral
-                )
+                Badge(s"${r.pricelistId.value} v${r.version.value}")(_.tone := Tone.Info),
+                Badge(r.currency.toString)(),
+                Badge(r.entry.phase.toString)(_.tone := (if r.entry.phase == ChargePhase.OneTimeSetup then Tone.Warning
+                                                         else Tone.Neutral))
               )
             ),
             div(
@@ -811,8 +811,8 @@ object PricingManagerView:
             div(
               cls := "mp-row-sm",
               h2(cls := "mp-section-title", margin := "0px", s"Production Cost Sheet (${cs.currency})"),
-              badge(s"${cs.entries.size} cost rules", BadgeTone.Neutral),
-              badge(s"Overhead ×${cs.overheadFactor}", BadgeTone.Brand)
+              Badge(s"${cs.entries.size} cost rules")(),
+              Badge(s"Overhead ×${cs.overheadFactor}")(_.tone := Tone.Info)
             ),
             if canManage then div(width := "300px", overhead(cs.currency).ui)
             else UI.empty

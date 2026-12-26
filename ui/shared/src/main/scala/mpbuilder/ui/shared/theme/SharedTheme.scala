@@ -8,32 +8,21 @@ object SharedTheme:
   /** CSS of the domain widgets shared by several apps. */
   val css: String =
     """.mp-skel-cell { flex-direction: column; gap: 6px; align-items: center; width: 100%; padding: 10px 6px; }
-      |.mp-upload-status { flex-direction: column; gap: 6px; width: 100%; padding: 8px 10px; border-radius: 10px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
-      |.mp-upload-track { width: 100%; height: 6px; border-radius: 999px; background-color: var(--mp-brand-soft); overflow: hidden; position: relative; }
-      |.mp-upload-fill { height: 100%; background-color: var(--mp-brand); border-radius: 999px; }
-      |.mp-upload-fill-indeterminate { width: 40%; }
+      |.mp-upload-status { flex-direction: row; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
+      |.mp-upload-status > .mp-bar { flex: 1 1 0; min-width: 0; }
       |.mp-upload-preview { width: 40px; height: 40px; min-width: 40px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-shrink: 0; }
       |.mp-option-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; padding: 12px 14px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); transition: all 140ms ease-out; }
       |.mp-option-card:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
-      |.mp-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; justify-content: flex-end; }
       |.mp-action-bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
       |.mp-detail-head { flex-direction: column; gap: 8px; width: 100%; padding: 0 0 12px 0; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-detail-head-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
       |.mp-detail-tags-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
-      |.mp-stepper { flex-direction: row; align-items: flex-start; justify-content: space-between; width: 100%; gap: 4px; padding: 10px 4px 6px 4px; }
-      |.mp-stepper-step { flex-direction: column; align-items: center; gap: 6px; flex-grow: 1; flex-basis: 0; text-align: center; }
-      |.mp-dropzone { flex-direction: column; align-items: center; justify-content: center; width: 100%; padding: 18px 16px; border-radius: 12px; background-color: var(--mp-surface-alt); border-width: 2px; border-style: dashed; border-color: var(--mp-border-strong); cursor: pointer; transition: all 140ms ease-out; }
-      |.mp-dropzone:hover { border-color: var(--mp-brand); background-color: var(--mp-brand-soft); }
-      |.mp-dropzone-compact { padding: 11px 12px; border-radius: 10px; }
-      |.mp-dropzone-active { border-color: var(--mp-brand); background-color: var(--mp-brand-soft); box-shadow: 0 0 0 3px var(--mp-brand-border); }
       |.mp-art-thumb { transition: all 140ms ease-out; }
       |.mp-art-thumb:hover { border-color: var(--mp-brand); box-shadow: 0 2px 8px 0 var(--mp-shadow-sm); }
-      |.mp-art-preview-modal { max-width: 780px; width: 100%; }
       |.mp-art-preview-frame { flex-direction: row; align-items: center; justify-content: center; width: 100%; min-height: 240px; padding: 16px; border-radius: 12px; background-color: var(--mp-canvas); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
       |.mp-logo-mark { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.45); }
       |.mp-option-card:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-matrix-cell-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-matrix-modal { width: 680px; }
       |.mp-matrix-scroll { width: 100%; overflow-x: auto; }
       |.mp-matrix-grid { flex-direction: column; width: 100%; min-width: 480px; gap: 6px; }
       |.mp-matrix-header { flex-direction: row; align-items: center; gap: 8px; padding: 0 4px 6px 4px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
@@ -58,6 +47,5 @@ object SharedTheme:
   /** Document-level CSS of these components (see `KitTheme.documentCss`). */
   val documentCss: String =
     """.mp-header,.mp-admin-topbar{-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
-      |.mp-dock-sheet,.mp-drawer-body{overscroll-behavior:contain}
-      |.mp-upload-fill{transition:width .2s ease-out}.mp-upload-preview{object-fit:cover}
+      |.mp-dock-sheet{overscroll-behavior:contain}
       |""".stripMargin

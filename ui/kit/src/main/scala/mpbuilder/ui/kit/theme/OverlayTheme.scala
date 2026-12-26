@@ -37,6 +37,7 @@ object OverlayTheme:
       |.mp-dialog-subtitle { font-size: 13px; line-height: 1.5; color: var(--mp-ink-muted); }
       |.mp-dialog-form { flex: 1 1 auto; min-height: 0; gap: 0; }
       |.mp-dialog-body { flex: 1 1 auto; min-height: 0; gap: 14px; padding: 4px 24px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
+      |.mp-dialog-body > * { flex-shrink: 0; }
       |.mp-dialog-body:last-child { border-radius: 0 0 19px 19px; }
       |.mp-sheet .mp-dialog-body { padding: 18px 20px; border-radius: 0; }
       |.mp-dialog-text { font-size: 14px; line-height: 1.55; color: var(--mp-ink-secondary); }

@@ -11,7 +11,6 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.ports.BlobLinks
 import mpbuilder.ui.shared.files.UploadZone
 import mpbuilder.ui.kit.components.*
@@ -89,12 +88,10 @@ object ConfiguratorView:
           ctrl.catalogRef.combineLatest(ctrl.i18n.language).render { (catalog, lang) =>
             region(ctrl)(ctrl.currentCategory(_, catalog).isDefined) {
               case false =>
-                alertBanner(
-                  BadgeTone.Rose,
-                  span(if lang == Language.Cs then "Produkt není dostupný" else "Product Unavailable"),
-                  List(if lang == Language.Cs then "Žádná aktivní kategorie produktu není momentálně k dispozici."
-                  else "No active product category is currently available.")
-                )
+                Alert(Tone.Danger, if lang == Language.Cs then "Produkt není dostupný" else "Product Unavailable")(
+                  _.text := (if lang == Language.Cs then "Žádná aktivní kategorie produktu není momentálně k dispozici."
+                             else "No active product category is currently available.")
+                )(using ctrl.i18n)
               case true =>
                 div(
                   flexDirection.column,
@@ -199,7 +196,7 @@ object ConfiguratorView:
         forCategory { cat =>
           catalog.showcases
             .get(cat.id)
-            .map(sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand))
+            .map(sc => Badge(catalogGroupLabel(sc.group, lang))(_.tone := Tone.Info))
             .getOrElse(UI.empty)
         }
       ),
@@ -241,8 +238,8 @@ object ConfiguratorView:
                 gap      := "6px",
                 flexWrap := "wrap",
                 margin   := "4px 0 0 0",
-                badge(s"${preset.defaultSpecs.quantity.value} pcs", BadgeTone.Neutral),
-                badge(formatDimension(preset.defaultSpecs.dimensions.finishedBoundingBox), BadgeTone.Neutral)
+                Badge(s"${preset.defaultSpecs.quantity.value} pcs")(),
+                Badge(formatDimension(preset.defaultSpecs.dimensions.finishedBoundingBox))()
               )
             )
           }
@@ -889,7 +886,7 @@ object ConfiguratorView:
           label(cls := "mp-label", ctrl.i18n.t("cfg-dimensions-label")),
           region(ctrl)(_.specs.dimensions match
             case ProductDimensions.PrintArea(_, variant) => variant
-            case _                                       => None)(_.fold(UI.empty)(badge(_, BadgeTone.Brand)))
+            case _                                       => None)(_.fold(UI.empty)(Badge(_)(_.tone := Tone.Info)))
         ),
         if presets.isEmpty then UI.empty
         else
@@ -979,10 +976,11 @@ object ConfiguratorView:
             val classes  = if isSel then "mp-option-card-active" else "mp-option-card"
             val pct      = opt.surchargePercent.setScale(0, BigDecimal.RoundingMode.HALF_UP)
             val pctBadge =
-              if !opt.available then badge(if lang == Language.Cs then "Nedostupné" else "Unavailable", BadgeTone.Rose)
-              else if pct > 0 then badge(s"+$pct%", BadgeTone.Amber)
-              else if pct < 0 then badge(s"$pct%", BadgeTone.Emerald)
-              else badge("0%", BadgeTone.Neutral)
+              if !opt.available then
+                Badge(if lang == Language.Cs then "Nedostupné" else "Unavailable")(_.tone := Tone.Danger)
+              else if pct > 0 then Badge(s"+$pct%")(_.tone := Tone.Warning)
+              else if pct < 0 then Badge(s"$pct%")(_.tone := Tone.Success)
+              else Badge("0%")()
 
             val descKey = opt.speed match
               case ManufacturingSpeed.Express =>
@@ -1014,29 +1012,16 @@ object ConfiguratorView:
   // ── Quantity & Speed Price Matrix Popup Modal ──────────────────────────────
 
   private def renderPriceMatrixModal(ctrl: ConfiguratorController): UI =
-    ctrl.priceMatrixOpen
-      .combineLatest(ctrl.priceMatrix)
-      .combineLatest(ctrl.draft)
-      .combineLatest(ctrl.quoteStatus)
-      .combineLatest(ctrl.i18n.language)
-      .render { case ((((isOpen, matStatus), d), qStatus), lang) =>
-        if !isOpen then UI.empty
-        else
-          val speedOpts = qStatus match
-            case QuoteStatus.Ready(res) => res.speedOptions
-            case _                      => Nil
-          PriceMatrixView.renderModal(
-            status = matStatus,
-            selectedQuantity = d.specs.quantity,
-            selectedSpeed = d.speed,
-            i18n = ctrl.i18n,
-            lang = lang,
-            subtitle = ctrl.i18n.t("matrix-subtitle"),
-            onSelect = (qty, speed) => ctrl.selectQuantityAndSpeed(qty, speed),
-            onClose = ctrl.closePriceMatrix,
-            speedOptions = speedOpts
-          )
+    val shown =
+      ctrl.priceMatrix.combineLatest(ctrl.draft).combineLatest(ctrl.quoteStatus).map { case ((prices, draft), quote) =>
+        val speeds = quote match
+          case QuoteStatus.Ready(res) => res.speedOptions
+          case _                      => Nil
+        PriceMatrixView.Shown(prices, draft.specs.quantity, draft.speed, speeds)
       }
+    PriceMatrixView.dialog(ctrl.priceMatrixOpen.signal, ctrl.closePriceMatrix, shown)(ctrl.selectQuantityAndSpeed)(using
+      ctrl.i18n
+    )
 
   // ── Step 5: Print Artwork Upload (Storefront Mode) ─────────────────────────
 
@@ -1078,11 +1063,10 @@ object ConfiguratorView:
           p(cls  := "mp-small", margin         := "0", ctrl.i18n.t("cfg-artwork-subtitle"))
         ),
         if d.artworks.nonEmpty then
-          reactiveBadge(
-            ctrl.i18n.t("cfg-artwork-attached-badge", Map("count" -> d.artworks.size.toString)),
-            BadgeTone.Emerald
+          Badge(ctrl.i18n.t("cfg-artwork-attached-badge", Map("count" -> d.artworks.size.toString)))(
+            _.tone := Tone.Success
           )
-        else badge(if isCs then "Volitelné" else "Optional", BadgeTone.Neutral)
+        else Badge(if isCs then "Volitelné" else "Optional")()
       ),
       div(
         cls := "mp-stack-md",
@@ -1101,7 +1085,7 @@ object ConfiguratorView:
               div(
                 cls := "mp-row-between",
                 span(fontSize := "13px", fontWeight := ("700"), color := ink, compLabel),
-                badge(formatDimension(expectedTrim), BadgeTone.Neutral)
+                Badge(formatDimension(expectedTrim))()
               )
             else UI.empty,
             designOnlineAction(ctrl, sf, cat, d, comp, compLabel),
@@ -1151,12 +1135,9 @@ object ConfiguratorView:
                           cls      := "mp-row-xs",
                           flexWrap := "wrap",
                           span(cls := "mp-small", ArtworkComponents.formatFileSize(rev.file.original.size)),
-                          badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                          badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                          badge(
-                            s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
-                            BadgeTone.Neutral
-                          )
+                          Badge(s"${rev.extractedSpecs.resolutionDpi} DPI")(),
+                          Badge(rev.extractedSpecs.colorSpace.toString)(_.tone := Tone.Info),
+                          Badge(s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}")()
                         )
                       )
                     ),
@@ -1199,8 +1180,7 @@ object ConfiguratorView:
                     lang = lang,
                     upload = upload,
                     i18n = ctrl.i18n,
-                    titleOpt =
-                      Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
+                    titleOpt = Some(if isCs then "Nahradit soubor" else "Replace the file"),
                     compact = true,
                     showDemoQuickAttach = true
                   )
@@ -1358,7 +1338,7 @@ object ConfiguratorView:
     case other => List(other.message)
 
   private def quoteErrorBanner(ctrl: ConfiguratorController, err: StorefrontError): UI =
-    alertBanner(BadgeTone.Rose, span(ctrl.i18n.t("cfg-errors-title")), quoteErrors(err))
+    Alert(Tone.Danger, ctrl.i18n.t("cfg-errors-title"))(_.lines(quoteErrors(err)))(using ctrl.i18n)
 
   private def unitNetOf(res: ProductBuilderQuoteResult): Money =
     val q = res.pricing.effectiveQuote
@@ -1447,15 +1427,13 @@ object ConfiguratorView:
           flexWrap := "wrap",
           gap      := "6px",
           if q.volumeMultiplier != BigDecimal(1) then
-            badge(
-              s"${if lang == Language.Cs then "Množstevní koef." else "Volume mult."}: ${q.volumeMultiplier}×",
-              BadgeTone.Brand
+            Badge(s"${if lang == Language.Cs then "Množstevní koef." else "Volume mult."}: ${q.volumeMultiplier}×")(
+              _.tone := Tone.Info
             )
           else UI.empty,
           if d.artworks.nonEmpty then
-            reactiveBadge(
-              ctrl.i18n.t("cfg-artwork-attached-badge", Map("count" -> d.artworks.size.toString)),
-              BadgeTone.Emerald
+            Badge(ctrl.i18n.t("cfg-artwork-attached-badge", Map("count" -> d.artworks.size.toString)))(
+              _.tone := Tone.Success
             )
           else UI.empty
         )
@@ -1467,10 +1445,8 @@ object ConfiguratorView:
     val qCur = res.pricing.effectiveQuote.currency
     UI.fragment(
       if res.configuration.warnings.nonEmpty then
-        alertBanner(
-          BadgeTone.Amber,
-          span(ctrl.i18n.t("cfg-warnings-title")),
-          res.configuration.warnings.map(_.reason(lang))
+        Alert(Tone.Warning, ctrl.i18n.t("cfg-warnings-title"))(_.lines(res.configuration.warnings.map(_.reason(lang))))(
+          using ctrl.i18n
         )
       else UI.empty,
       renderImpositionDetails(ctrl, res.configuration.product, lang),
@@ -1650,7 +1626,6 @@ object ConfiguratorView:
     )
 
   // ── Mobile / Tablet Price Dock ───────────────────────────────────────────
-  //
   // Below 960px the sidebar is hidden and this dock sticks to the bottom of the viewport:
   // a compact bar (live gross price + per-piece + primary CTA) that expands into a sheet with the
   // full summary, configuration recap, breakdown & secondary actions. Adding to cart collapses
