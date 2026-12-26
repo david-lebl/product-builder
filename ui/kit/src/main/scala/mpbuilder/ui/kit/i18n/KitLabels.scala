@@ -40,6 +40,8 @@ final case class KitLabels(
     increase: String => String,
     decrease: String => String,
     choose: String,
+    shownOf: (Int, Int) => String,
+    comboHint: String,
     errorSummary: String,
     issue: FieldIssue => String
 ):
@@ -84,6 +86,8 @@ object KitLabels:
     increase = label => s"Increase: $label",
     decrease = label => s"Decrease: $label",
     choose = "Choose…",
+    shownOf = (shown, total) => s"$shown of $total",
+    comboHint = "↑ ↓ move · Enter choose · Esc close",
     errorSummary = "Please correct these fields",
     issue = {
       case FieldIssue.Required                         => "This field is required"
@@ -133,6 +137,8 @@ object KitLabels:
     increase = label => s"Zvýšit: $label",
     decrease = label => s"Snížit: $label",
     choose = "Vyberte…",
+    shownOf = (shown, total) => s"$shown z $total",
+    comboHint = "↑ ↓ pohyb · Enter vybrat · Esc zavřít",
     errorSummary = "Opravte prosím tato pole",
     issue = {
       case FieldIssue.Required                         => "Toto pole je povinné"

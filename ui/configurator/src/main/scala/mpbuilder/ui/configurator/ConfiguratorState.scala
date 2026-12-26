@@ -138,7 +138,6 @@ final class ConfiguratorController(
     val compatibleFinishesMap: Ref[Map[ComponentKey, List[Finish]]],
     val finishLimitsMap: Ref[Map[ComponentKey, Map[FinishType, BigDecimal]]],
     private val seqRef: Ref[Long],
-    val materialPicker: mpbuilder.ui.kit.components.ComboBox.Handle,
     /** Mobile/tablet price dock: expanded into the full price-detail sheet. */
     val dockExpanded: Ref[Boolean],
     /** Add-to-cart button feedback shared by the desktop sidebar and the mobile dock. */
@@ -731,9 +730,7 @@ object ConfiguratorController:
     for
       lds  <- loaders.fold(Loaders.init)(l => Resource.pure[IO, Loaders](l))
       ctrl <- Resource.eval(
-        for
-          initCur   <- currency.current
-          matPicker <- mpbuilder.ui.kit.components.ComboBox.Handle.make
+        for initCur <- currency.current
         yield new ConfiguratorController(
           client,
           Ref.make(catalog),
@@ -749,7 +746,6 @@ object ConfiguratorController:
           Ref.make(Map.empty[ComponentKey, List[Finish]]),
           Ref.make(Map.empty[ComponentKey, Map[FinishType, BigDecimal]]),
           Ref.make(0L),
-          matPicker,
           Ref.make(false),
           Ref.make[CartFeedback](CartFeedback.Idle),
           Ref.make(""),

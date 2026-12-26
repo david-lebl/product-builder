@@ -241,6 +241,7 @@ final class Checks(tab: Tab, base: String):
     fields()
     buttons()
     choices()
+    comboBoxes()
     looks()
 
   private def typing(): Unit =
@@ -498,6 +499,41 @@ final class Checks(tab: Tab, base: String):
       check("Tab leaves the whole group", "document.activeElement.closest('#radio-seg') !== null")
     val columns = "getComputedStyle(document.querySelector('#radio-cards > .mp-choices-cards')).gridTemplateColumns.split(' ').length"
     check("cards share the row", s"$columns === 3", columns)
+
+  private def comboBoxes(): Unit =
+    println("Combo boxes")
+    page("combo-box")
+    val open = "document.querySelector('.mp-options') !== null"
+    val active = "document.querySelector('.mp-option-active .mp-option-name')?.textContent"
+    click("#combo-rich")
+    check("a click opens the list", open)
+    check("with the text selected", "el('combo-rich').selectionEnd - el('combo-rich').selectionStart === 7", "el('combo-rich').selectionEnd")
+    tab.typeText("sto")
+    check("typing searches", s"${value("combo-rich")} === 'sto' && $active === 'Sweden'", active)
+    tab.press("Escape")
+    check("Escape closes it", s"!($open) && ${value("combo-rich")} === 'Czechia'", value("combo-rich"))
+    checkFocus("and keeps the focus", s"$focused === 'combo-rich'")
+    (1 to 9).foreach(_ => tab.press("ArrowDown"))
+    check("arrow keys move", s"$active === 'Germany'", active)
+    val inView = "(() => { const o = document.querySelector('.mp-option-active').getBoundingClientRect(), l = document.querySelector('.mp-options-list').getBoundingClientRect(); return o.top >= l.top && o.bottom <= l.bottom })()"
+    check("and the list follows", inView)
+    tab.press("Enter")
+    check("Enter takes it", s"${value("combo-rich")} === 'Germany' && !($open)", value("combo-rich"))
+    click("#combo-optional")
+    click(".mp-option:nth-child(2)")
+    check("a click takes an option", s"${value("combo-optional")} !== '' && !($open)", value("combo-optional"))
+    checkFocus("and keeps the focus in the field", s"$focused === 'combo-optional'")
+    tab.press("ArrowDown")
+    if tab.sendsFocusEvents then
+      tab.press("Tab")
+      check("Tab closes the list", s"!($open)")
+    click("#multi")
+    tab.typeText("ice")
+    tab.press("Enter")
+    check("several can be chosen", "document.querySelectorAll('.mp-chip').length === 5", "document.querySelectorAll('.mp-chip').length")
+    check("while the list stays open", open)
+    click("h1")
+    check("a click elsewhere closes it", s"!($open) && ${value("multi")} === ''", value("multi"))
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =

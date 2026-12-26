@@ -68,6 +68,9 @@ object CatalogTranslations:
       |pickup-note = Today from 15:00
       |box = Parcel box
       |box-note = Full now
+      |country = Country
+      |countries = Countries
+      |country-help = Where we deliver
       |""".stripMargin
 
   private val czech =
@@ -130,6 +133,9 @@ object CatalogTranslations:
       |pickup-note = Dnes od 15:00
       |box = Výdejní box
       |box-note = Teď je plný
+      |country = Země
+      |countries = Země
+      |country-help = Kam doručujeme
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =

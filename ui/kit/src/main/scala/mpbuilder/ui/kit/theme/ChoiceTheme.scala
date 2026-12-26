@@ -29,7 +29,7 @@ object ChoiceTheme:
       |:is(.mp-check-box, .mp-switch)[aria-invalid="true"], [aria-invalid="true"] > * > .mp-choice > :is(.mp-check-box, .mp-radio) { border-color: var(--mp-rose); }
       |.mp-choices { gap: 9px; }
       |.mp-choices-row { flex-direction: row; flex-wrap: wrap; gap: 8px 18px; }
-      |.mp-choices-cards { --gap: 10px; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, max(170px, calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns)))), 1fr)); }
+      |.mp-choices-cards { --gap: 10px; display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, max(210px, calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns)))), 1fr)); }
       |.mp-choices-cards > .mp-choice { align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--mp-border-strong); border-radius: 12px; background-color: var(--mp-surface); transition: border-color 120ms ease-out, background-color 120ms ease-out, box-shadow 120ms ease-out; }
       |.mp-choices-cards.mp-choices-sm > .mp-choice { gap: 9px; padding: 8px 11px; }
       |.mp-choices-cards > .mp-choice .mp-check-label { font-weight: 600; }
@@ -53,6 +53,7 @@ object ChoiceTheme:
       |[aria-invalid="true"] > .mp-choices-pills > .mp-choice { border-color: var(--mp-rose); }
       |.mp-choices-pills .mp-choice-note { color: inherit; opacity: 0.8; }
       |.mp-choice-count { min-width: 18px; justify-content: center; padding: 0 5px; border-radius: 999px; background-color: var(--mp-surface-hover); color: var(--mp-ink-secondary); font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
+      |.mp-field:has(> .mp-choices-seg) { flex: 0 0 auto; width: auto; max-width: 100%; }
       |.mp-choices-seg { flex-direction: row; align-self: flex-start; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 3px; border: 1px solid var(--mp-border); border-radius: 11px; background-color: var(--mp-surface-alt); }
       |.mp-choices-seg > .mp-choice { flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 14px; border-radius: 8px; color: var(--mp-ink-muted); font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; transition: all 140ms ease-out; }
       |.mp-choices-seg.mp-choices-sm > .mp-choice { min-height: 24px; padding: 2px 10px; font-size: 12px; }
@@ -60,4 +61,38 @@ object ChoiceTheme:
       |.mp-choices-seg > .mp-choice:has(> input:checked) { background-color: var(--mp-surface); color: var(--mp-ink); box-shadow: 0 1px 3px 0 var(--mp-shadow-md); }
       |.mp-choices-seg > .mp-check-off { opacity: 0.6; }
       |.mp-choices-seg > .mp-choice:has(> input:focus-visible) { box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-input-box-combo { position: relative; cursor: pointer; }
+      |.mp-input-box-combo:has([aria-expanded="true"]) { border-color: var(--mp-brand); }
+      |.mp-input-box-combo .mp-input-native { cursor: pointer; text-overflow: ellipsis; }
+      |.mp-input-box-combo .mp-input-native[aria-expanded="true"] { cursor: text; }
+      |.mp-input-box-combo:has(.mp-input-native:read-only) { cursor: auto; }
+      |.mp-input-box-combo:has(.mp-input-native:read-only) .mp-input-chevron { display: none; }
+      |.mp-input-box-combo > .mp-popup { left: -1px; right: -1px; }
+      |.mp-combo-value { flex: 1 1 0; min-width: 0; padding: 7px 0; }
+      |.mp-combo-value > .mp-input-native { flex: none; width: 100%; padding: 0; font-weight: 600; }
+      |.mp-combo-value > .mp-option-meta { display: block; width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      |.mp-options { flex-direction: column; overflow: hidden; cursor: default; }
+      |.mp-options-list { gap: 0; max-height: min(340px, 50vh); overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+      |.mp-options-group { padding: 10px 10px 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--mp-ink-muted); }
+      |.mp-option { flex-direction: row; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+      |.mp-option-active { background-color: var(--mp-surface-hover); }
+      |.mp-option[aria-selected="true"] .mp-option-name { color: var(--mp-brand-ink); }
+      |.mp-option-text { flex: 1 1 0; min-width: 0; gap: 1px; }
+      |.mp-option-name { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+      |.mp-option-name > * { display: inline; white-space: pre-wrap; }
+      |.mp-option-name > mark { border-radius: 3px; background-color: var(--mp-amber-soft); color: var(--mp-amber-ink); }
+      |.mp-option-meta { font-size: 12px; line-height: 1.4; color: var(--mp-ink-muted); }
+      |.mp-option-start, .mp-option-end, .mp-option-tick { flex-shrink: 0; }
+      |.mp-option-end { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mp-ink-secondary); white-space: nowrap; }
+      |.mp-option-tick { width: 16px; color: var(--mp-brand); }
+      |.mp-option-box { justify-content: center; width: 17px; height: 17px; flex-shrink: 0; border: 1px solid var(--mp-border-strong); border-radius: 5px; background-color: var(--mp-surface); color: #ffffff; }
+      |[aria-selected="true"] > .mp-option-box { border-color: var(--mp-brand); background-color: var(--mp-brand); }
+      |.mp-options-empty { align-items: center; padding: 18px 16px 22px; font-size: 13px; color: var(--mp-ink-muted); }
+      |.mp-options-foot { flex-direction: row; justify-content: space-between; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--mp-border); background-color: var(--mp-surface-alt); font-size: 11px; color: var(--mp-ink-muted); }
+      |.mp-chips { flex: 1 1 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; padding: 5px 0; }
+      |.mp-chips > .mp-input-native { flex: 1 1 70px; padding: 3px 0; }
+      |.mp-chip { gap: 3px; max-width: 100%; padding: 2px 3px 2px 9px; border: 1px solid var(--mp-brand-border); border-radius: 7px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); font-size: 12px; font-weight: 600; line-height: 1.5; }
+      |.mp-chip:not(:has(button)) { padding-right: 9px; }
+      |.mp-chip > .mp-input-action { width: 20px; height: 20px; color: inherit; }
+      |.mp-input-box-sm .mp-chips { padding: 3px 0; }
       |""".stripMargin
