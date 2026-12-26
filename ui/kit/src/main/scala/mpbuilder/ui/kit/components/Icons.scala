@@ -13,7 +13,7 @@ object Icons:
 
   enum Icon:
     case Cart, User, Users, Menu, Close, Search, Check, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, ArrowRight,
-      ArrowLeft, Plus, Minus, Trash, Pencil, Copy, Upload, Download, Eye, Refresh, LogIn, LogOut, Dashboard,
+      ArrowLeft, Plus, Minus, Trash, Pencil, Copy, Upload, Download, Eye, EyeOff, Refresh, LogIn, LogOut, Dashboard,
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
@@ -61,6 +61,13 @@ object Icons:
       Seq(
         P("M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"),
         C(12, 12, 3)
+      )
+    case Icon.EyeOff =>
+      Seq(
+        P("M10.7 5.1a10.75 10.75 0 0 1 11.24 6.55 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"),
+        P("M14.08 14.16a3 3 0 0 1-4.24-4.24"),
+        P("M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"),
+        P("m2 2 20 20")
       )
     case Icon.Refresh =>
       Seq(
@@ -249,7 +256,7 @@ object Icons:
       Seq(C(6, 6, 3), C(6, 18, 3), P("M8.12 8.12 12 12"), P("M20 4 8.12 15.88"), P("M14.8 14.8 20 20"))
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
-  def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): UI =
+  def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): HtmlElement =
     val sw    = strokeWidth.toString
     val nodes = shapes(icon).map {
       case P(d) =>
