@@ -33,7 +33,7 @@ object ConfiguratorTheme:
       |.mp-dock-label { font-size: 11px; font-weight: 600; color: var(--mp-ink-muted); letter-spacing: 0.3px; line-height: 1.2; }
       |.mp-dock-price { font-size: 20px; font-weight: 800; color: var(--mp-ink); line-height: 1.2; letter-spacing: -0.3px; }
       |.mp-dock-sub { font-size: 12px; font-weight: 600; color: var(--mp-brand); line-height: 1.2; }
-      |.mp-dock-cta { flex-shrink: 0; min-height: 48px; padding: 10px 18px; border-radius: 12px; font-size: 15px; }
+      |.mp-dock-cta { flex-shrink: 0; min-height: 48px; }
       |.mp-dock-sheet { flex-direction: column; gap: 14px; padding: 6px 16px 16px 16px; max-height: 62vh; overflow-y: auto; background-color: var(--mp-surface); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; animation: mp-rise-in 200ms ease-out both; }
       |.mp-dock-grabber { width: 40px; height: 4px; border-radius: 999px; background-color: var(--mp-border-strong); margin: 4px auto 0 auto; flex-shrink: 0; }
       |.mp-cfg-line-banner { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); border-width: 1px; border-style: solid; border-color: var(--mp-brand-border); }

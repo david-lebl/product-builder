@@ -39,7 +39,11 @@ final case class DraftConfig(
     artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
     /** Artworks that were designed in the Visual Editor (re-openable with "Edit design"). */
     designs: Map[ComponentKey, DesignId] = Map.empty
-)
+):
+  def component(key: ComponentKey): Option[DraftComponent] = components.find(_.key == key)
+
+  def finish(key: ComponentKey, id: FinishId): Option[FinishSelection] =
+    component(key).flatMap(_.finishes.find(_.finishId == id))
 
 /** Request from the configurator to open the (lazily loaded) Visual Editor for one printable component. */
 final case class DesignOnlineRequest(
@@ -149,6 +153,10 @@ final class ConfiguratorController(
       * it edited (see [[hasUserEdits]]).
       */
     private val baseline: Ref[DraftConfig],
+    /** Counts the drafts loaded over the current one. The fields start again with each: a text they did not accept
+      * belongs to the draft before.
+      */
+    val draftLoads: Ref[Int],
     /** Background loads observing the draft (event handlers never await them). */
     val loaders: Loaders
 ):
@@ -190,7 +198,7 @@ final class ConfiguratorController(
 
   /** Replaces the draft with a freshly loaded one, which becomes the baseline of [[hasUserEdits]]. */
   private def load(next: DraftConfig): IO[Unit] =
-    draft.set(next) *> baseline.set(next)
+    draft.set(next) *> baseline.set(next) *> draftLoads.update(_ + 1)
 
   /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
     * note, which stay with the line.
@@ -311,7 +319,7 @@ final class ConfiguratorController(
     draft.update { cur =>
       val keys = next.components.map(_.key).toSet
       next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
-    } *> baseline.set(next)
+    } *> baseline.set(next) *> draftLoads.update(_ + 1)
 
   /** A change the shopper did not make (catalog update, pruned finishes) keeps an unedited draft unedited. */
   private def rebase(before: DraftConfig, after: DraftConfig): IO[Unit] =
@@ -748,6 +756,7 @@ object ConfiguratorController:
           Ref.make[Option[CartLineMode]](None),
           Ref.make(0),
           Ref.make(initDraft),
+          Ref.make(0),
           lds
         )
       )
