@@ -19,7 +19,8 @@ final case class NumberField private (
     port: FieldPort[String],
     options: FieldOptions,
     chars: Chars,
-    stepping: Option[Step]
+    stepping: Option[Step],
+    enterAction: Option[Unit < Async]
 ) extends FieldBuilder[NumberField]:
 
   protected def withOptions(change: FieldOptions => FieldOptions): NumberField = copy(options = change(options))
@@ -36,6 +37,9 @@ final case class NumberField private (
   def step(by: BigDecimal, min: BigDecimal | Null = null, max: BigDecimal | Null = null): NumberField =
     copy(stepping = Some(Step(by, Option(min).map(_.nn), Option(max).map(_.nn))))
 
+  /** Runs on Enter. Inside a `form` use its `onSubmit` instead. */
+  def onEnter(action: => Unit < Async): NumberField = copy(enterAction = Some(Sync.defer(action)))
+
   def ui(using i18n: AppI18n[?]): UI =
     FieldChrome.shell(
       port,
@@ -49,13 +53,16 @@ final case class NumberField private (
           .readOnly(s.readOnly)
           .inputFilter(chars.filter)
           .onInput(port.edit)
-        val wired = FieldChrome.wire(e, port, options, s).cssClass("mp-input-number").onBlur(port.blur)
-        stepping.filter(_ => !s.readOnly).fold(wired) { step =>
-          FieldChrome.onKeys(wired.preventScrollKeys) {
-            case Keyboard.ArrowUp   => move(step, 1)
-            case Keyboard.ArrowDown => move(step, -1)
+        val wired  = FieldChrome.wire(e, port, options, s).cssClass("mp-input-number").onBlur(port.blur)
+        val arrows = stepping.filter(_ => !s.readOnly)
+        if arrows.isEmpty && enterAction.isEmpty then wired
+        else
+          val base = if arrows.isEmpty then wired else wired.preventScrollKeys
+          FieldChrome.onKeys(base) {
+            case Keyboard.ArrowUp if arrows.isDefined    => arrows.fold(Kyo.unit)(move(_, 1))
+            case Keyboard.ArrowDown if arrows.isDefined  => arrows.fold(Kyo.unit)(move(_, -1))
+            case Keyboard.Enter if enterAction.isDefined => enterAction.getOrElse(Kyo.unit)
           }
-        }
       }
     )
 
@@ -94,7 +101,7 @@ object NumberField:
   final case class Step(by: BigDecimal, min: Option[BigDecimal], max: Option[BigDecimal])
 
   def apply(port: FieldPort[String], label: Prop[String]): NumberField =
-    NumberField(port, FieldOptions(label), Chars.Decimal, None)
+    NumberField(port, FieldOptions(label), Chars.Decimal, None, None)
 
   /** The text after a step; `None` when the current text is not a number or already at the limit. */
   private[components] def stepped(raw: String, step: Step, direction: Int, comma: Boolean): Option[String] =

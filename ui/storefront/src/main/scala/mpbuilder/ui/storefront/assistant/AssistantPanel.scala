@@ -2,11 +2,13 @@ package mpbuilder.ui.storefront.assistant
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, FormLayout, IconButton, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.SignalOps.mapDistinct
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -66,12 +68,7 @@ object AssistantPanel:
               span(state.i18n.t("assistant-badge")).cssClass("mp-assistant-badge")
             )
           ),
-          state.i18n.t("assistant-close").render { label =>
-            button
-              .cssClass("mp-icon-btn mp-icon-btn-sm mp-assistant-close")
-              .aria("label", label)
-              .onClick(chat.close)(Icons(Icon.Close, 17))
-          }
+          IconButton(Icon.Close, state.i18n.t("assistant-close")).small.onClick(chat.close).ui
         ),
         div.cssClass("mp-assistant-disclosure")(state.i18n.t("assistant-disclosure")),
         if !chat.requiresSignIn then conversation(state, chat)
@@ -86,9 +83,10 @@ object AssistantPanel:
       span.cssClass("mp-assistant-gate-icon")(Icons(Icon.Lock, 22)),
       h3(state.i18n.t("assistant-gate-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
       p(state.i18n.t("assistant-gate-text")).style(mutedText.margin(0.px)),
-      button
-        .cssClass("mp-btn mp-btn-primary mp-assistant-sign-in")
-        .onClick(state.authModalOpen.set(true))(Icons(Icon.LogIn, 16), span(state.i18n.t("assistant-gate-sign-in")))
+      Button(state.i18n.t("assistant-gate-sign-in")).primary
+        .icon(Icon.LogIn)
+        .onClick(state.authModalOpen.set(true))
+        .ui
     )
 
   private def conversation(state: StorefrontState, chat: AssistantController): UI =
@@ -100,24 +98,21 @@ object AssistantPanel:
         }
       ),
       div.cssClass("mp-assistant-footer")(
-        // Enter submits the form natively: no per-keystroke handler competing with the input's two-way binding, and
-        // the input is not re-rendered while a reply is on its way (only the send button follows the status).
-        state.i18n.t("assistant-input-placeholder").render { placeholder =>
-          form
-            .cssClass("mp-assistant-compose")
-            .onSubmit(chat.input.get.map(chat.send))(
-              input
-                .cssClass("mp-input mp-assistant-input")
-                .value(chat.input)
-                .placeholder(placeholder)
-                .aria("label", placeholder)
-                .focusAuto(true),
-              button
-                .cssClass("mp-btn mp-btn-primary mp-assistant-send")
-                .aria("label", placeholder)(Icons(Icon.ArrowRight, 18))
-                .disabled(chat.status.map(_ == AssistantStatus.Thinking))
-            )
-        }
+        FormLayout.form(chat.input.get.map(chat.send))(
+          div.cssClass("mp-assistant-compose")(
+            TextField(
+              FieldPort.over("assistant-input", chat.input),
+              state.i18n.t("assistant-input-placeholder")
+            ).hideLabel.compact
+              .placeholder(state.i18n.t("assistant-input-placeholder"))
+              .autocomplete("off")
+              .autoFocus
+              .ui(using state.i18n),
+            IconButton(Icon.ArrowRight, state.i18n.t("assistant-send")).primary.submit
+              .disabled(chat.status.mapDistinct(_ == AssistantStatus.Thinking))
+              .ui
+          )
+        )
       )
     )
 
@@ -151,7 +146,7 @@ object AssistantPanel:
         case AssistantStatus.Failed =>
           div.cssClass("mp-assistant-failed")(
             span(state.i18n.t("assistant-failed")),
-            button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(chat.retry)(state.i18n.t("assistant-retry"))
+            Button(state.i18n.t("assistant-retry")).small.onClick(chat.retry).ui
           )
         case AssistantStatus.Idle => UI.empty
     )
@@ -216,12 +211,10 @@ object AssistantPanel:
         span(speedLabel(proposal.speed, lang)).cssClass("mp-assistant-proposal-speed")
       ),
       span(state.i18n.t("assistant-card-source")).style(smallText),
-      button
-        .cssClass("mp-btn mp-btn-primary mp-assistant-apply")
-        .onClick(state.applyAssistantProposal(proposal))(
-          Icons(Icon.Wand, 16),
-          span(state.i18n.t("assistant-card-apply"))
-        )
+      Button(state.i18n.t("assistant-card-apply")).primary.fullWidth
+        .icon(Icon.Wand)
+        .onClick(state.applyAssistantProposal(proposal))
+        .ui
     )
 
   private def args(text: AssistantText.Localized, lang: Language): I18n.Args =

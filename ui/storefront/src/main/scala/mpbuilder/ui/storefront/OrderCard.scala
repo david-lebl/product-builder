@@ -2,13 +2,13 @@ package mpbuilder.ui.storefront
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.artwork.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, IconButton, Icons}
 import mpbuilder.ui.shared.components.LineSpecFormat
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.QrCodeVisual
@@ -42,9 +42,9 @@ object OrderCard:
         ),
         div.style(Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap))(
           if !order.isPaid && !order.status.isTerminal then
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(state.openPaymentInstructions(order, access))(state.i18n.t("account-view-payment"))
+            Button(state.i18n.t("account-view-payment")).small
+              .onClick(state.loaders.spawn(state.openPaymentInstructions(order, access)))
+              .ui
           else UI.empty,
           span(formatMoney(order.totals.grandTotalGross, order.totals.currency, lang))
             .style(Style.fontWeight(FontWeight.w800).fontSize(17.px).color(ink))
@@ -161,11 +161,9 @@ object OrderCard:
                             )
                           ),
                           div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                            button
-                              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                              .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
-                                state.i18n.t("cfg-artwork-preview")
-                              ),
+                            Button(state.i18n.t("cfg-artwork-preview")).small
+                              .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))
+                              .ui,
                             mpbuilder.ui.shared.components.ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                             mpbuilder.ui.shared.components.ArtworkComponents.copyLinkButton(
                               rev,
@@ -175,14 +173,14 @@ object OrderCard:
                             ),
                             // Demo shortcut: re-upload a corrected press-ready sample file as the next revision.
                             if needsReupload then
-                              button
-                                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                              Button(state.i18n.t("account-artwork-reupload")).primary.small
                                 .onClick(
                                   replaceZone.pick(
                                     mpbuilder.ui.shared.components.ArtworkComponents
                                       .demoPrintReadyFile(comp.key, expectedTrim)
                                   )
-                                )(state.i18n.t("account-artwork-reupload"))
+                                )
+                                .ui
                             else UI.empty
                           )
                         ),
@@ -271,10 +269,7 @@ object OrderCard:
               s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
             ).style(mutedText)
           ),
-          button
-            .cssClass("mp-icon-btn mp-icon-btn-sm")
-            .aria("label", "Close")
-            .onClick(state.closePaymentInstructions)(Icons(Icons.Icon.Close, 16))
+          IconButton(Icons.Icon.Close, state.i18n.t("action-close")).small.onClick(state.closePaymentInstructions).ui
         ),
         instr match
           case PaymentInstructions.BankTransferQR(iban, bicOpt, holder, vs, amount, cur, qrPayload) =>
@@ -309,9 +304,7 @@ object OrderCard:
               List(message)
             ),
         div.style(Style.row.justify(Justification.end))(
-          button
-            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-            .onClick(state.closePaymentInstructions)(state.i18n.t("account-close"))
+          Button(state.i18n.t("action-close")).primary.small.onClick(state.closePaymentInstructions).ui
         )
       )
     )

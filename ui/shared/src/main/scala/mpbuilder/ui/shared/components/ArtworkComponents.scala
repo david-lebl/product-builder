@@ -2,7 +2,7 @@ package mpbuilder.ui.shared.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.ArtworkUploadPayload
@@ -217,13 +217,12 @@ object ArtworkComponents:
     links.url(rev.file.original.key) match
       case None      => UI.empty
       case Some(url) =>
-        button
-          .cssClass(if compact then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-secondary")
+        Button(if lang == Language.Cs then "Stáhnout" else "Download")
+          .icon(Icons.Icon.Download)
+          .size(if compact then ButtonSize.Sm else ButtonSize.Md)
           .data("mp-download-url", url)
-          .data("mp-download-name", rev.file.fileName.value)(
-            Icons(Icons.Icon.Download, 15),
-            span(if lang == Language.Cs then "Stáhnout" else "Download")
-          )
+          .data("mp-download-name", rev.file.fileName.value)
+          .ui
 
   /** Copy-link button (the browser listener writes the URL to the clipboard); hidden without a link. */
   def copyLinkButton(
@@ -236,13 +235,12 @@ object ArtworkComponents:
     links.url(rev.file.original.key) match
       case None      => UI.empty
       case Some(url) =>
-        button
-          .cssClass(if compact then "mp-btn mp-btn-ghost mp-btn-sm" else "mp-btn mp-btn-ghost")
+        Button(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link").ghost
+          .icon(Icons.Icon.Link)
+          .size(if compact then ButtonSize.Sm else ButtonSize.Md)
           .data("mp-copy-url", url)
-          .onClick(onCopied(url))(
-            Icons(Icons.Icon.Link, 15),
-            span(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link")
-          )
+          .onClick(onCopied(url))
+          .ui
 
   /** Why an upload failed, translated. */
   def issueMessage(issue: UploadIssue): Signal[String] = issue match
@@ -313,9 +311,7 @@ object ArtworkComponents:
                       div.cssClass("mp-upload-fill").style(Style.width(progress.percent.pct))
                     )
                 ),
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-upload-cancel")
-                  .onClick(zone.cancel)(I18n.t("upload-cancel"))
+                Button(I18n.t("upload-cancel")).ghost.small.onClick(zone.cancel).ui
               )
             )
         case UploadState.Verifying =>
@@ -362,7 +358,7 @@ object ArtworkComponents:
                 .fontSize(12.px)
             )(
               span(issueMessage(issue)),
-              button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(zone.cancel)(I18n.t("upload-dismiss"))
+              Button(I18n.t("upload-dismiss")).ghost.small.onClick(zone.cancel).ui
             )
     }
 
@@ -506,10 +502,7 @@ object ArtworkComponents:
                           s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
                       ).style(smallText)
                     ),
-                    button
-                      .cssClass("mp-icon-btn mp-icon-btn-sm")
-                      .aria("label", "Close")
-                      .onClick(close)(Icons(Icons.Icon.Close, 16))
+                    IconButton(Icons.Icon.Close, if isCs then "Zavřít" else "Close").small.onClick(close).ui
                   ),
 
                   // Revision selector bar (when multiple revisions exist)
@@ -586,7 +579,7 @@ object ArtworkComponents:
                       downloadButton(rev, links, lang, compact = false),
                       copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false)
                     ),
-                    button.cssClass("mp-btn mp-btn-secondary").onClick(close)(if isCs then "Zavřít" else "Close")
+                    Button(if isCs then "Zavřít" else "Close").onClick(close).ui
                   )
                 )
               )

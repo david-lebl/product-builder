@@ -2,7 +2,7 @@ package mpbuilder.ui.shared.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
@@ -86,10 +86,7 @@ object PriceMatrixView:
                 ),
                 p(subtitle).style(smallText.margin(0.px))
               ),
-              button
-                .cssClass("mp-icon-btn mp-icon-btn-sm")
-                .aria("label", if lang == Language.Cs then "Zavřít" else "Close")
-                .onClick(onClose)(Icons(Icon.Close, 16))
+              IconButton(Icon.Close, if lang == Language.Cs then "Zavřít" else "Close").small.onClick(onClose).ui
             ),
             div.style(rowBetween.flexWrap(FlexWrap.wrap))(
               span(i18n.t("matrix-unit-note")).style(smallText)
