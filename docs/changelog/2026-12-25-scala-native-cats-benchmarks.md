@@ -1,8 +1,8 @@
 # 2026-12-25 — Scala Native (`cats-native`) Backend Alternative, Benchmarks & Findings
 
 Documented the **Scala Native 0.5.14 + Cats Effect 3.7.1 + Skunk 2.0** backend rewrite (stacked PRs
-[#344](https://github.com/david-lebl/product-builder/pull/344) → [#345](https://github.com/david-lebl/product-builder/pull/345) →
-[#347](https://github.com/david-lebl/product-builder/pull/347) → [#349](https://github.com/david-lebl/product-builder/pull/349))
+[#362](https://github.com/david-lebl/product-builder/pull/362) → [#363](https://github.com/david-lebl/product-builder/pull/363) →
+[#364](https://github.com/david-lebl/product-builder/pull/364) → [#365](https://github.com/david-lebl/product-builder/pull/365))
 and side-by-side Gatling 3.16 benchmarks against JVM `cats`:
 
 - Added [alternatives/scala-native-cats.md](../../alternatives/scala-native-cats.md) detailing the cross-compiled stack

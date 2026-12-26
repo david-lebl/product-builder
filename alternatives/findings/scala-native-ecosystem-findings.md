@@ -2,7 +2,7 @@
 
 Actionable findings collected while porting the Cats Effect backend (`cats`) to **Scala Native 0.5.14** (Scala 3.9.0,
 Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2.0.0-RC3) in PRs
-[#344](https://github.com/david-lebl/product-builder/pull/344) → [#349](https://github.com/david-lebl/product-builder/pull/349).
+[#362](https://github.com/david-lebl/product-builder/pull/362) → [#365](https://github.com/david-lebl/product-builder/pull/365).
 
 ---
 
