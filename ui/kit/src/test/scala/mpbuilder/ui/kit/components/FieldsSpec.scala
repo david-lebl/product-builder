@@ -66,9 +66,11 @@ class FieldsSpec extends KitTest:
         field = NumberField(qty, "Quantity").whole.step(50)
         on       <- html(field.ui)
         readOnly <- html(field.readOnly(true).ui)
+        keysOnly <- html(NumberField(qty, "Quantity").whole.arrowStep(50).ui)
       yield
         assert(on.contains("Increase: Quantity") && on.contains("Decrease: Quantity"))
         assert(!readOnly.contains("Increase: Quantity"))
+        assert(!keysOnly.contains("Increase: Quantity") && tag(keysOnly, "qty").contains("keydown"))
     }
 
     "listens to keys only when they do something" in {

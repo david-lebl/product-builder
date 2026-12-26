@@ -1,6 +1,6 @@
 # UI Component Catalog — Plan
 
-**Status:** Accepted (2026-12-25), wave 1 in progress. Waves 2–4 are scoped only.
+**Status:** Accepted (2026-12-25), wave 1 implemented. Waves 2–4 are scoped only.
 **Goal:** every control in the apps comes from `ui/kit`, and every kit component is shown in all its states in a runnable catalog. Input fields come first.
 **Current design system:** [ui-design-system.md](ui-design-system.md). **Prior art:** the ZIO + Laminar kit in PRs #335, #336 and #338.
 
@@ -98,6 +98,7 @@ type Rule[-Raw, +A] = Raw => Result[FieldIssue, A]
 
 - **`Rule`**: `text`, `required`, `optional(rule)`, `email`, `phone`, `int(min, max)`, `decimal(min, max)`, `maxLength`, and `to` for chaining.
 - **`FormField[Raw, A]`** (`kyo.Field` is taken): `id`, `raw`, `rule` (a `Signal`, so the DIČ rule can depend on the country), `issue`, `edit`, `blur`, `reset`, `fail(issue)` for server errors, and `valid: A < (Async & Abort[FormInvalid])`.
+- **`NumberBinding[A]`**: for a number that a controller owns and that has no submit (a configurator, an editor). Accepted text goes to the controller at once; incomplete or refused text stays in the field until the controller's number changes otherwise. The controller keeps one `NumberBindings`, which makes them and remembers the typed texts by field id: kyo-ui builds a region's content again for every event in it, so state created in a render function is lost.
 - **`Form(fields*)`**: `submit`, `issues`, `isDirty`, `busy`, `reset`.
 
 ```scala
@@ -156,7 +157,7 @@ TextField(session.email, t("checkout-email")).required
 | `PasswordField` | Show/hide button, `current-password` / `new-password` |
 | `SearchField` | Search icon, clear, Escape |
 | `TextArea` | Rows, counter, `code` for JSON |
-| `NumberField` | A text input with `InputFilter`, never `type="number"`. Accepts `,` and `.`; optional −/+ buttons and arrow keys; unit suffix. Keeps the typed text while it is invalid |
+| `NumberField` | A text input with `InputFilter`, never `type="number"`. Accepts `,` and `.`; optional −/+ buttons and arrow keys (`step`, or `arrowStep` for the keys only); unit suffix. Keeps the typed text while it is invalid |
 | `SelectField[A]` | Native `<select>` with typed options; for about 10 options or fewer, otherwise `ComboBox` |
 | `Tooltip` | Replaces the `data-tooltip` CSS hint |
 | `FormLayout` | `form`, `section`, `row` with weighted `cell`s that wrap where they do not fit, `actions` |
@@ -186,7 +187,7 @@ Steps 4–6 depend on 1–3 but not on each other.
 
 ### 4.6 Keeping it that way
 
-Step 6 adds a CI check that fails when `"mp-input"` or `"mp-btn"` appears in `ui/*/src/main` outside `ui/kit`. Until then, each migration PR removes its files from an allow-list. `AGENTS.md` gets one line: use kit components, and add missing options to the kit.
+`scripts/check-ui-kit-use.sh` (run by CI) fails when `mp-input`, `mp-btn` or `mp-icon-btn` appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
 
 ### 4.7 Tests
 

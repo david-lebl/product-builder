@@ -1732,9 +1732,7 @@ class StorefrontUiSpec extends Test[Any]:
           _       <- state.settled // the quote for the custom quantity loads in the background
           qStatus <- state.configurator.quoteStatus.get
         yield {
-          // Numeric fields are filtered text inputs, not `type="number"`: the configurator re-renders on every
-          // keystroke and Kyo UI can only restore the caret on inputs exposing `selectionStart` (number inputs
-          // don't, so the refocused field came back fully selected and the next digit overwrote it).
+          // Filtered text inputs, not `type="number"`: a number input rejects the decimal comma in some browsers.
           assert(!stdHtml.contains("type=\"number\""))
           assert(stdHtml.contains("data-kyo-filter=\"digits\""))
           assert(stdHtml.contains("data-kyo-filter=\"decimal\""))

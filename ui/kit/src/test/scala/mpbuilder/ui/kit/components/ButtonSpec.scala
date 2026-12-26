@@ -3,6 +3,7 @@ package mpbuilder.ui.kit.components
 import kyo.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.theme.FieldTheme
 
 class ButtonSpec extends KitTest:
 
@@ -85,6 +86,10 @@ class ButtonSpec extends KitTest:
     yield
       assert(tag(plain, "b").contains(notSubmit) && !tag(send, "b").contains(notSubmit))
       assert(tag(send, "b").contains("mp-icon-btn-primary"))
+  }
+
+  "a button has the font of its page also in an embed, where the document's CSS is missing" in {
+    assert(FieldTheme.css.contains(".mp-btn{font-family:inherit}"))
   }
 
   "IconButton always has a name" in {

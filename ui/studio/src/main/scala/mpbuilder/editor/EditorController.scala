@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.form.NumberBindings
 import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
@@ -66,6 +67,8 @@ final class EditorController private (
     val removeSolidBg: SignalRef[Boolean],
     val autoContourStatus: SignalRef[AutoContourStatus],
     val previewCut: SignalRef[Boolean],
+    /** The number fields of the inspector. */
+    val numbers: NumberBindings,
     private val gesture: AtomicRef[Option[ActiveGesture]],
     private val clipboard: AtomicRef[List[DesignElement]],
     private val dirtyTicket: AtomicRef[Long],
@@ -1281,6 +1284,7 @@ object EditorController:
         stripBg,
         acStatus,
         prevCut,
+        NumberBindings(),
         gesture,
         clip,
         ticket,

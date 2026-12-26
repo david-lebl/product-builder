@@ -5,7 +5,9 @@ import kyo.test.*
 import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
+import mpbuilder.editor.views.EditorWidgets
 import mpbuilder.shared.*
+import mpbuilder.ui.kit.form.NumberBindings
 import mpbuilder.ui.kit.i18n.AppI18n
 
 class EditorUiSpec extends Test[Any]:
@@ -206,7 +208,52 @@ class EditorUiSpec extends Test[Any]:
       yield
         assert(stored.exists(_.project.document == d))
         assert(renders.forall(noMissingKeys))
-        assert(renders.exists(_.contains("ve-textarea")) || renders.exists(_.contains("Month grid")))
+        assert(renders.exists(_.contains(s"id=\"${EditorBridge.TextInputId}\"")))
+        assert(renders.exists(_.contains("Month grid")))
+    }
+
+    "inspector fields show the element's numbers with units, follow undo and are read-only while it is locked" in {
+      for
+        (ctrl, i18n, _) <- boot()
+        _               <- I18n.let(i18n.handle)(ctrl.createFromTemplate(None, DesignProductKind.Poster))
+        _               <- ctrl.addShape(ShapeKind.Rectangle)
+        _               <- ctrl.setSelectedPlacement(_.copy(x = 12.345, width = 81))
+        ui = EditorApp.render(ctrl)
+        moved  <- html(ui, i18n)
+        _      <- ctrl.undo
+        undone <- html(ui, i18n)
+        _      <- ctrl.updateSelected(_.copy(locked = true))
+        locked <- html(ui, i18n)
+      yield
+        assert(moved.contains("value=\"12.3\"") && moved.contains("value=\"81\""))
+        assert(moved.contains(">mm<") && moved.contains(">°<") && !moved.contains("readonly"))
+        assert(!undone.contains("value=\"81\""))
+        assert(locked.contains("readonly"))
+    }
+
+    "a number field changes the design while typing, but never to a value out of range" in {
+      for
+        width <- Signal.initRef(40.04)
+        field = EditorWidgets
+          .numberField(NumberBindings(), ElementId.unsafe("e"), "w", Signal.initConst("Width"), width, 0.5, 100)(
+            width.set(_)
+          )
+          .port
+        shown  <- field.raw.current
+        _      <- field.edit("62,")
+        typing <- field.raw.current
+        whole  <- width.get
+        _      <- field.edit("620")
+        _      <- field.blur
+        issue  <- field.issue.current
+        kept   <- width.get
+        _      <- width.set(55)
+        reset  <- field.raw.current
+      yield
+        assert(shown == "40")
+        assert(typing == "62," && whole == 62)
+        assert(issue.isDefined && kept == 62)
+        assert(reset == "55")
     }
 
     "editor stylesheet covers the workspace and responsive breakpoints" in {
