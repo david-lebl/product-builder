@@ -86,6 +86,7 @@ findings live in **[alternatives/](alternatives/README.md)**.
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit) | Laminar 17 + `Future` (zero effect runtime in JS), Node + jsdom tests | alternative ([details](alternatives/ox.md)) |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) | Rust 1.100 (tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre; PDF stubbed) | Unchanged Scala.js frontend (`ui/` + `apps/web/`) | backend alternative ([details](alternatives/rust.md)) |
 | **Scala Native (`cats-native`)** | [`cats-native`](https://github.com/david-lebl/product-builder/tree/cats-native) | Scala 3.9.0 + Scala Native 0.5.14 (cats-effect 3.7, http4s Ember, Tapir, Skunk 2.0, fs2-io SMTP & GCS REST; PDF stubbed) | Unchanged Scala.js Laminar frontend (`ui/` + `apps/web/`, shared Scala cores) | backend alternative ([details](alternatives/scala-native-cats.md)) |
+| **Scala Native (`kyo-native`)** | [`kyo-native`](https://github.com/david-lebl/product-builder/tree/kyo-native) | Scala 3.9.0 + Scala Native 0.5.14 (Kyo 1.0.0-RC7: `kyo-http`, `kyo-sql-postgres`, `kyo-schema`, embedded SQL migrations; PDF/GCS/SMTP stubbed) | Unchanged Scala.js Kyo UI frontend (`ui/` + `apps/web/`); UI tests run natively | backend + UI-test alternative ([details](alternatives/scala-native-kyo.md)) |
 | **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) | Node 24, `async`/`await` + `Result` (Fastify, Zod, postgres.js) | SolidJS 1.9, jsdom tests | alternative, PDF rendering is a stub ([details](alternatives/typescript.md)) |
 
 **Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3, Rust 1.100; server rows from a 5-way 3-round Gatling 3.16 session — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
@@ -116,6 +117,13 @@ GC): start **0.03 s** vs 1.84 s (**61× faster**), idle RSS **29 MB** vs 348 MB 
 vs 1.92 GB (**4.9× less**), 16 MiB uploads **202** vs 218 MiB/s (93 % of JVM), prod binary **45.0 MB** (no JRE), and
 peak throughput 59.3 k / 6.3 k / 33.1 k vs 138.2 k / 18.1 k / 64.2 k req/s (0.35×–0.52× JVM) with 6×–8× lower max tail
 latency (10–14 ms vs 61–124 ms).
+
+**Scala Native (`kyo-native`)** compiles the exact `develop` Kyo backend (zero domain/DB rewrites) with Scala Native
+0.5.14 (`ReleaseFast`, Immix GC): warm start **0.89–0.91 s** (1.49 s cold, ~2× faster than JVM Kyo), `/healthz`
+**122.0 k req/s** (p99 0.61 ms, 2× faster than `cats-native`), and **92 MB** prod binary (no JRE), but Kyo's 32.8 MB
+startup OpenAPI spec keeps idle RSS at **1.12 GB** and Immix stop-the-world GC pauses (9.4–15.5 s) limit JSON-heavy
+endpoints to **1.52 k** (`catalog`) / **10.3 k** (`preset-quote`) req/s and 16 MiB uploads to **51 MiB/s** (fresh
+server; `LargeAllocator` OOMs after sustained load).
 
 ## Architecture
 
