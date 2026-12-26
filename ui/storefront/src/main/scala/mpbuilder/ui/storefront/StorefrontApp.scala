@@ -208,9 +208,6 @@ object StorefrontApp:
                   navItem(Icon.Pencil, "nav-design-studio")(_.href := href)
                 case None => UI.empty
               ),
-              if sessOpt.isDefined then
-                navItem(Icon.User, "nav-account")(_.current := isAccount, onClick.run(state.openAccount))
-              else UI.empty,
               (adminHref match
                 case Some(href) =>
                   navItem(Icon.Shield, "nav-admin")(_.href := href)
@@ -224,7 +221,7 @@ object StorefrontApp:
             ),
             Controls.themeToggle(state.theme, state.i18n), // Account (desktop)
             div(
-              cls := "mp-desktop-nav",
+              cls := "mp-desktop-nav mp-account-nav",
               (sessOpt match
                 case Some(sess) =>
                   Button(sess.displayName)(
@@ -232,6 +229,8 @@ object StorefrontApp:
                     _.leading(Controls.avatar(sess.displayName, "sm")),
                     _.trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true))),
                     _.iconOnCompact,
+                    _.current := isAccount,
+                    cls       := "mp-account-btn",
                     onClick.run(state.openAccount)
                   )
                 case None =>

@@ -23,6 +23,9 @@ object StorefrontTheme:
       |.mp-header { position: sticky; top: 0; z-index: 40; width: 100%; background-color: var(--mp-glass); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-header-inner { flex-direction: row; width: 100%; max-width: 1240px; margin: 0 auto; padding: 10px 24px; min-height: 64px; align-items: center; justify-content: space-between; gap: 16px; }
       |.mp-desktop-nav { flex-direction: row; gap: 4px; align-items: center; }
+      |.mp-account-nav { min-width: 0; }
+      |.mp-account-btn { min-width: 0; max-width: 260px; }
+      |.mp-account-btn > .mp-hide-lg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       |.mp-mobile-menu { flex-direction: column; width: 100%; background-color: var(--mp-surface); border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; padding: 12px 20px; gap: 8px; max-height: 80vh; overflow-y: auto; }
       |.mp-hero { flex-direction: column; width: 100%; padding: 44px 40px; border-radius: 24px; background: linear-gradient(to bottom right, #312E81 0%, #4F46E5 55%, #7C3AED 100%); color: #ffffff; gap: 16px; overflow: hidden; box-shadow: 0 18px 40px -12px rgba(79, 70, 229, 0.45); }
       |.mp-hero-title { font-size: 36px; font-weight: 800; line-height: 1.15; letter-spacing: -0.6px; color: #ffffff; }
