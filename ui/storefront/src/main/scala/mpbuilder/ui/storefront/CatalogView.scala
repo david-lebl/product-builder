@@ -1,15 +1,15 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Badge, Button, EmptyState, FilterPills, Icons, SearchField}
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -17,7 +17,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 /** Responsive product catalog page with hero banner, live search, group filter pills & product cards. */
 object CatalogView:
 
-  def render(state: StorefrontState, designStudioHref: Option[String] = None): Node = {
+  def render(state: StorefrontState, designStudioHref: Option[String] = None): UI =
     val searchRef = VarRef("")
     val groupRef  = VarRef[Option[CatalogGroup]](None)
     val combined  =
@@ -37,7 +37,7 @@ object CatalogView:
       val q = query.trim.toLowerCase
       listings.filter(l => groupOpt.forall(_ == l.group) && matches(catalog, l, q, lang))
 
-    def heroFeature(icon: Icon, key: String): Node =
+    def heroFeature(icon: Icon, key: String): UI =
       span(
         flexDirection.row,
         alignItems      := "center",
@@ -45,12 +45,12 @@ object CatalogView:
         padding         := "6px 12px",
         borderRadius    := "999px",
         backgroundColor := "rgba(255, 255, 255, 0.12)",
-        border          := "1px solid rgba(255, 255, 255, 0.22)",
-        color           := "white",
+        border          := s"1px solid rgba(255, 255, 255, 0.22)",
+        color           := "#FFFFFF",
         fontSize        := "13px",
-        fontWeight      := "600",
+        fontWeight      := ("600"),
         Icons(icon, 15),
-        span(child.text <-- state.i18n.t(key))
+        span(state.i18n.t(key))
       )
 
     div(
@@ -66,76 +66,57 @@ object CatalogView:
           padding         := "5px 12px",
           borderRadius    := "999px",
           backgroundColor := "rgba(255, 255, 255, 0.16)",
-          border          := "1px solid rgba(255, 255, 255, 0.24)",
-          color           := "white",
+          border          := s"1px solid rgba(255, 255, 255, 0.24)",
+          color           := "#FFFFFF",
           fontSize        := "12px",
-          fontWeight      := "700",
+          fontWeight      := ("700"),
           letterSpacing   := "0.4px",
-          child.text <-- state.i18n.t("catalog-hero-badge")
+          state.i18n.t("catalog-hero-badge")
         ),
-        h1(
-          cls      := "mp-hero-title",
-          margin   := "0",
-          maxWidth := "760px",
-          child.text <-- state.i18n.t("catalog-hero-title")
-        ),
+        h1(cls := "mp-hero-title", margin := "0px", maxWidth := "760px", state.i18n.t("catalog-hero-title")),
         p(
           fontSize   := "16px",
           lineHeight := "1.65",
           color      := "rgba(255, 255, 255, 0.88)",
           maxWidth   := "660px",
-          margin     := "0",
-          child.text <-- state.i18n.t("catalog-hero-subtitle")
+          margin     := "0px",
+          state.i18n.t("catalog-hero-subtitle")
         ),
         div(
           flexDirection.row,
           flexWrap := "wrap",
           gap      := "10px",
-          margin   := "8px 0 0 0",
-          button(
-            cls             := "mp-btn",
-            backgroundColor := "white",
-            color           := brandDeep,
-            padding         := "12px 20px",
-            borderRadius    := "12px",
-            fontWeight      := "700",
-            boxShadow       := "0 8px 20px -6px rgba(15, 23, 42, 0.35)",
-            cls             := "mp-hero-cta-light",
-            onClick.run(state.openBuilder()),
-            Icons(Icon.Wand, 17),
-            span(child.text <-- state.i18n.t("catalog-hero-cta")),
-            Icons(Icon.ArrowRight, 16)
+          margin   := "8px 0px 0px 0px",
+          Button(state.i18n.t("catalog-hero-cta"))(
+            _.primary,
+            _.onColor,
+            _.large,
+            _.icon    := Icon.Wand,
+            _.iconEnd := Icon.ArrowRight,
+            onClick.run(state.openBuilder())
           ),
-          designStudioHref match
+          (designStudioHref match
             case Some(href) =>
-              a(
-                cls             := "mp-btn",
-                backgroundColor := "rgba(255, 255, 255, 0.12)",
-                color           := "white",
-                padding         := "12px 20px",
-                borderRadius    := "12px",
-                fontWeight      := "700",
-                border          := "1px solid rgba(255, 255, 255, 0.32)",
-                cls             := "mp-hero-cta-glass",
-                L.href          := href,
-                Icons(Icon.Palette, 17),
-                span(child.text <-- state.i18n.t("catalog-hero-studio-cta"))
+              Button(state.i18n.t("catalog-hero-studio-cta"))(
+                _.onColor,
+                _.large,
+                _.icon := Icon.Palette,
+                _.href := href
               )
-            case None => emptyNode
+            case None => UI.empty
+          )
         ),
         div(
           flexDirection.row,
           flexWrap := "wrap",
           gap      := "8px",
-          margin   := "6px 0 0 0",
+          margin   := "6px 0px 0px 0px",
           heroFeature(Icon.Zap, "catalog-hero-feat-pricing"),
           heroFeature(Icon.Layers, "catalog-hero-feat-imposition"),
           heroFeature(Icon.Percent, "catalog-hero-feat-b2b"),
-          if designStudioHref.isDefined then heroFeature(Icon.Palette, "catalog-hero-feat-studio") else emptyNode
+          if designStudioHref.isDefined then heroFeature(Icon.Palette, "catalog-hero-feat-studio") else UI.empty
         )
-      ),
-
-      // Search & Group Filter Bar
+      ), // Search & Group Filter Bar
       div(
         flexDirection.column,
         gap := "14px",
@@ -146,90 +127,41 @@ object CatalogView:
           alignItems     := "center",
           justifyContent := "space-between",
           div(
-            cls       := "mp-search",
             maxWidth  := "440px",
-            flexGrow  := 1.0,
+            flexGrow  := "1",
             flexBasis := "300px",
-            span(cls := "mp-search-icon", Icons(Icon.Search, 17)),
-            child <-- state.i18n
-              .t("catalog-search-placeholder")
-              .map({ ph =>
-                input(
-                  typ        := "search",
-                  cls        := "mp-input mp-search-input",
-                  aria.label := ph,
-                  value <-- searchRef.signal,
-                  onInput.mapToValue --> searchRef.writer,
-                  placeholder := ph
-                )
-              })
+            SearchField(FieldPort.over("catalog-search", searchRef), state.i18n.t("catalog-search-label"))(
+              _.placeholder <-- state.i18n.t("catalog-search-placeholder")
+            )(using state.i18n)
           ),
-          child <-- combined.map({ case ((((query, groupOpt), catalog), listings), lang) =>
+          combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
             val n = filteredListings(catalog, listings, query, groupOpt, lang).size
             span(
-              smallText,
-              fontWeight := "600",
-              child.text <-- state.i18n.t("catalog-results-count", Map("count" -> n.toString))
+              cls        := "mp-small",
+              fontWeight := ("600"),
+              state.i18n.t("catalog-results-count", Map("count" -> n.toString))
             )
-          })
+          }
         ),
-        child <-- groupRef
-          .combineLatest(state.listingsRef)
-          .combineLatest(state.i18n.language)
-          .map({ case ((activeGroup, listings), lang) =>
-            def countFor(g: Option[CatalogGroup]): Int   = listings.count(l => g.forall(_ == l.group))
-            def pillCount(n: Int, active: Boolean): Node =
-              span(
-                padding         := "1px 7px",
-                borderRadius    := "999px",
-                fontSize        := "11px",
-                fontWeight      := "700",
-                backgroundColor := (if active then "rgba(255, 255, 255, 0.22)" else surfaceAlt),
-                color           := (if active then "white" else inkMuted),
-                n.toString
-              )
-            div(
-              flexDirection.row,
-              flexWrap := "wrap",
-              gap      := "8px",
-              role     := "group",
-              button(
-                cls          := (if activeGroup.isEmpty then "mp-pill-active" else "mp-pill"),
-                aria.pressed := activeGroup.isEmpty.toString,
-                onClick.run(groupRef.set(None)),
-                Icons(Icon.Grid, 14),
-                span(child.text <-- state.i18n.t("catalog-filter-all")),
-                pillCount(countFor(None), activeGroup.isEmpty)
-              ),
-              CatalogGroup.values.toList.map { grp =>
-                val isSel = activeGroup.contains(grp)
-                button(
-                  cls          := (if isSel then "mp-pill-active" else "mp-pill"),
-                  aria.pressed := isSel.toString,
-                  onClick.run(groupRef.set(Some(grp))),
-                  Icons(groupGlyph(grp), 14),
-                  span(catalogGroupLabel(grp, lang)),
-                  pillCount(countFor(Some(grp)), isSel)
-                )
-              }
-            )
-          })
-      ),
-
-      // Product Card Grid
-      child <-- combined.map({ case ((((query, groupOpt), catalog), listings), lang) =>
+        FilterPills(FieldPort.over("catalog-group", groupRef), state.i18n.t("catalog-filter-label"))(
+          None +: CatalogGroup.values.toSeq.map(Some(_)),
+          _.fold(state.i18n.t("catalog-filter-all"))(g => state.i18n.language.map(catalogGroupLabel(g, _)))
+        )(
+          _.leading(g => Icons(g.fold(Icon.Grid)(groupGlyph), 14)),
+          _.count(g => state.listingsRef.mapDistinct(_.count(l => g.forall(_ == l.group))))
+        )
+      ), // Product Card Grid
+      combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
         val filtered = filteredListings(catalog, listings, query, groupOpt, lang)
 
         if filtered.isEmpty then
-          Controls.emptyState(
-            Icon.Search,
-            span(child.text <-- state.i18n.t("catalog-empty-title")),
-            span(child.text <-- state.i18n.t("catalog-empty-desc")),
-            button(
-              cls := "mp-btn mp-btn-secondary",
-              onClick.run(searchRef.set("") *> groupRef.set(None)),
-              Icons(Icon.Refresh, 15),
-              span(child.text <-- state.i18n.t("catalog-clear-filters"))
+          EmptyState(Icon.Search, state.i18n.t("catalog-empty-title"))(
+            _.text <-- state.i18n.t("catalog-empty-desc"),
+            _.action(
+              Button(state.i18n.t("catalog-clear-filters"))(
+                _.icon := Icon.Refresh,
+                onClick.run(searchRef.set("") *> groupRef.set(None))
+              )
             )
           )
         else
@@ -243,15 +175,15 @@ object CatalogView:
               val (accent, soft) = groupAccent(listing.group)
 
               val groupBadgeStyle =
-                Seq(
+                UI.fragment(
                   padding         := "4px 10px",
                   borderRadius    := "999px",
                   backgroundColor := surface,
                   border          := s"1px solid ${Palette.edge}",
                   color           := accent,
                   fontSize        := "12px",
-                  fontWeight      := "700",
-                  zIndex          := 1
+                  fontWeight      := ("700"),
+                  zIndex          := "1"
                 )
 
               val visualHeader = listing.imageUrl match
@@ -264,7 +196,7 @@ object CatalogView:
                       position  := "absolute",
                       top       := "12px",
                       right     := "12px",
-                      boxShadow := s"0 2px 8px -2px ${shadowMedium}",
+                      boxShadow := s"0px 2px 8px -2px ${shadowMedium}",
                       catalogGroupLabel(listing.group, lang)
                     )
                   )
@@ -287,82 +219,75 @@ object CatalogView:
                 div(
                   cls := "mp-product-body",
                   h3(
-                    margin        := "0",
+                    margin        := "0px",
                     fontSize      := "17px",
-                    fontWeight    := "700",
+                    fontWeight    := ("700"),
                     letterSpacing := "-0.2px",
                     color         := ink,
                     title
                   ),
-                  p(mutedText, margin := "0", flexGrow := 1.0, listing.tagline(lang)),
+                  p(cls := "mp-muted", margin := "0px", flexGrow := "1", listing.tagline(lang)),
                   div(
                     flexDirection.row,
                     flexWrap := "wrap",
                     gap      := "6px",
                     if presetCount > 0 then
-                      span(
-                        cls := "mp-chip",
-                        Icons(Icon.Sparkles, 13),
-                        span(
-                          child.text <-- state.i18n.t(
-                            pluralKey("catalog-presets", presetCount, lang),
-                            Map("count" -> presetCount.toString)
-                          )
+                      Badge(
+                        state.i18n.t(
+                          pluralKey("catalog-presets", presetCount, lang),
+                          Map("count" -> presetCount.toString)
                         )
-                      )
-                    else emptyNode,
+                      )(_.icon := Icon.Sparkles)
+                    else UI.empty,
                     if compCount > 1 then
-                      span(
-                        cls := "mp-chip",
-                        Icons(Icon.Layers, 13),
-                        span(
-                          child.text <-- state.i18n
-                            .t(pluralKey("catalog-parts", compCount, lang), Map("count" -> compCount.toString))
-                        )
-                      )
-                    else emptyNode
+                      Badge(
+                        state.i18n
+                          .t(pluralKey("catalog-parts", compCount, lang), Map("count" -> compCount.toString))
+                      )(_.icon := Icon.Layers)
+                    else UI.empty
                   ),
                   div(
                     flexDirection.row,
                     gap      := "8px",
                     flexWrap := "wrap",
-                    padding  := "6px 0 0 0",
-                    button(
-                      cls      := "mp-btn mp-btn-secondary mp-btn-sm",
-                      flexGrow := 1.0,
-                      onClick.stopPropagation.run(state.openProductDetail(listing.categoryId)),
-                      span(child.text <-- state.i18n.t("catalog-btn-details"))
+                    padding  := "6px 0px 0px 0px",
+                    Button(state.i18n.t("catalog-btn-details"))(
+                      _.small,
+                      flexGrow := 1,
+                      onClick --> (_.stopPropagation()),
+                      onClick.run(state.openProductDetail(listing.categoryId))
                     ),
-                    button(
-                      cls      := "mp-btn mp-btn-primary mp-btn-sm",
-                      flexGrow := 1.0,
-                      onClick.stopPropagation.run(state.openBuilder(Some(listing.categoryId))),
-                      span(child.text <-- state.i18n.t("catalog-btn-configure")),
-                      Icons(Icon.ArrowRight, 15)
+                    Button(state.i18n.t("catalog-btn-configure"))(
+                      _.primary,
+                      _.small,
+                      _.iconEnd := Icon.ArrowRight,
+                      flexGrow := 1,
+                      onClick --> (_.stopPropagation()),
+                      onClick.run(state.openBuilder(Some(listing.categoryId)))
                     )
                   )
                 )
               )
             }
           )
-      }),
-
-      // Design Studio promo
-      designStudioHref match
-        case Some(href) =>
-          StudioPromo.render(
-            state,
-            a(
-              cls    := "mp-btn mp-studio-cta",
-              L.href := href,
-              Icons(Icon.Palette, 17),
-              span(child.text <-- state.i18n.t("studio-open")),
-              Icons(Icon.ArrowRight, 16)
+      },
+      ( // Design Studio promo
+        designStudioHref match
+          case Some(href) =>
+            StudioPromo.render(
+              state,
+              Button(state.i18n.t("studio-open"))(
+                _.primary,
+                _.onColor,
+                _.large,
+                _.icon    := Icon.Palette,
+                _.iconEnd := Icon.ArrowRight,
+                _.href    := href
+              )
             )
-          )
-        case None => emptyNode
+          case None => UI.empty
+      )
     )
-  }
 
   private def matches(catalog: ProductCatalog, listing: ShowcaseListing, q: String, lang: Language): Boolean =
     if q.isEmpty then true

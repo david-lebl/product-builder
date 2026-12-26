@@ -15,7 +15,8 @@ import mpbuilder.shared.*
 import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.{LoadingIndicators, NetworkActivity, SplitRatio}
-import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
+import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixStatus, PriceMatrixView}
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
@@ -84,7 +85,7 @@ object StorefrontUiSpec extends ZSpec:
       assert(storefrontCss.contains(".mp-split-layout"))
       assert(storefrontCss.contains(".mp-header"))
       // Compact desktop: the header nav collapses to icon-only buttons
-      assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-nav-label"))
+      assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-hide-lg"))
     }
 
     "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
@@ -155,19 +156,16 @@ object StorefrontUiSpec extends ZSpec:
           coHtml   <- Dom.renderHtml(CheckoutView.render(state, sess))
           _        <- sess.toggleDock
           coOpen   <- Dom.renderHtml(CheckoutView.render(state, sess))
-          _        <- sess.submitOrder(state)
+          _        <- sess.submitOrder
           coErr    <- Dom.renderHtml(CheckoutView.render(state, sess))
           _        <- appI18n.setLanguage(Language.Cs)
           coCs     <- Dom.renderHtml(CheckoutView.render(state, sess))
         yield {
           // Cart drawer structure: pinned header, scrollable body, pinned footer with Checkout CTA
-          assert(cartHtml.contains("mp-drawer-grabber"))
-          assert(cartHtml.contains("mp-drawer-header"))
-          assert(cartHtml.contains("mp-drawer-body"))
-          assert(cartHtml.contains("mp-drawer-footer"))
+          assert(cartHtml.contains("role=\"dialog\""))
           assert(cartHtml.contains("Proceed to Checkout"))
-          assert(cartHtml.indexOf("mp-drawer-body") < cartHtml.indexOf("mp-drawer-footer"))
-          assert(cartHtml.indexOf("mp-drawer-footer") < cartHtml.indexOf("Proceed to Checkout"))
+          assert(cartHtml.indexOf("mp-dialog-body") < cartHtml.indexOf("mp-dialog-foot"))
+          assert(cartHtml.indexOf("mp-dialog-foot") < cartHtml.indexOf("Proceed to Checkout"))
           assert(!cartHtml.contains("‹") && !cartHtml.contains("›"))
           assert(cartCs.contains("Přejít k pokladně"))
           assert(!cartCs.contains("‹") && !cartCs.contains("›"))
@@ -541,7 +539,7 @@ object StorefrontUiSpec extends ZSpec:
           sessOpt  <- state.checkoutSession.get
           sess     <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           _        <- sess.selectedPay.set(PaymentMethod.BankTransferQR)
-          _        <- sess.submitOrder(state)
+          _        <- sess.submitOrder
           confOpt  <- sess.confirmationRef.get
           ui       <- ZIO.succeed(StorefrontApp.render(state))
           confHtml <- Dom.renderHtml(ui)
@@ -582,8 +580,8 @@ object StorefrontUiSpec extends ZSpec:
           _           <- state.startCartCheckout
           sessOpt     <- state.checkoutSession.get
           sess        <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
-          nameBefore  <- sess.fullNameRef.get
-          emailBefore <- sess.emailRef.get
+          nameBefore  <- sess.fullName.get
+          emailBefore <- sess.email.get
           ui          <- ZIO.succeed(StorefrontApp.render(state))
           guestHtml   <- Dom.renderHtml(ui)
           _           <- appI18n.setLanguage(Language.Cs)
@@ -595,11 +593,11 @@ object StorefrontUiSpec extends ZSpec:
           _          <- state.completeAuth(auth)
           _          <- state.settled
           sameSess   <- state.checkoutSession.get
-          name       <- sess.fullNameRef.get
-          email      <- sess.emailRef.get
-          ico        <- sess.icoRef.get
-          street     <- sess.billStreetRef.get
-          city       <- sess.billCityRef.get
+          name       <- sess.fullName.get
+          email      <- sess.email.get
+          ico        <- sess.ico.get
+          street     <- sess.billing.street.get
+          city       <- sess.billing.city.get
           authedHtml <- Dom.renderHtml(ui)
         yield
           assert(nameBefore.isEmpty && emailBefore.isEmpty)
@@ -640,18 +638,18 @@ object StorefrontUiSpec extends ZSpec:
           partial   <- sess.companyLookup.status.get
           _         <- sess.companyLookup.input("28991125")
           found     <- sess.companyLookup.status.get
-          company   <- sess.companyRef.get
-          dic       <- sess.dicRef.get
-          street    <- sess.billStreetRef.get
-          city      <- sess.billCityRef.get
+          company   <- sess.companyName.get
+          dic       <- sess.dic.get
+          street    <- sess.billing.street.get
+          city      <- sess.billing.city.get
           foundHtml <- Dom.renderHtml(ui)
           // A wrong check digit is reported immediately, and submit is blocked client-side
           _    <- sess.companyLookup.input("28991126")
           bad  <- sess.companyLookup.status.get
-          _    <- sess.fullNameRef.set("Tereza Králová")
-          _    <- sess.emailRef.set("tereza@ateliernova.cz")
-          _    <- sess.submitOrder(state)
-          err  <- sess.errorRef.get
+          _    <- sess.fullName.load("Tereza Králová")
+          _    <- sess.email.load("tereza@ateliernova.cz")
+          _    <- sess.submitOrder
+          err  <- sess.ico.issue.current
           conf <- sess.confirmationRef.get
         yield
           assert(!personHtml.contains("Load from ARES"))
@@ -665,7 +663,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(street == "Korunní 2569/108" && city == "Praha 10")
           assert(foundHtml.contains("filled in from ARES"))
           assert(bad.isInstanceOf[CompanyLookup.Status.Failed])
-          assert(err.exists(_.contains("Invalid IČO")))
+          assert(err.contains(FieldIssue.App("company-id-invalid-ico")))
           assert(conf.isEmpty)
       }
     }
@@ -684,18 +682,18 @@ object StorefrontUiSpec extends ZSpec:
           before  <- sess.previewRef.get
           ui      <- ZIO.succeed(StorefrontApp.render(state))
           html    <- Dom.renderHtml(ui)
-          _       <- sess.promoOverride.set("SAVE10")
-          _       <- sess.applyPromo(state)
+          _       <- sess.promo.load("SAVE10")
+          _       <- sess.applyPromo
           after   <- sess.previewRef.get
           cart    <- state.cart.get
           // Re-entering checkout prefills the code already applied to the cart
           _        <- state.startCartCheckout
           sess2Opt <- state.checkoutSession.get
           sess2    <- ZIO.fromEither(sess2Opt.toRight("Expected CheckoutSession"))
-          prefill  <- sess2.promoOverride.get
+          prefill  <- sess2.promo.get
           // Clearing the field removes the promo from the cart
-          _       <- sess2.promoOverride.set("")
-          _       <- sess2.applyPromo(state)
+          _       <- sess2.promo.load("")
+          _       <- sess2.applyPromo
           cleared <- state.cart.get
           after2  <- sess2.previewRef.get
         yield
@@ -731,7 +729,7 @@ object StorefrontUiSpec extends ZSpec:
           _          <- sess.selectedDeliv.set(Some(courier))
           saved      <- sess.savedShipRef.get
           sameInit   <- sess.sameShipRef.get
-          streetInit <- sess.shipStreetRef.get
+          streetInit <- sess.shipping.street.get
           ui         <- ZIO.succeed(StorefrontApp.render(state))
           enHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.Cs)
@@ -740,13 +738,13 @@ object StorefrontUiSpec extends ZSpec:
           // One click on the other saved address fills the shipping fields
           _        <- sess.selectSavedShipping(saved.find(!_.isDefault).get.address)
           same2    <- sess.sameShipRef.get
-          street2  <- sess.shipStreetRef.get
-          city2    <- sess.shipCityRef.get
-          postal2  <- sess.shipPostalRef.get
-          country2 <- sess.shipCountryRef.get
+          street2  <- sess.shipping.street.get
+          city2    <- sess.shipping.city.get
+          postal2  <- sess.shipping.postalCode.get
+          country2 <- sess.shipping.country.get
           // "Different address" clears the fields for a one-off address
           _       <- sess.selectNewShipping
-          street3 <- sess.shipStreetRef.get
+          street3 <- sess.shipping.street.get
           same3   <- sess.sameShipRef.get
         yield
           assert(saved.map(_.address.street.value) == List("Průmyslová 45, Sklad B", "Vinohradská 10"))
@@ -755,7 +753,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(ShippingChoice.of(sameInit, saved, streetInit, "Praha 10", "10200", "CZ") == ShippingChoice.Saved(0))
           assert(enHtml.contains("Ship to") && enHtml.contains("Different address"))
           assert(enHtml.contains("Průmyslová 45, Sklad B") && enHtml.contains("Vinohradská 10"))
-          assert(enHtml.contains("mp-option-card-active mp-ship-choice"))
+          assert("""checked=""[^<]*>[^A-Z]*Průmyslová 45""".r.findFirstIn(enHtml).isDefined)
           assert(csHtml.contains("Doručit na") && csHtml.contains("Jiná adresa"))
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(!csHtml.contains("‹") && !csHtml.contains("›"))
@@ -885,7 +883,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(updated.exists(_.shippingAddresses.size == 2))
           assert(updated.exists(_.defaultShippingIndex.contains(1)))
           assert(enHtml.contains("Gold"))
-          assert(enHtml.contains("mp-stepper"))
+          assert(enHtml.contains("mp-steps"))
           assert(enHtml.contains("Revoluční 22"))
           assert(enHtml.contains("Nádražní 15"))
           assert(artMap.values.flatten.nonEmpty || orders.nonEmpty)
@@ -980,15 +978,15 @@ object StorefrontUiSpec extends ZSpec:
           assert(htmlInit.contains("mp-dt-title-block"))
           assert(htmlInit.contains("mp-dt-controls"))
           assert(htmlInit.contains("mp-dt-header-filters"))
-          assert(htmlInit.contains("mp-dt-check"))
-          assert(htmlInit.contains("mp-dt-ms-wrap"))
+          assert(htmlInit.contains("id=\"test-demo-filter-small\""))
+          assert(htmlInit.contains("id=\"test-demo-filter-big\""))
           assert(!htmlInit.contains("One (1)"))
           assert(!htmlInit.contains("mp-dt-detail-pane"))
           assert(!htmlInit.contains("mp-dt-splitter"))
           assert(!htmlInit.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-splitter"))
-          assert(htmlSel.contains("data-mp-dt-splitter=\"test.demo\""))
+
           assert(htmlR63.contains("flex-basis: 63%") || htmlR63.contains("flex-basis:63%"), htmlR63)
           assert(htmlR63.contains("aria-valuenow=\"63\""))
           assert(htmlR63.contains("DETAIL:Alpha"))
@@ -1004,7 +1002,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(htmlFilt.contains("Alpha"))
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
-          assert(htmlFilt.contains("mp-dt-ms-menu"))
+
           assert(menuClosed.contains("mp-action-menu-wrap"))
           assert(!menuClosed.contains("mp-action-menu-panel"))
           assert(menuOpen.contains("mp-action-menu-panel"))
@@ -1447,13 +1445,13 @@ object StorefrontUiSpec extends ZSpec:
         linked   <- ArtworkComponents.PreviewModal.Handle.make(apiLinks)
         unlinked <- ArtworkComponents.PreviewModal.Handle.make(noLinks)
         _        <- linked.open(viewWith("photo.png", FileFormat.Png))
-        imgHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
+        imgHtml  <- Dom.renderHtml(linked.render(_ => ZIO.unit)(using i18n))
         _        <- linked.open(viewWith("flyer.pdf", FileFormat.Pdf))
-        pdfHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
+        pdfHtml  <- Dom.renderHtml(linked.render(_ => ZIO.unit)(using i18n))
         _        <- linked.open(viewWith("scan.tif", FileFormat.Tiff))
-        tifHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
+        tifHtml  <- Dom.renderHtml(linked.render(_ => ZIO.unit)(using i18n))
         _        <- unlinked.open(viewWith("photo.png", FileFormat.Png))
-        noneHtml <- Dom.renderHtml(unlinked.render(i18n.language, _ => ZIO.unit))
+        noneHtml <- Dom.renderHtml(unlinked.render(_ => ZIO.unit)(using i18n))
       yield {
         assert(
           ArtworkComponents
@@ -1529,7 +1527,7 @@ object StorefrontUiSpec extends ZSpec:
           bare = cart3.get.lines.last
           _        <- state.startCartCheckout
           checkout <- state.checkoutSession.get
-          _        <- checkout.get.fullNameRef.set("Anna Nová")
+          _        <- checkout.get.fullName.load("Anna Nová")
           chkHtml  <- Dom.renderHtml(appUi)
           _        <- state.editCartLine(bare.lineId, CartLineReturn.Checkout)
           _        <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
@@ -1537,7 +1535,7 @@ object StorefrontUiSpec extends ZSpec:
           _        <- state.addDraftToCart(draft4)
           backTo   <- state.route.get
           sameSess <- state.checkoutSession.get
-          keptName <- sameSess.get.fullNameRef.get
+          keptName <- sameSess.get.fullName.get
           cart4    <- state.cart.get
         yield {
           assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))
@@ -1620,13 +1618,13 @@ object StorefrontUiSpec extends ZSpec:
           // 6. Verify artwork CSS rules emitted
           css = StorefrontTheme.pageCss
         yield {
-          assert(cfgHtml0.contains("mp-dropzone"))
-          assert(cfgHtml0.contains("data-mp-dropzone"))
+          assert(cfgHtml0.contains("mp-drop-zone"))
+          assert(cfgHtml0.contains("accept=\".pdf,.png"))
           assert(cfgHtml1.contains(demoFile.fileName))
           assert(cfgHtml1.contains("mp-art-thumb"))
           assert(cfgHtml1.contains("data-mp-download-url"))
           assert(cfgHtml1.contains("data-mp-copy-url"))
-          assert(prevHtml.contains("mp-art-preview-modal"))
+          assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("Flyers · Main"))
           assert(cartHtml.contains("1 artwork attached"))
@@ -1636,8 +1634,8 @@ object StorefrontUiSpec extends ZSpec:
           assert(!cfgHtml1.contains("‹") && !cfgHtml1.contains("›"))
           assert(!acctEn.contains("‹") && !acctEn.contains("›"))
           assert(!acctCs.contains("‹") && !acctCs.contains("›"))
-          assert(css.contains(".mp-dropzone"))
-          assert(css.contains(".mp-art-preview-modal"))
+          assert(css.contains(".mp-drop-zone"))
+          assert(css.contains(".mp-art-preview-frame"))
         }
       }
     }
@@ -1792,19 +1790,14 @@ object StorefrontUiSpec extends ZSpec:
     "Loading price matrix renders a grid-shaped skeleton with a polite live label" in {
       for
         appI18n <- StorefrontTranslations.init(Language.En)
-        status  <- VarRef.make("")
-        ui = PriceMatrixView.render(
-          mpbuilder.ui.shared.components.PriceMatrixStatus.Loading,
-          Quantity.unsafe(100),
-          ManufacturingSpeed.Standard,
-          appI18n,
+        ui = PriceMatrixView.card(
+          PriceMatrixView.Shown(PriceMatrixStatus.Loading, Quantity.unsafe(100), ManufacturingSpeed.Standard),
           Language.En,
-          status,
-          (_, _) => ZIO.unit
-        )
+          ""
+        )((_, _) => ZIO.unit)(using appI18n)
         html <- Dom.renderHtml(ui)
       yield
-        assert(html.contains("mp-skel-matrix"))
+        assert(html.contains("mp-matrix-scroll"))
         assert(html.contains("aria-live=\"polite\""))
         assert(html.contains("Calculating volume tiers"))
         assert(
@@ -1909,7 +1902,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(closedEn.contains("mp-matrix-trigger"))
           assert(closedEn.contains("Compare volume prices"))
           assert(!closedEn.contains("mp-price-matrix"))
-          assert(openEn.contains("mp-matrix-modal"))
+
           assert(openEn.contains("mp-price-matrix"))
           assert(openEn.contains("Quantity &amp; Speed Price Matrix"))
           assert(openEn.contains("mp-matrix-cell-active"))

@@ -171,7 +171,8 @@ object DashboardView:
                                   rowSm,
                                   flexWrap := "wrap",
                                   span(fontWeight := "800", fontSize := "14px", color := ink, ord.orderNumber.value),
-                                  badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+                                  mpbuilder.ui.kit.components
+                                    .Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status)),
                                   paymentStatusBadge(ord.payment.status, lang)
                                 ),
                                 div(smallText, s"$custName · $linesLbl · ${formatInstant(ord.placedAt)}")

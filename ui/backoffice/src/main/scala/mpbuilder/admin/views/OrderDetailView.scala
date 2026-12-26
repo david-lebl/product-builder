@@ -813,7 +813,7 @@ object OrderDetailView:
                                 rev,
                                 state.blobLinks,
                                 sizePx = 56,
-                                onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
+                                onOpen = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
                               ),
                               div(
                                 stackXs,
@@ -1405,7 +1405,8 @@ object OrderDetailView:
                           ev.from
                             .map(f => span(smallText, s"${orderStatusLabel(f, lang)} → "))
                             .getOrElse(emptyNode),
-                          badge(orderStatusLabel(ev.to, lang), orderStatusTone(ev.to))
+                          mpbuilder.ui.kit.components
+                            .Badge(orderStatusLabel(ev.to, lang))(_.tone := orderStatusTone(ev.to))
                         ),
                         div(smallText, s"$actorText · ${formatInstant(ev.occurredAt)}"),
                         ev.note
@@ -1462,7 +1463,8 @@ object OrderDetailView:
                   ),
                   div(
                     cls := "mp-detail-tags-row",
-                    badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+                    mpbuilder.ui.kit.components
+                      .Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status)),
                     paymentStatusBadge(ord.payment.status, lang),
                     priorityBadge(ord.priority, lang),
                     span(

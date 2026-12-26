@@ -1,340 +1,231 @@
 package mpbuilder.ui.storefront
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Button as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
-import mpbuilder.ui.shared.components.{LineSpecFormat, ProductionNoteEditor}
-import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.kit.form.{FormField, Rule}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.shared.components.{LineSpecFormat, ProductionNoteEditor}
 
 /** Slide-over Shopping Cart Drawer with copy steppers, promo code input + quick demo chips, and live totals. */
 object CartDrawer:
 
   private val demoPromoCodes: List[String] = List("SAVE10", "FREESHIP", "FLAT100", "VIP25", "ONEUSE")
 
-  def render(state: StorefrontState): Node = {
-    val promoInput    = VarRef("")
-    val contentSignal =
-      state.cart
-        .combineLatest(state.cartError)
-        .combineLatest(state.i18n.language)
+  def render(state: StorefrontState): UI = render(state, FormField.text("cart-promo", Rule.text))
 
-    div(
-      display.contents,
-      child <-- state.cartDrawerOpen.map(if _ then
-        div(
-          cls := "mp-backdrop mp-cart-backdrop",
-          onClick.filter(e => e.target == e.currentTarget).run(state.cartDrawerOpen.set(false)),
-          div(
-            cls                := "mp-drawer",
-            role               := "dialog",
-            attr("aria-modal") := "true",
-            div(cls := "mp-drawer-grabber", aria.hidden := true),
-            // Pinned Drawer Header
-            div(
-              cls := "mp-drawer-header",
-              div(
-                rowSm,
-                span(flexDirection.row, color := brand, Icons(Icons.Icon.Cart, 20)),
-                h2(sectionTitle, margin       := "0", child.text <-- state.i18n.t("cart-title"))
-              ),
-              button(
-                cls        := "mp-icon-btn mp-icon-btn-sm",
-                aria.label := "Close",
-                onClick.run(state.cartDrawerOpen.set(false)),
-                Icons(Icons.Icon.Close, 17)
-              )
-            ),
+  def render(state: StorefrontState, promo: FormField[String, String]): UI =
+    given i18n: AppI18n[Language] = state.i18n
+    val hasLines                  = state.cart.mapDistinct(_.exists(_.lines.nonEmpty))
+    Drawer("cart", i18n.t("cart-title"), state.cartDrawerOpen)(
+      _.icon := Icon.Cart,
+      _.bottomOnPhone,
+      _.body(hasLines.render(if _ then lines(state, promo) else empty(state))),
+      _.footer(hasLines.render(if _ then checkout(state) else UI.empty))
+    )
 
-            // Scrollable Body + Pinned Footer
-            child <-- contentSignal.map({ case ((cartOpt, errOpt), lang) =>
-              cartOpt match
-                case Some(cart) if cart.lines.nonEmpty =>
-                  renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
-                case _ =>
-                  div(
-                    cls := "mp-drawer-body",
-                    div(
-                      flexDirection.column,
-                      alignItems := "center",
-                      textAlign  := "center",
-                      gap        := "10px",
-                      padding    := "40px 12px",
-                      h3(
-                        margin   := "0",
-                        fontSize := "17px",
-                        color    := ink,
-                        child.text <-- state.i18n.t("cart-empty-title")
-                      ),
-                      p(mutedText, margin := "0", child.text <-- state.i18n.t("cart-empty-desc")),
-                      button(
-                        cls := "mp-btn mp-btn-primary",
-                        onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog),
-                        child.text <-- state.i18n.t("cart-browse-cta")
-                      )
-                    )
-                  )
-            })
+  private def empty(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
+    UI.fragment(
+      EmptyState(Icon.Cart, i18n.t("cart-empty-title"))(
+        _.compact,
+        _.text <-- i18n.t("cart-empty-desc"),
+        _.action(
+          Button(i18n.t("cart-browse-cta"))(
+            _.primary,
+            onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog)
           )
         )
-      else emptyNode)
+      ),
+      cartError(state)
     )
-  }
 
-  private def renderNonEmptyCart(
-      state: StorefrontState,
-      cart: CartView,
-      errOpt: Option[String],
-      promoInput: VarRef[String],
-      lang: Language
-  ): Node =
-    val cur = cart.currency
+  /** The parts follow the cart one by one, so a price does not reset the promo field. */
+  private def withCart(state: StorefrontState)(build: (CartView, Language) => UI): UI =
+    state.cart.combineLatest(state.i18n.language).render {
+      case (Some(cart), lang) => build(cart, lang)
+      case (None, _)          => UI.empty
+    }
 
+  private def lines(state: StorefrontState, promo: FormField[String, String])(using i18n: AppI18n[Language]): UI =
+    UI.fragment(
+      withCart(state)((cart, lang) => div(cls := "mp-stack-sm", cart.lines.map(cartLine(state, cart, _, lang)))),
+      promoSection(state, promo),
+      cartError(state),
+      withCart(state)(totals),
+      // Away from the checkout button.
+      Button(i18n.t("cart-clear"))(
+        _.ghost,
+        _.small,
+        _.fullWidth,
+        _.icon := Icon.Trash,
+        onClick.run(state.clearCart)
+      )
+    )
+
+  private def checkout(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
     div(
-      display.contents,
+      cls := "mp-cart-checkout",
+      withCart(state)(grandTotal),
+      Button(i18n.t("cart-checkout-cta"))(_.primary, _.large, _.fullWidth, onClick.run(state.startCartCheckout))
+    )
+
+  private def cartError(state: StorefrontState)(using AppI18n[Language]): UI =
+    state.cartError.render(_.fold(UI.empty)(message => Alert(Tone.Danger, message)(_.announced)))
+
+  private def cartLine(state: StorefrontState, cart: CartView, line: CartLine, lang: Language): UI =
+    val firstComp = line.product.components.head
+    Card(
+      _.section,
+      _.title(line.product.categoryName(lang)),
+      _.subtitle(
+        s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs"
+      ),
+      _.actions(
+        Button(state.i18n.t("cart-remove"))(
+          _.ghost,
+          _.extraSmall,
+          _.icon := Icon.Trash,
+          onClick.run(state.removeCartLine(line.lineId))
+        )
+      )
+    )(
+      div(cls := "mp-cart-line-spec", cls := "mp-small", LineSpecFormat.lineSummary(line.product, lang)),
       div(
-        cls := "mp-drawer-body", // Cart Lines
-        div(
-          flexDirection.column,
-          gap := "10px",
-          cart.lines.map { line =>
-            val firstComp = line.product.components.head
-            div(
-              flexDirection.column,
-              gap             := "8px",
-              padding         := "14px",
-              borderRadius    := "12px",
-              border          := s"1px solid ${Palette.edge}",
-              backgroundColor := surfaceAlt,
-              div(
-                rowBetween,
-                div(
-                  flexDirection.column,
-                  gap := "2px",
-                  div(fontWeight := "700", fontSize := "14px", color := ink, line.product.categoryName(lang)),
-                  div(
-                    smallText,
-                    s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs"
-                  ),
-                  div(cls := "mp-cart-line-spec", smallText, LineSpecFormat.lineSummary(line.product, lang))
-                ),
-                button(
-                  cls     := "mp-btn mp-btn-ghost mp-btn-sm",
-                  color   := roseInk,
-                  padding := "4px 8px",
-                  onClick.run(state.removeCartLine(line.lineId)),
-                  child.text <-- state.i18n.t("cart-remove")
-                )
-              ),
-              div(
-                cls := "mp-cart-line-actions",
-                button(
-                  cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-edit",
-                  onClick.run(state.editCartLine(line.lineId)),
-                  Icons(Icons.Icon.Pencil, 14),
-                  span(child.text <-- state.i18n.t("cart-edit"))
-                ),
-                button(
-                  cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-copy",
-                  onClick.run(state.copyCartLine(line.lineId)),
-                  Icons(Icons.Icon.Copy, 14),
-                  span(child.text <-- state.i18n.t("cart-copy"))
-                )
-              ),
-              div(
-                flexDirection.row,
-                flexWrap := "wrap",
-                gap      := "6px",
-                badge(speedLabel(line.speed, lang), BadgeTone.Brand),
-                firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(emptyNode),
-                line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(emptyNode),
-                CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
-              ),
-              div(
-                rowBetween,
-                div(
-                  flexDirection.row,
-                  alignItems := "center",
-                  gap        := "6px",
-                  span(smallText, child.text <-- state.i18n.t("cart-copies")),
-                  button(
-                    cls     := "mp-btn mp-btn-secondary mp-btn-sm",
-                    padding := "2px 9px",
-                    onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value - 1)),
-                    "−"
-                  ),
-                  span(
-                    fontWeight := "700",
-                    fontSize   := "14px",
-                    minWidth   := "20px",
-                    textAlign  := "center",
-                    line.copies.value.toString
-                  ),
-                  button(
-                    cls     := "mp-btn mp-btn-secondary mp-btn-sm",
-                    padding := "2px 9px",
-                    onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value + 1)),
-                    "+"
-                  )
-                ),
-                span(fontWeight := "800", fontSize := "15px", color := ink, formatMoney(line.lineGrossTotal, cur, lang))
-              ),
-              // Changed only by editing the whole line (Edit above), like every other part of it
-              line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(emptyNode)
-            )
-          }
+        cls := "mp-cart-line-actions",
+        Button(state.i18n.t("cart-edit"))(
+          _.ghost,
+          _.small,
+          _.icon := Icon.Pencil,
+          onClick.run(state.editCartLine(line.lineId))
         ),
-
-        // Promo Code Section
-        div(
-          flexDirection.column,
-          gap          := "8px",
-          padding      := "14px",
-          borderRadius := "12px",
-          border       := s"1px solid ${Palette.edge}",
-          label(labelStyle, child.text <-- state.i18n.t("cart-promo-label")),
-          cart.appliedPromo match
-            case Some(promo) =>
-              div(
-                rowBetween,
-                padding         := "8px 10px",
-                borderRadius    := "8px",
-                backgroundColor := emeraldSoft,
-                border          := s"1px solid ${emeraldBorder}",
-                div(
-                  flexDirection.row,
-                  gap        := "6px",
-                  alignItems := "center",
-                  badge(promo.code.value, BadgeTone.Emerald),
-                  span(
-                    fontSize   := "13px",
-                    fontWeight := "700",
-                    color      := emeraldInk,
-                    if promo.freeDelivery then (if lang == Language.Cs then "Doprava zdarma" else "Free Shipping")
-                    else s"−${formatMoney(promo.discountNet, cur, lang)}"
-                  )
-                ),
-                button(
-                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                  onClick.run(state.removeCartPromo),
-                  child.text <-- state.i18n.t("cart-promo-remove")
-                )
-              )
-            case None =>
-              div(
-                flexDirection.column,
-                gap := "8px",
-                div(
-                  flexDirection.row,
-                  gap := "8px",
-                  input(
-                    cls      := "mp-input",
-                    flexGrow := 1.0,
-                    value <-- promoInput.signal,
-                    onInput.mapToValue --> promoInput.writer,
-                    placeholder := "SAVE10, FREESHIP..."
-                  ),
-                  button(
-                    cls := "mp-btn mp-btn-secondary",
-                    onClick.run(promoInput.get.flatMap(state.applyCartPromo)),
-                    child.text <-- state.i18n.t("cart-promo-apply")
-                  )
-                ),
-                div(
-                  flexDirection.row,
-                  flexWrap   := "wrap",
-                  gap        := "6px",
-                  alignItems := "center",
-                  span(smallText, child.text <-- state.i18n.t("cart-promo-try")),
-                  demoPromoCodes.map { code =>
-                    button(
-                      cls      := "mp-pill",
-                      padding  := "3px 9px",
-                      fontSize := "11px",
-                      onClick.run(promoInput.set(code) *> state.applyCartPromo(code)),
-                      code
-                    )
-                  }
-                )
-              ),
-          errOpt
-            .map(msg => div(fontSize := "12px", color := roseInk, fontWeight := "600", msg))
-            .getOrElse(emptyNode)
-        ),
-
-        // Totals Breakdown (itemized details in scrollable body)
-        div(
-          cls := "mp-num",
-          flexDirection.column,
-          gap             := "6px",
-          padding         := "14px",
-          borderRadius    := "12px",
-          backgroundColor := surfaceAlt,
-          border          := s"1px solid ${Palette.edge}",
-          div(
-            rowBetween,
-            fontSize := "13px",
-            span(color      := inkSecondary, child.text <-- state.i18n.t("cart-subtotal-net")),
-            span(fontWeight := "600", formatMoney(cart.linesNetTotal, cur, lang))
-          ),
-          if cart.promoDiscountNet.value > BigDecimal(0) then
-            div(
-              rowBetween,
-              fontSize := "13px",
-              span(color      := emeraldInk, child.text <-- state.i18n.t("cart-promo-discount")),
-              span(fontWeight := "700", color := emeraldInk, s"−${formatMoney(cart.promoDiscountNet, cur, lang)}")
-            )
-          else emptyNode,
-          div(
-            rowBetween,
-            fontSize := "13px",
-            span(color := inkSecondary, child.text <-- state.i18n.t("cart-tax")),
-            span(formatMoney(cart.taxTotal, cur, lang))
-          )
-        ),
-
-        // Clear Cart (kept at bottom of scrollable body, away from the pinned Checkout CTA)
-        button(
-          cls   := "mp-btn mp-btn-ghost mp-btn-sm",
-          width := "100%",
-          color := roseInk,
-          onClick.run(state.clearCart),
-          child.text <-- state.i18n.t("cart-clear")
+        Button(state.i18n.t("cart-copy"))(
+          _.ghost,
+          _.small,
+          _.icon := Icon.Copy,
+          onClick.run(state.copyCartLine(line.lineId))
         )
       ),
       div(
-        cls := "mp-drawer-footer",
+        flexDirection.row,
+        flexWrap   := "wrap",
+        alignItems := "center",
+        gap        := "6px",
+        Badge(speedLabel(line.speed, lang))(_.tone := Tone.Info),
+        firstComp.inkNotation.map(ink => Badge(ink)()).getOrElse(UI.empty),
+        line.totalWeightGrams.map(w => Badge(formatWeight(w))()).getOrElse(UI.empty),
+        CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
+      ),
+      div(
+        cls := "mp-row-between",
         div(
-          cls := "mp-num",
-          rowBetween,
-          div(
-            flexDirection.column,
-            gap := "1px",
-            span(
-              fontWeight := "700",
-              fontSize   := "14px",
-              color      := ink,
-              child.text <-- state.i18n.t("cart-total-gross")
-            ),
-            span(
-              smallText,
-              child.text <-- state.i18n
-                .t("cart-excl-vat-summary", Map("amount" -> formatMoney(cart.netTotal, cur, lang)))
-            )
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "6px",
+          span(cls := "mp-small", state.i18n.t("cart-copies")),
+          IconButton(Icon.Minus, state.i18n.t("cart-copies-fewer"))(
+            _.outlined,
+            _.small,
+            onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value - 1))
           ),
-          span(fontWeight := "800", fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cur, lang))
+          span(
+            fontWeight := ("700"),
+            fontSize   := "14px",
+            minWidth   := "20px",
+            textAlign  := "center",
+            line.copies.value.toString
+          ),
+          IconButton(Icon.Plus, state.i18n.t("cart-copies-more"))(
+            _.outlined,
+            _.small,
+            onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value + 1))
+          )
         ),
-        button(
-          cls := "mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta",
-          onClick.run(state.startCartCheckout),
-          child.text <-- state.i18n.t("cart-checkout-cta")
+        span(
+          fontWeight := ("800"),
+          fontSize   := "15px",
+          color      := ink,
+          formatMoney(line.lineGrossTotal, cart.currency, lang)
         )
+      ), // Changed only by editing the whole line (Edit above), like every other part of it
+      line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(UI.empty)
+    )
+
+  private def promoSection(state: StorefrontState, promo: FormField[String, String])(using
+      i18n: AppI18n[Language]
+  ): UI =
+    def applyCode(code: String): UIO[Unit] = state.applyCartPromo(code).flatMap(ZIO.foreachDiscard(_)(promo.fail))
+    val applyTyped                         = promo.get.flatMap(applyCode)
+    val applied                            =
+      state.cart.mapDistinct(_.flatMap(cart => cart.appliedPromo.map(_ -> cart.currency)))
+    Card(_.section)(
+      applied.render {
+        case Some((code, currency)) =>
+          UI.fragment(
+            span(cls := "mp-label", i18n.t("cart-promo-label")),
+            Alert(Tone.Success, code.code.value)(
+              _.text <-- i18n.language.flatMapSwitch { lang =>
+                if code.freeDelivery then i18n.t("cart-promo-free-shipping")
+                else Val(s"−${formatMoney(code.discountNet, currency, lang)}")
+              },
+              _.action(Button(i18n.t("cart-promo-remove"))(_.ghost, _.small, onClick.run(state.removeCartPromo)))
+            )
+          )
+        case None =>
+          UI.fragment(
+            TextField(promo, i18n.t("cart-promo-label"))(
+              _.compact,
+              _.placeholder <-- i18n.t("cart-promo-placeholder"),
+              _.action(Button(i18n.t("cart-promo-apply"))(_.ghost, _.extraSmall, onClick.run(applyTyped))),
+              onEnter.run(applyTyped)
+            ),
+            div(
+              flexDirection.row,
+              flexWrap   := "wrap",
+              gap        := "6px",
+              alignItems := "center",
+              span(cls := "mp-small", i18n.t("cart-promo-try")),
+              UI.fragment(demoPromoCodes.map { code =>
+                Button(code)(_.extraSmall, onClick.run(ZIO.succeed(promo.edit(code)) *> applyCode(code)))
+              }*)
+            )
+          )
+      }
+    )
+
+  private def totals(cart: CartView, lang: Language)(using i18n: AppI18n[Language]): UI =
+    Card(_.section)(
+      Facts(_.inline)(
+        Fact(i18n.t("cart-subtotal-net"))(formatMoney(cart.linesNetTotal, cart.currency, lang)),
+        if cart.promoDiscountNet.value > BigDecimal(0) then
+          Fact(i18n.t("cart-promo-discount"))(
+            span(color := emeraldInk, s"−${formatMoney(cart.promoDiscountNet, cart.currency, lang)}")
+          )
+        else UI.empty,
+        Fact(i18n.t("cart-tax"))(formatMoney(cart.taxTotal, cart.currency, lang))
       )
     )
+
+  private def grandTotal(cart: CartView, lang: Language)(using i18n: AppI18n[Language]): UI =
+    div(
+      cls := "mp-num",
+      cls := "mp-row-between",
+      div(
+        flexDirection.column,
+        gap := "1px",
+        span(fontWeight := ("700"), fontSize := "14px", color := ink, i18n.t("cart-total-gross")),
+        span(
+          cls := "mp-small",
+          i18n.t("cart-excl-vat-summary", Map("amount" -> formatMoney(cart.netTotal, cart.currency, lang)))
+        )
+      ),
+      span(fontWeight := ("800"), fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cart.currency, lang))
+    )
+end CartDrawer

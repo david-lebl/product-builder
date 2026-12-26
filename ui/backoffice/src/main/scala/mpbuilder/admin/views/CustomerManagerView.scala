@@ -611,7 +611,8 @@ object CustomerManagerView:
               div(
                 rowXs,
                 flexWrap := "wrap",
-                badge(orderStatusLabel(o.status, lang), orderStatusTone(o.status)),
+                mpbuilder.ui.kit.components
+                  .Badge(orderStatusLabel(o.status, lang))(_.tone := orderStatusTone(o.status)),
                 paymentStatusBadge(o.payment.status, lang)
               )
             ),
@@ -653,7 +654,7 @@ object CustomerManagerView:
                   rev,
                   state.blobLinks,
                   sizePx = 52,
-                  onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
+                  onOpen = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
                 ),
                 div(
                   stackXs,

@@ -78,7 +78,7 @@ object StorefrontBackofficeE2ESpec extends ZSpec:
           sessOpt     <- sfState.checkoutSession.get
           sess        <- ZIO.fromEither(sessOpt.toRight("Expected checkout session"))
           _           <- sess.selectedPay.set(PaymentMethod.InvoiceOnAccount)
-          _           <- sess.submitOrder(sfState)
+          _           <- sess.submitOrder
           conf        <- sess.confirmationRef.get.flatMap(opt => ZIO.fromEither(opt.toRight("Expected confirmation")))
           newOrdId = conf.order.id
 

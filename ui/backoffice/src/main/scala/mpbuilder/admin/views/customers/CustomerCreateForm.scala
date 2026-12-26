@@ -79,7 +79,7 @@ private[views] object CustomerCreateForm:
     def reset: UIO[Unit] =
       for
         _ <- ZIO.foreachDiscard(texts)(_.set(""))
-        _ <- companyLookup.reset()
+        _ <- companyLookup.reset
         _ <- segment.set(CustomerSegment.Business)
         _ <- countryCode.set("CZ")
         _ <- errors.set(Map.empty)
@@ -105,8 +105,7 @@ private[views] object CustomerCreateForm:
       val id  = VarRef("")
       val err = VarRef[Errors](Map.empty)
       val bsy = VarRef(false)
-      val ctl = CompanyLookup.Controller.over(
-        reg,
+      val ctl = CompanyLookup.Controller.over(mpbuilder.ui.kit.form.FieldPort.over("cust-create-regno", reg))(
         lookup,
         (c: RegisteredCompany) =>
           for
@@ -259,14 +258,10 @@ private[views] object CustomerCreateForm:
               cls := "mp-cust-form-group",
               span(cls := "mp-cust-form-legend", t("adm-cust-sec-company")),
               // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
-              CompanyLookup.field(
-                state.i18n,
-                refs.companyLookup,
-                t("adm-cust-f-regno"),
-                placeholder = "28991125",
-                required = true,
-                error = refs.errors.map(_.get("regNo"))
-              ),
+              CompanyLookup.field(refs.companyLookup, state.i18n.t("adm-cust-f-regno"))(
+                _.required,
+                _.placeholder := "28991125"
+              )(using state.i18n),
               div(
                 cls := "mp-field-row",
                 boundField(

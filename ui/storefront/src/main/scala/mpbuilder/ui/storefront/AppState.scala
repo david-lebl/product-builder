@@ -12,7 +12,8 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState}
+import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, ToastState, Tone}
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.files.*
 import mpbuilder.ui.shared.files.*
@@ -456,7 +457,7 @@ final class StorefrontState(
       _ <- refreshCart // a guest cart merges into the customer's on sign-in
       _ <- authModalOpen.set(false)
       // The configurator, the route's data and the orders follow the new session by themselves.
-      _ <- refreshCheckout(_.applyAccountPrefill(this))
+      _ <- refreshCheckout(_.applyAccountPrefill)
       name = result.session.displayName
       msg <- result.droppedCartLines match
         case Nil     => i18n.now("auth-welcome-toast", Map("name" -> name))
@@ -474,7 +475,7 @@ final class StorefrontState(
       _     <- orderArtworks.set(Map.empty)
       _     <- paymentModal.set(None)
       _     <- ZIO.foreachDiscard(assistant)(_.clear) // the conversation is in memory only and ends with the sign-in
-      _     <- refreshCheckout(_.refreshPreview(this))
+      _     <- refreshCheckout(_.refreshPreview)
       msg   <- i18n.now("auth-signed-out-toast")
       _     <- showToast(msg)
     yield ()
@@ -550,19 +551,20 @@ final class StorefrontState(
             msg <- i18n.now("order-link-linked-toast", Map("number" -> linked.orderNumber.value))
             _   <- showToast(msg)
           yield ()
-        case Left(err) => showToast(err.message)
+        case Left(err) => showError(err.message)
       }
     yield ()
 
+  /** Saves the signed-in customer's addresses, reports it in a toast and returns whether they were saved. */
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): UIO[Unit] =
+  ): UIO[Boolean] =
     for
       sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => ZIO.unit
+      saved   <- sessOpt match
+        case None       => ZIO.succeed(false)
         case Some(sess) =>
           (
             client
@@ -575,16 +577,16 @@ final class StorefrontState(
                   _   <- session.updateAndGet(_.copy(customer = Some(updated))).unit
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
-                yield ()
-              case Left(err) => showToast(err.message)
+                yield true
+              case Left(err) => showError(err.message).as(false)
             }
-    yield ()
+    yield saved
 
   def openPaymentInstructions(order: OrderView, access: OrderAccess): UIO[Unit] =
     sessionToken.flatMap { token =>
       (client.getOrderPaymentInstructions(token, access)).either.flatMap {
         case Right(instr) => paymentModal.set(Some((order, instr)))
-        case Left(err)    => showToast(err.message)
+        case Left(err)    => showError(err.message)
       }
     }
 
@@ -715,7 +717,7 @@ final class StorefrontState(
     val target = AppRoute.Checkout(CheckoutSource.FromCart)
     checkoutSession.get.flatMap {
       case Some(open) if open.source == CheckoutSource.FromCart =>
-        (route.set(target) *> onRouteChange(target)) *> open.refreshPreview(this)
+        (route.set(target) *> onRouteChange(target)) *> open.refreshPreview
       case _ => navigate(target)
     }
 
@@ -816,10 +818,18 @@ final class StorefrontState(
       _     <- if ok then ZIO.foreachDiscard(lines)(configurator.onCartLineRemoved) else ZIO.unit
     yield ()
 
-  def applyCartPromo(code: String): UIO[Unit] =
+  /** Applies a promo code to the cart. Returns why the code is not accepted, for the field it was typed in; other errors
+    * show as the cart's.
+    */
+  def applyCartPromo(code: String): UIO[Option[FieldIssue]] =
     val trimmed = code.trim
-    if trimmed.isEmpty then ZIO.unit
-    else cartOp(t => client.applyCartPromo(t, trimmed).map(Some(_))).unit
+    if trimmed.isEmpty then ZIO.succeed(None)
+    else
+      sessionToken.flatMap(client.applyCartPromo(_, trimmed).either).flatMap {
+        case Left(err) if ServerIssues.promo(err).isDefined => ZIO.succeed(ServerIssues.promo(err))
+        case Right(updated)                                 => (cart.set(Some(updated)) *> cartError.set(None)).as(None)
+        case Left(err)                                      => cartError.set(Some(err.message)).as(None)
+      }
 
   def removeCartPromo: UIO[Unit] =
     cartOp(t => client.removeCartPromo(t)).unit
@@ -832,11 +842,12 @@ final class StorefrontState(
       _ <- refreshOrders
     yield ()
 
-  def showToast(msg: String): UIO[Unit] =
-    toast.show(msg)
+  def showToast(msg: String): UIO[Unit] = toast.show(msg)
 
-  def dismissToast: UIO[Unit] =
-    toast.dismissAll
+  /** For what could not be done; announced at once and shown longer. */
+  def showError(msg: String): UIO[Unit] = toast.show(msg, Tone.Danger)
+
+  def dismissToast: UIO[Unit] = toast.dismissAll
 
 object StorefrontState:
 
