@@ -32,7 +32,7 @@ object BackofficeApp:
       state: BackofficeState,
       onBackToStorefront: Option[() => UIO[Unit]] = None,
       networkActivity: Option[Signal[Int]] = None
-  ): HtmlElement = UiRuntime.runNow {
+  ): UI = UiRuntime.runNow {
     for
       loginUI       <- AdminLoginView.render(state, onBackToStorefront)
       orderIntakeUI <- OrderIntakeView.render(state)
@@ -77,8 +77,7 @@ object BackofficeApp:
             )
         }
 
-      div(
-        display.contents,
+      UI.fragment(
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
         state.artworkPreview.render(state.notifyLinkCopied)(using state.i18n),

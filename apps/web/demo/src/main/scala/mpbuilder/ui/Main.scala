@@ -126,7 +126,7 @@ object Main:
             case None => ZIO.unit
         }
         sfUi = StorefrontBoot.view(sfState, sfPorts, appI18n, adminHref = Some("#/admin"), showDemoNote = true)
-        boUi = BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront))
+        boUi = div(display.contents, BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront)))
         _ <- mount(
           "#app-root",
           div(

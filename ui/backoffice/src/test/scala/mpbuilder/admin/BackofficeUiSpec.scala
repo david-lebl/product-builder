@@ -36,9 +36,8 @@ object BackofficeUiSpec extends ZSpec:
   private def hasFact(html: String, name: String, value: String): Boolean =
     s"<dt[^>]*>$name</dt>\\s*<dd[^>]*>(<[^>]*>)*$value".r.findFirstIn(html).isDefined
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): UIO[String] = {
-    HtmlSnapshot.html(ui)
-  }
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): UIO[String] =
+    mpbuilder.ui.testkit.Dom.renderHtml(ui)
 
   "Backoffice & Unified Demo Spec" - {
     "AdminTheme stylesheet emits responsive breakpoints and backoffice layout rules" in {

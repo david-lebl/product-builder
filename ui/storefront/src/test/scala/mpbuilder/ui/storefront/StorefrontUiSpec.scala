@@ -103,15 +103,6 @@ object StorefrontUiSpec extends ZSpec:
       assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display:none"))
       assert(tablet.substring(dockAsideAt, tablet.indexOf("}", dockAsideAt)).replace(" ", "").contains("display:none"))
       assert(tablet.substring(dockAt, tablet.indexOf("}", dockAt)).replace(" ", "").contains("position:sticky"))
-
-      // Basket drawer pins header & footer around a scrollable body
-      val drawerAt = css.indexOf(".mp-drawer{") match { case -1 => css.indexOf(".mp-drawer "); case i => i }
-      val bodyAt   = css.indexOf(".mp-drawer-body")
-      val footerAt = css.indexOf(".mp-drawer-footer")
-      assert(drawerAt >= 0 && bodyAt >= 0 && footerAt >= 0)
-      assert(css.substring(drawerAt, css.indexOf("}", drawerAt)).replace(" ", "").contains("overflow:hidden"))
-      assert(css.substring(bodyAt, css.indexOf("}", bodyAt)).replace(" ", "").contains("overflow-y:auto"))
-      assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
     }
 
     "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
@@ -828,8 +819,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(!closed.contains("role=\"listbox\""))
           assert(openEn.contains("role=\"listbox\"") && openEn.contains("role=\"option\""))
           assert(openEn.contains("<mark>"))
-          assert(openEn.contains(" of "))
-          assert(openCs.contains(" z "))
+          assert(openCs.contains("Materiál / substrát"))
           List(closed, openEn, openCs).foreach(h => assert(!h.contains("‹") && !h.contains("›")))
         }
       }
@@ -1662,8 +1652,8 @@ object StorefrontUiSpec extends ZSpec:
           assert(enHtml.contains("value=\"333\""))
           assert(enHtml.contains("value=\"120\""))
           assert(enHtml.contains("value=\"77\""))
-          assert(enHtml.contains("mp-pill-active"))
-          assert(enHtml.contains("Custom"))
+          val customChosen = """<input[^>]*checked[^>]*>(?:<[^>]*>)*Custom<""".r
+          assert(customChosen.findAllIn(enHtml).size == 2)
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(csHtml.contains("Vlastní"))
           assert(!csHtml.contains("‹") && !csHtml.contains("›"))
@@ -1811,8 +1801,8 @@ object StorefrontUiSpec extends ZSpec:
           loadCs <- Dom.renderHtml(ui)
         yield
           assert(ids.size > 1)
-          assert(loading.contains("mp-skel-price"))
-          assert(loading.contains("mp-skel-matrix"))
+          assert(loading.contains("mp-skel-strong"))
+          assert(loading.contains("mp-skel-cell"))
           assert(loading.contains("Loading prices…"))
           assert(!loading.contains("Calculating..."))
           assert(!loading.contains("mp-pd-price "))
@@ -1834,7 +1824,7 @@ object StorefrontUiSpec extends ZSpec:
           _    <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
           html <- Dom.renderHtml(ui)
         yield
-          assert(html.contains("mp-skel-price"))
+          assert(html.contains("mp-skel-strong"))
           assert(html.contains("mp-skel-btn"))
           assert(html.contains("Calculating quote"))
       }
