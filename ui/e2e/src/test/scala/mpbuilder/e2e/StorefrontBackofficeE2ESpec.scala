@@ -93,9 +93,9 @@ class StorefrontBackofficeE2ESpec extends CESpec:
           newOrdId = conf.order.id
 
           // 2. Staff opens Backoffice on the SAME runtime, sees new order, accepts -> holds -> resumes -> completes
-          boState  <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links).scoped
-          _        <- (boState.login("manager@printshop.cz", "staff1234"))
-          _        <- (boState.navigate(AdminRoute.Orders))
+          boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links).scoped
+          _ <- boState.login(EmailAddress.unsafe("manager@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          _ <- (boState.navigate(AdminRoute.Orders))
           queue    <- boState.orders.get
           _        <- (boState.navigate(AdminRoute.OrderDetail(newOrdId)))
           staffArt <- boState.selectedOrderArtwork.get
@@ -106,7 +106,7 @@ class StorefrontBackofficeE2ESpec extends CESpec:
           _        <- (boState.advanceOrderStage(newOrdId, OrderStatus.ReadyForDispatch))
           _        <- (boState.advanceOrderStage(newOrdId, OrderStatus.Dispatched))
           _        <- (boState.advanceOrderStage(newOrdId, OrderStatus.Completed))
-          _        <- (boState.addOrderNote(newOrdId, "Customer confirmed delivery"))
+          _        <- (boState.addOrderNote(newOrdId, NonEmptyString.unsafe("Customer confirmed delivery")))
           finalOrd <- boState.selectedOrder.get
 
           // 3. Render OrderDetailView and also verify Storefront customer sees Completed status
@@ -151,11 +151,11 @@ class StorefrontBackofficeE2ESpec extends CESpec:
               onDataMutated = () => sfState.refreshCatalog.flatMap(_ => sfState.settled)
             )(TestFiles.staff(boClient), TestFiles.links)
             .scoped
-          boUi  <- (BackofficeApp.render(boState, onBackToStorefront = None))
-          _     <- (boState.login("manager@printshop.cz", "staff1234"))
-          _     <- (boState.navigate(AdminRoute.Catalog))
-          cat0  <- boState.catalog.get.flatMap(opt => IO.fromOption(opt)(new AssertionError("Expected catalog")))
-          rs0   <- boState.ruleset.get.flatMap(opt => IO.fromOption(opt)(new AssertionError("Expected ruleset")))
+          boUi <- (BackofficeApp.render(boState, onBackToStorefront = None))
+          _    <- boState.login(EmailAddress.unsafe("manager@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          _    <- (boState.navigate(AdminRoute.Catalog))
+          cat0 <- boState.catalog.get.flatMap(opt => IO.fromOption(opt)(new AssertionError("Expected catalog")))
+          rs0  <- boState.ruleset.get.flatMap(opt => IO.fromOption(opt)(new AssertionError("Expected ruleset")))
           list0 <- sfState.listingsRef.get
 
           // 1. Disable a showcase listing -> disappears from storefront listings while category stays enabled

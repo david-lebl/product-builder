@@ -8,6 +8,7 @@ import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.i18n.AdminTranslations
+import mpbuilder.admin.views.MarginSimulator
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.ui.ports.{BrowserPickedFile, UploadIssue}
 import mpbuilder.ui.shared.files.UploadState
@@ -125,14 +126,16 @@ class BackofficeUiSpec extends CESpec:
           ui        <- (BackofficeApp.render(state))
           loginHtml <- renderHtml(ui, i18n)
           // Log in as Prepress (read-only intake/management)
-          prepress  <- (state.login("prepress@printshop.cz", "staff1234"))
+          prepress <- state
+            .login(EmailAddress.unsafe("prepress@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+            .value
           _         <- (state.navigate(AdminRoute.Orders))
           queueHtml <- renderHtml(ui, i18n)
           _         <- (state.navigate(AdminRoute.OrderDetail(OrderId.unsafe("ord-seed-0902"))))
           prepHtml  <- renderHtml(ui, i18n)
           _         <- (state.logout)
           // Log in as Admin
-          admin      <- (state.login("admin@printshop.cz", "staff1234"))
+          admin      <- state.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).value
           _          <- (state.navigate(AdminRoute.Dashboard))
           dashEnHtml <- renderHtml(ui, i18n)
           _          <- (state.setLanguage(Language.Cs))
@@ -166,8 +169,8 @@ class BackofficeUiSpec extends CESpec:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links).scoped
-          _       <- (boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- (BackofficeApp.render(boState))
+          _    <- boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          boUi <- (BackofficeApp.render(boState))
 
           // Catalog
           _       <- (boState.navigate(AdminRoute.Catalog))
@@ -227,47 +230,44 @@ class BackofficeUiSpec extends CESpec:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links).scoped
-          _       <- (boState.login("admin@printshop.cz", "staff1234"))
-          _       <- (boState.navigate(AdminRoute.Pricing))
-          catOpt  <- boState.catalog.get
-          cat     <- IO.fromOption(catOpt)(new AssertionError("Expected catalog"))
+          _   <- boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          _   <- (boState.navigate(AdminRoute.Pricing))
+          cat <- boState.catalog.get.flatMap(IO.fromOption(_)(new AssertionError("Expected catalog")))
           withPre = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
           // Pick a non-default category & its last preset, so a fallback to the first option would be visible.
-          selCat = withPre.last
-          selPre = selCat.presets.last
-          catRef   <- Ref.init(selCat.id.value)
-          preRef   <- Ref.init(selPre.id.value)
-          qtyRef   <- Ref.init("1200")
-          curRef   <- Ref.init[Currency](Currency.USD)
-          spdRef   <- Ref.init[ManufacturingSpeed](ManufacturingSpeed.Express)
-          tierRef  <- Ref.init("Gold")
-          promoRef <- Ref.init("")
-          resRef   <- Ref.init[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
-          ui = mpbuilder.admin.views.PricingManagerView.renderSimulator(
-            boState,
-            catOpt,
-            catRef,
-            preRef,
-            qtyRef,
-            curRef,
-            spdRef,
-            tierRef,
-            promoRef,
-            resRef,
-            Language.En
-          )
-          html <- renderHtml(ui, i18n)
+          selCat    = withPre.last
+          selPre    = selCat.presets.last
+          simulator = MarginSimulator(boState)
+          _     <- simulator.chooseCategory(selCat.id)
+          _     <- simulator.choosePreset(selPre.id)
+          _     <- simulator.currency.set(Currency.USD)
+          _     <- simulator.speed.set(ManufacturingSpeed.Express)
+          _     <- simulator.tier.set(Some(CustomerTier.Gold))
+          _     <- IO(simulator.quantity.edit("1200"))
+          early <- simulator.result.get
+          _     <- simulator.run
+          first <- simulator.result.get
+          // From now on the result follows the form
+          next = withPre.head
+          _      <- simulator.chooseCategory(next.id)
+          second <- simulator.result.get
+          _      <- simulator.chooseCategory(selCat.id) *> simulator.choosePreset(selPre.id)
+          _      <- IO(simulator.quantity.edit("0"))
+          _      <- simulator.run
+          kept   <- simulator.result.get
+          wrong  <- simulator.quantity.issue.current
+          html   <- renderHtml(simulator.ui, i18n)
         yield {
           assert(withPre.size > 1)
-          assert(html.contains(s"""value="${selCat.id.value}" selected"""))
-          assert(html.contains(s"""value="${selPre.id.value}" selected"""))
-          assert(html.contains("""value="USD" selected"""))
-          assert(!html.contains("""value="CZK" selected"""))
-          assert(html.contains("""value="Express" selected"""))
-          assert(html.contains("""value="Gold" selected"""))
-          assert(!html.contains("""value="None" selected"""))
-          assert(html.contains("data-filter=\"digits\""))
-          assert(!html.contains("type=\"number\""))
+          assert(early.isEmpty && first.exists(_.quote.quantity.value == 1200))
+          assert(second.isDefined && second != first)
+          assert(kept.exists(_.quote.quantity.value == 1200))
+          assert(wrong.isDefined && html.contains("aria-invalid=\"true\""))
+          def selected(text: String) = html.contains(s"""selected="">$text</option>""")
+          assert(selected(selCat.name(Language.En)) && selected(selPre.name(Language.En)))
+          assert(selected("USD") && !selected("CZK"))
+          assert(selected("Gold") && !selected("Public (Walk-in)"))
+          assert(!html.contains("type=\"number\"") && !html.contains("‹"))
         }
       }
     }
@@ -277,8 +277,8 @@ class BackofficeUiSpec extends CESpec:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links).scoped
-          _       <- (boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- (BackofficeApp.render(boState))
+          _    <- boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          boUi <- (BackofficeApp.render(boState))
 
           // 1. Order Intake queue renders DataTable + split filter sections + Priority & Deadline
           _          <- (boState.navigate(AdminRoute.Orders))
@@ -419,7 +419,7 @@ class BackofficeUiSpec extends CESpec:
             .init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
             .scoped
           boUi <- (BackofficeApp.render(bo, onBackToStorefront = None))
-          _    <- (bo.login("admin@printshop.cz", "staff1234"))
+          _    <- bo.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
 
           // 1. Open seeded order ord-seed-0902 in OrderDetail -> verify thumbnail, preview, download, copy-link, rerun preflight, staff upload dropzone
           ord2Id = OrderId.unsafe("ord-seed-0902")
@@ -505,7 +505,7 @@ class BackofficeUiSpec extends CESpec:
               TestFiles.links
             )
             .scoped
-          loginRes <- (first.login("admin@printshop.cz", "staff1234"))
+          loginRes <- first.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).value
           savedTok <- storedRef.get
 
           // 2. Reloading with the saved token resumes auth without logging in again and loads the route
@@ -555,7 +555,7 @@ class BackofficeUiSpec extends CESpec:
           cleared   <- storedRef.get
 
           // 5. Server-side session revocation during an active session signs out and clears storage
-          relogin   <- (stale.login("admin@printshop.cz", "staff1234"))
+          relogin   <- stale.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).value
           activeTok <- storedRef.get
           _         <- activeTok.fold(IO.unit: IO[Unit])(boClient.logoutStaff)
           _         <- stale.refreshOrders
@@ -743,9 +743,9 @@ class BackofficeUiSpec extends CESpec:
               onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
             )(TestFiles.staff(boClient), TestFiles.links)
             .scoped
-          _           <- (state.login("admin@printshop.cz", "staff1234"))
-          _           <- (state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
-          snaps       <- state.selectedOrderSnapshots.get
+          _     <- state.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).orPanic
+          _     <- (state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
+          snaps <- state.selectedOrderSnapshots.get
           outsQueued  <- state.selectedOrderProductionOutputs.get
           enQueuedUi  <- mpbuilder.admin.views.OrderDetailView.render(state)
           enQueuedHtm <- renderHtml(enQueuedUi, i18n)
