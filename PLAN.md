@@ -20,6 +20,7 @@ One platform for a print shop: customers configure, price and order print produc
 ### Platform & Architecture
 - **`Env[CallContext]` & ambient transactions**: unified `Actor` / `TenantId` context for RBAC, DB audit columns, tracing, and cross-context transactions (see [docs/architecture/saas-multitenancy.md](docs/architecture/saas-multitenancy.md)).
 - **SaaS multi-tenancy**: `tenants` bounded context, PostgreSQL Row-Level Security (RLS), white-labeling, and billing.
+- **UI component catalog**: replace hand-built inputs, buttons and dialogs with `ui/kit` components and a runnable `/kit/` catalog; fields with inline validation come first (see [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md)).
 - **Codec / bundle footprint**: further trim Scala.js bundle size (e.g., splitting or streamlining JSON codecs).
 
 ### Product & Print-Shop Features
