@@ -33,6 +33,10 @@ class BackofficeUiSpec extends CESpec:
       f(rt.storefront, rt.backoffice)
     }
 
+  /** A row of `Facts`: the value follows its name, with nothing but tags between. */
+  private def hasFact(html: String, name: String, value: String): Boolean =
+    s"<dt[^>]*>$name</dt>\\s*<dd[^>]*>(<[^>]*>)*$value".r.findFirstIn(html).isDefined
+
   private def renderHtml(ui: UI, i18n: AppI18n[Language]): IO[String] = {
     HtmlSnapshot.html(ui)
   }
@@ -44,7 +48,7 @@ class BackofficeUiSpec extends CESpec:
       assert(css.contains("@media (max-width: 640px)"))
       assert(css.contains(".mp-admin-shell"))
       assert(css.contains(".mp-admin-sidebar"))
-      assert(css.contains(".mp-kpi-grid"))
+      assert(css.contains(".mp-kpi-row"))
       assert(css.contains(".mp-timeline"))
     }
 
@@ -375,21 +379,21 @@ class BackofficeUiSpec extends CESpec:
           assert(detEnHtml.contains("mp-detail-head-row"))
           assert(detEnHtml.contains("mp-detail-tags-row"))
           assert(detEnHtml.contains("mp-action-bar"))
-          assert(detEnHtml.contains("mp-action-menu-wrap"))
+          assert(detEnHtml.contains("aria-haspopup=\"menu\""))
           assert(detEnHtml.contains("Next stage:"))
           assert(detEnHtml.contains("Pantone 286 C spot check"))
           // Full ordered configuration: physical spec + finish sides/settings of seeded ORD-2026-0901
           assert(detEnHtml.contains("mp-od-line-spec"))
-          assert(detEnHtml.contains("Orientation: Landscape"))
-          assert(detEnHtml.contains("Bleed: 3 mm"))
-          assert(detEnHtml.contains("Delivery: Cut Singles"))
+          assert(hasFact(detEnHtml, "Orientation", "Landscape"))
+          assert(hasFact(detEnHtml, "Bleed", "3 mm"))
+          assert(hasFact(detEnHtml, "Delivery", "Cut Singles"))
           assert(detEnHtml.contains("Matte Lamination (Both sides)"))
           assert(detEnHtml.contains("Rounded Corners (4 corners, r 3 mm)"))
           assert(detEnHtml.contains("Artwork &amp; Preflight Review"))
           assert(!detEnHtml.contains("‹") && !detEnHtml.contains("›"))
           assert(embOrdHtml.contains("mp-tabs-sm"))
           assert(embOrdHtml.contains("mp-detail-head-row"))
-          assert(embOrdHtml.contains("mp-action-menu-wrap"))
+          assert(embOrdHtml.contains("aria-haspopup=\"menu\""))
           assert(updatedB2b.exists(_.additionalContacts.exists(_.email.value == "klara@printshoppro.cz")))
           assert(
             updatedB2b.exists(

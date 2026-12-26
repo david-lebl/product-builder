@@ -9,14 +9,23 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
 import mpbuilder.catalog.{CategoryPreset, PresetId, ProductCategory}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Alert, Badge, Button, FormLayout, NumberField, SelectField, TextField, Tone}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Button,
+  Card,
+  FormLayout,
+  Kpi,
+  NumberField,
+  SelectField,
+  TextField,
+  Tone
+}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.task.Run
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 
 /** Price, production cost and margin of a preset. Once a result shows, it follows every change of the form. */
@@ -110,9 +119,7 @@ final private[admin] class MarginSimulator(state: BackofficeState):
     val language            = state.i18n.language.signal
     div(
       cls := "mp-stack-md",
-      div(
-        cls := "mp-card",
-        h2(cls := "mp-section-title", margin := "0px", t("adm-pri-tab-simulator")),
+      Card(_.title(t("adm-pri-tab-simulator")))(
         FormLayout.form(run)(
           FormLayout.row(
             SelectField(
@@ -166,58 +173,30 @@ final private[admin] class MarginSimulator(state: BackofficeState):
       else Tone.Success
     val marginPct = res.margin.marginPercent.setScale(1, BigDecimal.RoundingMode.HALF_UP)
 
-    div(
-      cls := "mp-card",
-      div(
-        cls      := "mp-row-between",
-        flexWrap := "wrap",
-        h2(
-          cls    := "mp-section-title",
-          margin := "0px",
-          s"${title} — ${res.quote.quantity.value} pcs"
-        ),
-        Badge(s"Margin $marginPct%")(_.tone := marginTone)
-      ),
-      div(
-        cls := "mp-kpi-grid",
-        statBox(
-          state.i18n.t("adm-pri-sim-net"),
-          formatMoney(res.quote.netTotal, res.quote.currency, lang),
-          ink
-        ),
-        statBox(
-          state.i18n.t("adm-pri-sim-gross"),
-          formatMoney(res.quote.grossTotal, res.quote.currency, lang),
-          brand
-        ),
-        statBox(
-          state.i18n.t("adm-pri-sim-cost"),
-          formatMoney(res.margin.productionCostNet, res.quote.currency, lang),
-          inkSecondary
-        ),
-        statBox(
-          state.i18n.t("adm-pri-sim-margin"),
-          s"${formatMoney(res.margin.marginNet, res.quote.currency, lang)} ($marginPct%)",
-          if res.margin.isBelowCost then rose else emerald
-        ),
-        statBox(state.i18n.t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString, ink)
+    val t                   = state.i18n.t(_: String)
+    def amount(m: Money)    = formatMoney(m, res.quote.currency, lang)
+    given AppI18n[Language] = state.i18n
+
+    Card(
+      _.title(s"$title — ${res.quote.quantity.value} pcs"),
+      _.actions(Badge(s"Margin $marginPct%")(_.tone := marginTone))
+    )(
+      Kpi.row(
+        Kpi(t("adm-pri-sim-net"), amount(res.quote.netTotal))(_.small),
+        Kpi(t("adm-pri-sim-gross"), amount(res.quote.grossTotal))(_.small),
+        Kpi(t("adm-pri-sim-cost"), amount(res.margin.productionCostNet))(_.small),
+        Kpi(t("adm-pri-sim-margin"), s"${amount(res.margin.marginNet)} ($marginPct%)")(_.small, _.tone := marginTone),
+        Kpi(t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString)(_.small)
       ),
       if res.margin.warnings.isEmpty then
-        Alert(Tone.Success, state.i18n.t("adm-pri-sim-warnings"))(
+        Alert(Tone.Success, t("adm-pri-sim-warnings"))(
           _.text := (if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
                      else "Healthy margin — above production cost and threshold.")
-        )(using state.i18n)
+        )
       else
-        Alert(if res.margin.isBelowCost then Tone.Danger else Tone.Warning, state.i18n.t("adm-pri-sim-warnings"))(
+        Alert(if res.margin.isBelowCost then Tone.Danger else Tone.Warning, t("adm-pri-sim-warnings"))(
           _.lines(res.margin.warnings.map(_.toString))
-        )(using state.i18n)
+        )
     )
   end resultCard
-
-  private def statBox(lbl: UI, valueText: String, accent: String): UI =
-    div(
-      cls := "mp-kpi-card",
-      span(cls      := "mp-small", fontWeight := ("600"), lbl),
-      span(fontSize := "20px", fontWeight     := ("800"), color := accent, valueText)
-    )
 end MarginSimulator

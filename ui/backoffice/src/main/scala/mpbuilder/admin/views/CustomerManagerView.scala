@@ -1,6 +1,6 @@
 package mpbuilder.admin.views
 
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import cats.effect.IO
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
@@ -12,24 +12,31 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.CustomerArtworkEntry
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.{
-  ActionMenu,
+  Alert,
+  Avatar,
   Badge,
   Button,
   ButtonTone,
+  Card,
   ConfirmDialog,
-  Controls,
+  CountBadge,
   DataTable,
+  EmptyState,
   Icons,
-  TabBar,
+  Kpi,
+  Menu,
+  MenuDivider,
+  MenuItem,
   Paging,
   TableSort,
   TableState,
+  Tabs,
   Tone
 }
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -45,8 +52,14 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   */
 object CustomerManagerView:
 
-  private enum DetailTab:
-    case Profile, Commercial, Orders, Artworks, Activity
+  private enum DetailTab(en: String, cs: String) derives CanEqual:
+    case Profile    extends DetailTab("Profile", "Profil")
+    case Commercial extends DetailTab("Pricing & Terms", "Ceny a podmínky")
+    case Orders     extends DetailTab("Orders", "Objednávky")
+    case Artworks   extends DetailTab("Artworks", "Tisková data")
+    case Activity   extends DetailTab("Notes & Activity", "Poznámky a aktivita")
+
+    def label(lang: Language): String = if lang == Language.Cs then cs else en
 
   def render(state: BackofficeState): IO[UI] =
     for
@@ -60,7 +73,6 @@ object CustomerManagerView:
         )
       )
       dialog       <- ConfirmDialog.Handle.make
-      actionMenu   <- ActionMenu.Handle.make
       detailTabRef <- Ref.init[DetailTab](DetailTab.Profile)
       editor = ProfileEditor(state)
       terms  = PaymentTermsForm(state)
@@ -76,7 +88,7 @@ object CustomerManagerView:
       )
 
       val resetDetailState: IO[Unit] =
-        actionMenu.close *> editor.close *> pendingTier.set(None) *> note.form.reset
+        editor.close *> pendingTier.set(None) *> note.form.reset
 
       val createForm = CustomerCreateForm(
         state,
@@ -92,19 +104,18 @@ object CustomerManagerView:
           .combineLatest(state.orders)
           .combineLatest(state.selectedCustomer)
           .combineLatest(editor.editing)
-          .combineLatest(detailTabRef)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
       UI.fragment(
         combined.render {
           case (
-                ((((((allCustomers, allAgreements), allOrders), selectedDetailOpt), editingOpt), activeTab), authOpt),
+                (((((allCustomers, allAgreements), allOrders), selectedDetailOpt), editingOpt), authOpt),
                 lang
               ) =>
-            val isCs             = lang == Language.Cs
-            def t(k: String): UI = span(state.i18n.t(k))
-            val canManage        = state.canManage(authOpt)
+            val isCs      = lang == Language.Cs
+            val t         = state.i18n.t(_: String)
+            val canManage = state.canManage(authOpt)
 
             val columns: List[DataTable.Column[CustomerView]] = List(
               DataTable.Column[CustomerView](
@@ -197,9 +208,9 @@ object CustomerManagerView:
                 .getOrElse(List.empty[CustomerArtworkEntry])
 
               def goTab(tab: DetailTab): IO[Unit] =
-                actionMenu.close *>
-                  terms.load(c.id, c.paymentTerms).whenA(tab == DetailTab.Commercial && activeTab != tab) *>
-                  detailTabRef.set(tab)
+                detailTabRef.get.flatMap(current =>
+                  terms.load(c.id, c.paymentTerms).whenA(tab == DetailTab.Commercial && current != tab)
+                ) *> detailTabRef.set(tab)
 
               def openEdit(sec: Section): IO[Unit] =
                 goTab(DetailTab.Profile) *> editor.open(c, sec)
@@ -300,166 +311,110 @@ object CustomerManagerView:
                   )
 
               // Overflow menu: editing shortcuts, pricing deep-link and lifecycle actions
-              val menuItems: List[ActionMenu.Item] =
-                if !canManage then Nil
-                else
-                  val editItems =
-                    if !isOpen then Nil
-                    else
-                      (if c.segment.isB2b then
-                         List(ActionMenu.Item(t("adm-cust-menu-edit-company"), () => openEdit(Section.Company)))
-                       else Nil) ++ List(
-                        ActionMenu.Item(t("adm-cust-menu-edit-contacts"), () => openEdit(Section.Contacts)),
-                        ActionMenu.Item(t("adm-cust-menu-edit-addresses"), () => openEdit(Section.Addresses)),
-                        ActionMenu.Item(t("adm-cust-menu-terms"), () => goTab(DetailTab.Commercial))
-                      )
-                  val pricingItem = List(
-                    ActionMenu.Item(
-                      t("adm-cust-manage-pricing"),
-                      () => state.openCustomerPricing(c.id),
-                      dividerBefore = editItems.nonEmpty
+              def menu: UI =
+                def item(key: String, run: => IO[Unit]): UI = MenuItem(t(key))(onClick.run(run))
+                Menu(t("adm-cust-more"))(
+                  _.alignEnd,
+                  if !isOpen then UI.empty
+                  else
+                    UI.fragment(
+                      if c.segment.isB2b then item("adm-cust-menu-edit-company", openEdit(Section.Company))
+                      else UI.empty,
+                      item("adm-cust-menu-edit-contacts", openEdit(Section.Contacts)),
+                      item("adm-cust-menu-edit-addresses", openEdit(Section.Addresses)),
+                      item("adm-cust-menu-terms", goTab(DetailTab.Commercial)),
+                      MenuDivider
                     )
-                  )
-                  val suspendItem =
-                    if c.status == CustomerStatus.Active then
-                      List(
-                        ActionMenu.Item(
-                          t("adm-cust-suspend"),
-                          () => suspendDialog,
-                          ActionMenu.ItemTone.Amber,
-                          dividerBefore = true
-                        )
-                      )
-                    else Nil
-                  val deactivateItem =
-                    if isOpen then
-                      List(
-                        ActionMenu.Item(
-                          t("adm-cust-deactivate"),
-                          () => deactivateDialog,
-                          ActionMenu.ItemTone.Danger,
-                          dividerBefore = suspendItem.isEmpty
-                        )
-                      )
-                    else Nil
-                  editItems ++ pricingItem ++ suspendItem ++ deactivateItem
+                  ,
+                  item("adm-cust-manage-pricing", state.openCustomerPricing(c.id)),
+                  if !isOpen then UI.empty
+                  else
+                    UI.fragment(
+                      MenuDivider,
+                      if c.status == CustomerStatus.Active then
+                        MenuItem(t("adm-cust-suspend"))(_.tone := Tone.Warning, onClick.run(suspendDialog))
+                      else UI.empty,
+                      MenuItem(t("adm-cust-deactivate"))(_.danger, onClick.run(deactivateDialog))
+                    )
+                )
+
+              def banner(tone: Tone, icon: Icon, title: String, text: Option[String]): UI =
+                Alert(tone, title)(_.icon := icon, _.body(text.toSeq.map(p(_))*))(using state.i18n)
+
+              def lastChange(action: String): Option[String] =
+                latestAudit(c, action).map(e => s"${e.summary} · ${formatDate(e.occurredAt)}")
 
               val statusBanner: UI = c.status match
                 case CustomerStatus.PendingApproval =>
-                  div(
-                    cls := "mp-cust-banner mp-cust-banner-amber",
-                    Icons(Icon.Clock, 16),
-                    div(
-                      cls      := "mp-stack-xs",
-                      flexGrow := "1",
-                      minWidth := "0px",
-                      span(fontWeight := ("800"), if isCs then "Čeká na schválení" else "Awaiting approval"),
-                      span(
-                        fontSize := "12px",
-                        if isCs then
-                          "Ověřte firemní údaje (IČO, DIČ). Fakturu se splatností lze povolit až po schválení."
-                        else
-                          "Verify company details (Reg. No., VAT ID). Invoice terms can only be granted after approval."
-                      )
+                  banner(
+                    Tone.Warning,
+                    Icon.Clock,
+                    if isCs then "Čeká na schválení" else "Awaiting approval",
+                    Some(
+                      if isCs then "Ověřte firemní údaje (IČO, DIČ). Fakturu se splatností lze povolit až po schválení."
+                      else
+                        "Verify company details (Reg. No., VAT ID). Invoice terms can only be granted after approval."
                     )
                   )
                 case CustomerStatus.Suspended =>
-                  div(
-                    cls := "mp-cust-banner mp-cust-banner-rose",
-                    Icons(Icon.Pause, 16),
-                    div(
-                      cls      := "mp-stack-xs",
-                      flexGrow := "1",
-                      minWidth := "0px",
-                      span(fontWeight := ("800"), if isCs then "Účet je pozastaven" else "Account suspended"),
-                      latestAudit(c, "Suspended")
-                        .map(e => span(fontSize := "12px", s"${e.summary} · ${formatDate(e.occurredAt)}"))
-                        .getOrElse(UI.empty)
-                    )
+                  banner(
+                    Tone.Danger,
+                    Icon.Pause,
+                    if isCs then "Účet je pozastaven" else "Account suspended",
+                    lastChange("Suspended")
                   )
                 case CustomerStatus.Deactivated =>
-                  div(
-                    cls := "mp-cust-banner mp-cust-banner-neutral",
-                    Icons(Icon.Lock, 16),
-                    div(
-                      cls      := "mp-stack-xs",
-                      flexGrow := "1",
-                      minWidth := "0px",
-                      span(
-                        fontWeight := ("800"),
-                        if isCs then "Účet je deaktivován — pouze pro čtení" else "Account deactivated — read only"
-                      ),
-                      latestAudit(c, "Deactivated")
-                        .map(e => span(fontSize := "12px", s"${e.summary} · ${formatDate(e.occurredAt)}"))
-                        .getOrElse(UI.empty)
-                    )
+                  banner(
+                    Tone.Neutral,
+                    Icon.Lock,
+                    if isCs then "Účet je deaktivován — pouze pro čtení" else "Account deactivated — read only",
+                    lastChange("Deactivated")
                   )
                 case CustomerStatus.Active => UI.empty
 
-              def statTile(lbl: UI, value: String, sub: String, tab: DetailTab): UI =
-                button(
-                  cls := "mp-cust-stat",
-                  onClick.run(goTab(tab)),
-                  span(cls := "mp-cust-stat-label", lbl),
-                  span(cls := "mp-cust-stat-value mp-num", value),
-                  span(cls := "mp-cust-stat-sub", sub)
-                )
+              def kpi(key: String, value: String, hint: String, tab: DetailTab): UI =
+                Kpi(t(key), value)(_.small, _.hint := hint, _.action(goTab(tab)))
 
-              val statsStrip: UI =
-                div(
-                  cls := "mp-cust-stats",
-                  statTile(
-                    t("adm-cust-kpi-orders"),
-                    stats.count.toString,
-                    if isCs then s"${stats.openCount} rozpracovaných" else s"${stats.openCount} in progress",
-                    DetailTab.Orders
-                  ),
-                  statTile(
-                    t("adm-cust-kpi-ltv"),
-                    formatAmounts(stats.lifetime, lang),
-                    stats.lastOrder
-                      .map(o => s"${if isCs then "Poslední" else "Last"}: ${formatDate(o.placedAt)}")
-                      .getOrElse(if isCs then "Zatím bez objednávek" else "No orders yet"),
-                    DetailTab.Orders
-                  ),
-                  statTile(
-                    t("adm-cust-kpi-unpaid"),
-                    formatAmounts(stats.unpaid, lang),
-                    if isCs then "Neuhrazené aktivní objednávky" else "Unpaid active orders",
-                    DetailTab.Orders
-                  ),
-                  statTile(
-                    t("adm-cust-terms-label"),
-                    c.paymentTerms match
-                      case PaymentTerms.PrepaidOnly      => if isCs then "Předem" else "Prepaid"
-                      case PaymentTerms.NetInvoice(d, _) => s"Net $d",
-                    c.paymentTerms match
-                      case PaymentTerms.NetInvoice(_, lim) =>
-                        s"${if isCs then "Limit" else "Limit"} ${formatMoney(lim.amount, lim.currency, lang)}"
-                      case PaymentTerms.PrepaidOnly => s"${if isCs then "Hladina" else "Tier"} ${c.tier}",
-                    DetailTab.Commercial
-                  )
-                )
-
-              val detailTabs = List(
-                TabBar.TabItem(
-                  DetailTab.Profile,
-                  if isCs then "Profil" else "Profile",
-                  Some(1 + c.additionalContacts.size)
+              val kpis: UI = Kpi.row(
+                kpi(
+                  "adm-cust-kpi-orders",
+                  stats.count.toString,
+                  if isCs then s"${stats.openCount} rozpracovaných" else s"${stats.openCount} in progress",
+                  DetailTab.Orders
                 ),
-                TabBar.TabItem(DetailTab.Commercial, if isCs then "Ceny a podmínky" else "Pricing & Terms", None),
-                TabBar.TabItem(DetailTab.Orders, if isCs then "Objednávky" else "Orders", Some(customerOrders.size)),
-                TabBar.TabItem(
-                  DetailTab.Artworks,
-                  if isCs then "Tisková data" else "Artworks",
-                  Some(customerArtworks.size)
+                kpi(
+                  "adm-cust-kpi-ltv",
+                  formatAmounts(stats.lifetime, lang),
+                  stats.lastOrder
+                    .map(o => s"${if isCs then "Poslední" else "Last"}: ${formatDate(o.placedAt)}")
+                    .getOrElse(if isCs then "Zatím bez objednávek" else "No orders yet"),
+                  DetailTab.Orders
                 ),
-                TabBar.TabItem(
-                  DetailTab.Activity,
-                  if isCs then "Poznámky a aktivita" else "Notes & Activity",
-                  Some(c.notes.size)
+                kpi(
+                  "adm-cust-kpi-unpaid",
+                  formatAmounts(stats.unpaid, lang),
+                  if isCs then "Neuhrazené aktivní objednávky" else "Unpaid active orders",
+                  DetailTab.Orders
+                ),
+                kpi(
+                  "adm-cust-terms-label",
+                  c.paymentTerms match
+                    case PaymentTerms.PrepaidOnly      => if isCs then "Předem" else "Prepaid"
+                    case PaymentTerms.NetInvoice(d, _) => s"Net $d",
+                  c.paymentTerms match
+                    case PaymentTerms.NetInvoice(_, lim) =>
+                      s"Limit ${formatMoney(lim.amount, lim.currency, lang)}"
+                    case PaymentTerms.PrepaidOnly => s"${if isCs then "Hladina" else "Tier"} ${c.tier}",
+                  DetailTab.Commercial
                 )
               )
+
+              def count(tab: DetailTab): Option[Int] = tab match
+                case DetailTab.Profile    => Some(1 + c.additionalContacts.size)
+                case DetailTab.Commercial => None
+                case DetailTab.Orders     => Some(customerOrders.size)
+                case DetailTab.Artworks   => Some(customerArtworks.size)
+                case DetailTab.Activity   => Some(c.notes.size)
 
               div(
                 cls   := "mp-stack-md",
@@ -472,7 +427,7 @@ object CustomerManagerView:
                       cls      := "mp-row-md",
                       minWidth := "0px",
                       flexGrow := "1",
-                      Controls.avatar(title, "lg"),
+                      Avatar(title)(_.large),
                       div(
                         flexDirection.column,
                         gap      := "2px",
@@ -500,34 +455,30 @@ object CustomerManagerView:
                     div(
                       cls := "mp-cust-head-actions",
                       headerButtons,
-                      actionMenu
-                        .render(
-                          key = s"cust-${c.id.value}",
-                          buttonLabel = state.i18n.t("adm-cust-more"),
-                          items = menuItems
-                        )
+                      menu
                     )
                   else UI.empty
                 ),
                 statusBanner,
-                statsStrip,
-                TabBar.render[DetailTab](
-                  items = detailTabs,
-                  active = activeTab,
-                  onSelect = tab => goTab(tab),
-                  compact = true
-                ),
-                (activeTab match
-                  case DetailTab.Profile =>
-                    CustomerProfileTab.render(state, c, editing, editor, dialog, canManage, lang)
-                  case DetailTab.Commercial =>
-                    CustomerCommercialTab.render(state, c, allAgreements, stats, pendingTier, terms, canManage, lang)
-                  case DetailTab.Orders =>
-                    renderOrders(state, customerOrders, stats, lang)
-                  case DetailTab.Artworks =>
-                    renderArtworks(state, customerArtworks, lang)
-                  case DetailTab.Activity =>
-                    renderActivity(state, c, note, canManage, lang)
+                kpis,
+                Tabs(FieldPort.of("adm-cust-tab", detailTabRef.signal)(goTab), title)(
+                  DetailTab.values.toSeq,
+                  _.label(lang)
+                )(
+                  _.compact,
+                  _.count(count),
+                  _.panels {
+                    case DetailTab.Profile =>
+                      CustomerProfileTab.render(state, c, editing, editor, dialog, canManage, lang)
+                    case DetailTab.Commercial =>
+                      CustomerCommercialTab.render(state, c, allAgreements, stats, pendingTier, terms, canManage, lang)
+                    case DetailTab.Orders =>
+                      renderOrders(state, customerOrders, stats, lang)
+                    case DetailTab.Artworks =>
+                      renderArtworks(state, customerArtworks, lang)
+                    case DetailTab.Activity =>
+                      renderActivity(state, c, note, canManage, lang)
+                  }
                 )
               )
 
@@ -576,11 +527,10 @@ object CustomerManagerView:
   ): UI =
     val isCs = lang == Language.Cs
     if orders.isEmpty then
-      Controls.emptyState(
-        Icon.Inbox,
-        span(if isCs then "Zatím žádné objednávky" else "No orders yet"),
-        span(if isCs then "Objednávky zákazníka se zde zobrazí po jejich odeslání."
-        else "Orders placed by this customer will appear here.")
+      EmptyState(Icon.Inbox, if isCs then "Zatím žádné objednávky" else "No orders yet")(
+        _.compact,
+        _.text := (if isCs then "Objednávky zákazníka se zde zobrazí po jejich odeslání."
+                   else "Orders placed by this customer will appear here.")
       )
     else
       div(
@@ -633,7 +583,7 @@ object CustomerManagerView:
 
   private def renderArtworks(state: BackofficeState, artworks: List[CustomerArtworkEntry], lang: Language): UI =
     val isCs = lang == Language.Cs
-    if artworks.isEmpty then p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-cust-artworks-empty"))
+    if artworks.isEmpty then EmptyState(Icon.Image, state.i18n.t("adm-cust-artworks-empty"))(_.compact)
     else
       div(
         cls := "mp-stack-sm",
@@ -641,8 +591,7 @@ object CustomerManagerView:
           val art      = entry.artwork
           val rev      = art.latestRevision
           val ctxTitle = Some(s"${entry.orderNumber.value} · ${entry.productName(lang)}")
-          div(
-            cls := "mp-cust-card",
+          Card(_.section)(
             div(
               cls      := "mp-row-between",
               flexWrap := "wrap",
@@ -718,7 +667,7 @@ object CustomerManagerView:
     val isCs = lang == Language.Cs
     div(
       cls := "mp-stack-md",
-      sectionCard(Icon.Message, span(state.i18n.t("adm-cust-notes-title")))(
+      Card(_.section, _.icon := Icon.Message, _.title(state.i18n.t("adm-cust-notes-title")))(
         if canManage then note.ui else UI.empty,
         if c.notes.isEmpty then emptyHint(if isCs then "Žádné poznámky." else "No account notes yet.")
         else
@@ -736,10 +685,11 @@ object CustomerManagerView:
             }
           )
       ),
-      sectionCard(
-        Icon.Clock,
-        span(state.i18n.t("adm-cust-audit-title")),
-        Badge(c.auditLog.size.toString)()
+      Card(
+        _.section,
+        _.icon := Icon.Clock,
+        _.title(state.i18n.t("adm-cust-audit-title")),
+        _.actions(CountBadge(c.auditLog.size)(_.showZero))
       )(
         if c.auditLog.isEmpty then emptyHint(if isCs then "Žádné auditní záznamy." else "No audit entries recorded.")
         else

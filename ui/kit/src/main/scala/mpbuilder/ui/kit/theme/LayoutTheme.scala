@@ -27,6 +27,8 @@ object LayoutTheme:
       |.mp-kpi-number { font-size: 28px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
       |.mp-kpi.mp-tone-danger .mp-kpi-number { color: var(--tone); }
       |.mp-kpi-hint { font-size: 12px; line-height: 1.4; color: var(--mp-ink-muted); }
+      |.mp-kpi-sm { flex-basis: 130px; gap: 4px; padding: 10px 12px; border-radius: 12px; }
+      |.mp-kpi-sm > .mp-kpi-number { font-size: 17px; letter-spacing: -0.2px; line-height: 1.3; }
       |.mp-empty { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 48px 24px; border-radius: 18px; background-color: var(--mp-surface); border-width: 1px; border-style: dashed; border-color: var(--mp-border-strong); }
       |.mp-empty-compact { gap: 8px; padding: 22px 16px; border-color: transparent; background-color: transparent; }
       |.mp-empty-icon { flex-direction: row; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px; background-color: var(--mp-brand-soft); color: var(--mp-brand); }

@@ -1,10 +1,8 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
+import cats.effect.IO
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.task.Run
@@ -13,18 +11,24 @@ import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutco
 import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.{
-  ActionMenu,
   Alert,
   Badge,
   Button,
   ButtonTone,
+  Card,
   ConfirmDialog,
+  CountBadge,
+  EmptyState,
+  Fact,
+  Facts,
+  Menu,
+  MenuDivider,
+  MenuItem,
   SelectField,
-  TabBar,
+  Tabs,
   Tone
 }
 import mpbuilder.ui.kit.form.FieldPort
@@ -35,7 +39,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Order Detail & Manual Intake Workspace:
   *   - Single-line detail header: Headline on left, separated clearly-labeled Status Proceed button
-  *     + collapsed `ActionMenu` dropdown (Payment toggle, Put On Hold, Cancel) on right;
+  *     + a `Menu` of the other actions (Payment toggle, Put On Hold, Cancel) on right;
   *     status, payment, priority & deadline badges cleanly underneath
   *   - Embedded mode (Master-Detail side pane): single-column scrollable layout with compact sub-tabs
   *     (Items & Summary | Artwork | Customer & Payment | Notes & History)
@@ -43,13 +47,17 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   */
 object OrderDetailView:
 
-  private enum DetailTab:
-    case Items, Artwork, CustomerPayment, NotesHistory
+  private enum DetailTab(en: String, cs: String) derives CanEqual:
+    case Items           extends DetailTab("Items", "Položky")
+    case Artwork         extends DetailTab("Artwork", "Tisková data")
+    case CustomerPayment extends DetailTab("Customer & Pay", "Zákazník a platba")
+    case NotesHistory    extends DetailTab("Notes & History", "Poznámky a historie")
+
+    def label(lang: Language): String = if lang == Language.Cs then cs else en
 
   def render(state: BackofficeState, embedded: Boolean = false): IO[UI] =
     for
       dialog               <- ConfirmDialog.Handle.make
-      actionMenu           <- ActionMenu.Handle.make
       detailTabRef         <- Ref.init[DetailTab](DetailTab.Items)
       expandedBreakdownRef <- Ref.init[Set[OrderLineId]](Set.empty)
       expandedRevisionsRef <- Ref.init[Set[ArtworkId]](Set.empty)
@@ -75,7 +83,6 @@ object OrderDetailView:
           .combineLatest(expandedRevisionsRef)
           .combineLatest(uploadFixTargetRef)
           .combineLatest(lineForm.editing)
-          .combineLatest(detailTabRef)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
@@ -86,23 +93,17 @@ object OrderDetailView:
         state.selectedOrder.mapDistinct(_.map(_.id)).changes --> (_ => Run.handle(closeForms)),
         combined.render {
           case (
-                (
-                  (
-                    (((((orderOpt, artworks), expandedBreakdowns), expandedRevs), uploadFixTarget), editedLine),
-                    activeDetailTab
-                  ),
-                  authOpt
-                ),
+                ((((((orderOpt, artworks), expandedBreakdowns), expandedRevs), uploadFixTarget), editedLine), authOpt),
                 lang
               ) =>
             val isCs      = lang == Language.Cs
+            val t         = state.i18n.t(_: String)
             val canIntake = state.canIntake(authOpt)
             val canManage = state.canManage(authOpt)
 
             orderOpt match
               case None =>
-                div(
-                  cls := "mp-card",
+                Card()(
                   div(
                     cls := "mp-row-between",
                     span(cls := "mp-muted", if isCs then "Načítání objednávky..." else "Loading order..."),
@@ -257,116 +258,117 @@ object OrderDetailView:
                         )
                       case None => UI.empty
 
-                // Secondary & destructive actions collapsed into ActionMenu dropdown
-                val paymentMenuItem: List[ActionMenu.Item] =
-                  if !canManage then Nil
-                  else if !ord.isPaid then
-                    List(
-                      ActionMenu.Item(
-                        label = span(state.i18n.t("adm-od-confirm-payment")),
-                        tone = ActionMenu.ItemTone.Primary,
-                        onClick = () =>
-                          dialog.open(
-                            ConfirmDialog.Config(
-                              title = if isCs then "Označit objednávku jako zaplacenou" else "Mark Order as Paid",
-                              message = if isCs then s"Potvrdit úhradu objednávky ${ord.orderNumber.value}?"
-                              else s"Mark order ${ord.orderNumber.value} as Paid?",
-                              confirmLabel = if isCs then "Označit jako zaplaceno" else "Mark Paid",
-                              cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ButtonTone.Primary,
-                              reasonLabel = Some(if isCs then "Volitelná poznámka (např. číslo výpisu)"
-                              else "Optional note (e.g. bank ref)"),
-                              reasonRequired = false,
-                              onConfirm = noteOpt =>
-                                state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
-                            )
-                          )
+                val paymentDialog: IO[Unit] =
+                  if !ord.isPaid then
+                    dialog.open(
+                      ConfirmDialog.Config(
+                        title = if isCs then "Označit objednávku jako zaplacenou" else "Mark Order as Paid",
+                        message = if isCs then s"Potvrdit úhradu objednávky ${ord.orderNumber.value}?"
+                        else s"Mark order ${ord.orderNumber.value} as Paid?",
+                        confirmLabel = if isCs then "Označit jako zaplaceno" else "Mark Paid",
+                        cancelLabel = if isCs then "Zrušit" else "Cancel",
+                        tone = ButtonTone.Primary,
+                        reasonLabel = Some(if isCs then "Volitelná poznámka (např. číslo výpisu)"
+                        else "Optional note (e.g. bank ref)"),
+                        reasonRequired = false,
+                        onConfirm = noteOpt =>
+                          state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
                       )
                     )
                   else
-                    List(
-                      ActionMenu.Item(
-                        label = span(state.i18n.t("adm-od-mark-unpaid")),
-                        tone = ActionMenu.ItemTone.Amber,
-                        onClick = () =>
-                          dialog.open(
-                            ConfirmDialog.Config(
-                              title = if isCs then "Označit jako nezaplaceno" else "Mark Order as Unpaid",
-                              message =
-                                if isCs then s"Vrátit stav platby objednávky ${ord.orderNumber.value} na Nezaplaceno?"
-                                else s"Revert payment status of ${ord.orderNumber.value} to Unpaid?",
-                              confirmLabel = if isCs then "Označit nezaplaceno" else "Mark Unpaid",
-                              cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ButtonTone.Warning,
-                              reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
-                              reasonRequired = false,
-                              onConfirm = noteOpt =>
-                                state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
-                            )
-                          )
+                    dialog.open(
+                      ConfirmDialog.Config(
+                        title = if isCs then "Označit jako nezaplaceno" else "Mark Order as Unpaid",
+                        message = if isCs then s"Vrátit stav platby objednávky ${ord.orderNumber.value} na Nezaplaceno?"
+                        else s"Revert payment status of ${ord.orderNumber.value} to Unpaid?",
+                        confirmLabel = if isCs then "Označit nezaplaceno" else "Mark Unpaid",
+                        cancelLabel = if isCs then "Zrušit" else "Cancel",
+                        tone = ButtonTone.Warning,
+                        reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
+                        reasonRequired = false,
+                        onConfirm =
+                          noteOpt => state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
                       )
                     )
 
-                val holdMenuItem: List[ActionMenu.Item] =
-                  if canIntake && canPutOnHold then
-                    List(
-                      ActionMenu.Item(
-                        label = span(state.i18n.t("adm-od-put-hold")),
-                        tone = ActionMenu.ItemTone.Amber,
-                        dividerBefore = paymentMenuItem.nonEmpty,
-                        onClick = () =>
-                          dialog.open(
-                            ConfirmDialog.Config(
-                              title = if isCs then "Pozastavit objednávku" else "Put Order On Hold",
-                              message = if isCs then s"Pozastavit zpracování objednávky ${ord.orderNumber.value}?"
-                              else s"Put order ${ord.orderNumber.value} on hold?",
-                              confirmLabel = if isCs then "Pozastavit" else "Put On Hold",
-                              cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ButtonTone.Warning,
-                              reasonLabel = Some(if isCs then "Důvod pozastavení" else "Hold reason"),
-                              reasonPlaceholder = Some(if isCs then "Např. čekání na opravená tisková data..."
-                              else "e.g. Waiting for corrected artwork PDF..."),
-                              reasonRequired = true,
-                              reasonErrorText =
-                                if isCs then "Zadejte důvod pozastavení." else "Please enter a hold reason.",
-                              onConfirm = reasonOpt => state.putOrderOnHold(ord.id, reasonOpt.getOrElse(""))
-                            )
-                          )
-                      )
+                val holdDialog: IO[Unit] =
+                  dialog.open(
+                    ConfirmDialog.Config(
+                      title = if isCs then "Pozastavit objednávku" else "Put Order On Hold",
+                      message = if isCs then s"Pozastavit zpracování objednávky ${ord.orderNumber.value}?"
+                      else s"Put order ${ord.orderNumber.value} on hold?",
+                      confirmLabel = if isCs then "Pozastavit" else "Put On Hold",
+                      cancelLabel = if isCs then "Zrušit" else "Cancel",
+                      tone = ButtonTone.Warning,
+                      reasonLabel = Some(if isCs then "Důvod pozastavení" else "Hold reason"),
+                      reasonPlaceholder = Some(if isCs then "Např. čekání na opravená tisková data..."
+                      else "e.g. Waiting for corrected artwork PDF..."),
+                      reasonRequired = true,
+                      reasonErrorText = if isCs then "Zadejte důvod pozastavení." else "Please enter a hold reason.",
+                      onConfirm = reasonOpt => state.putOrderOnHold(ord.id, reasonOpt.getOrElse(""))
                     )
-                  else Nil
+                  )
 
-                val cancelMenuItem: List[ActionMenu.Item] =
-                  if canIntake && canCancel then
-                    List(
-                      ActionMenu.Item(
-                        label = span(state.i18n.t("adm-od-cancel")),
-                        tone = ActionMenu.ItemTone.Danger,
-                        dividerBefore = holdMenuItem.isEmpty && paymentMenuItem.nonEmpty,
-                        onClick = () =>
-                          dialog.open(
-                            ConfirmDialog.Config(
-                              title = if isCs then "Zrušit objednávku" else "Cancel Order",
-                              message =
-                                if isCs then s"Opravdu chcete trvale zrušit objednávku ${ord.orderNumber.value}?"
-                                else s"Permanently cancel order ${ord.orderNumber.value}?",
-                              confirmLabel = if isCs then "Zrušit objednávku" else "Cancel Order",
-                              cancelLabel = if isCs then "Zpět" else "Back",
-                              tone = ButtonTone.Danger,
-                              reasonLabel = Some(if isCs then "Důvod zrušení" else "Cancellation reason"),
-                              reasonPlaceholder = Some(if isCs then "Např. storno na žádost zákazníka..."
-                              else "e.g. Cancelled at customer request..."),
-                              reasonRequired = true,
-                              reasonErrorText =
-                                if isCs then "Zadejte důvod zrušení." else "Please enter a cancellation reason.",
-                              onConfirm = reasonOpt => state.cancelOrder(ord.id, reasonOpt.getOrElse(""))
-                            )
-                          )
-                      )
+                val cancelDialog: IO[Unit] =
+                  dialog.open(
+                    ConfirmDialog.Config(
+                      title = if isCs then "Zrušit objednávku" else "Cancel Order",
+                      message = if isCs then s"Opravdu chcete trvale zrušit objednávku ${ord.orderNumber.value}?"
+                      else s"Permanently cancel order ${ord.orderNumber.value}?",
+                      confirmLabel = if isCs then "Zrušit objednávku" else "Cancel Order",
+                      cancelLabel = if isCs then "Zpět" else "Back",
+                      tone = ButtonTone.Danger,
+                      reasonLabel = Some(if isCs then "Důvod zrušení" else "Cancellation reason"),
+                      reasonPlaceholder = Some(if isCs then "Např. storno na žádost zákazníka..."
+                      else "e.g. Cancelled at customer request..."),
+                      reasonRequired = true,
+                      reasonErrorText =
+                        if isCs then "Zadejte důvod zrušení." else "Please enter a cancellation reason.",
+                      onConfirm = reasonOpt => state.cancelOrder(ord.id, reasonOpt.getOrElse(""))
                     )
-                  else Nil
+                  )
 
-                val secondaryMenuItems = paymentMenuItem ++ holdMenuItem ++ cancelMenuItem
+                // Secondary & destructive actions; the payment is apart from what happens to the order
+                val otherActions: UI =
+                  val payment = Option.when(canManage)(
+                    MenuItem(t(if ord.isPaid then "adm-od-mark-unpaid" else "adm-od-confirm-payment"))(
+                      _.tone := (if ord.isPaid then Tone.Warning else Tone.Info),
+                      onClick.run(paymentDialog)
+                    )
+                  )
+                  val hold = Option.when(canIntake && canPutOnHold)(
+                    MenuItem(t("adm-od-put-hold"))(_.tone := Tone.Warning, onClick.run(holdDialog))
+                  )
+                  val cancel = Option.when(canIntake && canCancel)(
+                    MenuItem(t("adm-od-cancel"))(_.danger, onClick.run(cancelDialog))
+                  )
+                  val order = hold.toList ++ cancel
+                  if payment.isEmpty && order.isEmpty then UI.empty
+                  else
+                    Menu(if isCs then "Akce" else "Actions")(
+                      _.alignEnd,
+                      UI.fragment(payment.toList*),
+                      if payment.isDefined && order.nonEmpty then MenuDivider else UI.empty,
+                      UI.fragment(order*)
+                    )
+
+                /** A part of the order: a card of the page, or a flat one inside the side pane. */
+                def part(key: String, actions: UI = UI.empty)(content: UI*): UI =
+                  Card(if embedded then _.section else UI.empty, _.title(t(key)), _.actions(actions))(content*)
+
+                /** Like [[part]] for a list of cards, which needs no frame of its own in the narrow side pane. */
+                def listPart(key: String, actions: UI)(content: UI*): UI =
+                  if embedded then
+                    div(
+                      cls := "mp-stack-sm",
+                      div(
+                        cls := "mp-row-between",
+                        h2(cls  := "mp-section-title", margin := "0px", t(key)),
+                        div(cls := "mp-row-xs", actions)
+                      ),
+                      content
+                    )
+                  else part(key, actions)(content*)
 
                 // Reusable section blocks (rendered either in compact single-column tabs for embedded Master-Detail
                 // or side-by-side in full-screen OrderDetail route)
@@ -378,13 +380,7 @@ object OrderDetailView:
                   case _ => UI.empty
 
                 val summaryStrip: UI =
-                  div(
-                    flexDirection.column,
-                    gap             := "6px",
-                    padding         := "12px 14px",
-                    borderRadius    := "12px",
-                    backgroundColor := surfaceAlt,
-                    border          := s"1px solid ${Palette.borderDefault}",
+                  Card(_.section, _.tight)(
                     div(
                       cls      := "mp-row-between",
                       flexWrap := "wrap",
@@ -421,14 +417,8 @@ object OrderDetailView:
                     else UI.empty
                   )
 
-                val linesSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    div(
-                      cls := "mp-row-between",
-                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-lines-card")),
-                      Badge(ord.lines.size.toString)()
-                    ),
+                def linesSection: UI =
+                  listPart("adm-od-lines-card", CountBadge(ord.lines.size)())(
                     div(
                       cls := "mp-stack-sm",
                       ord.lines.toList.zipWithIndex.map { case (ln, lineIdx) =>
@@ -449,34 +439,12 @@ object OrderDetailView:
                             Badge(if isCs then s"⚠ Data ke kontrole (${lineArts.size})"
                             else s"⚠ Artwork Review (${lineArts.size})")(_.tone := Tone.Warning)
 
-                        div(
-                          flexDirection.column,
-                          gap             := "10px",
-                          padding         := "14px",
-                          borderRadius    := "12px",
-                          backgroundColor := surfaceAlt,
-                          border          := s"1px solid ${Palette.borderDefault}", // Line header
-                          div(
-                            cls      := "mp-row-between",
-                            flexWrap := "wrap",
-                            div(
-                              cls      := "mp-row-sm",
-                              flexWrap := "wrap",
-                              span(
-                                fontWeight := ("800"),
-                                fontSize   := "15px",
-                                color      := ink,
-                                s"#${lineIdx + 1} ${ln.product.categoryName(lang)}"
-                              ),
-                              Badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}")(_.tone := Tone.Info),
-                              Badge(speedLabel(ln.speed, lang))(
-                                _.tone := (if ln.speed == ManufacturingSpeed.Express then Tone.Danger else Tone.Neutral)
-                              ),
-                              lineArtworkBadge,
-                              span(cls := "mp-small", s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}")
-                            ),
-                            div(
-                              cls := "mp-row-sm",
+                        Card(
+                          _.section,
+                          _.title(s"#${lineIdx + 1} ${ln.product.categoryName(lang)}"),
+                          _.subtitle(s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}"),
+                          _.actions(
+                            UI.fragment(
                               span(
                                 fontWeight := ("800"),
                                 fontSize   := "15px",
@@ -501,6 +469,15 @@ object OrderDetailView:
                                 )
                               else UI.empty
                             )
+                          )
+                        )(
+                          div(
+                            cls := "mp-row-wrap",
+                            Badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}")(_.tone := Tone.Info),
+                            Badge(speedLabel(ln.speed, lang))(
+                              _.tone := (if ln.speed == ManufacturingSpeed.Express then Tone.Danger else Tone.Neutral)
+                            ),
+                            lineArtworkBadge
                           ), // Full technical specification per component
                           div(
                             cls := "mp-stack-xs",
@@ -543,87 +520,49 @@ object OrderDetailView:
                               )
                             }
                           ), // Ordered physical spec (orientation, bleed, binding, delivery format, …)
-                          div(
-                            cls := "mp-od-line-spec",
-                            cls := "mp-row-wrap",
-                            gap := "6px",
-                            LineSpecFormat.specRows(ln.product.specs, lang).map { case (label, value) =>
-                              span(
-                                fontSize        := "12px",
-                                color           := ink,
-                                padding         := "3px 8px",
-                                borderRadius    := "6px",
-                                backgroundColor := surface,
-                                border          := s"1px solid ${Palette.borderDefault}",
-                                s"$label: $value"
-                              )
-                            }
+                          Facts(_.columns := 3, cls := "mp-od-line-spec")(
+                            LineSpecFormat.specRows(ln.product.specs, lang).map((label, value) => Fact(label)(value))
                           ), // Product summary & plain-text staff specification note
                           ln.product.summaryNotes.map(n => div(cls := "mp-small", n)).getOrElse(UI.empty),
                           (ln.productionNote match {
                             case Some(cn) =>
-                              div(
-                                cls := "mp-od-customer-note",
-                                flexDirection.column,
-                                gap             := "2px",
-                                padding         := "8px 10px",
-                                borderRadius    := "8px",
-                                backgroundColor := amberSoft,
-                                border          := s"1px solid ${amberBorder}",
-                                span(
-                                  fontSize   := "11px",
-                                  fontWeight := ("800"),
-                                  color      := amberInk,
-                                  state.i18n.t("adm-od-line-customer-note")
-                                ),
-                                span(fontSize := "13px", color := ink, whiteSpace := "pre-wrap", cn)
+                              Alert(Tone.Warning, t("adm-od-line-customer-note"))(
+                                _.icon := Icon.Message,
+                                _.body(p(whiteSpace := "pre-wrap", cn)),
+                                cls := "mp-od-customer-note"
                               )
                             case None => UI.empty
                           }),
                           (ln.specNote match {
                             case Some(sn) =>
-                              div(
-                                padding         := "8px 10px",
-                                borderRadius    := "8px",
-                                backgroundColor := brandSoft,
-                                border          := s"1px solid ${brandBorder}",
-                                fontSize        := "12px",
-                                color           := brandDark,
-                                s"📝 ${if isCs then "Doplňující specifikace" else "Spec Note"}: $sn"
+                              Alert(Tone.Info, if isCs then "Doplňující specifikace" else "Spec Note")(
+                                _.icon := Icon.FileText,
+                                _.text := sn
                               )
                             case None => UI.empty
                           }), // Expandable Price Breakdown
                           if showBreakdown then
-                            div(
-                              flexDirection.column,
-                              gap             := "6px",
-                              padding         := "10px 12px",
-                              borderRadius    := "10px",
-                              backgroundColor := surface,
-                              border          := s"1px solid ${Palette.borderDefault}",
-                              span(cls := "mp-label", state.i18n.t("adm-od-line-breakdown")),
-                              totalRow(
-                                span(if isCs then "Jednotková cena za sadu (bez DPH)" else "Per-copy Net"),
-                                formatMoney(ln.price.netAmount, ln.price.currency, lang)
+                            Card(_.section, _.tight, _.title(t("adm-od-line-breakdown")))(
+                              Facts(_.inline)(
+                                Fact(if isCs then "Jednotková cena za sadu (bez DPH)" else "Per-copy Net")(
+                                  formatMoney(ln.price.netAmount, ln.price.currency, lang)
+                                ),
+                                Fact(s"${if isCs then "DPH za sadu" else "Per-copy VAT"} (${ln.price.taxRate.value}%)")(
+                                  formatMoney(ln.price.taxAmount, ln.price.currency, lang)
+                                ),
+                                Fact(if isCs then "Počet sad / kopií" else "Copies")(s"× ${ln.copies.value}")
                               ),
-                              totalRow(
-                                span(s"${if isCs then "DPH za sadu" else "Per-copy VAT"} (${ln.price.taxRate.value}%)"),
-                                formatMoney(ln.price.taxAmount, ln.price.currency, lang)
-                              ),
-                              totalRow(span(if isCs then "Počet sad / kopií" else "Copies"), s"× ${ln.copies.value}"),
                               hr(cls := "mp-divider"),
-                              totalRow(
-                                span(if isCs then "Celkem položka bez DPH" else "Line Net Total"),
-                                formatMoney(ln.lineNetTotal, ln.price.currency, lang)
-                              ),
-                              totalRow(
-                                span(if isCs then "Celkem DPH" else "Line VAT Total"),
-                                formatMoney(ln.lineTaxTotal, ln.price.currency, lang)
-                              ),
-                              totalRow(
-                                span(if isCs then "Celkem položka s DPH" else "Line Gross Total"),
-                                formatMoney(ln.lineGrossTotal, ln.price.currency, lang),
-                                brand
+                              Facts(_.inline)(
+                                Fact(if isCs then "Celkem položka bez DPH" else "Line Net Total")(
+                                  formatMoney(ln.lineNetTotal, ln.price.currency, lang)
+                                ),
+                                Fact(if isCs then "Celkem DPH" else "Line VAT Total")(
+                                  formatMoney(ln.lineTaxTotal, ln.price.currency, lang)
+                                ),
+                                Fact(if isCs then "Celkem položka s DPH" else "Line Gross Total")(
+                                  span(color := brand, formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
+                                )
                               ),
                               span(
                                 cls := "mp-small",
@@ -633,16 +572,7 @@ object OrderDetailView:
                           else UI.empty,
                           // Inline Edit Line form
                           if isEditingLine && canEditLines then
-                            div(
-                              flexDirection.column,
-                              gap             := "10px",
-                              padding         := "12px",
-                              borderRadius    := "10px",
-                              backgroundColor := surface,
-                              border          := s"1px solid ${brandBorder}",
-                              span(cls := "mp-label", state.i18n.t("adm-od-line-edit")),
-                              lineForm.ui
-                            )
+                            Card(_.section, _.tight, _.title(t("adm-od-line-edit")), _.active := true)(lineForm.ui)
                           else UI.empty
                         )
                       }
@@ -665,22 +595,18 @@ object OrderDetailView:
                       .map(comp => (lineIdx, ln, comp))
                   }
 
-                val artworkSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    div(
-                      cls := "mp-row-between",
-                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-artwork-card")),
-                      div(
-                        cls := "mp-row-xs",
-                        Badge(artworks.size.toString)(),
-                        if missingArtworkSlots.nonEmpty then
-                          Badge(if isCs then s"Chybí: ${missingArtworkSlots.size}"
-                          else s"Missing: ${missingArtworkSlots.size}")(_.tone := Tone.Danger)
-                        else UI.empty
-                      )
-                    ),
-                    if artworks.isEmpty then p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-od-artwork-empty"))
+                def artworkSection: UI =
+                  listPart(
+                    "adm-od-artwork-card",
+                    UI.fragment(
+                      CountBadge(artworks.size)(_.showZero),
+                      if missingArtworkSlots.nonEmpty then
+                        Badge(if isCs then s"Chybí: ${missingArtworkSlots.size}"
+                        else s"Missing: ${missingArtworkSlots.size}")(_.tone := Tone.Danger)
+                      else UI.empty
+                    )
+                  )(
+                    if artworks.isEmpty then EmptyState(Icon.Image, t("adm-od-artwork-empty"))(_.compact)
                     else
                       div(
                         cls := "mp-stack-sm",
@@ -696,13 +622,9 @@ object OrderDetailView:
                           val showRevs      = expandedRevs.contains(art.id)
                           val showUploadFix = uploadFixTarget.contains(art.id)
 
-                          div(
-                            flexDirection.column,
-                            gap             := "10px",
-                            padding         := "14px",
-                            borderRadius    := "12px",
-                            backgroundColor := surfaceAlt,
-                            border := s"1px solid ${Palette.borderDefault}", // Header with thumbnail, file details, status badge, and quick file actions
+                          Card(
+                            _.section
+                          )( // Header with thumbnail, file details, status badge, and quick file actions
                             div(
                               cls      := "mp-row-between",
                               flexWrap := "wrap",
@@ -945,11 +867,7 @@ object OrderDetailView:
                               )
                             ), // Staff Prepress Fix / New Revision Drag & Drop Zone
                             if showUploadFix && canIntake then
-                              div(
-                                padding         := "10px",
-                                borderRadius    := "10px",
-                                backgroundColor := surface,
-                                border          := s"1px solid ${brandBorder}",
+                              Card(_.section, _.tight, _.active := true)(
                                 ArtworkComponents.dropZone(
                                   i18n = state.i18n,
                                   zoneId = s"staff-fix-${ord.id.value}-${art.id.value}",
@@ -969,13 +887,7 @@ object OrderDetailView:
                               )
                             else UI.empty, // Collapsible Full Revision History
                             if showRevs then
-                              div(
-                                flexDirection.column,
-                                gap             := "6px",
-                                padding         := "10px",
-                                borderRadius    := "10px",
-                                backgroundColor := surface,
-                                border          := s"1px solid ${Palette.borderDefault}",
+                              Card(_.section, _.tight)(
                                 art.allRevisions.reverse.map { r =>
                                   div(
                                     cls             := "mp-row-between",
@@ -1027,23 +939,12 @@ object OrderDetailView:
                         padding   := "10px 0px 0px 0px",
                         borderTop := s"1px solid ${Palette.borderDefault}",
                         missingArtworkSlots.map { case (lineIdx, ln, comp) =>
-                          div(
-                            cls             := "mp-stack-xs",
-                            padding         := "12px",
-                            borderRadius    := "10px",
-                            backgroundColor := surfaceAlt,
-                            border          := s"1px solid ${Palette.borderDefault}",
-                            div(
-                              cls      := "mp-row-between",
-                              flexWrap := "wrap",
-                              span(
-                                fontSize   := "13px",
-                                fontWeight := ("700"),
-                                color      := ink,
-                                s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}"
-                              ),
-                              Badge(state.i18n.t("adm-od-artwork-missing-badge"))(_.tone := Tone.Danger)
-                            ),
+                          Card(
+                            _.section,
+                            _.tight,
+                            _.title(s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}"),
+                            _.actions(Badge(t("adm-od-artwork-missing-badge"))(_.tone := Tone.Danger))
+                          )(
                             ArtworkComponents.dropZone(
                               i18n = state.i18n,
                               zoneId = s"staff-missing-${ord.id.value}-$lineIdx-${comp.key.value}",
@@ -1068,152 +969,82 @@ object OrderDetailView:
                     else UI.empty
                   )
 
-                val paymentSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    div(
-                      cls      := "mp-row-between",
-                      flexWrap := "wrap",
-                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-payment-card")),
-                      paymentStatusBadge(ord.payment.status, lang)
+                def paymentSection: UI =
+                  part("adm-od-payment-card", paymentStatusBadge(ord.payment.status, lang))(
+                    span(cls := "mp-small", t("adm-od-payment-b2b-hint")),
+                    Facts(_.columns := 2)(
+                      Fact(if isCs then "Platební metoda" else "Payment Method")(
+                        paymentMethodLabel(ord.payment.method, lang)
+                      ),
+                      ord.payment.externalReference.map(r => Fact("Reference")(r)),
+                      ord.payment.confirmedAt.map(at =>
+                        Fact(if isCs then "Potvrzeno dne" else "Confirmed At")(formatInstant(at))
+                      )
                     ),
-                    span(cls := "mp-small", state.i18n.t("adm-od-payment-b2b-hint")),
-                    infoRow(
-                      if isCs then "Platební metoda" else "Payment Method",
-                      paymentMethodLabel(ord.payment.method, lang)
-                    ),
-                    ord.payment.externalReference
-                      .map(r => infoRow(if isCs then "Reference" else "Reference", r))
-                      .getOrElse(UI.empty),
-                    ord.payment.confirmedAt
-                      .map(t => infoRow(if isCs then "Potvrzeno dne" else "Confirmed At", formatInstant(t)))
-                      .getOrElse(UI.empty),
                     if canManage then
                       div(
                         cls := "mp-row-wrap",
-                        if !ord.isPaid then
-                          Button(state.i18n.t("adm-od-confirm-payment"))(
-                            _.primary,
-                            _.small,
-                            onClick.run(
-                              dialog.open(
-                                ConfirmDialog.Config(
-                                  title = if isCs then "Označit objednávku jako zaplacenou" else "Mark Order as Paid",
-                                  message = if isCs then s"Potvrdit úhradu objednávky ${ord.orderNumber.value}?"
-                                  else s"Mark order ${ord.orderNumber.value} as Paid?",
-                                  confirmLabel = if isCs then "Označit jako zaplaceno" else "Mark Paid",
-                                  cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                  tone = ButtonTone.Primary,
-                                  reasonLabel = Some(if isCs then "Volitelná poznámka (např. číslo výpisu)"
-                                  else "Optional note (e.g. bank ref)"),
-                                  reasonRequired = false,
-                                  onConfirm = noteOpt =>
-                                    state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
-                                )
-                              )
-                            )
-                          )
-                        else
-                          Button(state.i18n.t("adm-od-mark-unpaid"))(
-                            _.small,
-                            onClick.run(
-                              dialog.open(
-                                ConfirmDialog.Config(
-                                  title = if isCs then "Označit jako nezaplaceno" else "Mark Order as Unpaid",
-                                  message = if isCs then
-                                    s"Vrátit stav platby objednávky ${ord.orderNumber.value} na Nezaplaceno?"
-                                  else s"Revert payment status of ${ord.orderNumber.value} to Unpaid?",
-                                  confirmLabel = if isCs then "Označit nezaplaceno" else "Mark Unpaid",
-                                  cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                  tone = ButtonTone.Warning,
-                                  reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
-                                  reasonRequired = false,
-                                  onConfirm = noteOpt =>
-                                    state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
-                                )
-                              )
-                            )
-                          )
+                        Button(t(if ord.isPaid then "adm-od-mark-unpaid" else "adm-od-confirm-payment"))(
+                          _.tone := (if ord.isPaid then ButtonTone.Secondary else ButtonTone.Primary),
+                          _.small,
+                          onClick.run(paymentDialog)
+                        )
                       )
                     else UI.empty
                   )
 
-                val customerSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-customer-card")),
-                    infoRow(
-                      if isCs then "Zákazník" else "Customer",
-                      s"${ord.customer.fullName.value} (${ord.customer.segment})"
-                    ),
-                    ord.customer.companyName
-                      .map(cn =>
-                        infoRow(
-                          if isCs then "Firma" else "Company",
+                def customerSection: UI =
+                  part("adm-od-customer-card")(
+                    Facts(_.columns := 2)(
+                      Fact(if isCs then "Zákazník" else "Customer")(
+                        s"${ord.customer.fullName.value} (${ord.customer.segment})"
+                      ),
+                      ord.customer.companyName.map(cn =>
+                        Fact(if isCs then "Firma" else "Company")(
                           s"${cn.value}${ord.customer.companyRegNo.map(r => s" · IČO ${r.value}").getOrElse("")}${ord.customer.vatId.map(v => s" · DIČ ${v.value}").getOrElse("")}"
                         )
-                      )
-                      .getOrElse(UI.empty),
-                    infoRow("Email", ord.customer.email.value),
-                    infoRow(
-                      if isCs then "Fakturační adresa" else "Billing Address",
-                      s"${ord.billingAddress.street.value}, ${ord.billingAddress.postalCode.value} ${ord.billingAddress.city.value}, ${ord.billingAddress.countryCode.value}"
-                    ),
-                    infoRow(
-                      if isCs then "Doručení" else "Delivery",
-                      ord.delivery match
+                      ),
+                      Fact("E-mail")(ord.customer.email.value),
+                      Fact(if isCs then "Fakturační adresa" else "Billing Address")(
+                        s"${ord.billingAddress.street.value}, ${ord.billingAddress.postalCode.value} ${ord.billingAddress.city.value}, ${ord.billingAddress.countryCode.value}"
+                      ),
+                      Fact(if isCs then "Doručení" else "Delivery")(ord.delivery match
                         case DeliverySelection.ShopPickup(locId)          => s"Shop Pickup (${locId.value})"
                         case DeliverySelection.Courier(svcId, addr, _, _) =>
-                          s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}"
+                          s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}")
                     ),
-                    ord.customerNote
-                      .map(cn => Alert(Tone.Info, state.i18n.t("adm-od-customer-note"))(_.text := cn))
-                      .getOrElse(UI.empty)
+                    ord.customerNote.map(cn => Alert(Tone.Info, t("adm-od-customer-note"))(_.text := cn))
                   )
 
-                val totalsSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-totals-card")),
-                    totalRow(
-                      state.i18n.t("adm-od-subtotal"),
-                      formatMoney(ord.totals.linesNetTotal, ord.totals.currency, lang)
+                def totalsSection: UI =
+                  def amount(m: Money): String = formatMoney(m, ord.totals.currency, lang)
+                  part("adm-od-totals-card")(
+                    Facts(_.inline)(
+                      Fact(t("adm-od-subtotal"))(amount(ord.totals.linesNetTotal)),
+                      if ord.totals.promoDiscountNet.isPositive then
+                        Fact(ord.appliedPromo.map(_.code.value).getOrElse("Promo"))(
+                          span(color := emeraldInk, s"−${amount(ord.totals.promoDiscountNet)}")
+                        )
+                      else UI.empty,
+                      Fact(t("adm-od-shipping"))(amount(ord.totals.shippingNet)),
+                      Fact(t("adm-od-vat"))(amount(ord.totals.taxTotal))
                     ),
-                    if ord.totals.promoDiscountNet.isPositive then
-                      totalRow(
-                        span(s"${ord.appliedPromo.map(_.code.value).getOrElse("Promo")}"),
-                        s"−${formatMoney(ord.totals.promoDiscountNet, ord.totals.currency, lang)}",
-                        emeraldInk
-                      )
-                    else UI.empty,
-                    totalRow(
-                      state.i18n.t("adm-od-shipping"),
-                      formatMoney(ord.totals.shippingNet, ord.totals.currency, lang)
-                    ),
-                    totalRow(state.i18n.t("adm-od-vat"), formatMoney(ord.totals.taxTotal, ord.totals.currency, lang)),
                     hr(cls := "mp-divider"),
                     div(
                       cls := "mp-row-between",
-                      span(fontWeight := ("800"), fontSize := "15px", color := ink, state.i18n.t("adm-od-grand-total")),
+                      span(fontWeight := ("800"), fontSize := "15px", color := ink, t("adm-od-grand-total")),
                       span(
                         fontWeight := ("800"),
                         fontSize   := "18px",
                         color      := brand,
-                        formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
+                        amount(ord.totals.grandTotalGross)
                       )
                     )
                   )
 
-                val notesSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    div(
-                      cls := "mp-row-between",
-                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-notes-card")),
-                      Badge(ord.internalNotes.size.toString)()
-                    ),
-                    if ord.internalNotes.isEmpty then
-                      p(cls := "mp-small", margin := "0px", state.i18n.t("adm-od-notes-empty"))
+                def notesSection: UI =
+                  part("adm-od-notes-card", CountBadge(ord.internalNotes.size)(_.showZero))(
+                    if ord.internalNotes.isEmpty then EmptyState(Icon.Message, t("adm-od-notes-empty"))(_.compact)
                     else
                       div(
                         cls := "mp-stack-sm",
@@ -1243,10 +1074,8 @@ object OrderDetailView:
                     noteForm.ui
                   )
 
-                val timelineSection: UI =
-                  div(
-                    cls := "mp-stack-sm",
-                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-timeline-card")),
+                def timelineSection: UI =
+                  part("adm-od-timeline-card")(
                     div(
                       cls := "mp-timeline",
                       ord.statusHistory.map { ev =>
@@ -1279,7 +1108,8 @@ object OrderDetailView:
                   div(
                     cls := "mp-detail-head",
                     div(
-                      cls := "mp-detail-head-row",
+                      cls      := "mp-detail-head-row",
+                      flexWrap := "wrap",
                       div(
                         cls      := "mp-row-sm",
                         minWidth := "0px",
@@ -1297,6 +1127,7 @@ object OrderDetailView:
                           fontSize   := s"${if embedded then "19px" else "24px"}",
                           fontWeight := ("800"),
                           color      := ink,
+                          whiteSpace := "nowrap",
                           ord.orderNumber.value
                         )
                       ),
@@ -1304,11 +1135,7 @@ object OrderDetailView:
                         div(
                           cls := "mp-action-bar",
                           primaryProceedBtn,
-                          actionMenu.render(
-                            key = s"ord-${ord.id.value}",
-                            buttonLabel = if isCs then "Akce" else "Actions",
-                            items = secondaryMenuItems
-                          )
+                          otherActions
                         )
                       else Badge(if isCs then "Pouze čtení (Prepress)" else "Read-only Intake (Prepress)")()
                     ),
@@ -1324,17 +1151,11 @@ object OrderDetailView:
                     )
                   )
 
-                val embeddedTabs = List(
-                  TabBar.TabItem(DetailTab.Items, if isCs then "Položky" else "Items", Some(ord.lines.size)),
-                  TabBar.TabItem(DetailTab.Artwork, if isCs then "Tisková data" else "Artwork", Some(artworks.size)),
-                  TabBar
-                    .TabItem(DetailTab.CustomerPayment, if isCs then "Zákazník a platba" else "Customer & Pay", None),
-                  TabBar.TabItem(
-                    DetailTab.NotesHistory,
-                    if isCs then "Poznámky a historie" else "Notes & History",
-                    Some(ord.internalNotes.size + ord.statusHistory.size)
-                  )
-                )
+                def count(tab: DetailTab): Option[Int] = tab match
+                  case DetailTab.Items           => Some(ord.lines.size)
+                  case DetailTab.Artwork         => Some(artworks.size)
+                  case DetailTab.CustomerPayment => None
+                  case DetailTab.NotesHistory    => Some(ord.internalNotes.size + ord.statusHistory.size)
 
                 div(
                   cls   := "mp-stack-md",
@@ -1344,48 +1165,18 @@ object OrderDetailView:
                   summaryStrip,
                   if embedded then
                     // Master-Detail side pane: clean single-column scrollable layout with compact sub-tabs
-                    div(
-                      cls := "mp-stack-md",
-                      TabBar.render[DetailTab](
-                        items = embeddedTabs,
-                        active = activeDetailTab,
-                        onSelect = t => detailTabRef.set(t),
-                        compact = true
-                      ),
-                      (activeDetailTab match
-                        case DetailTab.Items =>
-                          div(
-                            cls := "mp-stack-md",
-                            linesSection,
-                            div(
-                              padding   := "12px 0px 0px 0px",
-                              borderTop := s"1px solid ${Palette.borderDefault}",
-                              totalsSection
-                            )
-                          )
-                        case DetailTab.Artwork =>
-                          artworkSection
-                        case DetailTab.CustomerPayment =>
-                          div(
-                            cls := "mp-stack-md",
-                            paymentSection,
-                            div(
-                              padding   := "12px 0px 0px 0px",
-                              borderTop := s"1px solid ${Palette.borderDefault}",
-                              customerSection
-                            )
-                          )
-                        case DetailTab.NotesHistory =>
-                          div(
-                            cls := "mp-stack-md",
-                            notesSection,
-                            div(
-                              padding   := "12px 0px 0px 0px",
-                              borderTop := s"1px solid ${Palette.borderDefault}",
-                              timelineSection
-                            )
-                          )
-                      )
+                    Tabs(FieldPort.over(s"$idPrefix-tab", detailTabRef), ord.orderNumber.value)(
+                      DetailTab.values.toSeq,
+                      _.label(lang)
+                    )(
+                      _.compact,
+                      _.count(count),
+                      _.panels {
+                        case DetailTab.Items           => div(cls := "mp-stack-md", linesSection, totalsSection)
+                        case DetailTab.Artwork         => artworkSection
+                        case DetailTab.CustomerPayment => div(cls := "mp-stack-md", paymentSection, customerSection)
+                        case DetailTab.NotesHistory    => div(cls := "mp-stack-md", notesSection, timelineSection)
+                      }
                     )
                   else
                     // Full-screen dedicated OrderDetail route: spacious 2-column layout with all cards visible
@@ -1393,38 +1184,22 @@ object OrderDetailView:
                       cls := "mp-admin-split",
                       div(
                         cls := "mp-admin-split-right",
-                        div(cls := "mp-card", linesSection),
-                        div(cls := "mp-card", artworkSection)
+                        linesSection,
+                        artworkSection
                       ),
                       div(
                         cls := "mp-admin-split-left",
-                        div(cls := "mp-card", paymentSection),
-                        div(cls := "mp-card", customerSection),
-                        div(cls := "mp-card", totalsSection),
-                        div(cls := "mp-card", notesSection),
-                        div(cls := "mp-card", timelineSection)
+                        paymentSection,
+                        customerSection,
+                        totalsSection,
+                        notesSection,
+                        timelineSection
                       )
                     )
                 )
         },
         dialog.render(using state.i18n)
       )
-
-  private def infoRow(labelText: String, valueText: String): UI =
-    div(
-      flexDirection.column,
-      gap := "2px",
-      span(cls      := "mp-small", fontWeight := ("700"), labelText),
-      span(fontSize := "13px", color          := ink, valueText)
-    )
-
-  private def totalRow(labelNode: UI, amountText: String, valueColor: String = ink): UI =
-    div(
-      cls      := "mp-row-between",
-      fontSize := "13px",
-      span(color      := inkSecondary, labelNode),
-      span(fontWeight := ("700"), color := valueColor, amountText)
-    )
 
   /** Backoffice-only Manufacturing PDF controls for Design Studio artworks:
     * pick any target RIP/press profile (RasterLink, GoSign Combined/Split, VersaWorks, Onyx/Caldera, Press PDF/X-4),
@@ -1459,26 +1234,18 @@ object OrderDetailView:
             val hasPending   = snapOutputs
               .exists(o => o.status == ProductionOutputStatus.Queued || o.status == ProductionOutputStatus.Generating)
 
-            div(
-              flexDirection.column,
-              gap             := "8px",
-              padding         := "10px",
-              borderRadius    := "10px",
-              backgroundColor := surface,
-              border          := s"1px solid ${Palette.borderDefault}",
-              div(
-                cls      := "mp-row-between",
-                flexWrap := "wrap",
-                div(
-                  cls := "mp-row-xs",
-                  Icons(Icon.FileText, 14),
-                  span(fontWeight := ("700"), fontSize := "13px", color := ink, state.i18n.t("adm-od-pdf-title")),
-                  Badge(s"${snap.name} · r${snap.sourceRevision}")()
-                ),
-                if hasPending then
+            Card(
+              _.section,
+              _.tight,
+              _.icon := Icon.FileText,
+              _.title(state.i18n.t("adm-od-pdf-title")),
+              _.subtitle(s"${snap.name} · r${snap.sourceRevision}"),
+              if hasPending then
+                _.actions(
                   Button(state.i18n.t("adm-od-pdf-refresh"))(_.small, onClick.run(state.refreshOrderDetail(orderId)))
-                else UI.empty
-              ),
+                )
+              else UI.empty
+            )(
               div(
                 flexDirection.row,
                 alignItems := "center",

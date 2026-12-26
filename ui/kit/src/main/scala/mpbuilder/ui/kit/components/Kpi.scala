@@ -21,7 +21,8 @@ object Kpi:
       private[Kpi] val toneOf: Signal[Tone] = Val(Tone.Neutral),
       private[Kpi] val note: Option[Signal[String]] = None,
       private[Kpi] val link: Option[Signal[String]] = None,
-      private[Kpi] val effect: Option[() => IO[Any]] = None
+      private[Kpi] val effect: Option[() => IO[Any]] = None,
+      private[Kpi] val isSmall: Boolean = false
   ):
     def icon: Setting[Icon, Options] = Setting(v => copy(glyph = Some(v)))
 
@@ -36,12 +37,16 @@ object Kpi:
 
     /** Makes it a button, where the details have no address of their own. */
     def action(run: => IO[Any]): Options = copy(effect = Some(() => run))
+
+    /** A smaller number and less space, for side panes and for amounts of money. */
+    def small: Options = copy(isSmall = true)
   end Options
 
   def apply(label: Live[String], value: Live[String])(mods: KitMod[Options]*): HtmlElement =
     val (o, extra) = KitMod.resolve(Options(), mods)
     val content    = UI.fragment(
       cls := "mp-kpi",
+      cls := (if o.isSmall then "mp-kpi-sm" else ""),
       cls <-- o.toneOf.map(_.cssClass),
       span(
         cls := "mp-kpi-head",

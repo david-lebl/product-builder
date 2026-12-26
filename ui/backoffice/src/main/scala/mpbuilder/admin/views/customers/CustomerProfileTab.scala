@@ -1,6 +1,6 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import cats.effect.IO
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
@@ -9,10 +9,20 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Badge, Button, ButtonTone, ConfirmDialog, Controls, IconButton, Icons, Tone}
+import mpbuilder.ui.kit.components.{
+  Avatar,
+  Badge,
+  Button,
+  ButtonTone,
+  Card,
+  ConfirmDialog,
+  Fact,
+  Facts,
+  IconButton,
+  Icons,
+  Tone
+}
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Profile tab: Company, Contacts, Addresses and Tags cards, each with its own Edit button and inline editor.
@@ -30,10 +40,10 @@ private[views] object CustomerProfileTab:
       canManage: Boolean,
       lang: Language
   ): UI =
-    val isCs             = lang == Language.Cs
-    val b2b              = c.segment.isB2b
-    val canEdit          = canManage && c.status != CustomerStatus.Deactivated
-    def t(k: String): UI = span(state.i18n.t(k))
+    val isCs    = lang == Language.Cs
+    val b2b     = c.segment.isB2b
+    val canEdit = canManage && c.status != CustomerStatus.Deactivated
+    val t       = state.i18n.t(_: String)
 
     def save(cmd: UpdateCustomerProfileCmd): IO[Unit] = state.updateCustomerProfile(cmd).void
 
@@ -62,21 +72,21 @@ private[views] object CustomerProfileTab:
       if !b2b then UI.empty
       else
         val isEditing = editing.contains(Section.Company)
-        sectionCard(
-          Icon.Building,
-          t("adm-cust-sec-company"),
-          if isEditing then UI.empty else editButton(Section.Company),
-          isEditing
+        Card(
+          _.section,
+          _.icon := Icon.Building,
+          _.title(t("adm-cust-sec-company")),
+          _.actions(editButton(Section.Company)),
+          _.active := isEditing
         )(
           if isEditing then editor.ui(Section.Company)
           else
             c.company match
               case Some(comp) =>
-                div(
-                  cls := "mp-cust-kv",
-                  kv(t("adm-cust-f-company"), comp.legalName.value),
-                  kv(t("adm-cust-f-regno"), comp.registrationNumber.value),
-                  kv(t("adm-cust-f-vat"), comp.vatId.map(_.value).getOrElse("—"))
+                Facts(_.columns := 3)(
+                  Fact(t("adm-cust-f-company"))(comp.legalName.value),
+                  Fact(t("adm-cust-f-regno"))(comp.registrationNumber.value),
+                  Fact(t("adm-cust-f-vat"))(comp.vatId.map(_.value).getOrElse("—"))
                 )
               case None => emptyHint(if isCs then "Firemní údaje chybí." else "Company details missing.")
         )
@@ -99,12 +109,12 @@ private[views] object CustomerProfileTab:
       def contactRow(cp: ContactPerson, primary: Boolean, actions: UI): UI =
         div(
           cls := (if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact"),
-          Controls.avatar(personName(cp), "sm"),
+          Avatar(personName(cp))(_.small),
           div(
             flexDirection.column,
             gap      := "2px",
             minWidth := "0px",
-            flexGrow := "1",
+            flex     := "1 1 180px",
             div(
               cls      := "mp-row-xs",
               flexWrap := "wrap",
@@ -130,7 +140,13 @@ private[views] object CustomerProfileTab:
           div(cls := "mp-row-xs", flexShrink := "0", flexWrap := "wrap", actions)
         )
 
-      sectionCard(Icon.Users, t("adm-cust-contacts-title"), headActions, isEditing)(
+      Card(
+        _.section,
+        _.icon := Icon.Users,
+        _.title(t("adm-cust-contacts-title")),
+        _.actions(headActions),
+        _.active := isEditing
+      )(
         if isEditing then editor.ui(Section.Contacts)
         else
           div(
@@ -183,19 +199,18 @@ private[views] object CustomerProfileTab:
             ),
             editButton(Section.Addresses)
           )
-      sectionCard(Icon.Truck, t("adm-cust-sec-addresses"), headActions, isEditing)(
+      Card(
+        _.section,
+        _.icon := Icon.Truck,
+        _.title(t("adm-cust-sec-addresses")),
+        _.actions(headActions),
+        _.active := isEditing
+      )(
         if isEditing then editor.ui(Section.Addresses)
         else
-          div(
-            cls := "mp-stack-sm",
-            div(
-              cls := "mp-cust-address",
-              span(cls      := "mp-label", t("adm-cust-billing")),
-              span(fontSize := "13px", color := ink, formatAddress(c.billingAddress))
-            ),
-            div(
-              cls := "mp-stack-xs",
-              span(cls := "mp-label", t("adm-cust-shipping")),
+          Facts()(
+            Fact(t("adm-cust-billing"))(formatAddress(c.billingAddress)),
+            Fact(t("adm-cust-shipping"))(
               (if c.shippingAddresses.isEmpty then
                  emptyHint(if isCs then "Žádné doručovací adresy — použije se fakturační adresa."
                  else "No delivery addresses — billing address is used.")
@@ -242,11 +257,12 @@ private[views] object CustomerProfileTab:
     // ── Tags ─────────────────────────────────────────────────────────────────
     val tagsCard: UI =
       val isEditing = editing.contains(Section.Tags)
-      sectionCard(
-        Icon.Tag,
-        t("adm-cust-sec-tags"),
-        if isEditing then UI.empty else editButton(Section.Tags),
-        isEditing
+      Card(
+        _.section,
+        _.icon := Icon.Tag,
+        _.title(t("adm-cust-sec-tags")),
+        _.actions(editButton(Section.Tags)),
+        _.active := isEditing
       )(
         if isEditing then editor.ui(Section.Tags)
         else if c.tags.isEmpty then emptyHint(if isCs then "Bez štítků." else "No tags.")
@@ -254,12 +270,5 @@ private[views] object CustomerProfileTab:
       )
 
     div(cls := "mp-stack-md", companyCard, contactsCard, addressesCard, tagsCard)
-
-  private def kv(k: UI, v: String): UI =
-    div(
-      cls := "mp-cust-kv-item",
-      span(cls      := "mp-small", k),
-      span(fontSize := "13px", fontWeight := ("600"), color := ink, v)
-    )
 
 end CustomerProfileTab

@@ -1,7 +1,7 @@
 package mpbuilder.admin.views
 
 import cats.effect.IO
-import com.raquo.laminar.api.L.{HtmlElement, Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, HtmlElement, Span as _, *, given}
 import mpbuilder.admin.pricing.AgreementForm
 import mpbuilder.admin.pricing.AgreementForm.{DiscountRow, ItemField, Mode, RateKind, RateRow, Section, TargetKind}
 import mpbuilder.admin.state.BackofficeState
@@ -12,10 +12,12 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.{
   Badge,
   Button,
-  Controls,
+  Card,
   FormLayout,
   IconButton,
+  Live,
   NumberField,
+  RadioGroup,
   SelectField,
   TextArea,
   Tone
@@ -48,71 +50,62 @@ final private[admin] class AgreementEditor(
 
   /** One element for the life of the page: when the page renders again, it moves with the text being typed. */
   lazy val ui: HtmlElement =
-    contents(
+    div(
+      cls := "mp-stack-md",
+      div(
+        cls      := "mp-row-between",
+        flexWrap := "wrap",
+        RadioGroup(form.modePort, localized("Editor mode", "Režim editoru"))(
+          Mode.values.toSeq,
+          {
+            case Mode.Fields => localized("Form", "Formulář")
+            case Mode.Json   => "JSON"
+          }
+        )(_.segmented, _.hideLabel, _.compact),
+        span(
+          cls := "mp-small",
+          localized(
+            "Precedence: fixed rate > material / finish > category > global",
+            "Priorita: fixní sazba > materiál / zušlechtění > kategorie > globální"
+          )
+        )
+      ),
       form.mode
         .combineLatest(state.i18n.language)
         .render((mode, lang) => editors.getOrElseUpdate((mode, lang), editor(mode, lang)))
     )
+
+  private def localized(en: String, cs: String): Signal[String] =
+    state.i18n.language.map(l => if l == Language.Cs then cs else en)
 
   /** A region builds its content again on every mount, which would replace the inputs. */
   private val editors = scala.collection.mutable.Map.empty[(Mode, Language), HtmlElement]
 
   private def editor(mode: Mode, lang: Language): HtmlElement =
     val isCs = lang == Language.Cs
-    div(
-      cls := "mp-stack-md",
-      div(
-        cls      := "mp-row-between",
-        flexWrap := "wrap",
-        Controls.segmented[Mode](
-          Seq(Mode.Fields -> span(if isCs then "Formulář" else "Form"), Mode.Json -> span("JSON")),
-          mode,
-          m => form.switchTo(m),
-          ariaLabel = if isCs then "Režim editoru" else "Editor mode"
-        ),
-        span(
-          cls := "mp-small",
-          if isCs then "Priorita: fixní sazba > materiál / zušlechtění > kategorie > globální"
-          else "Precedence: fixed rate > material / finish > category > global"
-        )
-      ),
-      FormLayout.form(original.flatMap(form.submit(_)(onClose)))(
-        mode match
-          case Mode.Fields =>
-            div(
-              cls := "mp-stack-md",
-              targetSection(isCs),
-              globalSection(isCs),
-              Section.values.toList.map(discountSection(_, lang)),
-              fixedRatesSection(lang),
-              volumeSection(lang)
-            )
-          case Mode.Json => jsonSection(isCs)
-        ,
-        FormLayout.actions(
-          Button(t("adm-pri-agr-create"))(_.primary, _.small, _.submit, _.busy <-- form.form(mode).busy),
-          Button(t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(onClose))
-        )
+    FormLayout.form(original.flatMap(form.submit(_)(onClose)))(
+      mode match
+        case Mode.Fields =>
+          div(
+            cls := "mp-stack-md",
+            targetSection(isCs),
+            globalSection(isCs),
+            Section.values.toList.map(discountSection(_, lang)),
+            fixedRatesSection(lang),
+            volumeSection(lang)
+          )
+        case Mode.Json => jsonSection(isCs)
+      ,
+      FormLayout.actions(
+        Button(t("adm-pri-agr-create"))(_.primary, _.small, _.submit, _.busy <-- form.form(mode).busy),
+        Button(t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(onClose))
       )
     )
 
   // ── Small building blocks ──────────────────────────────────────────────────
 
-  private def sectionBox(title: String, hint: UI)(body: UI*): UI =
-    div(
-      flexDirection.column,
-      gap             := "10px",
-      padding         := "14px",
-      borderRadius    := "12px",
-      backgroundColor := surface,
-      border          := s"1px solid ${Palette.borderDefault}",
-      div(
-        cls := "mp-stack-xs",
-        span(fontSize := "14px", fontWeight := ("700"), color := ink, title),
-        span(cls      := "mp-small", hint)
-      ),
-      body
-    )
+  private def sectionBox(title: String, hint: Live[String])(body: UI*): UI =
+    Card(_.section, _.title(title), _.subtitle(hint))(body*)
 
   /** Aligned at the top: a message under one field must not move the others. */
   private def rowBox(content: UI*): HtmlElement =

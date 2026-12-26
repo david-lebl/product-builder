@@ -10,13 +10,23 @@ import mpbuilder.backoffice.BackofficeError
 import mpbuilder.identity.IdentityError
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Alert, Badge, Button, Controls, FormLayout, Icons, PasswordField, TextField, Tone}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Controls,
+  FormLayout,
+  Icons,
+  PasswordField,
+  RadioGroup,
+  TextField,
+  Tone
+}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Staff Backoffice login screen with quick-fill demo staff cards for Admin, Manager, and Prepress roles. */
@@ -54,9 +64,11 @@ object AdminLoginView:
     )
   )
 
+  private val demoPassword = "staff1234"
+
   final private[admin] class Session(state: BackofficeState):
     val email    = FormField.text("adm-login-email", DomainRules.email, "admin@printshop.cz")
-    val password = FormField.text("adm-login-password", DomainRules.nonEmpty, "staff1234")
+    val password = FormField.text("adm-login-password", DomainRules.nonEmpty, demoPassword)
     val form     = Form(email, password)
 
     /** Text key of what stopped the last sign-in. */
@@ -68,7 +80,15 @@ object AdminLoginView:
       )
 
     def fill(staffEmail: String): IO[Unit] =
-      email.load(staffEmail) *> password.load("staff1234") *> error.set(None)
+      email.load(staffEmail) *> password.load(demoPassword) *> error.set(None)
+
+    /** The demo account the fields are filled with. */
+    private[AdminLoginView] val demo: FieldPort[Option[DemoStaff]] = FieldPort.of(
+      "adm-login-demo",
+      email.raw
+        .combineLatest(password.raw)
+        .mapDistinct((e, p) => demoStaff.find(_.email == e && p == demoPassword))
+    )(_.traverse_(staff => fill(staff.email)))
 
   def render(
       state: BackofficeState,
@@ -153,49 +173,13 @@ object AdminLoginView:
           )
         ),
         hr(cls := "mp-divider"), // Quick-fill Demo Staff
-        div(
-          cls := "mp-stack-sm",
-          div(fontSize := "13px", fontWeight := ("700"), color := ink, state.i18n.t("adm-login-demo-title")),
-          div(cls      := "mp-small", state.i18n.t("adm-login-demo-hint")),
-          div(
-            cls := "mp-stack-sm",
-            demoStaff.map { staff =>
-              button(
-                cls       := "mp-option-card",
-                flexBasis := "auto",
-                width     := "100%",
-                padding   := "10px 12px",
-                onClick.run(session.fill(staff.email)),
-                div(
-                  flexDirection.row,
-                  alignItems := "flex-start",
-                  gap        := "12px",
-                  width      := "100%",
-                  Controls.avatar(staff.label),
-                  div(
-                    flexDirection.column,
-                    gap      := "3px",
-                    flexGrow := "1",
-                    minWidth := "0px",
-                    div(
-                      cls      := "mp-row-between",
-                      width    := "100%",
-                      flexWrap := "wrap",
-                      gap      := "6px",
-                      span(fontWeight := ("700"), fontSize := "13px", color := ink, staff.label),
-                      div(
-                        flexDirection.row,
-                        gap      := "4px",
-                        flexWrap := "wrap",
-                        staff.roles.map(r => Badge(r)(_.tone := staff.tone))
-                      )
-                    ),
-                    span(cls      := "mp-small", staff.email),
-                    span(fontSize := "12px", color := inkSecondary, state.i18n.t(staff.roleKey))
-                  )
-                )
-              )
-            }
+        RadioGroup.optional(session.demo, t("adm-login-demo-title"))(demoStaff, _.label)(
+          _.cards(1),
+          _.help <-- t("adm-login-demo-hint"),
+          _.leading(staff => Avatar(staff.label)()),
+          _.describe(staff => t(staff.roleKey).map(role => s"${staff.email} · $role")),
+          _.trailing(staff =>
+            div(cls := "mp-login-roles", staff.roles.map(role => Badge(role)(_.small, _.tone := staff.tone)))
           )
         )
       )

@@ -157,7 +157,7 @@ class SettingsAndPricingFormsSpec extends CESpec:
           _ <- IO {
             promo.percent.edit("95")
             promo.maxUses.edit("0")
-            promo.expires.edit("31.12.2026")
+            promo.expires.edit("31.2.2026")
           }
           _    <- promo.submit
           bad  <- marked(promo.form)
@@ -175,7 +175,7 @@ class SettingsAndPricingFormsSpec extends CESpec:
           done  <- closed.get
         yield
           assert(bad == Set(promo.code.id, promo.percent.id, promo.maxUses.id, promo.expires.id))
-          assert(date.contains(FieldIssue.App("adm-pri-promo-date-format")))
+          assert(date.contains(FieldIssue.InvalidDate))
           assert(saved.exists(_.benefit == PromoBenefit.FixedAmountOff(Price(Money("120.50"), Currency.CZK))))
           assert(saved.flatMap(_.constraints.validUntil).contains(Instant.parse("2026-12-31T23:59:59Z")))
           assert(done)

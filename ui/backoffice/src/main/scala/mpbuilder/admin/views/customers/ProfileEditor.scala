@@ -3,14 +3,14 @@ package mpbuilder.admin.views.customers
 import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import mpbuilder.admin.state.{BackofficeState, FieldErrors}
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.emptyHint
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Badge, Button, FormLayout, TextField, Tone}
+import mpbuilder.ui.kit.components.{Badge, Button, Card, FormLayout, TextField, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
@@ -197,21 +197,23 @@ final private[views] class ProfileEditor(state: BackofficeState):
 
   /** The entries of an editable list. An entry keeps its elements when others are added or removed. */
   private def entries[A](rows: Ref[List[Row[A]]], remove: Int => IO[Unit])(
-      title: (Int, Signal[Int]) => UI,
-      fields: A => UI
+      title: Signal[Int] => Signal[String],
+      fields: A => UI,
+      actions: Int => UI = _ => UI.empty
   ): UI =
     children <-- rows.signal.split(_.key) { (key, row, _) =>
       val position = rows.mapDistinct(_.indexWhere(_.key == key))
-      div(
-        cls := "mp-cust-subform",
-        div(
-          cls      := "mp-row-between",
-          flexWrap := "wrap",
-          title(key, position),
-          Button(t("adm-cust-remove"))(_.danger, _.extraSmall, _.icon := Icon.Trash, onClick.run(remove(key)))
-        ),
-        fields(row.fields)
-      )
+      Card(
+        _.section,
+        _.tight,
+        _.title(title(position)),
+        _.actions(
+          UI.fragment(
+            actions(key),
+            Button(t("adm-cust-remove"))(_.danger, _.extraSmall, _.icon := Icon.Trash, onClick.run(remove(key)))
+          )
+        )
+      )(fields(row.fields))
     }
 
   private lazy val companyUi: HtmlElement = sectionForm(Section.Company)(company.ui)
@@ -221,12 +223,7 @@ final private[views] class ProfileEditor(state: BackofficeState):
     val moreContacts = contents(
       UI.fragment(
         entries(extras, removeContact)(
-          (_, position) =>
-            span(
-              cls := "mp-label",
-              localized("Contact", "Další kontakt"),
-              position.map(i => s" #${i + 2}")
-            ),
+          _.combineLatest(localized("Contact", "Další kontakt")).map((i, name) => s"$name #${i + 2}"),
           _.ui(withRole = Val(true))
         ),
         div(
@@ -256,23 +253,20 @@ final private[views] class ProfileEditor(state: BackofficeState):
       billing.ui,
       span(cls := "mp-label", t("adm-cust-shipping")),
       entries(shipping, removeAddress)(
-        (key, position) =>
-          div(
-            cls := "mp-row-xs",
-            span(cls := "mp-label", position.map(i => s"#${i + 1}")),
-            defaultShipping.mapDistinct(_.contains(key)).render {
-              case true =>
-                state.i18n.language
-                  .render(l => Badge(if l == Language.Cs then "Výchozí" else "Default")(_.tone := Tone.Success))
-              case false =>
-                Button(t("adm-cust-set-default"))(
-                  _.ghost,
-                  _.extraSmall,
-                  onClick.run(defaultShipping.set(Some(key)))
-                )
-            }
-          ),
-        _.ui
+        _.map(i => s"#${i + 1}"),
+        _.ui,
+        key =>
+          defaultShipping.mapDistinct(_.contains(key)).render {
+            case true =>
+              state.i18n.language
+                .render(l => Badge(if l == Language.Cs then "Výchozí" else "Default")(_.tone := Tone.Success))
+            case false =>
+              Button(t("adm-cust-set-default"))(
+                _.ghost,
+                _.extraSmall,
+                onClick.run(defaultShipping.set(Some(key)))
+              )
+          }
       ),
       UI.when(shipping.map(_.isEmpty))(
         span(
