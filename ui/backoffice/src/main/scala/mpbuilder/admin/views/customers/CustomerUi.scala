@@ -1,12 +1,7 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.state.Ref
 import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
@@ -17,7 +12,7 @@ import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Shared formatting, form-field and card helpers for the Customer Manager screens. */
+/** Shared formatting and card helpers for the Customer Manager screens. */
 private[views] object CustomerUi:
 
   def personName(cp: ContactPerson): String = s"${cp.firstName.value} ${cp.lastName.value}"
@@ -99,95 +94,6 @@ private[views] object CustomerUi:
 
   def formatDate(i: java.time.Instant): String = formatInstant(i).take(10)
 
-  // ── Form fields ────────────────────────────────────────────────────────────
-
-  enum FieldKind:
-    case Text, Email, Phone, Number
-
-  /** Labelled input with required marker, inline error message and optional hint. */
-  def field(
-      lbl: UI,
-      value: String,
-      onChange: String => IO[Unit],
-      error: Option[String] = None,
-      required: Boolean = false,
-      placeholder: String = "",
-      kind: FieldKind = FieldKind.Text,
-      hint: Option[String] = None
-  ): UI =
-    val classes     = if error.isDefined then "mp-input mp-input-invalid" else "mp-input"
-    val invalid     = error.isDefined.toString
-    val control: UI = kind match
-      case FieldKind.Email =>
-        input(
-          tpe := "email",
-          cls := classes,
-          bindValue(value),
-          L.placeholder.bind(placeholder),
-          aria.invalid := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Phone =>
-        input(
-          tpe := "tel",
-          cls := classes,
-          bindValue(value),
-          L.placeholder.bind(placeholder),
-          aria.invalid := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Number =>
-        input(
-          tpe := "number",
-          cls := classes,
-          bindValue(value),
-          L.placeholder.bind(placeholder),
-          aria.invalid := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-      case FieldKind.Text =>
-        input(
-          cls := classes,
-          bindValue(value),
-          L.placeholder.bind(placeholder),
-          aria.invalid := invalid,
-          onInput.mapToValue.runWith(onChange)
-        )
-    div(
-      cls := "mp-field",
-      label(
-        cls        := "mp-small",
-        fontWeight := ("600"),
-        color      := inkSecondary,
-        lbl,
-        if required then span(cls := "mp-field-required", " *") else UI.empty
-      ),
-      control,
-      (error match
-        case Some(msg) => span(cls := "mp-field-error", msg)
-        case None      => hint.map(h => span(cls := "mp-small", h)).getOrElse(UI.empty)
-      )
-    )
-
-  /** Rose summary box listing validation problems after a failed save attempt. */
-  def errorSummary(errors: Iterable[String], lang: Language): UI =
-    if errors.isEmpty then UI.empty
-    else
-      div(
-        cls  := "mp-cust-error-box",
-        role := "alert",
-        div(
-          cls := "mp-row-xs",
-          Icons(Icon.AlertTriangle, 15),
-          span(
-            fontWeight := ("700"),
-            if lang == Language.Cs then "Opravte prosím zvýrazněná pole:"
-            else "Please fix the highlighted fields:"
-          )
-        ),
-        ul(margin := "0px", padding := "0px 0px 0px 18px", errors.toList.distinct.map(e => li(e)))
-      )
-
   // ── Cards ──────────────────────────────────────────────────────────────────
 
   /** Titled section card with an icon and a right-aligned slot for dedicated action buttons. */
@@ -205,17 +111,6 @@ private[views] object CustomerUi:
         div(cls := "mp-row-xs", flexShrink := "0", flexWrap := "wrap", actions)
       ),
       UI.fragment(body*)
-    )
-
-  /** Small ghost button with a leading icon, used for in-card actions (Edit, Add, Remove...). */
-  def iconAction(icon: Icon, text: UI, onClick: => IO[Any], tone: String = "mp-btn-ghost"): UI =
-    button(cls := s"mp-btn $tone mp-btn-sm mp-cust-card-btn", L.onClick.run(onClick), Icons(icon, 14), text)
-
-  def formActions(saveLabel: UI, cancelLabel: UI, onSave: => IO[Any], onCancel: => IO[Any]): UI =
-    div(
-      cls := "mp-cust-form-actions",
-      button(cls := "mp-btn mp-btn-primary mp-btn-sm", L.onClick.run(onSave), Icons(Icon.Check, 14), saveLabel),
-      button(cls := "mp-btn mp-btn-ghost mp-btn-sm", L.onClick.run(onCancel), cancelLabel)
     )
 
   def emptyHint(text: String): UI = span(cls := "mp-cust-empty", text)

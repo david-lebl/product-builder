@@ -13,7 +13,7 @@ import mpbuilder.shared.{Language, OrderId}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.DataTable
+import mpbuilder.ui.kit.components.{Button, DataTable}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -243,11 +243,7 @@ object OrderIntakeView:
           renderDetail = Some(_ => embeddedDetailUI),
           detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
           onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          headerExtra = button(
-            cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(state.refreshOrders),
-            state.i18n.t("adm-refresh")
-          ),
+          headerExtra = Button(state.i18n.t("adm-refresh"))(_.small, onClick.run(state.refreshOrders)),
           emptyMessage =
             if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters."
         )(using state.i18n)
