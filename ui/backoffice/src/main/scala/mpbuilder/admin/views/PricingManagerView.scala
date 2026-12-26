@@ -777,7 +777,8 @@ object PricingManagerView:
               badge(s"${cs.entries.size} cost rules", BadgeTone.Neutral),
               badge(s"Overhead ×${cs.overheadFactor}", BadgeTone.Brand)
             ),
-            if canManage then overhead.get(cs.currency).fold(UI.empty)(_.ui(cs)) else UI.empty
+            if canManage then overhead.get(cs.currency).fold(UI.empty)(f => div.style(Style.width(300.px))(f.ui(cs)))
+            else UI.empty
           ),
           div.style(stackXs)(
             cs.entries.map { e =>

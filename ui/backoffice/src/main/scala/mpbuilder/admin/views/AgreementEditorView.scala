@@ -64,7 +64,8 @@ object AgreementEditorView:
 
     def itemSelect(field: ItemField, label: String, s: Section): UI =
       val known = names(s)
-      div.style(Style.flexGrow(1).minWidth(200.px))(
+      // Without a basis the longest option sets the width and the rest of the row wraps
+      div.style(Style.flexGrow(1).flexBasis(180.px).minWidth(0.px))(
         SelectField
           .optional(field, label, empty = Some(label))(
             // An item that has left the catalog stays selectable
@@ -176,7 +177,7 @@ object AgreementEditorView:
               }*
             )
           ),
-        div(Button(addLabel).small.icon(Icon.Plus).onClick(form.addDiscount(s)).ui)
+        FormLayout.actions(Button(addLabel).small.icon(Icon.Plus).onClick(form.addDiscount(s)).ui)
       )
 
     val fixedRatesSection: UI =
@@ -218,7 +219,7 @@ object AgreementEditorView:
             }*
           )
         ),
-        div(
+        FormLayout.actions(
           Button(if isCs then "Přidat fixní sazbu" else "Add fixed rate").small
             .icon(Icon.Plus)
             .onClick(form.addRate)
@@ -240,7 +241,7 @@ object AgreementEditorView:
           case (Some(curves), catalog) =>
             div.style(stackSm)(
               UI.fragment(curves.map(c => volumeCurveSummary(c, catalog, lang))*),
-              div(
+              FormLayout.actions(
                 Button(if isCs then "Vrátit na křivky ceníku" else "Revert to pricelist curves").ghost.small
                   .onClick(form.volumeCurves.set(None))
                   .ui
