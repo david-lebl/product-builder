@@ -61,14 +61,12 @@ class ButtonSpec extends KitTest:
       item    <- render(Button("Orders").ghost.fullWidth.alignStart.current(true))
       other   <- render(Button("Orders").ghost.current(false))
       compact <- render(Button("Orders").icon(Icon.Cart).iconOnCompact)
-      account <- render(Button("Jana").leading(UI.span("JN")).trailing(UI.span("Gold")))
     yield
       assert(tag(light, "b").contains("mp-btn-light") && tag(glass, "b").contains("mp-btn-glass"))
       assert(tag(item, "b").contains("""aria-current="page"""") && tag(item, "b").contains("mp-btn-on"))
       assert(tag(item, "b").contains("mp-btn-start"))
       assert(!tag(other, "b").contains("aria-current") && tag(other, "b").contains("mp-btn-ghost"))
       assert(tag(compact, "b").contains("""aria-label="Orders"""") && compact.contains("mp-hide-lg"))
-      assert(account.indexOf("JN") < account.indexOf("Jana") && account.indexOf("Jana") < account.indexOf("Gold"))
   }
 
   "IconButton marks deleting" in {
@@ -99,5 +97,14 @@ class ButtonSpec extends KitTest:
     yield
       assert(tag(out, "b").contains("""aria-label="Close"""") && tag(out, "b").contains("""data-tooltip="Close""""))
       assert(out.contains("99+"))
+  }
+
+  "IconButton shows initials in place of an icon" in {
+    for
+      given AppI18n[Locale] <- initI18n
+      out                   <- html(IconButton.avatar("Jana Nováková", "Jana Nováková · Gold").id("b").ui)
+    yield
+      assert(tag(out, "b").contains("""aria-label="Jana Nováková · Gold""""))
+      assert(out.contains("mp-avatar") && out.contains(">JN<"))
   }
 end ButtonSpec

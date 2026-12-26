@@ -134,6 +134,24 @@ class StorefrontUiSpec extends Test[Any]:
       }
     }
 
+    "The header shows a signed-in customer as initials, with name and tier for the tooltip and screen readers" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- I18n.let(appI18n.handle)(
+            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          )
+          _    <- I18n.let(appI18n.handle)(signInJan(state, client))
+          ui   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+          html <- renderHtml(ui, appI18n)
+        yield
+          val header = html.substring(html.indexOf("<header"), html.indexOf("</header>"))
+          assert(header.contains("""aria-label="Print Shop Pro s.r.o. · Gold""""))
+          assert(header.contains(">PS<") && !header.contains(">Print Shop Pro s.r.o.<"))
+        end for
+      }
+    }
+
     "CartDrawer pins checkout CTA in a dedicated footer and CheckoutView renders a sticky mobile dock with expandable summary" in {
       withClient { client =>
         for
