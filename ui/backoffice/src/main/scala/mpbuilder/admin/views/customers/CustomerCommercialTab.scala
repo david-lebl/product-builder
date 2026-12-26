@@ -8,8 +8,7 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, ChoiceGroup, ChoiceItem, Icons}
+import mpbuilder.ui.kit.components.{Badge, Button, Card, ChoiceGroup, ChoiceItem, Icons, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -32,10 +31,10 @@ private[views] object CustomerCommercialTab:
       canManage: Boolean,
       lang: Language
   ): UI =
-    given AppI18n[Language] = state.i18n
-    val isCs                = lang == Language.Cs
-    val canEdit             = canManage && c.status != CustomerStatus.Deactivated
-    def t(k: String): UI    = span(state.i18n.t(k))
+    given AppI18n[Language]          = state.i18n
+    val isCs                         = lang == Language.Cs
+    val canEdit                      = canManage && c.status != CustomerStatus.Deactivated
+    def t(k: String): Signal[String] = state.i18n.t(k)
 
     val customAgreements                   = agreements.filter(_.target == AgreementTarget.SpecificCustomer(c.id))
     def tierAgreements(tier: CustomerTier) = agreements.filter(_.target == AgreementTarget.TierDefault(tier))
@@ -43,21 +42,21 @@ private[views] object CustomerCommercialTab:
     def agreementBadges(a: CustomerPriceAgreement): UI =
       val overrideCount = a.categoryDiscounts.size + a.materialDiscounts.size + a.finishDiscounts.size
       div.style(rowWrap)(
-        badge(a.currency.toString, BadgeTone.Neutral),
+        Badge(a.currency.toString, Tone.Neutral),
         a.globalDiscount
-          .map(d => badge(s"−${d.value}% ${if isCs then "globálně" else "global"}", BadgeTone.Emerald))
-          .getOrElse(badge(if isCs then "Bez globální slevy" else "No global discount", BadgeTone.Neutral)),
+          .map(d => Badge(s"−${d.value}% ${if isCs then "globálně" else "global"}", Tone.Success))
+          .getOrElse(Badge(if isCs then "Bez globální slevy" else "No global discount", Tone.Neutral)),
         a.minimumOrderOverride
-          .map(m => badge(s"Min ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
+          .map(m => Badge(s"Min ${formatMoney(m, a.currency, lang)}", Tone.Warning))
           .getOrElse(UI.empty),
         if overrideCount > 0 then
-          badge(s"$overrideCount ${if isCs then "položkových slev" else "scoped overrides"}", BadgeTone.Neutral)
+          Badge(s"$overrideCount ${if isCs then "položkových slev" else "scoped overrides"}", Tone.Neutral)
         else UI.empty
       )
 
     // ── Tier ─────────────────────────────────────────────────────────────────
     val tierCard: UI =
-      sectionCard(Icon.Star, t("adm-cust-tier-label"))(
+      Card(t("adm-cust-tier-label"))(
         p(
           if isCs then "Hladina určuje, která výchozí cenová smlouva pro hladinu se na zákazníka uplatní."
           else "The tier decides which tier-default price agreement applies to this customer."
@@ -116,7 +115,7 @@ private[views] object CustomerCommercialTab:
               case None => UI.empty
           )
         }
-      )
+      ).icon(Icon.Star).small.ui
 
     // ── Payment terms ────────────────────────────────────────────────────────
     val netEligible                      = c.isActiveB2b
@@ -161,12 +160,12 @@ private[views] object CustomerCommercialTab:
       case PaymentTerms.PrepaidOnly => UI.empty
 
     val termsCard: UI =
-      sectionCard(Icon.Wallet, t("adm-cust-terms-label"))(
+      Card(t("adm-cust-terms-label"))(
         div.style(rowWrap)(
           span(if isCs then "Aktuálně:" else "Current:").style(smallText),
-          badge(
+          Badge(
             termsSummary(c.paymentTerms, lang),
-            if c.paymentTerms == PaymentTerms.PrepaidOnly then BadgeTone.Neutral else BadgeTone.Emerald
+            if c.paymentTerms == PaymentTerms.PrepaidOnly then Tone.Neutral else Tone.Success
           )
         ),
         creditUsage,
@@ -185,22 +184,12 @@ private[views] object CustomerCommercialTab:
             )
           case None if !canEdit => UI.empty
           case None             => terms.ui(c.id)
-      )
+      ).icon(Icon.Wallet).small.ui
 
     // ── Agreements ───────────────────────────────────────────────────────────
     val inherited          = tierAgreements(c.tier)
     val agreementsCard: UI =
-      sectionCard(
-        Icon.Percent,
-        t("adm-cust-agreements-title"),
-        if canManage then
-          Button(state.i18n.t(if customAgreements.isEmpty then "adm-cust-create-agreement"
-          else "adm-cust-manage-pricing")).small
-            .iconEnd(Icon.ArrowRight)
-            .onClick(state.openCustomerPricing(c.id))
-            .ui
-        else UI.empty
-      )(
+      Card(t("adm-cust-agreements-title"))(
         div.style(stackSm)(
           span(if isCs then "Individuální smlouvy" else "Customer-specific").style(labelStyle),
           if customAgreements.isEmpty then
@@ -209,7 +198,7 @@ private[views] object CustomerCommercialTab:
             div.style(stackXs)(
               customAgreements.map(a =>
                 div.cssClass("mp-cust-agreement")(
-                  badge(if isCs then "Individuální" else "Custom", BadgeTone.Brand),
+                  Badge(if isCs then "Individuální" else "Custom", Tone.Brand),
                   agreementBadges(a)
                 )
               )*
@@ -233,7 +222,16 @@ private[views] object CustomerCommercialTab:
             else "A customer-specific agreement takes precedence over the tier default in the same currency."
           ).style(smallText)
         else UI.empty
-      )
+      ).icon(Icon.Percent)
+        .small
+        .actions(if canManage then
+          Button(state.i18n.t(if customAgreements.isEmpty then "adm-cust-create-agreement"
+          else "adm-cust-manage-pricing")).small
+            .iconEnd(Icon.ArrowRight)
+            .onClick(state.openCustomerPricing(c.id))
+            .ui
+        else UI.empty)
+        .ui
 
     div.style(stackMd)(tierCard, termsCard, agreementsCard)
 

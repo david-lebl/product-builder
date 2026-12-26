@@ -234,16 +234,6 @@ object KitTheme:
         Style.displayNone
       )
       // Cards & Grids (responsive flex grids)
-      .rule(
-        "mp-card",
-        Style.column
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(16.px)
-          .padding(20.px)
-          .gap(14.px)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-      )
       // Rich searchable Combo Box (material picker)
       .rule("mp-combo", Style.position(Position.relative).width(100.pct))
       .rule(
@@ -464,55 +454,6 @@ object KitTheme:
       )
       // Refined Balanced Tab Bar (full-width bottom divider line clearly scoping content below)
       .rule(
-        "mp-tabs",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.end)
-          .gap(4.px)
-          .width(100.pct)
-          .borderBottom(1.px, borderStrong)
-      )
-      .rule(
-        "mp-tabs-sm",
-        Style
-          .gap(2.px)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-tab",
-        Style.row
-          .align(Alignment.center)
-          .gap(7.px)
-          .padding(9.px, 15.px)
-          .rounded(8.px, 8.px, 0.px, 0.px)
-          .bg(Color.transparent)
-          .color(inkSecondary)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .borderBottom(2.px, Color.transparent)
-          .margin(0.px, 0.px, (-1).px, 0.px)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(surfaceHover).color(ink))
-      )
-      .rule(
-        "mp-tab-sm",
-        Style
-          .padding(7.px, 12.px)
-          .fontSize(12.px)
-          .gap(5.px)
-      )
-      .rule(
-        "mp-tab-active",
-        Style
-          .bg(brandSoft)
-          .color(brandDark)
-          .fontWeight(FontWeight.w700)
-          .borderBottom(2.px, brand)
-          .hover(Style.bg(brandSoft).color(brandDark))
-      )
-      .rule(
         "mp-action-menu-wrap",
         Style
           .position(Position.relative)
@@ -609,88 +550,6 @@ object KitTheme:
       )
       .rule("mp-dt-search", Style.column.width(230.px).minWidth(160.px).maxWidth(300.px))
       .rule(
-        "mp-dt-split",
-        Style.row
-          .width(100.pct)
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(14.px)
-          .shadow(0.px, 1.px, 4.px, 0.px, shadowSubtle)
-          .align(Alignment.stretch)
-          .minHeight(440.px)
-      )
-      .rule(
-        "mp-dt-list-pane",
-        Style.column
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .width(100.pct)
-      )
-      .rule(
-        "mp-dt-list-pane-split",
-        Style
-          .flexGrow(0.0)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-splitter",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(10.px)
-          .flexShrink(0.0)
-          .bg(surfaceAlt)
-          .borderLeft(1.px, border)
-          .borderRight(1.px, border)
-          .cursor(Cursor.grab)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.bg(brandSoft).borderColor(brandBorder))
-      )
-      .rule(
-        "mp-dt-splitter-grip",
-        Style
-          .width(3.px)
-          .height(34.px)
-          .rounded(999.px)
-          .bg(borderStrong)
-      )
-      .rule(
-        "mp-dt-detail-pane",
-        Style.column
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .bg(surface)
-          .maxHeight(78.vh)
-      )
-      .rule(
-        "mp-dt-detail-header",
-        Style.row
-          .justify(Justification.spaceBetween)
-          .align(Alignment.center)
-          .gap(10.px)
-          .padding(9.px, 16.px)
-          .bg(surfaceAlt)
-          .borderBottom(1.px, border)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-detail-body",
-        Style.column
-          .flexGrow(1.0)
-          .minHeight(0.px)
-          .overflowY(Overflow.auto)
-          .padding(18.px, 20.px)
-          .gap(14.px)
-      )
-      .rule(
-        "mp-dt-mobile-back",
-        Style.displayNone
-      )
-      .rule(
         "mp-dt-header-filters",
         Style.row
           .flexWrap(FlexWrap.wrap)
@@ -777,16 +636,6 @@ object KitTheme:
       .rule(
         "mp-dt-row-selected",
         Style.bg(brandSoft).hover(Style.bg(brandSoft))
-      )
-      .rule(
-        "mp-dt-pager",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .justify(Justification.spaceBetween)
-          .align(Alignment.center)
-          .gap(10.px)
-          .padding(10.px, 16.px)
-          .borderTop(1.px, border)
       )
       // ── Icons ──────────────────────────────────────────────────────────────
       .rule(
@@ -888,30 +737,6 @@ object KitTheme:
       )
       // ── Avatar ─────────────────────────────────────────────────────────────
       .rule(
-        "mp-avatar",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(32.px)
-          .height(32.px)
-          .flexShrink(0.0)
-          .rounded(999.px)
-          .bgGradient(GradientDirection.toBottomRight, (brandStatic, 0.pct), (violetStatic, 100.pct))
-          .color(Color.white)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing(0.3.px)
-          .lineHeight(1.0)
-      )
-      .rule(
-        "mp-avatar-sm",
-        Style.width(24.px).height(24.px).fontSize(10.px)
-      )
-      .rule(
-        "mp-avatar-lg",
-        Style.width(40.px).height(40.px).fontSize(14.px)
-      )
-      .rule(
         "mp-page-title",
         Style
           .margin(0.px)
@@ -920,29 +745,6 @@ object KitTheme:
           .letterSpacing((-0.5).px)
           .lineHeight(1.2)
           .color(ink)
-      )
-      .rule(
-        "mp-empty",
-        Style.column
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .textAlign(TextAlign.center)
-          .gap(10.px)
-          .padding(48.px, 24.px)
-          .rounded(18.px)
-          .bg(surface)
-          .border(1.px, BorderStyle.dashed, borderStrong)
-      )
-      .rule(
-        "mp-empty-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(52.px)
-          .height(52.px)
-          .rounded(16.px)
-          .bg(brandSoft)
-          .color(brand)
       )
       // ── Theme Toggle Menu ──────────────────────────────────────────────────
       .rule(
@@ -968,7 +770,6 @@ object KitTheme:
       // ── Keyboard Focus Rings (only for keyboard navigation) ────────────────
       .rule(Selector.cls("mp-btn").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-icon-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-tab").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-combo-trigger").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-action-menu-item").pseudo("focus-visible"), focusVisibleRing)
       // Field rows: fields share a row and wrap at 180px
@@ -983,11 +784,6 @@ object KitTheme:
         Stylesheet
           .rule("mp-hide-md", Style.displayNone)
           .rule("mp-mobile-only", Style.display(Display.flex).row.align(Alignment.center).gap(6.px))
-          .rule("mp-dt-split", Style.column.minHeight(0.px))
-          .rule("mp-dt-list-pane-split", Style.displayNone)
-          .rule("mp-dt-splitter", Style.displayNone)
-          .rule("mp-dt-detail-pane", Style.width(100.pct).flexBasis(Length.Auto).maxHeight(Length.Auto))
-          .rule("mp-dt-mobile-back", Style.display(Display.flex).row.align(Alignment.center).gap(6.px))
       )
       // Mobile breakpoint (<= 640px)
       .media(Stylesheet.MediaQuery.maxWidth(640.px))(
@@ -995,7 +791,6 @@ object KitTheme:
           .rule("mp-hide-sm", Style.displayNone)
           .rule("mp-show-sm", Style.display(Display.inlineFlex))
           .rule("mp-page-title", Style.fontSize(22.px))
-          .rule("mp-card", Style.padding(14.px))
           .rule("mp-dt-header-top", Style.column.align(Alignment.stretch).gap(10.px))
           .rule("mp-dt-controls", Style.flexWrap(FlexWrap.wrap).justify(Justification.start).width(100.pct))
       )
@@ -1024,7 +819,7 @@ object KitTheme:
       |::selection{background:var(--mp-brand-soft);color:var(--mp-ink)}
       |::placeholder{color:var(--mp-ink-muted);opacity:.85}
       |.mp-pd-bullets{gap:10px}.mp-pd-bullets li{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:14px;line-height:1.5;color:var(--mp-ink-secondary)}.mp-pd-bullets li>.mp-icon{color:var(--mp-emerald);margin-top:3px;flex-shrink:0}
-      |table,.mp-num,.mp-kpi-card,.mp-dt-table{font-variant-numeric:tabular-nums}
+      |table,.mp-num{font-variant-numeric:tabular-nums}
       |.mp-icon svg{display:block;overflow:visible}
       |*{scrollbar-width:thin;scrollbar-color:var(--mp-border-strong) transparent}
       |input[type="checkbox"],input[type="radio"]{accent-color:var(--mp-brand)}

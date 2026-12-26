@@ -3,7 +3,21 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.{ActionMenu, Alert, Button, ButtonTone, ConfirmDialog, DataTable, TabBar, Tone}
+import mpbuilder.ui.kit.components.{
+  ActionMenu,
+  Alert,
+  Badge,
+  Button,
+  ButtonTone,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  KeyValue,
+  KeyValues,
+  TabItem,
+  Tabs,
+  Tone
+}
 import mpbuilder.admin.pricing.AgreementForm
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.ProductCatalog
@@ -11,7 +25,6 @@ import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
 import mpbuilder.customers.CustomerView
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -20,7 +33,7 @@ import java.time.{Instant, LocalDate, ZoneOffset}
 
 /** Pricing, Promo Codes, B2B Agreements, Pricelists, Cost Sheets & Interactive Live Margin Simulator.
   *
-  * Uses refined `TabBar` with full-width bottom rule, Vaadin-style Master-Detail `DataTable` for
+  * Uses `Tabs`, Vaadin-style Master-Detail `DataTable` for
   * Promo Codes, B2B Agreements, and Pricelist entries, `ActionMenu` dropdowns in detail headers,
   * and `ConfirmDialog` for destructive actions.
   */
@@ -35,10 +48,10 @@ object PricingManagerView:
   )
 
   private def promoStatusBadge(st: PromoLifecycleStatus, isCs: Boolean): UI = st match
-    case PromoLifecycleStatus.Active    => badge(if isCs then "Aktivní" else "Active", BadgeTone.Emerald)
-    case PromoLifecycleStatus.Expired   => badge(if isCs then "Expirovaný" else "Expired", BadgeTone.Rose)
-    case PromoLifecycleStatus.Exhausted => badge(if isCs then "Vyčerpaný" else "Exhausted", BadgeTone.Amber)
-    case PromoLifecycleStatus.Inactive  => badge(if isCs then "Neaktivní" else "Inactive", BadgeTone.Neutral)
+    case PromoLifecycleStatus.Active    => Badge(if isCs then "Aktivní" else "Active", Tone.Success)
+    case PromoLifecycleStatus.Expired   => Badge(if isCs then "Expirovaný" else "Expired", Tone.Danger)
+    case PromoLifecycleStatus.Exhausted => Badge(if isCs then "Vyčerpaný" else "Exhausted", Tone.Warning)
+    case PromoLifecycleStatus.Inactive  => Badge(if isCs then "Neaktivní" else "Inactive", Tone.Neutral)
 
   private def agreementKey(a: CustomerPriceAgreement): String = AgreementForm.keyOf(a)
 
@@ -78,11 +91,11 @@ object PricingManagerView:
             val totalPlEntries = pls.map(_.entries.size).sum
 
             val tabs = List(
-              TabBar.TabItem("simulator", if isCs then "Simulátor marže" else "Margin Simulator", None),
-              TabBar.TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", Some(promos.size)),
-              TabBar.TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", Some(agrs.size)),
-              TabBar.TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", Some(totalPlEntries)),
-              TabBar.TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", Some(costs.size))
+              TabItem("simulator", if isCs then "Simulátor marže" else "Margin Simulator", None),
+              TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", Some(promos.size)),
+              TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", Some(agrs.size)),
+              TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", Some(totalPlEntries)),
+              TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", Some(costs.size))
             )
 
             div.style(stackMd.width(100.pct))(
@@ -99,51 +112,48 @@ object PricingManagerView:
                   .ui
               else UI.empty,
 
-              // Underline TabBar (distinct from rounded filter chips)
-              TabBar.render[String](
-                items = tabs,
-                active = activeTab,
-                onSelect = t => state.pricingFocusTab.set(t)
-              ),
+              Tabs("adm-pricing-tabs", state.i18n.t("adm-pri-title"), activeTab, state.pricingFocusTab.set)(tabs)
+                .panel(
+                  activeTab match
+                    case "promos" =>
+                      renderPromos(
+                        state,
+                        promos,
+                        promoTableState,
+                        dialog,
+                        actionMenu,
+                        canManage,
+                        promoForm,
+                        lang
+                      )
 
-              activeTab match
-                case "promos" =>
-                  renderPromos(
-                    state,
-                    promos,
-                    promoTableState,
-                    dialog,
-                    actionMenu,
-                    canManage,
-                    promoForm,
-                    lang
-                  )
+                    case "agreements" =>
+                      renderAgreements(
+                        state,
+                        agrs,
+                        custs,
+                        catOpt,
+                        focusCustOpt,
+                        agrTableState,
+                        dialog,
+                        actionMenu,
+                        canManage,
+                        agrCreate,
+                        agrEdit,
+                        agrEditKeyRef,
+                        lang
+                      )
 
-                case "agreements" =>
-                  renderAgreements(
-                    state,
-                    agrs,
-                    custs,
-                    catOpt,
-                    focusCustOpt,
-                    agrTableState,
-                    dialog,
-                    actionMenu,
-                    canManage,
-                    agrCreate,
-                    agrEdit,
-                    agrEditKeyRef,
-                    lang
-                  )
+                    case "pricelists" =>
+                      renderPricelists(state, pls, plTableState, canManage, lang)
 
-                case "pricelists" =>
-                  renderPricelists(state, pls, plTableState, canManage, lang)
+                    case "costs" =>
+                      renderCostSheets(state, costs, canManage, overhead)
 
-                case "costs" =>
-                  renderCostSheets(state, costs, canManage, overhead)
-
-                case _ =>
-                  catOpt.fold(div.cssClass("mp-card")(span("Loading catalog...").style(mutedText)))(_ => simulator.ui)
+                    case _ =>
+                      catOpt.fold(Card.plain(span("Loading catalog...").style(mutedText)).ui)(_ => simulator.ui)
+                )
+                .ui
             )
         },
         dialog.render(using state.i18n)
@@ -178,7 +188,7 @@ object PricingManagerView:
         id = "benefit",
         header = if isCs then "Sleva" else "Benefit",
         sortKey = Some(benefitLabel),
-        cell = p => badge(benefitLabel(p), BadgeTone.Brand)
+        cell = p => Badge(benefitLabel(p), Tone.Brand)
       ),
       DataTable.Column[PromoCode](
         id = "lifecycle",
@@ -302,9 +312,9 @@ object PricingManagerView:
               else UI.empty
             ),
             div.cssClass("mp-detail-tags-row")(
-              badge(benefitLabel(p), BadgeTone.Brand),
+              Badge(benefitLabel(p), Tone.Brand),
               promoStatusBadge(p.lifecycleStatus(now), isCs),
-              badge(p.id.value, BadgeTone.Neutral)
+              Badge(p.id.value, Tone.Neutral)
             )
           ),
           div.style(stackXs)(
@@ -320,12 +330,12 @@ object PricingManagerView:
               .getOrElse(UI.empty)
           ),
           div.style(rowWrap)(
-            p.constraints.minimumOrderNet.map(m => badge(s"Min net: ${m.value}", BadgeTone.Amber)).getOrElse(UI.empty),
+            p.constraints.minimumOrderNet.map(m => Badge(s"Min net: ${m.value}", Tone.Warning)).getOrElse(UI.empty),
             if p.constraints.allowedSegments.nonEmpty then
-              badge(s"Segments: ${p.constraints.allowedSegments.mkString(", ")}", BadgeTone.Neutral)
+              Badge(s"Segments: ${p.constraints.allowedSegments.mkString(", ")}", Tone.Neutral)
             else UI.empty,
             if p.constraints.allowedCategories.nonEmpty then
-              badge(s"Categories: ${p.constraints.allowedCategories.map(_.value).mkString(", ")}", BadgeTone.Neutral)
+              Badge(s"Categories: ${p.constraints.allowedCategories.map(_.value).mkString(", ")}", Tone.Neutral)
             else UI.empty
           )
         )
@@ -394,7 +404,7 @@ object PricingManagerView:
               )
             case AgreementTarget.SpecificCustomer(cid) =>
               div.style(rowXs)(
-                badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
+                Badge(if isCs then "Zákazník" else "Customer", Tone.Brand),
                 span(targetDisplay(a.target)).style(Style.fontWeight(FontWeight.w700).color(ink))
               )
       ),
@@ -402,7 +412,7 @@ object PricingManagerView:
         id = "currency",
         header = if isCs then "Měna" else "Currency",
         sortKey = Some(_.currency.toString),
-        cell = a => badge(a.currency.toString, BadgeTone.Neutral)
+        cell = a => Badge(a.currency.toString, Tone.Neutral)
       ),
       DataTable.Column[CustomerPriceAgreement](
         id = "global",
@@ -410,7 +420,7 @@ object PricingManagerView:
         numericSortKey = Some(a => a.globalDiscount.map(_.value).getOrElse(BigDecimal(0))),
         cell = a =>
           a.globalDiscount match
-            case Some(d) => badge(s"${d.value}%", BadgeTone.Emerald)
+            case Some(d) => Badge(s"${d.value}%", Tone.Success)
             case None    => span("—").style(smallText)
       ),
       DataTable.Column[CustomerPriceAgreement](
@@ -429,7 +439,7 @@ object PricingManagerView:
         alignRight = true,
         cell = a =>
           val total = scopedCount(a)
-          if total > 0 then badge(s"$total", BadgeTone.Brand) else span("0").style(smallText)
+          if total > 0 then Badge(s"$total", Tone.Brand) else span("0").style(smallText)
       )
     )
 
@@ -577,13 +587,13 @@ object PricingManagerView:
                   a.target match
                     case AgreementTarget.TierDefault(t)      => tierBadge(t)
                     case AgreementTarget.SpecificCustomer(_) =>
-                      badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
-                  badge(a.currency.toString, BadgeTone.Neutral),
+                      Badge(if isCs then "Zákazník" else "Customer", Tone.Brand),
+                  Badge(a.currency.toString, Tone.Neutral),
                   a.globalDiscount
-                    .map(d => badge(s"${if isCs then "Globální" else "Global"} −${d.value}%", BadgeTone.Emerald))
+                    .map(d => Badge(s"${if isCs then "Globální" else "Global"} −${d.value}%", Tone.Success))
                     .getOrElse(UI.empty),
                   a.minimumOrderOverride
-                    .map(m => badge(s"Min: ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
+                    .map(m => Badge(s"Min: ${formatMoney(m, a.currency, lang)}", Tone.Warning))
                     .getOrElse(UI.empty)
                 )
               ),
@@ -636,7 +646,7 @@ object PricingManagerView:
         cell = r =>
           div.style(rowXs)(
             span(r.pricelistId.value).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            badge(r.currency.toString, BadgeTone.Brand)
+            Badge(r.currency.toString, Tone.Brand)
           )
       ),
       DataTable.Column[PricelistEntryRow](
@@ -656,8 +666,8 @@ object PricingManagerView:
         header = if isCs then "Fáze" else "Phase",
         sortKey = Some(_.entry.phase.toString),
         cell = r =>
-          val tone = if r.entry.phase == ChargePhase.OneTimeSetup then BadgeTone.Amber else BadgeTone.Neutral
-          badge(r.entry.phase.toString, tone)
+          val tone = if r.entry.phase == ChargePhase.OneTimeSetup then Tone.Warning else Tone.Neutral
+          Badge(r.entry.phase.toString, tone)
       ),
       DataTable.Column[PricelistEntryRow](
         id = "rate",
@@ -688,29 +698,26 @@ object PricingManagerView:
       // Pricelist metadata header cards
       div.style(rowWrap)(
         pricelists.sortBy(_.currency.toString).map { pl =>
-          div
-            .cssClass("mp-card")
-            .style(Style.flexGrow(1.0).minWidth(280.px).gap(8.px))(
-              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                div.style(rowXs)(
-                  span(s"${pl.id.value} (${pl.currency})").style(Style.fontWeight(FontWeight.w800).color(ink)),
-                  badge(s"v${pl.version.value}", BadgeTone.Brand)
-                ),
-                if canManage then
-                  Button(if isCs then "Navýšit verzi" else "Bump Version").small
-                    .onClick(state.savePricelist(pl.copy(version = bumpVersion(pl.version))))
-                    .ui
-                else UI.empty
-              ),
-              div.style(rowWrap)(
-                badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}", BadgeTone.Neutral),
-                badge(s"VAT ${pl.taxPolicy.defaultRate.value}%", BadgeTone.Neutral),
-                badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}", BadgeTone.Neutral),
-                pl.minimumOrderNet
-                  .map(m => badge(s"Min: ${formatMoney(m, pl.currency, lang)}", BadgeTone.Amber))
-                  .getOrElse(UI.empty)
-              )
+          Card(s"${pl.id.value} (${pl.currency})")(
+            div.style(rowWrap)(
+              Badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}"),
+              Badge(s"VAT ${pl.taxPolicy.defaultRate.value}%"),
+              Badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}"),
+              pl.minimumOrderNet
+                .map(m => Badge(s"Min: ${formatMoney(m, pl.currency, lang)}", Tone.Warning))
+                .getOrElse(UI.empty)
             )
+          ).small
+            .layout("mp-grow")
+            .tags(Badge(s"v${pl.version.value}", Tone.Brand))
+            .actions(
+              if canManage then
+                Button(if isCs then "Navýšit verzi" else "Bump Version").small
+                  .onClick(state.savePricelist(pl.copy(version = bumpVersion(pl.version))))
+                  .ui
+              else UI.empty
+            )
+            .ui
         }*
       ),
 
@@ -738,11 +745,11 @@ object PricingManagerView:
                 h3(r.entry.id.value).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink))
               ),
               div.cssClass("mp-detail-tags-row")(
-                badge(s"${r.pricelistId.value} v${r.version.value}", BadgeTone.Brand),
-                badge(r.currency.toString, BadgeTone.Neutral),
-                badge(
+                Badge(s"${r.pricelistId.value} v${r.version.value}", Tone.Brand),
+                Badge(r.currency.toString, Tone.Neutral),
+                Badge(
                   r.entry.phase.toString,
-                  if r.entry.phase == ChargePhase.OneTimeSetup then BadgeTone.Amber else BadgeTone.Neutral
+                  if r.entry.phase == ChargePhase.OneTimeSetup then Tone.Warning else Tone.Neutral
                 )
               )
             ),
@@ -767,25 +774,14 @@ object PricingManagerView:
   ): UI =
     div.style(stackMd)(
       sheets.sortBy(_.currency.toString).map { cs =>
-        div.cssClass("mp-card")(
-          div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-            div.style(rowSm)(
-              h2(s"Production Cost Sheet (${cs.currency})").style(sectionTitle.margin(0.px)),
-              badge(s"${cs.entries.size} cost rules", BadgeTone.Neutral),
-              badge(s"Overhead ×${cs.overheadFactor}", BadgeTone.Brand)
-            ),
+        Card(s"Production Cost Sheet (${cs.currency})")(
+          KeyValues(cs.entries.map(e => KeyValue(e.target.toString, e.rate.toString))*).lined.ui
+        ).tags(Badge(s"${cs.entries.size} cost rules"), Badge(s"Overhead ×${cs.overheadFactor}", Tone.Brand))
+          .actions(
             if canManage then overhead.get(cs.currency).fold(UI.empty)(f => div.style(Style.width(300.px))(f.ui(cs)))
             else UI.empty
-          ),
-          div.style(stackXs)(
-            cs.entries.map { e =>
-              div.style(rowBetween.fontSize(12.px).padding(6.px, 10.px).rounded(8.px).bg(surfaceAlt))(
-                span(e.target.toString).style(Style.color(inkSecondary)),
-                span(e.rate.toString).style(Style.fontWeight(FontWeight.w600).color(ink))
-              )
-            }*
           )
-        )
+          .ui
       }*
     )
 

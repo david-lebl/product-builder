@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.form
 
+import java.time.LocalDate
 import kyo.*
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 
@@ -7,10 +8,13 @@ import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
   * follow a language switch and tests compare values.
   */
 enum FieldIssue derives CanEqual:
-  case Required, InvalidEmail, InvalidPhone, NotANumber, NotAWholeNumber
+  case Required, InvalidEmail, InvalidPhone, NotANumber, NotAWholeNumber, InvalidDate
   case TooShort(min: Int)
   case TooLong(max: Int)
   case OutOfRange(min: Option[BigDecimal], max: Option[BigDecimal])
+
+  case TooEarly(min: LocalDate)
+  case TooLate(max: LocalDate)
 
   /** An app-specific issue: a key of the app's own Fluent bundle. */
   case App(key: String, args: Map[String, String] = Map.empty)

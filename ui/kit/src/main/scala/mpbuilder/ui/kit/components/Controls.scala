@@ -9,7 +9,7 @@ import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
 
 /** Small, reusable interactive controls shared by Storefront, Backoffice and the Calculator:
-  * language / theme switches, avatars and empty states. All styling lives in `KitTheme` (`mp-avatar*`, ...).
+  * language and theme switches.
   */
 object Controls:
 
@@ -66,38 +66,3 @@ object Controls:
       .fullWidth
       .hideLabel
       .ui(using i18n)
-
-  // ── Avatar ─────────────────────────────────────────────────────────
-
-  /** Up-to-two-letter initials from a display name ("Jana Nováková" → "JN"). */
-  def initials(name: String): String =
-    val parts = name.trim.split("\\s+").toList.filter(_.nonEmpty)
-    parts match
-      case Nil           => "?"
-      case single :: Nil => single.take(2).toUpperCase
-      case first :: rest => s"${first.head}${rest.last.head}".toUpperCase
-
-  def avatar(name: String, size: String = "md"): UI =
-    val sizeCls = size match
-      case "sm" => " mp-avatar-sm"
-      case "lg" => " mp-avatar-lg"
-      case _    => ""
-    span(initials(name)).cssClass(s"mp-avatar$sizeCls").aria("hidden", "true")
-
-  // ── Empty State ────────────────────────────────────────────────────────────
-
-  /** Centered dashed empty state with a soft brand glyph. */
-  def emptyState(icon: Icon, title: UI, description: UI, action: UI = UI.empty): UI =
-    div.cssClass("mp-empty")(
-      div.cssClass("mp-empty-icon")(Icons(icon, 24)),
-      h3(title).style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(17.px).fontWeight(FontWeight.w700)),
-      p(description).style(
-        Style
-          .margin(0.px)
-          .fontSize(14.px)
-          .maxWidth(420.px)
-          .lineHeight(1.55)
-          .color(mpbuilder.ui.kit.theme.KitTheme.Palette.inkMuted)
-      ),
-      action
-    )

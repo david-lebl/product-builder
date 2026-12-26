@@ -6,7 +6,6 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.ArtworkUploadPayload
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -364,31 +363,10 @@ object ArtworkComponents:
       else "PDF, PNG, JPG, SVG, TIFF · 300 DPI, 3 mm bleed, CMYK recommended"
 
     div.style(stackXs.width(100.pct))(
-      div
-        .cssClass(if compact then "mp-dropzone mp-dropzone-compact" else "mp-dropzone")
-        .data("mp-dropzone", zoneId)
-        .data("mp-dropzone-disabled", disabled.toString)(
-          div.style(Style.row.align(Alignment.center).gap(10.px).justify(Justification.center).flexWrap(FlexWrap.wrap))(
-            span("⬆").style(
-              Style
-                .display(Display.inlineFlex)
-                .align(Alignment.center)
-                .justify(Justification.center)
-                .width(if compact then 28.px else 36.px)
-                .height(if compact then 28.px else 36.px)
-                .rounded(999.px)
-                .bg(brandSoft)
-                .color(brand)
-                .fontWeight(FontWeight.w800)
-                .fontSize(if compact then 14.px else 16.px)
-            ),
-            div.style(Style.column.gap(2.px).textAlign(TextAlign.left))(
-              span(title)
-                .style(Style.fontSize(if compact then 12.px else 13.px).fontWeight(FontWeight.w700).color(ink)),
-              span(hint).style(Style.fontSize(11.px).color(inkMuted))
-            )
-          )
-        ),
+      {
+        val zone = DropZone(zoneId, title).hint(hint).disabled(disabled)
+        (if compact then zone.small else zone).ui
+      },
       uploadStatus(upload),
       if showDemoQuickAttach && !disabled then
         div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px).align(Alignment.center))(
@@ -479,26 +457,26 @@ object ArtworkComponents:
                 Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border)
               )(
                 div.style(rowWrap)(
-                  badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                  badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
-                  badge(
+                  Badge(s"${rev.extractedSpecs.resolutionDpi} DPI", Tone.Neutral),
+                  Badge(formatDimension(rev.extractedSpecs.trimSize), Tone.Neutral),
+                  Badge(
                     s"${if isCs then "Spadávka" else "Bleed"} ${rev.extractedSpecs.bleed.value} mm",
-                    BadgeTone.Neutral
+                    Tone.Neutral
                   ),
-                  badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                  badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", BadgeTone.Neutral),
-                  badge(rev.file.original.format.id.toUpperCase, BadgeTone.Neutral)
+                  Badge(rev.extractedSpecs.colorSpace.toString, Tone.Brand),
+                  Badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", Tone.Neutral),
+                  Badge(rev.file.original.format.id.toUpperCase, Tone.Neutral)
                 ),
                 rev.preflight match
                   case Some(rep) =>
                     div.style(stackXs)(
                       rep.checks.map { ch =>
                         val (tone, detail) = ch.outcome match
-                          case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                          case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                          case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                          case CheckOutcome.Passed       => (Tone.Success, "OK")
+                          case CheckOutcome.Warning(msg) => (Tone.Warning, msg)
+                          case CheckOutcome.Failed(msg)  => (Tone.Danger, msg)
                         div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                          badge(ch.kind.toString, tone),
+                          Badge(ch.kind.toString, tone),
                           span(detail).style(Style.fontSize(12.px).color(inkSecondary))
                         )
                       }*
@@ -527,7 +505,7 @@ object ArtworkComponents:
               )
               .tags(
                 artworkStatusBadge(art.status, lang),
-                badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", BadgeTone.Neutral)
+                Badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", Tone.Neutral)
               )
               .footer(
                 downloadButton(rev, links, lang, compact = false),

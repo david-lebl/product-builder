@@ -38,6 +38,16 @@ class RuleSpec extends Test[Any]:
       assert(issueOf(Rule.int()("99999999999")) == Some(FieldIssue.NotAWholeNumber))
     }
 
+    "dates are real days within the limits" in {
+      val day  = java.time.LocalDate.of(2026, 12, 10)
+      val rule = Rule.date(min = Some(day), max = Some(day.plusDays(5)))
+      assert(rule("2026-12-10") == Result.succeed(day))
+      assert(issueOf(rule("2026-12-09")) == Some(FieldIssue.TooEarly(day)))
+      assert(issueOf(rule("2026-12-16")) == Some(FieldIssue.TooLate(day.plusDays(5))))
+      List("10.12.2026", "2026-02-30").foreach(d => assert(issueOf(rule(d)) == Some(FieldIssue.InvalidDate)))
+      assert(issueOf(rule("")) == Some(FieldIssue.Required))
+    }
+
     "to stops at the first issue" in {
       val rule = Rule.required.to(Rule.minLength(3)).to(Rule.maxLength(5))
       assert(issueOf(rule("")) == Some(FieldIssue.Required))

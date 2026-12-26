@@ -11,3 +11,10 @@ extension [A](prop: Prop[A])
   private[components] def asSignal(using CanEqual[A, A]): Signal[A] = prop match
     case s: Signal[?] => s.asInstanceOf[Signal[A]]
     case a            => Signal.initConst(a.asInstanceOf[A])
+
+extension (prop: Prop[String])
+
+  /** The option as text; only a signal gets a region of its own. */
+  private[components] def asText: UI = prop match
+    case text: String    => UI.stringToUI(text)
+    case text: Signal[?] => UI.signalStringToUI(text.asInstanceOf[Signal[String]])

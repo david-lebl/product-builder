@@ -143,47 +143,7 @@ object AdminTheme:
           .animation("mp-drop-in", 160, Easing.easeOut)
       )
       // KPI Grid
-      .rule(
-        "mp-kpi-grid",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .gap(14.px)
-          .width(100.pct)
-      )
-      .rule(
-        "mp-kpi-card",
-        Style.column
-          .align(Alignment.stretch)
-          .bg(surface)
-          .color(ink)
-          .border(1.px, KitTheme.Palette.border)
-          .rounded(16.px)
-          .padding(16.px, 18.px)
-          .gap(10.px)
-          .flexGrow(1.0)
-          .flexBasis(160.px)
-          .textAlign(TextAlign.left)
-          .cursor(Cursor.pointer)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-          .transition(TransitionProperty.all, 160, Easing.easeOut)
-          .hover(
-            Style.borderColor(brandBorder).translate(0.px, (-2).px).shadow(0.px, 12.px, 24.px, (-10).px, shadowMedium)
-          )
-      )
       // Responsive Table Wrapper
-      .rule(
-        "mp-table-wrap",
-        Style
-          .width(100.pct)
-          .overflowX(Overflow.auto)
-          .bg(surface)
-          .border(1.px, KitTheme.Palette.border)
-          .rounded(16.px)
-      )
-      .rule(
-        "mp-table",
-        Style.width(100.pct).fontSize(13.px)
-      )
       // Two-pane master-detail (Customers / Order Detail)
       .rule(
         "mp-admin-split",
@@ -243,25 +203,6 @@ object AdminTheme:
           .borderLeft(2.px, brandBorder)
       )
       // KPI anatomy
-      .rule(
-        "mp-kpi-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(34.px)
-          .height(34.px)
-          .rounded(10.px)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-kpi-value",
-        Style
-          .fontSize(28.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing((-0.6).px)
-          .lineHeight(1.05)
-          .color(ink)
-      )
       // Sidebar sections & profile
       .rule(
         "mp-admin-nav-label",
@@ -334,69 +275,8 @@ object AdminTheme:
       )
       .rule(Selector.cls("mp-admin-nav-btn").pseudo("focus-visible"), KitTheme.focusVisibleRing)
       .rule(Selector.cls("mp-admin-nav-btn-active").pseudo("focus-visible"), KitTheme.focusVisibleRing)
-      .rule(Selector.cls("mp-kpi-card").pseudo("focus-visible"), KitTheme.focusVisibleRing)
       // ── Customer detail (cards, KPI tiles, banners, forms) ─────────────────
       .rule("mp-cust-head-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).width(100.pct))
-      .rule("mp-cust-stats", Style.row.flexWrap(FlexWrap.wrap).gap(8.px).width(100.pct))
-      .rule(
-        "mp-cust-stat",
-        Style.column
-          .align(Alignment.start)
-          .gap(2.px)
-          .flexGrow(1.0)
-          .flexBasis(120.px)
-          .minWidth(0.px)
-          .padding(10.px, 12.px)
-          .rounded(12.px)
-          .bg(surface)
-          .border(1.px, KitTheme.Palette.border)
-          .textAlign(TextAlign.left)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
-      )
-      .rule(Selector.cls("mp-cust-stat").pseudo("focus-visible"), KitTheme.focusVisibleRing)
-      .rule(
-        "mp-cust-stat-label",
-        Style
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w700)
-          .color(inkMuted)
-          .textTransform(TextTransform.uppercase)
-          .letterSpacing(0.4.px)
-      )
-      .rule("mp-cust-stat-value", Style.fontSize(16.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.25))
-      .rule("mp-cust-stat-sub", Style.fontSize(11.px).color(inkMuted).lineHeight(1.3))
-      .rule(
-        "mp-cust-card",
-        Style.column
-          .gap(12.px)
-          .width(100.pct)
-          .padding(14.px, 16.px)
-          .rounded(14.px)
-          .bg(surface)
-          .border(1.px, KitTheme.Palette.border)
-      )
-      .rule("mp-cust-card-editing", Style.borderColor(brandBorder).shadow(0.px, 0.px, 0.px, 3.px, brandSoft))
-      .rule(
-        "mp-cust-card-head",
-        Style.row.justify(Justification.spaceBetween).align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap)
-      )
-      .rule(
-        "mp-cust-card-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(28.px)
-          .height(28.px)
-          .rounded(8.px)
-          .bg(brandSoft)
-          .color(brand)
-          .flexShrink(0.0)
-      )
-      .rule("mp-cust-empty", Style.fontSize(13.px).color(inkMuted))
-      .rule("mp-cust-kv", Style.row.flexWrap(FlexWrap.wrap).gap(20.px))
-      .rule("mp-cust-kv-item", Style.column.gap(2.px).minWidth(120.px))
       .rule(
         "mp-cust-contact",
         Style.row
@@ -504,10 +384,8 @@ object AdminTheme:
       // Mobile breakpoint (<= 640px)
       .media(Stylesheet.MediaQuery.maxWidth(640.px))(
         Stylesheet
-          .rule("mp-kpi-card", Style.flexBasis(140.px).padding(12.px, 14.px))
           .rule("mp-admin-login-card", Style.padding(20.px).rounded(14.px))
           .rule("mp-admin-content", Style.padding(14.px, 12.px))
-          .rule("mp-kpi-value", Style.fontSize(22.px))
       )
 
   /** Everything the backoffice page renders: `<body>` reset, kit, shared widgets and the admin-only rules. */
@@ -537,12 +415,12 @@ object AdminTheme:
       |.mp-admin-content :has(.mp-dt-root){display:flex;flex-direction:column;flex:1 1 0;min-height:0;align-self:stretch}
       |.mp-admin-content .mp-dt-root{flex:1 1 0;min-height:0}
       |.mp-admin-content .mp-dt-header-top{flex-shrink:0}
-      |.mp-admin-content .mp-dt-split{flex:1 1 0;min-height:320px}
-      |.mp-admin-content .mp-dt-list-pane{min-height:0}
-      |.mp-admin-content .mp-dt-header-filters,.mp-admin-content .mp-dt-pager{flex-shrink:0}
+      |.mp-admin-content .mp-split{flex:1 1 0;min-height:320px}
+      |.mp-admin-content .mp-split-list{min-height:0}
+      |.mp-admin-content .mp-dt-header-filters,.mp-admin-content .mp-pager{flex-shrink:0}
       |.mp-admin-content .mp-dt-table-scroll{flex:1 1 0;min-height:0;overflow:auto}
       |.mp-admin-content .mp-dt-th{position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 var(--mp-border)}
-      |.mp-admin-content .mp-dt-detail-pane{flex:1 1 0;min-height:0;max-height:none}
+      |.mp-admin-content .mp-split-detail{flex:1 1 0;min-height:0;max-height:none}
       |}
       |""".stripMargin
 

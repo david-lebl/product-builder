@@ -38,14 +38,22 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 | Button group | `ButtonGroup(label)(buttons)` | Joined buttons |
 | Icon button | `IconButton(icon, label)…ui` | Icon-only actions; the label is required for screen readers |
 | Chip, card button | `Chip(label)`, `RemovableTag`, `CardButton` | Actions that look like choices: suggestions, filters, demo accounts |
-| Avatar | `Controls.avatar` | Initials avatar for staff/customers |
+| Card | `Card(title)(content)`, `Card.plain` | A framed part of a page, with badges and buttons in its head |
+| Tabs | `Tabs(id, label, active, onSelect)(items).panel(content)` | One of several parts of a page; arrow keys |
+| Details on demand | `Disclosure`, `Accordion` | What most users do not need |
+| Facts | `KeyValues(KeyValue(label, value)…)`, `StatCard` | Values that are read; numbers of an overview |
+| Progress and path | `Stepper`, `Breadcrumbs` | How far an order is; where the page is |
+| Table | `DataTable`, `Pagination`, `SplitLayout` | Search, filters, sorting, details next to the list |
+| Date | `DateField`, `DateRangeField` | A day or a period, with the browser's calendar |
+| File drop zone | `DropZone` | The visual part; the browser code of the app takes the files |
+| Badge, avatar | `Badge(text, tone, icon)`, `Avatar(name)` | A status or a count; initials of staff and customers |
 | Dialog, drawer | `Dialog(id, title, onClose)(content)`, `Drawer(…)` | A window above the page; keeps Tab inside, Escape closes it |
 | Question | `ConfirmDialog` | Before an action, with an optional reason |
 | Popover, menu | `Popover`, `ActionMenu` | Small panels at a control |
 | Toast | `Toasts` | Results of actions; tones, stacking, "Undo" |
 | Alert | `Alert(title)` + `.warning` / `.danger` / … | Messages that stay in the page |
 | Progress | `Progress`, `Spinner` | Known and unknown waiting time |
-| Empty state | `Controls.emptyState` | No-results / empty lists |
+| Empty state | `EmptyState(icon, title)` | No-results / empty lists |
 | CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
 | Combo box | `ComboBox(port, handle, label)(items)…ui` | One of many options: search without accents, groups, keyboard |
 

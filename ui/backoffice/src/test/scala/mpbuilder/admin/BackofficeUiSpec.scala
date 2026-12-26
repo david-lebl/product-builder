@@ -37,7 +37,6 @@ class BackofficeUiSpec extends Test[Any]:
       assert(css.contains("@media (max-width: 640px)"))
       assert(css.contains(".mp-admin-shell"))
       assert(css.contains(".mp-admin-sidebar"))
-      assert(css.contains(".mp-kpi-grid"))
       assert(css.contains(".mp-timeline"))
     }
 
@@ -392,7 +391,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(detEnHtml.contains("Rounded Corners (4 corners, r 3 mm)"))
           assert(detEnHtml.contains("Artwork &amp; Preflight Review"))
           assert(!detEnHtml.contains("‹") && !detEnHtml.contains("›"))
-          assert(embOrdHtml.contains("mp-tabs-sm"))
+          assert(embOrdHtml.contains("mp-tabs-sm") && embOrdHtml.contains("role=\"tabpanel\""))
           assert(embOrdHtml.contains("mp-detail-head-row"))
           assert(embOrdHtml.contains("mp-action-menu-wrap"))
           assert(updatedB2b.exists(_.additionalContacts.exists(_.email.value == "klara@printshoppro.cz")))

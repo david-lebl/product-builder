@@ -11,4 +11,6 @@ object KitDom:
   def silenceNativeValidation(): Unit                                                                 = ()
   def guardInputs(): Unit                                                                             = ()
   def keepOverlays(): Unit                                                                            = ()
+  def keepKeys(): Unit                                                                                = ()
+  def keepSplits(): Unit                                                                              = ()
   def dialogOpen: Boolean                                                                             = false

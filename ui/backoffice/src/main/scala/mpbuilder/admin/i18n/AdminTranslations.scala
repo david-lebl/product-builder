@@ -222,7 +222,6 @@ object AdminTranslations:
       |adm-pri-promo-f-max = Max Uses
       |adm-pri-promo-f-unlimited = Unlimited
       |adm-pri-promo-f-expires = Expires (YYYY-MM-DD)
-      |adm-pri-promo-date-format = Enter the date as YYYY-MM-DD, e.g. 2026-12-31.
       |adm-pri-promo-activate = Activate
       |adm-pri-promo-deactivate = Pause
       |adm-pri-promo-filter-lifecycle = Lifecycle
@@ -599,7 +598,6 @@ object AdminTranslations:
       |adm-pri-promo-f-max = Max. použití
       |adm-pri-promo-f-unlimited = Neomezeno
       |adm-pri-promo-f-expires = Platnost do (RRRR-MM-DD)
-      |adm-pri-promo-date-format = Zadejte datum jako RRRR-MM-DD, např. 2026-12-31.
       |adm-pri-promo-activate = Aktivovat
       |adm-pri-promo-deactivate = Pozastavit
       |adm-pri-promo-filter-lifecycle = Stav kódu

@@ -6,8 +6,7 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Alert, Button}
+import mpbuilder.ui.kit.components.{Alert, Button, Card, KeyValue, KeyValues}
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -23,20 +22,23 @@ object OrderLinkView:
       case ((linked, payModal), lang) =>
         linked match
           case LinkedOrder.Loading =>
-            div
-              .cssClass("mp-card")
-              .style(Style.align(Alignment.center).padding(48.px, 24.px))(
+            Card
+              .plain(
                 p(state.i18n.t("order-link-loading")).style(mutedText.margin(0.px))
               )
+              .centered
+              .ui
 
           case LinkedOrder.NotFound =>
-            div
-              .cssClass("mp-card mp-order-link-invalid")
-              .style(Style.align(Alignment.center).textAlign(TextAlign.center).gap(12.px).padding(48.px, 24.px))(
+            Card
+              .plain(
                 h1(state.i18n.t("order-link-invalid-title")).style(sectionTitle.margin(0.px)),
                 p(state.i18n.t("order-link-invalid-text")).style(mutedText.margin(0.px)),
                 Button(state.i18n.t("order-link-back")).primary.onClick(state.openCatalog).ui
               )
+              .layout("mp-order-link-invalid")
+              .centered
+              .ui
 
           case LinkedOrder.Failed(message) =>
             Alert(state.i18n.t("order-link-failed")).danger.line(message).ui
@@ -63,33 +65,27 @@ object OrderLinkView:
   def linkToAccountCard(state: StorefrontState, key: OrderAccessKey): UI =
     state.currentCustomer.render {
       case None =>
-        div
-          .cssClass("mp-card mp-order-link-claim")
-          .style(rowBetween.flexWrap(FlexWrap.wrap).gap(12.px))(
-            div.style(stackXs.flexGrow(1.0).minWidth(220.px))(
-              h2(state.i18n.t("order-link-claim-guest-title")).style(sectionTitle.margin(0.px)),
-              p(state.i18n.t("order-link-claim-guest-text")).style(mutedText.margin(0.px))
-            ),
-            Button(state.i18n.t("order-link-claim-sign-in")).onClick(state.authModalOpen.set(true)).ui
-          )
+        Card(state.i18n.t("order-link-claim-guest-title"))()
+          .subtitle(state.i18n.t("order-link-claim-guest-text"))
+          .actions(Button(state.i18n.t("order-link-claim-sign-in")).onClick(state.authModalOpen.set(true)).ui)
+          .layout("mp-order-link-claim")
+          .ui
       case Some(cust) =>
         val name = s"${cust.contact.firstName.value} ${cust.contact.lastName.value}"
-        div
-          .cssClass("mp-card mp-order-link-claim")
-          .style(rowBetween.flexWrap(FlexWrap.wrap).gap(12.px))(
-            div.style(stackXs.flexGrow(1.0).minWidth(220.px))(
-              h2(state.i18n.t("order-link-claim-title")).style(sectionTitle.margin(0.px)),
-              p(
-                state.i18n.t(
-                  "order-link-claim-text",
-                  Dict("name" -> name, "email" -> cust.contact.email.value)
-                )
-              ).style(mutedText.margin(0.px))
-            ),
+        Card(state.i18n.t("order-link-claim-title"))()
+          .subtitle(
+            state.i18n.t(
+              "order-link-claim-text",
+              Dict("name" -> name, "email" -> cust.contact.email.value)
+            )
+          )
+          .actions(
             Button(state.i18n.t("order-link-claim-btn")).primary
               .onClick(state.loaders.spawn(state.linkGuestOrderToAccount(key)))
               .ui
           )
+          .layout("mp-order-link-claim")
+          .ui
     }
 
   /** Who ordered and where it goes (frozen at checkout). */
@@ -98,17 +94,12 @@ object OrderLinkView:
     val delivery = order.delivery match
       case DeliverySelection.ShopPickup(_)             => span(state.i18n.t("order-link-pickup"))
       case DeliverySelection.Courier(_, address, _, _) => span(OrderCard.formatAddress(address))
-    div.cssClass("mp-card")(
-      h2(state.i18n.t("order-link-details")).style(sectionTitle.margin(0.px)),
-      div.cssClass("mp-field-row")(
-        field(state.i18n.t("order-link-contact"), span(s"${c.fullName.value} · ${c.email.value}")),
-        field(state.i18n.t("order-link-billing"), span(OrderCard.formatAddress(order.billingAddress))),
-        field(state.i18n.t("order-link-delivery"), delivery)
-      )
-    )
+    Card(state.i18n.t("order-link-details"))(
+      KeyValues(
+        KeyValue(state.i18n.t("order-link-contact"), span(s"${c.fullName.value} · ${c.email.value}")),
+        KeyValue(state.i18n.t("order-link-billing"), span(OrderCard.formatAddress(order.billingAddress))),
+        KeyValue(state.i18n.t("order-link-delivery"), delivery)
+      ).columns.ui
+    ).ui
 
-  private def field(title: Signal[String], value: UI): UI =
-    div.cssClass("mp-field")(
-      span(title).style(smallText.fontWeight(FontWeight.w700)),
-      div.style(Style.fontSize(14.px).fontWeight(FontWeight.w600).color(ink))(value)
-    )
+end OrderLinkView

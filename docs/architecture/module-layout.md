@@ -154,7 +154,7 @@ The two backends-for-frontends (`modules/storefront` and `modules/backoffice`) a
 
 All `ui/*` libraries (except the JS-only `ui/browser` and JVM-only `ui/e2e`) cross-compile to JVM and Scala.js so UI logic, RBAC, and translations are tested directly on the JVM:
 
-- **Domain-free kit (`ui/kit`):** Zero dependencies on `modules/*` (not even `modules/shared`). Contains generic components (`ComboBox`, `DataTable`, `Controls`, `Icons`, `Dialog`, `Alert`, `Skeleton`, `NetworkActivity`, `Toasts`, `Loaders`), theme tokens (`KitTheme`, `ThemeController`), and generic i18n plumbing (`AppI18n[L]`, built-in EN/CS `KitLabels`).
+- **Domain-free kit (`ui/kit`):** Zero dependencies on `modules/*` (not even `modules/shared`). Contains generic components (`ComboBox`, `DataTable`, `Card`, `Tabs`, `Controls`, `Icons`, `Dialog`, `Alert`, `Skeleton`, `NetworkActivity`, `Toasts`, `Loaders`), theme tokens (`KitTheme`, `ThemeController`), and generic i18n plumbing (`AppI18n[L]`, built-in EN/CS `KitLabels`).
 - **No `org.scalajs.dom` in shared sources:** Shared `src/main/scala` folders across `ui/*` never import `org.scalajs.dom` and never depend on `apps/runtime/showcase`. Browser-specific code lives in `ui/browser` and in each library's `src/main/scala-js` boot module (`StorefrontBoot`, `BackofficeBoot`, `CalculatorBoot`, `BrowserEditor`), which wires DOM glue and ports into the shared views.
 - **Lowest-owner CSS and i18n:** Stylesheet rules and Fluent translation keys live in the lowest UI library whose components use them (`kit` → `shared` → `configurator` → `storefront` / `calculator`; `backoffice` and `studio` sit on `shared`). `ui.e2e.test` verifies EN/CS parity and single ownership of every Fluent key.
 

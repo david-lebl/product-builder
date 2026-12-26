@@ -8,13 +8,14 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.files.{BlobLinks, UploadZone}
 import mpbuilder.ui.kit.components.{
   Alert,
+  Badge,
   Button,
   ButtonSize,
   ButtonTone,
+  Card,
   Checkbox,
   ChoiceGroup,
   ChoiceItem,
@@ -22,6 +23,8 @@ import mpbuilder.ui.kit.components.{
   FormLayout,
   IconButton,
   Icons,
+  KeyValue,
+  KeyValues,
   NumberField,
   Prop,
   SelectField,
@@ -160,23 +163,19 @@ object ConfiguratorView:
     def forCategory(build: ProductCategory => UI): UI =
       region(ctrl)(ctrl.currentCategory(_, catalog))(_.fold(UI.empty)(build))
 
-    div.cssClass("mp-card")(
-      div.style(rowBetween)(
-        h2(ctrl.i18n.t("cfg-section-product")).style(sectionTitle.margin(0.px)),
-        forCategory { cat =>
-          catalog.showcases
-            .get(cat.id)
-            .map(sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand))
-            .getOrElse(UI.empty)
-        }
-      ),
+    Card(ctrl.i18n.t("cfg-section-product"))(
       SelectField(
         FieldPort.of("mp-cfg-category", ctrl.draft.mapDistinct(_.categoryId), ctrl.selectCategory),
         ctrl.i18n.t("cfg-category-label")
       )(orderedCategories.map(_.id))(id => catalog.categories.get(id).fold(id.value)(_.name(lang))).compact.ui,
       forCategory(cat => cat.description.map(desc => p(desc(lang)).style(mutedText.margin(0.px))).getOrElse(UI.empty)),
       forCategory(renderPresets(ctrl, catalog, _, lang))
-    )
+    ).actions(forCategory { cat =>
+      catalog.showcases
+        .get(cat.id)
+        .map(sc => Badge(catalogGroupLabel(sc.group, lang), Tone.Brand))
+        .getOrElse(UI.empty)
+    }).ui
 
   private def renderPresets(
       ctrl: ConfiguratorController,
@@ -193,8 +192,8 @@ object ConfiguratorView:
           ChoiceItem(preset.id, preset.name(lang)).details(
             preset.description.map(desc => span(desc(lang)).style(smallText)).getOrElse(UI.empty),
             span.style(Style.row.gap(6.px).flexWrap(FlexWrap.wrap).margin(4.px, 0.px, 0.px, 0.px))(
-              badge(s"${preset.defaultSpecs.quantity.value} pcs", BadgeTone.Neutral),
-              badge(formatDimension(preset.defaultSpecs.dimensions.finishedBoundingBox), BadgeTone.Neutral)
+              Badge(s"${preset.defaultSpecs.quantity.value} pcs", Tone.Neutral),
+              Badge(formatDimension(preset.defaultSpecs.dimensions.finishedBoundingBox), Tone.Neutral)
             )
           )
         }
@@ -218,8 +217,7 @@ object ConfiguratorView:
       cat: ProductCategory,
       lang: Language
   ): UI =
-    div.cssClass("mp-card")(
-      h2(ctrl.i18n.t("cfg-section-components")).style(sectionTitle.margin(0.px)),
+    Card(ctrl.i18n.t("cfg-section-components"))(
       if cat.isMultiComponent then
         choice(ctrl)("mp-cfg-component", ctrl.i18n.t("cfg-section-components"))(
           d => Some(d.activeComponentKey),
@@ -229,7 +227,7 @@ object ConfiguratorView:
       region(ctrl)(d => d.components.find(_.key == d.activeComponentKey).orElse(d.components.headOption).map(_.key))(
         _.fold(UI.empty)(key => renderComponentEditor(ctrl, catalog, cat, key, lang))
       )
-    )
+    ).ui
 
   private def renderComponentEditor(
       ctrl: ConfiguratorController,
@@ -535,10 +533,7 @@ object ConfiguratorView:
         ctrl.updateSpecs(_.copy(versionCount = VersionCount.unsafe(v)))
       )
 
-    div.cssClass("mp-card")(
-      h2(ctrl.i18n.t("cfg-section-specs")).style(sectionTitle.margin(0.px)),
-
-      // Dimensions editor (archetype-aware)
+    Card(ctrl.i18n.t("cfg-section-specs"))( // Dimensions editor (archetype-aware)
       renderDimensionsEditor(ctrl, lang),
 
       // Quantity pills + custom input + Artwork Versions
@@ -595,7 +590,7 @@ object ConfiguratorView:
           DeliveryFormat.PackedUnits
         ).map(df => ChoiceItem(df, deliveryFormatLabel(df, lang)))
       )(df => ctrl.updateSpecs(_.copy(deliveryFormat = df))).pills.ui
-    )
+    ).ui
 
   private def renderBindingEditor(ctrl: ConfiguratorController, lang: Language): UI =
     given AppI18n[?] = ctrl.i18n
@@ -705,7 +700,7 @@ object ConfiguratorView:
           ,
           region(ctrl)(_.specs.dimensions match
             case ProductDimensions.PrintArea(_, variant) => variant
-            case _                                       => None)(_.fold(UI.empty)(badge(_, BadgeTone.Brand)))
+            case _                                       => None)(_.fold(UI.empty)(Badge(_, Tone.Brand)))
         ),
         FormLayout.row(
           fields.map((m, port) => NumberField(port, ctrl.i18n.t(m.key)).suffix("mm").compact.ui)*
@@ -769,10 +764,10 @@ object ConfiguratorView:
       options.map { opt =>
         val pct      = opt.surchargePercent.setScale(0, BigDecimal.RoundingMode.HALF_UP)
         val pctBadge =
-          if !opt.available then badge(if lang == Language.Cs then "Nedostupné" else "Unavailable", BadgeTone.Rose)
-          else if pct > 0 then badge(s"+$pct%", BadgeTone.Amber)
-          else if pct < 0 then badge(s"$pct%", BadgeTone.Emerald)
-          else badge("0%", BadgeTone.Neutral)
+          if !opt.available then Badge(if lang == Language.Cs then "Nedostupné" else "Unavailable", Tone.Danger)
+          else if pct > 0 then Badge(s"+$pct%", Tone.Warning)
+          else if pct < 0 then Badge(s"$pct%", Tone.Success)
+          else Badge("0%", Tone.Neutral)
 
         val descKey = opt.speed match
           case ManufacturingSpeed.Express =>
@@ -793,12 +788,11 @@ object ConfiguratorView:
           )
       }
 
-    div.cssClass("mp-card")(
-      h2(ctrl.i18n.t("cfg-section-speed")).style(sectionTitle.margin(0.px)),
+    Card(ctrl.i18n.t("cfg-section-speed"))(
       choice(ctrl)("mp-cfg-speed", ctrl.i18n.t("cfg-section-speed"))(d => Some(d.speed), ctrl.quoteStatus.map(tiers))(
         ctrl.updateSpeed
       ).cards.hideLabel.ui(using ctrl.i18n)
-    )
+    ).ui
 
   // ── Quantity & Speed Price Matrix Popup Modal ──────────────────────────────
 
@@ -839,10 +833,16 @@ object ConfiguratorView:
     region(ctrl)(_.components.exists(c => cat.templateFor(c.key).forall(_.printable))) {
       case false => UI.empty
       case true  =>
-        div.cssClass("mp-card")(
+        Card(ctrl.i18n.t("cfg-section-artwork"))(
           ctrl.draft.render(renderArtworkUploads(ctrl, cat, _, sf, lang)),
           productionNoteField(ctrl)
-        )
+        ).subtitle(ctrl.i18n.t("cfg-artwork-subtitle"))
+          .tags(region(ctrl)(_.artworks.size) {
+            case 0     => Badge(if lang == Language.Cs then "Volitelné" else "Optional")
+            case count =>
+              Badge(ctrl.i18n.t("cfg-artwork-attached-badge", Dict("count" -> count.toString)), Tone.Success)
+          })
+          .ui
     }
 
   private def renderArtworkUploads(
@@ -856,123 +856,109 @@ object ConfiguratorView:
     val expectedTrim   = d.specs.dimensions.finishedBoundingBox
     val printableComps = d.components.filter(c => cat.templateFor(c.key).forall(_.printable))
 
-    UI.fragment(
-      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-        div.style(stackXs)(
-          h2(ctrl.i18n.t("cfg-section-artwork")).style(sectionTitle.margin(0.px)),
-          p(ctrl.i18n.t("cfg-artwork-subtitle")).style(smallText.margin(0.px))
-        ),
-        if d.artworks.nonEmpty then
-          reactiveBadge(
-            ctrl.i18n.t("cfg-artwork-attached-badge", Dict("count" -> d.artworks.size.toString)),
-            BadgeTone.Emerald
-          )
-        else badge(if isCs then "Volitelné" else "Optional", BadgeTone.Neutral)
-      ),
-      div.style(stackMd)(
-        printableComps.map { comp =>
-          val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)
-          val zoneId    = s"cfg-art-${d.categoryId.value}-${comp.key.value}"
-          val upload    = sf.artworkUpload(comp.key)
+    div.style(stackMd)(
+      printableComps.map { comp =>
+        val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)
+        val zoneId    = s"cfg-art-${d.categoryId.value}-${comp.key.value}"
+        val upload    = sf.artworkUpload(comp.key)
 
-          div.style(stackSm.padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-            if printableComps.size > 1 then
-              div.style(rowBetween)(
-                span(compLabel).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                badge(formatDimension(expectedTrim), BadgeTone.Neutral)
-              )
-            else UI.empty,
+        div.style(stackSm.padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
+          if printableComps.size > 1 then
+            div.style(rowBetween)(
+              span(compLabel).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+              Badge(formatDimension(expectedTrim), Tone.Neutral)
+            )
+          else UI.empty,
 
-            designOnlineAction(ctrl, sf, cat, d, comp, compLabel),
-            d.artworks.get(comp.key) match
-              case Some(art) =>
-                val rev    = art.latestRevision
-                val issues = rev.preflight.toList.flatMap(_.checks).collect {
-                  case ch if ch.outcome.isInstanceOf[CheckOutcome.Failed] =>
-                    ("rose", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Failed].detail)
-                  case ch if ch.outcome.isInstanceOf[CheckOutcome.Warning] =>
-                    ("amber", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Warning].detail)
-                }
-                div.style(stackSm)(
-                  div.style(
-                    Style.row
-                      .align(Alignment.center)
-                      .justify(Justification.spaceBetween)
-                      .gap(12.px)
-                      .flexWrap(FlexWrap.wrap)
-                      .padding(10.px, 12.px)
-                      .rounded(10.px)
-                      .bg(surface)
-                      .border(1.px, Palette.border)
-                  )(
-                    div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
-                      ArtworkComponents.renderThumbnail(
-                        rev,
-                        sf.blobLinks,
-                        sizePx = 56,
-                        onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+          designOnlineAction(ctrl, sf, cat, d, comp, compLabel),
+          d.artworks.get(comp.key) match
+            case Some(art) =>
+              val rev    = art.latestRevision
+              val issues = rev.preflight.toList.flatMap(_.checks).collect {
+                case ch if ch.outcome.isInstanceOf[CheckOutcome.Failed] =>
+                  ("rose", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Failed].detail)
+                case ch if ch.outcome.isInstanceOf[CheckOutcome.Warning] =>
+                  ("amber", ch.kind.toString, ch.outcome.asInstanceOf[CheckOutcome.Warning].detail)
+              }
+              div.style(stackSm)(
+                div.style(
+                  Style.row
+                    .align(Alignment.center)
+                    .justify(Justification.spaceBetween)
+                    .gap(12.px)
+                    .flexWrap(FlexWrap.wrap)
+                    .padding(10.px, 12.px)
+                    .rounded(10.px)
+                    .bg(surface)
+                    .border(1.px, Palette.border)
+                )(
+                  div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
+                    ArtworkComponents.renderThumbnail(
+                      rev,
+                      sf.blobLinks,
+                      sizePx = 56,
+                      onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+                    ),
+                    div.style(stackXs.minWidth(0.px))(
+                      div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                        span(rev.file.fileName.value)
+                          .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                        artworkStatusBadge(art.status, lang)
                       ),
-                      div.style(stackXs.minWidth(0.px))(
-                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                          span(rev.file.fileName.value)
-                            .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                          artworkStatusBadge(art.status, lang)
-                        ),
-                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                          span(ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
-                          badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                          badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                          badge(
-                            s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
-                            BadgeTone.Neutral
-                          )
+                      div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                        span(ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
+                        Badge(s"${rev.extractedSpecs.resolutionDpi} DPI", Tone.Neutral),
+                        Badge(rev.extractedSpecs.colorSpace.toString, Tone.Brand),
+                        Badge(
+                          s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
+                          Tone.Neutral
                         )
                       )
-                    ),
-                    div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                      Button(ctrl.i18n.t("cfg-artwork-preview")).small
-                        .onClick(sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
-                        .ui,
-                      ArtworkComponents.downloadButton(rev, sf.blobLinks, lang),
-                      ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
-                      Button(ctrl.i18n.t("cfg-artwork-remove")).danger.small
-                        .onClick(ctrl.removeDraftArtwork(comp.key).andThen(sf.onArtworkRemoved()))
-                        .ui
                     )
                   ),
-                  if issues.nonEmpty then
-                    div.style(stackXs)(
-                      issues.map { case (tone, kind, msg) =>
-                        Alert(kind).tone(if tone == "rose" then Tone.Danger else Tone.Warning).small.line(msg).ui
-                      }*
-                    )
-                  else UI.empty,
-                  ArtworkComponents.dropZone(
-                    zoneId = zoneId,
-                    expectedTrim = expectedTrim,
-                    componentKey = comp.key,
-                    lang = lang,
-                    upload = upload,
-                    titleOpt =
-                      Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
-                    compact = true,
-                    showDemoQuickAttach = true
+                  div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                    Button(ctrl.i18n.t("cfg-artwork-preview")).small
+                      .onClick(sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+                      .ui,
+                    ArtworkComponents.downloadButton(rev, sf.blobLinks, lang),
+                    ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
+                    Button(ctrl.i18n.t("cfg-artwork-remove")).danger.small
+                      .onClick(ctrl.removeDraftArtwork(comp.key).andThen(sf.onArtworkRemoved()))
+                      .ui
                   )
-                )
-
-              case None =>
+                ),
+                if issues.nonEmpty then
+                  div.style(stackXs)(
+                    issues.map { case (tone, kind, msg) =>
+                      Alert(kind).tone(if tone == "rose" then Tone.Danger else Tone.Warning).small.line(msg).ui
+                    }*
+                  )
+                else UI.empty,
                 ArtworkComponents.dropZone(
                   zoneId = zoneId,
                   expectedTrim = expectedTrim,
                   componentKey = comp.key,
                   lang = lang,
                   upload = upload,
-                  compact = false,
+                  titleOpt =
+                    Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
+                  compact = true,
                   showDemoQuickAttach = true
                 )
-          )
-        }*
-      )
+              )
+
+            case None =>
+              ArtworkComponents.dropZone(
+                zoneId = zoneId,
+                expectedTrim = expectedTrim,
+                componentKey = comp.key,
+                lang = lang,
+                upload = upload,
+                compact = false,
+                showDemoQuickAttach = true
+              )
+        )
+      }*
     )
 
   /** Optional free-text production instructions for this line (kept in its own ref so typing never re-renders the form). */
@@ -1044,26 +1030,18 @@ object ConfiguratorView:
       lang: Language,
       host: ConfiguratorHost
   ): UI =
-    div
-      .cssClass("mp-card")
-      .style(Style.gap(16.px))(
-        div.style(rowBetween)(
-          h2(ctrl.i18n.t("cfg-quote-title")).style(sectionTitle.margin(0.px)),
-          currencySwitch(ctrl, "sidebar")
-        ),
-        status match
-          case QuoteStatus.Loading =>
-            quoteSkeleton(ctrl, withCtas = true)
-          case QuoteStatus.Failed(err) =>
-            quoteErrorBanner(ctrl, err)
-          case QuoteStatus.Ready(res) =>
-            div.style(Style.column.gap(14.px))(
-              renderPriceBlock(ctrl, res, lang),
-              renderSavingsAndBadges(ctrl, res, d, lang),
-              renderCtas(ctrl, host, d, res),
-              renderQuoteFootnotes(ctrl, res, lang)
-            )
-      )
+    Card(ctrl.i18n.t("cfg-quote-title"))(status match
+      case QuoteStatus.Loading =>
+        quoteSkeleton(ctrl, withCtas = true)
+      case QuoteStatus.Failed(err) =>
+        quoteErrorBanner(ctrl, err)
+      case QuoteStatus.Ready(res) =>
+        div.style(Style.column.gap(14.px))(
+          renderPriceBlock(ctrl, res, lang),
+          renderSavingsAndBadges(ctrl, res, d, lang),
+          renderCtas(ctrl, host, d, res),
+          renderQuoteFootnotes(ctrl, res, lang)
+        )).actions(currencySwitch(ctrl, "sidebar")).ui
 
   /** Quote panel placeholder: price block, savings line and (sidebar only) the CTA buttons' footprint. */
   private def quoteSkeleton(ctrl: ConfiguratorController, withCtas: Boolean): UI =
@@ -1169,15 +1147,15 @@ object ConfiguratorView:
       if q.volumeMultiplier != BigDecimal(1) || d.artworks.nonEmpty then
         div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
           if q.volumeMultiplier != BigDecimal(1) then
-            badge(
+            Badge(
               s"${if lang == Language.Cs then "Množstevní koef." else "Volume mult."}: ${q.volumeMultiplier}×",
-              BadgeTone.Brand
+              Tone.Brand
             )
           else UI.empty,
           if d.artworks.nonEmpty then
-            reactiveBadge(
+            Badge(
               ctrl.i18n.t("cfg-artwork-attached-badge", Dict("count" -> d.artworks.size.toString)),
-              BadgeTone.Emerald
+              Tone.Success
             )
           else UI.empty
         )
@@ -1199,16 +1177,9 @@ object ConfiguratorView:
           div.style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted).letterSpacing(0.3.px))(
             ctrl.i18n.t("cfg-quote-breakdown")
           ),
-          div
-            .cssClass("mp-num")
-            .style(Style.column.gap(4.px))(
-              res.localizedBreakdown.map { line =>
-                div.style(rowBetween.fontSize(12.px).gap(12.px))(
-                  span(line.label).style(Style.color(inkSecondary)),
-                  span(formatMoney(line.total, qCur, lang)).style(Style.fontWeight(FontWeight.w600).color(ink))
-                )
-              }*
-            )
+          KeyValues(
+            res.localizedBreakdown.map(line => KeyValue(line.label, formatMoney(line.total, qCur, lang)))*
+          ).ui
         )
       else UI.empty
     )
@@ -1220,32 +1191,25 @@ object ConfiguratorView:
       d: DraftConfig,
       lang: Language
   ): UI =
-    val prod                                     = res.configuration.product
-    def row(labelKey: String, value: String): UI =
-      div.style(rowBetween.fontSize(13.px).gap(12.px).align(Alignment.start))(
-        span(ctrl.i18n.t(labelKey)).style(Style.color(inkSecondary).flexShrink(0.0)),
-        span(value).style(Style.fontWeight(FontWeight.w600).color(ink).textAlign(TextAlign.right))
-      )
+    val prod = res.configuration.product
+    val main = List(
+      "cfg-dock-recap-product"  -> prod.categoryName(lang),
+      "cfg-dock-recap-size"     -> formatDimension(prod.specs.dimensions.finishedBoundingBox),
+      "cfg-dock-recap-quantity" -> s"${prod.specs.quantity.value} ${if lang == Language.Cs then "ks" else "pcs"}",
+      "cfg-dock-recap-speed"    -> speedLabel(d.speed, lang)
+    ).map((key, value) => KeyValue(ctrl.i18n.t(key), value))
+    val parts = prod.components.toList.map { c =>
+      val print = c.print.map(p => s" · ${p.ink.notation}").getOrElse("")
+      val fins  = if c.finishes.isEmpty then "" else " · " + c.finishes.map(_.finish.name(lang)).mkString(", ")
+      val label: Prop[String] =
+        if prod.components.size > 1 then c.key.value else ctrl.i18n.t("cfg-dock-recap-material")
+      KeyValue(label, s"${c.material.name(lang)}$print$fins")
+    }
     div.style(Style.column.gap(6.px))(
       div.style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted).letterSpacing(0.3.px))(
         ctrl.i18n.t("cfg-dock-recap")
       ),
-      row("cfg-dock-recap-product", prod.categoryName(lang)),
-      row("cfg-dock-recap-size", formatDimension(prod.specs.dimensions.finishedBoundingBox)),
-      row("cfg-dock-recap-quantity", s"${prod.specs.quantity.value} ${if lang == Language.Cs then "ks" else "pcs"}"),
-      row("cfg-dock-recap-speed", speedLabel(d.speed, lang)),
-      UI.fragment(
-        prod.components.toList.map { c =>
-          val print = c.print.map(p => s" · ${p.ink.notation}").getOrElse("")
-          val fins  = if c.finishes.isEmpty then "" else " · " + c.finishes.map(_.finish.name(lang)).mkString(", ")
-          div.style(rowBetween.fontSize(13.px).gap(12.px).align(Alignment.start))(
-            span(if prod.components.size > 1 then c.key.value else ctrl.i18n.t("cfg-dock-recap-material"))
-              .style(Style.color(inkSecondary).flexShrink(0.0)),
-            span(s"${c.material.name(lang)}$print$fins")
-              .style(Style.fontWeight(FontWeight.w600).color(ink).textAlign(TextAlign.right))
-          )
-        }*
-      )
+      KeyValues((main ++ parts)*).ui
     )
 
   /** Banner shown while a cart line is re-opened: what saving will do, and a way out. */
@@ -1477,26 +1441,17 @@ object ConfiguratorView:
       div.style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted).letterSpacing(0.3.px))(
         ctrl.i18n.t("cfg-quote-imposition")
       ),
-      prod.weight match
-        case Some(w) =>
-          div.style(rowBetween.fontSize(12.px))(
-            span(ctrl.i18n.t("cfg-quote-weight")).style(Style.color(inkSecondary)),
-            span(formatWeight(w.totalWeight.value)).style(Style.fontWeight(FontWeight.w600).color(ink))
-          )
-        case None => UI.empty,
-      UI.fragment(
-        prod.components.toList.map { c =>
-          val summary = c.geometry.imposition match
-            case ImpositionResult.SheetImposition(_, sheetSz, pcs, sheets, _, _) =>
-              s"$sheets × ${formatDimension(sheetSz)} ($pcs/sh)"
-            case ImpositionResult.RollImposition(_, rollW, _, linM, sqM) =>
-              s"${linM.setScale(2, BigDecimal.RoundingMode.HALF_UP)} m (${sqM.value.setScale(2, BigDecimal.RoundingMode.HALF_UP)} m², ${rollW.value.intValue}mm)"
-            case ImpositionResult.DiscreteUnit(units) =>
-              s"$units pcs"
-          div.style(rowBetween.fontSize(12.px))(
-            span(c.key.value).style(Style.color(inkSecondary)),
-            span(summary).style(Style.fontWeight(FontWeight.w600).color(ink))
-          )
-        }*
-      )
+      KeyValues(
+        (prod.weight.map(w => KeyValue(ctrl.i18n.t("cfg-quote-weight"), formatWeight(w.totalWeight.value))).toList ++
+          prod.components.toList.map { c =>
+            val summary = c.geometry.imposition match
+              case ImpositionResult.SheetImposition(_, sheetSz, pcs, sheets, _, _) =>
+                s"$sheets × ${formatDimension(sheetSz)} ($pcs/sh)"
+              case ImpositionResult.RollImposition(_, rollW, _, linM, sqM) =>
+                s"${linM.setScale(2, BigDecimal.RoundingMode.HALF_UP)} m (${sqM.value.setScale(2, BigDecimal.RoundingMode.HALF_UP)} m², ${rollW.value.intValue}mm)"
+              case ImpositionResult.DiscreteUnit(units) =>
+                s"$units pcs"
+            KeyValue(c.key.value, summary)
+          })*
+      ).ui
     )

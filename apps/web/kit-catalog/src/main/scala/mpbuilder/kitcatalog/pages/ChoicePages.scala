@@ -5,7 +5,6 @@ import kyo.UI.*
 import mpbuilder.kitcatalog.*
 import mpbuilder.kitcatalog.Catalog.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.{badge, BadgeTone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -54,10 +53,10 @@ object ChoicePages:
                 .of(FieldPort.over("ch-cards", paper), i18n.t("paper"))(
                   Seq(
                     ChoiceItem(Paper.Matte, name(Paper.Matte))
-                      .badge(badge("+0 Kč", BadgeTone.Neutral))
+                      .badge(Badge("+0 Kč", Tone.Neutral))
                       .details(span("90 g/m²")),
                     ChoiceItem(Paper.Gloss, name(Paper.Gloss))
-                      .badge(badge("+120 Kč", BadgeTone.Amber))
+                      .badge(Badge("+120 Kč", Tone.Warning))
                       .details(span("130 g/m²")),
                     ChoiceItem(Paper.Recycled, name(Paper.Recycled)).disabled(true).details(span("Sold out"))
                   )

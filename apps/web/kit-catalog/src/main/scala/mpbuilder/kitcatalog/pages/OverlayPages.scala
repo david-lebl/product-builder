@@ -5,7 +5,6 @@ import kyo.UI.*
 import mpbuilder.kitcatalog.*
 import mpbuilder.kitcatalog.Catalog.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.{badge, BadgeTone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -63,7 +62,7 @@ object OverlayPages:
                 p("We print on working days. An order paid before noon leaves the next day.")
               ).subtitle("Valid until the end of the year")
                 .icon(Icon.Truck)
-                .tags(badge("New", BadgeTone.Brand))
+                .tags(Badge("New", Tone.Brand))
                 .footer(
                   Button("Back").onClick(plain.set(false)).ui,
                   Button("Agree").id("dialog-agree").primary.onClick(result.set("agreed").andThen(plain.set(false))).ui

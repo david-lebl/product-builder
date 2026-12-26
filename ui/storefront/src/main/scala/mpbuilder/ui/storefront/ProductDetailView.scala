@@ -5,9 +5,23 @@ import kyo.UI.*
 import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, ChoiceGroup, Icons, NumberField, Skeleton}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Breadcrumbs,
+  Button,
+  ButtonTone,
+  Card,
+  ChoiceGroup,
+  Crumb,
+  Icons,
+  KeyValue,
+  KeyValues,
+  NumberField,
+  Skeleton,
+  Tone
+}
 import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.SignalOps.*
@@ -53,15 +67,19 @@ object ProductDetailView:
     combined.render { case (((((catalog, cur), lang), selectedOpt), qtyMap), speedMap) =>
       catalog.categories.get(categoryId) match
         case None =>
-          div.cssClass("mp-card")(
-            Alert(state.i18n.t("detail-not-found-title")).danger.line(categoryId.value).ui,
-            Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
-          )
+          Card
+            .plain(
+              Alert(state.i18n.t("detail-not-found-title")).danger.line(categoryId.value).ui,
+              Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
+            )
+            .ui
         case Some(cat) if !cat.enabled =>
-          div.cssClass("mp-card")(
-            Alert(state.i18n.t("detail-unavailable-title")).warning.line(cat.name(lang)).ui,
-            Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
-          )
+          Card
+            .plain(
+              Alert(state.i18n.t("detail-unavailable-title")).warning.line(cat.name(lang)).ui,
+              Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
+            )
+            .ui
         case Some(cat) =>
           val listingOpt       = catalog.showcases.get(categoryId)
           val availablePresets = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
@@ -141,21 +159,13 @@ object ProductDetailView:
   // ── Breadcrumb ─────────────────────────────────────────────────────────────
 
   private def renderBreadcrumb(c: Ctx): UI =
-    nav
-      .cssClass("mp-pd-breadcrumb")
-      .aria("label", "Breadcrumb")(
-        button.cssClass("mp-pd-crumb").onClick(c.state.openCatalog)(Icons(Icon.ArrowLeft, 14), c.t("nav-catalog")),
-        c.group
-          .map(g =>
-            UI.fragment(
-              span(Icons(Icon.ChevronRight, 13)).style(Style.color(inkMuted).row.align(Alignment.center)),
-              span(catalogGroupLabel(g, c.lang)).style(Style.color(inkMuted))
-            )
-          )
-          .getOrElse(UI.empty),
-        span(Icons(Icon.ChevronRight, 13)).style(Style.color(inkMuted).row.align(Alignment.center)),
-        span(c.cat.name(c.lang)).style(Style.color(ink).fontWeight(FontWeight.w600))
-      )
+    Breadcrumbs(
+      List(
+        Some(Crumb(c.t("nav-catalog")).icon(Icon.ArrowLeft).onClick(c.state.openCatalog)),
+        c.group.map(g => Crumb(catalogGroupLabel(g, c.lang))),
+        Some(Crumb(c.cat.name(c.lang)))
+      ).flatten*
+    )(using c.state.i18n)
 
   // ── Left: Gallery ──────────────────────────────────────────────────────────
 
@@ -179,11 +189,11 @@ object ProductDetailView:
     div.cssClass("mp-pd-gallery")(
       media,
       div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
-        c.group.map(g => badge(catalogGroupLabel(g, c.lang), BadgeTone.Brand)).getOrElse(UI.empty),
-        span.cssClass("mp-chip")(Icons(Icon.Zap, 13), c.t("detail-feat-live-price")),
-        span.cssClass("mp-chip")(Icons(Icon.CheckCircle, 13), c.t("detail-feat-preflight")),
+        c.group.map(g => Badge(catalogGroupLabel(g, c.lang), Tone.Brand)).getOrElse(UI.empty),
+        Badge(c.t("detail-feat-live-price"), icon = Some(Icon.Zap)),
+        Badge(c.t("detail-feat-preflight"), icon = Some(Icon.CheckCircle)),
         if c.onDesignInStudio.isDefined || c.designStudioHref.isDefined then
-          span.cssClass("mp-chip")(Icons(Icon.Palette, 13), c.t("detail-feat-design-online"))
+          Badge(c.t("detail-feat-design-online"), icon = Some(Icon.Palette))
         else UI.empty
       )
     )
@@ -210,12 +220,13 @@ object ProductDetailView:
           .getOrElse(UI.empty),
         div.style(rowWrap)(
           UI.fragment(
-            c.cat.components.toList.map(tpl => span.cssClass("mp-chip")(Icons(Icon.Layers, 13), tpl.label(c.lang)))*
+            c.cat.components.toList.map(tpl => Badge(tpl.label(c.lang), icon = Some(Icon.Layers)))*
           ),
           if presets.nonEmpty then
-            span.cssClass("mp-chip")(
-              Icons(Icon.Sparkles, 13),
-              c.state.i18n.t(pluralKey("catalog-presets", presets.size, c.lang), Dict("count" -> presets.size.toString))
+            Badge(
+              c.state.i18n
+                .t(pluralKey("catalog-presets", presets.size, c.lang), Dict("count" -> presets.size.toString)),
+              icon = Some(Icon.Sparkles)
             )
           else UI.empty
         ),
@@ -425,7 +436,7 @@ object ProductDetailView:
               res.pricing.savingsPercent
                 .filter(_ > BigDecimal(0))
                 .map(pct =>
-                  span(badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B", BadgeTone.Emerald))
+                  span(Badge(s"-${pct.setScale(0, BigDecimal.RoundingMode.HALF_UP)}% B2B", Tone.Success))
                     .style(Style.padding(0.px, 0.px, 4.px, 0.px))
                 )
                 .getOrElse(UI.empty)
@@ -442,9 +453,9 @@ object ProductDetailView:
         span(Icons(Icon.Truck, 15)).style(Style.color(emerald).row.align(Alignment.center)),
         span(c.t("detail-dispatch-note")).style(smallText),
         if c.speedOf(preset) != ManufacturingSpeed.Standard then
-          reactiveBadge(
+          Badge(
             c.state.i18n.t("matrix-speed-selected", Dict("speed" -> speedLabel(c.speedOf(preset), c.lang))),
-            if c.speedOf(preset) == ManufacturingSpeed.Economy then BadgeTone.Emerald else BadgeTone.Amber
+            if c.speedOf(preset) == ManufacturingSpeed.Economy then Tone.Success else Tone.Warning
           )
         else UI.empty
       ),
@@ -509,8 +520,7 @@ object ProductDetailView:
   private def renderDescription(c: Ctx): UI =
     val long    = c.listing.map(_.detailedDescription(c.lang)).filter(_.nonEmpty)
     val catDesc = c.cat.description.map(_(c.lang)).filter(d => !long.contains(d))
-    div.cssClass("mp-card")(
-      h2(c.t("detail-about-title")).style(sectionTitle.margin(0.px)),
+    Card(c.t("detail-about-title"))(
       long
         .map(d => p(d).style(Style.fontSize(15.px).lineHeight(1.7).color(inkSecondary).margin(0.px)))
         .getOrElse(UI.empty),
@@ -522,7 +532,7 @@ object ProductDetailView:
         li(Icons(Icon.Check, 15), span(c.t("detail-bullet-artwork"))),
         li(Icons(Icon.Check, 15), span(c.t("detail-bullet-imposition")))
       )
-    )
+    ).ui
 
   // ── Below: Preset comparison ───────────────────────────────────────────────
 
@@ -593,19 +603,13 @@ object ProductDetailView:
   // ── Below: Specifications ──────────────────────────────────────────────────
 
   private def renderSpecs(c: Ctx, active: Option[CategoryPreset]): UI =
-    def row(label: UI, value: String): UI =
-      div.cssClass("mp-pd-spec-row")(
-        span.style(labelStyle)(label),
-        span(value).style(Style.fontSize(13.px).color(ink).textAlign(TextAlign.right))
-      )
-
     val compRows = c.cat.components.toList.map { tpl =>
       val mats  = tpl.allowedMaterialIds.count(id => c.catalog.materials.get(id).exists(_.enabled))
       val fins  = tpl.allowedFinishIds.count(id => c.catalog.finishes.get(id).exists(_.enabled))
       val value =
         if c.isCs then s"$mats materiálů · $fins úprav"
         else s"$mats materials · $fins finishes"
-      row(span(tpl.label(c.lang)), value)
+      KeyValue(tpl.label(c.lang), value)
     }
     val methods = c.cat.allowedPrintingMethodIds.toList
       .flatMap(c.catalog.printingMethods.get)
@@ -613,24 +617,19 @@ object ProductDetailView:
       .map(_.name(c.lang))
       .sorted
 
-    div.cssClass("mp-card")(
-      h2(c.t("detail-specs-title")).style(sectionTitle.margin(0.px)),
-      div.style(Style.column)(
-        UI.fragment(
-          (compRows ++
-            Option.when(methods.nonEmpty)(row(span(c.t("detail-spec-printing")), methods.mkString(", "))).toList ++
-            active
-              .map(p =>
-                row(span(c.t("detail-starting-specs")), presetSummary(p, c.lang, p.defaultSpecs.quantity.value))
-              )
-              .toList ++
-            active
-              .flatMap(_.defaultSpecs.bleed)
-              .map(b => row(span(c.t("detail-spec-bleed")), s"${b.value} mm"))
-              .toList)*
-        )
-      )
-    )
+    Card(c.t("detail-specs-title"))(
+      KeyValues(
+        (compRows ++
+          Option.when(methods.nonEmpty)(KeyValue(c.t("detail-spec-printing"), methods.mkString(", "))).toList ++
+          active
+            .map(p => KeyValue(c.t("detail-starting-specs"), presetSummary(p, c.lang, p.defaultSpecs.quantity.value)))
+            .toList ++
+          active
+            .flatMap(_.defaultSpecs.bleed)
+            .map(b => KeyValue(c.t("detail-spec-bleed"), s"${b.value} mm"))
+            .toList)*
+      ).lined.ui
+    ).ui
 
   private def renderHowItWorks(c: Ctx): UI =
     def step(n: Int, key: String): UI =
@@ -638,15 +637,14 @@ object ProductDetailView:
         span(n.toString).cssClass("mp-pd-step-num"),
         span(c.t(key)).style(Style.fontSize(13.px).color(inkSecondary).lineHeight(1.45))
       )
-    div.cssClass("mp-card")(
-      h2(c.t("detail-how-title")).style(sectionTitle.margin(0.px)),
+    Card(c.t("detail-how-title"))(
       ol.cssClass("mp-pd-steps")(
         step(1, "detail-how-1"),
         step(2, "detail-how-2"),
         step(3, "detail-how-3"),
         step(4, "detail-how-4")
       )
-    )
+    ).ui
 
   // ── Below: Design Studio promo ─────────────────────────────────────────────
 

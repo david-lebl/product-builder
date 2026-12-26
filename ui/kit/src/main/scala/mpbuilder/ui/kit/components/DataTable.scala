@@ -5,31 +5,20 @@ import kyo.UI.*
 import kyo.Style.{Prop as _, *}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.{mapDistinct, prompt}
+import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Universal responsive Master-Detail DataTable component (Vaadin Master-Detail style)
-  * for Storefront & Backoffice views.
+/** A list of records with search, filters, sorting and pages, and the selected one next to it.
   *
-  * Features:
-  *   - External header toolbar above the Master-Detail surface: wrapping headline/subtitle on
-  *     the left (`min-width: 0`) so descriptions wrap instead of pushing Search onto a new line;
-  *     Search, extra controls, and Add button cleanly aligned on the right.
-  *   - Single unified Master-Detail surface container (not two separate cards) with a draggable
-  *     and keyboard-accessible vertical resizable splitter (`mp-dt-splitter`) between Master & Detail; the chosen
-  *     ratio is kept per table (`tableId`) in the persisted [[SplitRatio]], so it survives row changes, views and
-  *     reloads.
-  *   - Multi-select filters with NO counts:
-  *       - `<= multiSelectThreshold` (default 5) options: [[CheckboxGroup]]
-  *       - `> multiSelectThreshold` options: [[MultiSelect]]
-  *   - Responsive Master-Detail:
-  *       - Desktop (> 960px): 100% width table when unselected; resizable side-by-side split
-  *         with independently scrollable single-column detail pane when a row is selected or creating.
-  *       - Mobile (<= 960px): hides table & splitter and opens detail/create pane full-width with Back button.
-  *   - Optional `onOpenFullScreen` adds a `⤢ Full View` navigation button in the detail bar.
-  *   - Optional `createConfig` opens the new-item form directly inside the detail pane.
+  * It is made of other components: [[SearchField]], [[CheckboxGroup]] or (for more than `multiSelectThreshold` options)
+  * [[MultiSelect]], [[Pagination]] and [[SplitLayout]].
+  *
+  *   - `renderDetail` opens the clicked row in the pane next to the list; Enter does the same for a focused row.
+  *   - `createConfig` adds a button that opens a form for a new record in that pane.
+  *   - `onOpenFullScreen` adds a button to the pane that leads to a page of the record.
   *
   * Toolbar, filters, list and side pane are separate regions, each on its own part of the [[State]]: typing in a search
   * re-renders the list only, never the search box or an open form.
@@ -81,6 +70,8 @@ object DataTable:
       selectedKey: Option[K] = None,
       isCreating: Boolean = false
   )
+
+  private val PageSizes = Seq(10, 25, 50)
 
   def makeState[K](
       defaultSort: Option[SortSpec] = None,
@@ -213,13 +204,8 @@ object DataTable:
             case _ => filtered
 
       // 4. Pagination
-      val pageSize   = st.pageSize.max(1)
-      val total      = sorted.size
-      val totalPages = ((total + pageSize - 1) / pageSize).max(1)
-      val safePage   = st.page.max(0).min(totalPages - 1)
-      val startIdx   = safePage * pageSize
-      val pageRows   = sorted.slice(startIdx, startIdx + pageSize)
-      val colCount   = columns.size.max(1)
+      val pageRows = Pagination.slice(sorted, st.page, st.pageSize)
+      val colCount = columns.size.max(1)
 
       val isRowClickable = renderDetail.isDefined || onRowSelect.isDefined
 
@@ -235,31 +221,31 @@ object DataTable:
             if col.alignRight then Style.textAlign(TextAlign.right)
             else Style.textAlign(TextAlign.left)
 
-          th.cssClass("mp-dt-th")
-            .style(alignStyle)(
-              if col.isSortable then
-                button
-                  .cssClass("mp-dt-th-btn")
-                  .style(
-                    if col.alignRight then Style.justify(Justification.end)
-                    else Style.justify(Justification.start)
-                  )
-                  .onClick(
-                    state.updateAndGet { cur =>
-                      val nextSort = cur.sort match
-                        case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
-                        case Some(SortSpec(id, false)) if id == col.id => None
-                        case _                                         => Some(SortSpec(col.id, ascending = true))
-                      cur.copy(sort = nextSort, page = 0)
-                    }.unit
-                  )(s"${col.header}$indicator")
-              else span(col.header)
-            )
+          val cell = th.cssClass("mp-dt-th").style(alignStyle)
+          activeSort.fold(cell)(s => cell.aria("sort", if s.ascending then "ascending" else "descending"))(
+            if col.isSortable then
+              button
+                .cssClass("mp-dt-th-btn")
+                .style(
+                  if col.alignRight then Style.justify(Justification.end)
+                  else Style.justify(Justification.start)
+                )
+                .onClick(
+                  state.updateAndGet { cur =>
+                    val nextSort = cur.sort match
+                      case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
+                      case Some(SortSpec(id, false)) if id == col.id => None
+                      case _                                         => Some(SortSpec(col.id, ascending = true))
+                    cur.copy(sort = nextSort, page = 0)
+                  }.unit
+                )(s"${col.header}$indicator")
+            else span(col.header)
+          )
         }
 
       val headerRow: UI = tr(UI.fragment(headerCells*))
 
-      val dataRows: List[UI] =
+      val dataRows: Seq[UI] =
         if pageRows.isEmpty then
           List(
             tr(
@@ -303,7 +289,9 @@ object DataTable:
                 td.cssClass("mp-dt-td").style(alignStyle)(col.cell(row))
               }
 
-            tr.cssClass(rowClass).onClick(handleClick)(UI.fragment(rowCells*))
+            val line = tr.cssClass(rowClass).onClick(handleClick)
+            (if isRowClickable then line.tabIndex(0).data("mp-activate", "true").aria("selected", isSelected.toString)
+             else line) (UI.fragment(rowCells*))
           }
 
       UI.fragment(
@@ -311,47 +299,14 @@ object DataTable:
         div.cssClass("mp-dt-table-scroll")(
           UI.table.cssClass("mp-dt-table")(
             tbody(
-              UI.fragment((headerRow :: dataRows)*)
+              UI.fragment((headerRow +: dataRows)*)
             )
           )
         ),
 
-        // Pagination Footer
-        if total > 0 then
-          val fromNum = startIdx + 1
-          val toNum   = (startIdx + pageRows.size).min(total)
-          div.cssClass("mp-dt-pager")(
-            span(
-              labels.showing(fromNum, toNum, total)
-            ).style(smallText),
-            div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-              div.style(Style.row.align(Alignment.center).gap(4.px))(
-                span(labels.perPage).style(smallText),
-                UI.fragment(
-                  List(10, 25, 50).map { ps =>
-                    Button(ps.toString).ghost.extraSmall
-                      .pressed(pageSize == ps)
-                      .onClick(state.updateAndGet(_.copy(pageSize = ps, page = 0)))
-                      .ui
-                  }*
-                )
-              ),
-              if totalPages > 1 then
-                div.style(Style.row.align(Alignment.center).gap(6.px))(
-                  Button(labels.prev).small
-                    .disabled(safePage <= 0)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))))
-                    .ui,
-                  span(s"${safePage + 1} / $totalPages").style(smallText.fontWeight(FontWeight.w700)),
-                  Button(labels.next).small
-                    .disabled(safePage >= totalPages - 1)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))))
-                    .ui
-                )
-              else UI.empty
-            )
-          )
-        else UI.empty
+        Pagination(sorted.size, st.page, st.pageSize)(page => state.updateAndGet(_.copy(page = page)).unit)
+          .sizes(PageSizes, size => state.updateAndGet(_.copy(pageSize = size, page = 0)).unit)
+          .ui
       )
     end renderList
 
@@ -396,99 +351,36 @@ object DataTable:
       )
     )
 
-    // Draggable & Keyboard-Accessible Resizable Splitter between Master and Detail
-    def splitter(labels: KitLabels): UI =
-      SplitRatio.current(tableId).render { pct =>
-        div
-          .cssClass("mp-dt-splitter")
-          .role("separator")
-          .tabIndex(0)
-          .aria("orientation", "vertical")
-          .aria("valuemin", SplitRatio.MinPct.toString)
-          .aria("valuemax", SplitRatio.MaxPct.toString)
-          .aria("valuenow", pct.toString)
-          .aria("label", labels.resizePanes)
-          .data("mp-dt-splitter", tableId)
-          .onKeyDown { ev =>
-            ev.key match
-              case UI.Keyboard.ArrowLeft                => SplitRatio.adjust(tableId, -SplitRatio.StepPct)
-              case UI.Keyboard.ArrowRight               => SplitRatio.adjust(tableId, SplitRatio.StepPct)
-              case UI.Keyboard.Home | UI.Keyboard.Enter => SplitRatio.reset(tableId)
-              case _                                    => Kyo.unit
-          }(
-            div.cssClass("mp-dt-splitter-grip")()
-          )
-      }
-
-    def backButton(labels: KitLabels): UI =
-      Button(labels.back).small.icon(Icon.ArrowLeft).layout("mp-dt-mobile-back").onClick(closeSidePane).ui
-    def closeButton(labels: KitLabels): UI = IconButton(Icon.Close, labels.close).small.onClick(closeSidePane).ui
-
-    // Integrated Right Detail / Create Pane (scrollable single-column body on desktop; full-screen on mobile)
     def sidePane(st: State[K], labels: KitLabels): UI =
       if st.isCreating then
-        createConfig match
-          case Some(cfg) =>
-            div
-              .cssClass("mp-dt-detail-pane")
-              .data("mp-dt-detail", "true")(
-                div.cssClass("mp-dt-detail-header")(
-                  div.style(rowSm)(
-                    backButton(labels),
-                    h3(cfg.title).style(Style.margin(0.px).fontSize(15.px).fontWeight(FontWeight.w800).color(ink))
-                  ),
-                  closeButton(labels)
-                ),
-                div.cssClass("mp-dt-detail-body")(
-                  cfg.renderForm(() => closeSidePane)
-                )
-              )
-          case None => UI.empty
+        createConfig.fold(UI.empty)(cfg =>
+          SplitLayout.pane(h3.cssClass("mp-dt-pane-title")(cfg.title), closeSidePane)(
+            cfg.renderForm(() => closeSidePane)
+          )
+        )
       else
         (selectedRow(st), renderDetail) match
-          case (Some(row), Some(detailFn)) =>
-            val paneHeading = detailTitle.map(_(row)).getOrElse(labels.detail)
-            div
-              .cssClass("mp-dt-detail-pane")
-              .data("mp-dt-detail", "true")(
-                div.cssClass("mp-dt-detail-header")(
-                  div.style(rowSm.minWidth(0.px))(
-                    backButton(labels),
-                    span(paneHeading).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted))
-                  ),
-                  div.style(rowXs.flexShrink(0.0))(
-                    onOpenFullScreen match
-                      case Some(openFull) =>
-                        Button(labels.fullView).ghost.small.onClick(openFull(row)).ui
-                      case None => UI.empty,
-                    closeButton(labels)
-                  )
-                ),
-                div.cssClass("mp-dt-detail-body")(
-                  detailFn(row)
-                )
-              )
+          case (Some(row), Some(detail)) =>
+            SplitLayout.pane(
+              span(detailTitle.map(_(row)).getOrElse(labels.detail)),
+              closeSidePane,
+              onOpenFullScreen
+                .map(open => Button(labels.fullView).ghost.small.icon(Icon.ExternalLink).onClick(open(row)).ui)
+                .toSeq*
+            )(detail(row))
           case _ => UI.empty
 
+    KitDom.keepKeys()
     div.cssClass("mp-dt-root")(
       topToolbar,
-      div
-        .cssClass("mp-dt-split")
-        .data("mp-dt-split-root", "true")(
-          region(showsSidePane) { (isSplit, _) =>
-            val content = UI.fragment(filterBar, region(identity)(renderList))
-            if isSplit then
-              div
-                .cssClass("mp-dt-list-pane mp-dt-list-pane-split")
-                .data("mp-dt-master", "true")(content)
-                .style(SplitRatio.current(tableId).map(pct => Style.flexBasis(pct.pct)))
-            else div.cssClass("mp-dt-list-pane").data("mp-dt-master", "true")(content)
-          },
-          region(st => Option.when(showsSidePane(st))((st.selectedKey, st.isCreating))) {
-            case (Some((key, isCreating)), labels) =>
-              UI.fragment(splitter(labels), sidePane(State(selectedKey = key, isCreating = isCreating), labels))
-            case (None, _) => UI.empty
-          }
-        )
+      SplitLayout(tableId, state.mapDistinct(showsSidePane).prompt)(
+        UI.fragment(filterBar, region(identity)(renderList))
+      )(
+        region(st => Option.when(showsSidePane(st))((st.selectedKey, st.isCreating))) {
+          case (Some((key, isCreating)), labels) =>
+            sidePane(State(selectedKey = key, isCreating = isCreating), labels)
+          case (None, _) => UI.empty
+        }
+      )
     )
   end render

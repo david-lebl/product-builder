@@ -7,7 +7,6 @@ import mpbuilder.identity.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.form.*
@@ -296,7 +295,7 @@ object AuthModal:
           CardButton(
             div.style(rowBetween)(
               span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-              badge(acc.tier, BadgeTone.Brand)
+              Badge(acc.tier, Tone.Brand)
             ),
             span(acc.email).style(smallText)
           )(session.fillDemoAccount(acc))

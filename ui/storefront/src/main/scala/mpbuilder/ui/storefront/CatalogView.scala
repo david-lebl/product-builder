@@ -6,7 +6,7 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ChoiceGroup, ChoiceItem, Controls, Icons, SearchField}
+import mpbuilder.ui.kit.components.{Badge, Button, ChoiceGroup, ChoiceItem, EmptyState, Icons, SearchField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -132,15 +132,15 @@ object CatalogView:
           val filtered = filteredListings(catalog, listings, query, groupOpt, lang)
 
           if filtered.isEmpty then
-            Controls.emptyState(
-              Icon.Search,
-              span(state.i18n.t("catalog-empty-title")),
-              span(state.i18n.t("catalog-empty-desc")),
-              Button(state.i18n.t("catalog-clear-filters"))
-                .icon(Icon.Refresh)
-                .onClick(searchRef.set("").andThen(groupRef.set(None)))
-                .ui
-            )
+            EmptyState(Icon.Search, state.i18n.t("catalog-empty-title"))
+              .text(state.i18n.t("catalog-empty-desc"))
+              .action(
+                Button(state.i18n.t("catalog-clear-filters"))
+                  .icon(Icon.Refresh)
+                  .onClick(searchRef.set("").andThen(groupRef.set(None)))
+                  .ui
+              )
+              .ui
           else
             div.cssClass("mp-card-grid")(
               filtered.map { listing =>
@@ -210,23 +210,19 @@ object CatalogView:
                       p(listing.tagline(lang)).style(mutedText.margin(0.px).flexGrow(1.0)),
                       div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
                         if presetCount > 0 then
-                          span.cssClass("mp-chip")(
-                            Icons(Icon.Sparkles, 13),
-                            span(
-                              state.i18n.t(
-                                pluralKey("catalog-presets", presetCount, lang),
-                                Dict("count" -> presetCount.toString)
-                              )
-                            )
+                          Badge(
+                            state.i18n.t(
+                              pluralKey("catalog-presets", presetCount, lang),
+                              Dict("count" -> presetCount.toString)
+                            ),
+                            icon = Some(Icon.Sparkles)
                           )
                         else UI.empty,
                         if compCount > 1 then
-                          span.cssClass("mp-chip")(
-                            Icons(Icon.Layers, 13),
-                            span(
-                              state.i18n
-                                .t(pluralKey("catalog-parts", compCount, lang), Dict("count" -> compCount.toString))
-                            )
+                          Badge(
+                            state.i18n
+                              .t(pluralKey("catalog-parts", compCount, lang), Dict("count" -> compCount.toString)),
+                            icon = Some(Icon.Layers)
                           )
                         else UI.empty
                       ),

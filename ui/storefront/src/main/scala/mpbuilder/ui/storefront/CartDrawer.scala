@@ -6,7 +6,6 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.{mapDistinct, prompt}
 import mpbuilder.ui.kit.form.{FormField, Rule}
@@ -120,9 +119,9 @@ object CartDrawer:
           .ui
       ),
       div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-        badge(speedLabel(line.speed, lang), BadgeTone.Brand),
-        firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(UI.empty),
-        line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(UI.empty),
+        Badge(speedLabel(line.speed, lang), Tone.Brand),
+        firstComp.inkNotation.map(ink => Badge(ink, Tone.Neutral)).getOrElse(UI.empty),
+        line.totalWeightGrams.map(w => Badge(formatWeight(w), Tone.Neutral)).getOrElse(UI.empty),
         CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
       ),
       div.style(rowBetween)(
@@ -162,7 +161,7 @@ object CartDrawer:
               span(i18n.t("cart-promo-label")).style(labelStyle),
               div.style(rowBetween.padding(8.px, 10.px).rounded(8.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
                 div.style(Style.row.gap(6.px).align(Alignment.center))(
-                  badge(applied.code.value, BadgeTone.Emerald),
+                  Badge(applied.code.value, Tone.Success),
                   span(
                     if applied.freeDelivery then (if lang == Language.Cs then "Doprava zdarma" else "Free Shipping")
                     else s"−${formatMoney(applied.discountNet, currency, lang)}"
@@ -198,21 +197,18 @@ object CartDrawer:
     div
       .cssClass("mp-num")
       .style(Style.column.gap(6.px).padding(14.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-        div.style(rowBetween.fontSize(13.px))(
-          span(i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
-          span(formatMoney(cart.linesNetTotal, cart.currency, lang)).style(Style.fontWeight(FontWeight.w600))
-        ),
-        if cart.promoDiscountNet.value > BigDecimal(0) then
-          div.style(rowBetween.fontSize(13.px))(
-            span(i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
-            span(s"−${formatMoney(cart.promoDiscountNet, cart.currency, lang)}")
-              .style(Style.fontWeight(FontWeight.w700).color(emeraldInk))
-          )
-        else UI.empty,
-        div.style(rowBetween.fontSize(13.px))(
-          span(i18n.t("cart-tax")).style(Style.color(inkSecondary)),
-          span(formatMoney(cart.taxTotal, cart.currency, lang))
-        )
+        KeyValues(
+          List(
+            Some(KeyValue(i18n.t("cart-subtotal-net"), formatMoney(cart.linesNetTotal, cart.currency, lang))),
+            Option.when(cart.promoDiscountNet.value > BigDecimal(0))(
+              KeyValue(
+                i18n.t("cart-promo-discount"),
+                s"−${formatMoney(cart.promoDiscountNet, cart.currency, lang)}"
+              ).success
+            ),
+            Some(KeyValue(i18n.t("cart-tax"), formatMoney(cart.taxTotal, cart.currency, lang)))
+          ).flatten*
+        ).ui
       )
 
   private def grandTotal(cart: CartView, lang: Language)(using i18n: AppI18n[Language]): UI =

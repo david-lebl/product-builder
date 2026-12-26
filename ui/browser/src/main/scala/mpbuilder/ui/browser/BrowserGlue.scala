@@ -3,7 +3,6 @@ package mpbuilder.ui.browser
 import kyo.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.SplitRatio
 import mpbuilder.ui.shared.components.FileDropRegistry
 import mpbuilder.ui.shared.files.{BrowserPickedFile, PixelSize, UploadSource}
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -12,14 +11,13 @@ import org.scalajs.dom
 import scala.scalajs.js
 
 /** Browser glue shared by the Scala.js SPAs (storefront + backoffice, standalone backoffice): language and theme
-  * detection, the master-detail splitter, the artwork file bridge (drag & drop, picker, download, clipboard) and
+  * detection, the artwork file bridge (drag & drop, picker, download, clipboard) and
   * scroll handling. `ui-core` stays DOM-free; this module is where its callbacks meet the browser.
   */
 object BrowserGlue:
 
-  val LangStorageKey          = "mpbuilder.lang"
-  val AdminSessionStorageKey  = "mpbuilder.admin.session"
-  val SplitRatioStoragePrefix = "mpbuilder.dataTable.splitPct."
+  val LangStorageKey         = "mpbuilder.lang"
+  val AdminSessionStorageKey = "mpbuilder.admin.session"
 
   def savedAdminSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)
@@ -41,7 +39,7 @@ object BrowserGlue:
     }
 
   /** Page-level setup every full-page SPA does before rendering: its Kyo stylesheet and document CSS, manual scroll
-    * restoration, the persisted colour theme, the master-detail splitter and the artwork file bridge.
+    * restoration, the persisted colour theme and the artwork file bridge.
     */
   def installPage(appI18n: AppI18n[?], stylesheet: Stylesheet, documentCss: String): ThemeController < Async =
     for
@@ -53,7 +51,6 @@ object BrowserGlue:
       }
       _        <- Sync.defer(disableScrollRestoration())
       themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
-      _        <- Sync.defer(installMasterDetailSplitter())
       _        <- Sync.defer(installArtworkFileBridge(appI18n))
     yield themeCtl
 
@@ -97,95 +94,6 @@ object BrowserGlue:
       try dom.window.localStorage.setItem(KitTheme.ThemeStorageKey, mode.code)
       catch case _: Throwable => ()
     }
-
-  /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
-    * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
-    * on release the ratio is committed to [[SplitRatio]] under the table's `tableId` (the splitter's
-    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><tableId>`, so each table reopens with
-    * the split the user last chose for it.
-    */
-  def installMasterDetailSplitter(): Unit =
-    import kyo.AllowUnsafe.embrace.danger
-    def run(eff: Unit < Sync): Unit = Sync.Unsafe.evalOrThrow(eff)
-
-    val styleEl = dom.document.createElement("style")
-    styleEl.textContent = "[data-mp-dt-splitter]{cursor:col-resize;user-select:none;touch-action:none;}"
-    dom.document.head.appendChild(styleEl)
-
-    val saved =
-      try
-        val store = dom.window.localStorage
-        (0 until store.length).iterator
-          .flatMap(i => Option(store.key(i)))
-          .filter(_.startsWith(SplitRatioStoragePrefix))
-          .flatMap(k =>
-            Option(store.getItem(k)).flatMap(_.toIntOption).map(k.stripPrefix(SplitRatioStoragePrefix) -> _)
-          )
-          .toMap
-      catch case _: Throwable => Map.empty[String, Int]
-    if saved.nonEmpty then run(SplitRatio.restore(saved))
-    SplitRatio.persistWith { (key, pct) =>
-      try dom.window.localStorage.setItem(SplitRatioStoragePrefix + key, pct.toString)
-      catch case _: Throwable => ()
-    }
-
-    var activeRoot: dom.HTMLElement   = null
-    var activeMaster: dom.HTMLElement = null
-    var activeKey: String             = null
-    var draggedPct: Option[Double]    = None
-
-    /** The split root, master pane and `tableId` of the splitter under `target`. */
-    def splitOf(target: dom.EventTarget): Option[(dom.HTMLElement, dom.HTMLElement, String)] =
-      target match
-        case el: dom.Element =>
-          Option(el.closest("[data-mp-dt-splitter]")).flatMap { splitter =>
-            val key = splitter.getAttribute("data-mp-dt-splitter")
-            Option(splitter.closest("[data-mp-dt-split-root]")).flatMap(root =>
-              Option(root.querySelector("[data-mp-dt-master]"))
-                .map(m => (root.asInstanceOf[dom.HTMLElement], m.asInstanceOf[dom.HTMLElement], key))
-            )
-          }
-        case _ => None
-
-    val onPointerMove: js.Function1[dom.PointerEvent, Unit] = ev =>
-      if activeRoot != null && activeMaster != null then
-        val rect = activeRoot.getBoundingClientRect()
-        if rect.width > 0 then
-          val rawPct  = ((ev.clientX - rect.left) / rect.width) * 100.0
-          val clamped = math.max(SplitRatio.MinPct.toDouble, math.min(SplitRatio.MaxPct.toDouble, rawPct))
-          draggedPct = Some(clamped)
-          activeMaster.style.setProperty("flex-basis", f"$clamped%.2f%%")
-
-    val onPointerUp: js.Function1[dom.PointerEvent, Unit] = _ =>
-      if activeRoot != null then
-        activeRoot = null
-        activeMaster = null
-        dom.document.body.style.cursor = ""
-        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = ""
-        val key = activeKey
-        activeKey = null
-        draggedPct.foreach(pct => run(SplitRatio.set(key, math.round(pct).toInt)))
-        draggedPct = None
-
-    val onPointerDown: js.Function1[dom.PointerEvent, Unit] = ev =>
-      splitOf(ev.target).foreach { (root, master, key) =>
-        ev.preventDefault()
-        activeRoot = root
-        activeMaster = master
-        activeKey = key
-        draggedPct = None
-        dom.document.body.style.cursor = "col-resize"
-        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
-      }
-
-    val onDblClick: js.Function1[dom.MouseEvent, Unit] = ev =>
-      splitOf(ev.target).foreach((_, _, key) => run(SplitRatio.reset(key)))
-
-    dom.document.addEventListener("pointerdown", onPointerDown)
-    dom.window.addEventListener("pointermove", onPointerMove)
-    dom.window.addEventListener("pointerup", onPointerUp)
-    dom.window.addEventListener("pointercancel", onPointerUp)
-    dom.document.addEventListener("dblclick", onDblClick)
 
   def installArtworkFileBridge(appI18n: AppI18n[?]): Unit =
     import kyo.AllowUnsafe.embrace.danger

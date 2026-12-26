@@ -382,42 +382,7 @@ object StorefrontTheme:
           .padding(16.px, 20.px, 20.px, 20.px)
           .flexGrow(1.0)
       )
-      .rule(
-        "mp-chip",
-        Style
-          .display(Display.inlineFlex)
-          .align(Alignment.center)
-          .gap(5.px)
-          .padding(3.px, 9.px)
-          .rounded(999.px)
-          .bg(surfaceAlt)
-          .color(inkSecondary)
-          .border(1.px, border)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .lineHeight(1.2)
-          .whiteSpace(WhiteSpace.noWrap)
-      )
       // ── Product Detail (e-shop layout) ─────────────────────────────────────
-      .rule(
-        "mp-pd-breadcrumb",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).fontSize(13.px)
-      )
-      .rule(
-        "mp-pd-crumb",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(4.px, 8.px)
-          .rounded(8.px)
-          .bg(Color.transparent)
-          .border(1.px, Color.transparent)
-          .color(inkSecondary)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .hover(Style.bg(surfaceHover).color(ink))
-      )
       .rule(
         "mp-pd-top",
         Style.row.align(Alignment.start).gap(36.px).width(100.pct)
@@ -655,15 +620,6 @@ object StorefrontTheme:
       )
       .rule("mp-pd-compare-card-active", Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing))
       .rule(
-        "mp-pd-spec-row",
-        Style.row
-          .justify(Justification.spaceBetween)
-          .align(Alignment.start)
-          .gap(16.px)
-          .padding(10.px, 0.px)
-          .borderBottom(1.px, border)
-      )
-      .rule(
         "mp-pd-step-num",
         Style.row
           .align(Alignment.center)
@@ -868,7 +824,6 @@ object StorefrontTheme:
       |.mp-pd-facts{gap:7px;flex-grow:1}.mp-pd-facts li{display:flex;flex-direction:row;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;color:var(--mp-ink-secondary)}
       |.mp-pd-steps{gap:12px}.mp-pd-steps li{display:flex;flex-direction:row;align-items:flex-start;gap:12px}
       |.mp-studio-feats{flex-direction:row;flex-wrap:wrap;gap:10px 18px}.mp-studio-feats li{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#fff}
-      |.mp-pd-spec-row:last-child{border-bottom:0}
       |.mp-pd-media-glyph::after{content:"";position:absolute;inset:0;background-image:radial-gradient(currentColor 1px,transparent 1px);background-size:16px 16px;opacity:.14;pointer-events:none}
       |.mp-studio-promo{position:relative;isolation:isolate}
       |.mp-studio-promo::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1px);background-size:18px 18px;-webkit-mask-image:linear-gradient(to right,#000,transparent 65%);mask-image:linear-gradient(to right,#000,transparent 65%);z-index:-1;pointer-events:none}

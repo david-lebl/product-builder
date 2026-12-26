@@ -6,10 +6,9 @@ import kyo.Style.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
 import mpbuilder.shared.{Language, OrderId}
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, DataTable}
+import mpbuilder.ui.kit.components.{Badge, Button, DataTable, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -73,7 +72,8 @@ object OrderIntakeView:
             sortKey = Some(_.orderNumber.value),
             cell = ord =>
               div.style(Style.column.gap(2.px))(
-                span(ord.orderNumber.value).style(Style.fontWeight(FontWeight.w800).color(ink)),
+                span(ord.orderNumber.value)
+                  .style(Style.fontWeight(FontWeight.w800).color(ink).whiteSpace(WhiteSpace.noWrap)),
                 span(formatInstant(ord.placedAt)).style(smallText)
               )
           ),
@@ -96,7 +96,7 @@ object OrderIntakeView:
               div.style(Style.column.gap(3.px))(
                 div.style(rowXs.flexWrap(FlexWrap.wrap))(
                   priorityBadge(ord.priority, lang),
-                  if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else UI.empty
+                  if ord.hasMixedSpeeds then Badge(if isCs then "Smíšené" else "Mixed", Tone.Warning) else UI.empty
                 ),
                 span(formatInstant(ord.calculatedDeadline)).style(smallText.fontWeight(FontWeight.w600))
               )
@@ -105,7 +105,7 @@ object OrderIntakeView:
             id = "status",
             header = if isCs then "Stav příjmu" else "Intake Status",
             sortKey = Some(o => orderStatusLabel(o.status, lang)),
-            cell = ord => badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status))
+            cell = ord => Badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status))
           ),
           DataTable.Column[OrderView](
             id = "payment",
@@ -133,7 +133,7 @@ object OrderIntakeView:
                     else s"Customer instructions · $withNotes"
                   div
                     .cssClass("mp-intake-instructions")
-                    .style(Style.alignSelf(Alignment.start))(badge(label, BadgeTone.Amber))
+                    .style(Style.alignSelf(Alignment.start))(Badge(label, Tone.Warning))
                 else UI.empty
               )
           ),
