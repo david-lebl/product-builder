@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.i18n
 
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.theme.ThemeMode
 
 /** Built-in copy of the kit components (data table chrome, language / theme switches), one pack per locale.
@@ -31,7 +32,16 @@ final case class KitLabels(
     back: String,
     close: String,
     detail: String,
-    fullView: String
+    fullView: String,
+    clearField: String => String,
+    help: String,
+    showPassword: String,
+    hidePassword: String,
+    increase: String => String,
+    decrease: String => String,
+    choose: String,
+    errorSummary: String,
+    issue: FieldIssue => String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -39,6 +49,9 @@ final case class KitLabels(
     case ThemeMode.Dark   => themeDarkLong
 
 object KitLabels:
+
+  /** Czech numbers use a decimal comma. */
+  private def czech(n: BigDecimal): String = n.toString.replace('.', ',')
 
   val en: KitLabels = KitLabels(
     language = "Language",
@@ -63,7 +76,30 @@ object KitLabels:
     back = "Back",
     close = "Close",
     detail = "Detail",
-    fullView = "⤢ Full View"
+    fullView = "⤢ Full View",
+    clearField = label => s"Clear: $label",
+    help = "Help",
+    showPassword = "Show password",
+    hidePassword = "Hide password",
+    increase = label => s"Increase: $label",
+    decrease = label => s"Decrease: $label",
+    choose = "Choose…",
+    errorSummary = "Please correct these fields",
+    issue = {
+      case FieldIssue.Required                         => "This field is required"
+      case FieldIssue.InvalidEmail                     => "Enter an e-mail address, e.g. jan@example.com"
+      case FieldIssue.InvalidPhone                     => "Enter a phone number, e.g. +420 601 234 567"
+      case FieldIssue.NotANumber                       => "Enter a number"
+      case FieldIssue.NotAWholeNumber                  => "Enter a whole number"
+      case FieldIssue.TooShort(min)                    => s"Enter at least $min characters"
+      case FieldIssue.TooLong(max)                     => s"Enter at most $max characters"
+      case FieldIssue.OutOfRange(Some(min), Some(max)) => s"Enter a number from $min to $max"
+      case FieldIssue.OutOfRange(Some(min), None)      => s"Enter $min or more"
+      case FieldIssue.OutOfRange(None, Some(max))      => s"Enter $max or less"
+      case FieldIssue.OutOfRange(None, None)           => "Enter a different number"
+      case FieldIssue.App(key, _)                      => key
+      case FieldIssue.Message(text)                    => text
+    }
   )
 
   val cs: KitLabels = KitLabels(
@@ -89,7 +125,30 @@ object KitLabels:
     back = "Zpět",
     close = "Zavřít",
     detail = "Detail",
-    fullView = "⤢ Celá stránka"
+    fullView = "⤢ Celá stránka",
+    clearField = label => s"Vymazat: $label",
+    help = "Nápověda",
+    showPassword = "Zobrazit heslo",
+    hidePassword = "Skrýt heslo",
+    increase = label => s"Zvýšit: $label",
+    decrease = label => s"Snížit: $label",
+    choose = "Vyberte…",
+    errorSummary = "Opravte prosím tato pole",
+    issue = {
+      case FieldIssue.Required                         => "Toto pole je povinné"
+      case FieldIssue.InvalidEmail                     => "Zadejte e-mailovou adresu, např. jan@example.com"
+      case FieldIssue.InvalidPhone                     => "Zadejte telefonní číslo, např. +420 601 234 567"
+      case FieldIssue.NotANumber                       => "Zadejte číslo"
+      case FieldIssue.NotAWholeNumber                  => "Zadejte celé číslo"
+      case FieldIssue.TooShort(min)                    => s"Minimální počet znaků: $min"
+      case FieldIssue.TooLong(max)                     => s"Maximální počet znaků: $max"
+      case FieldIssue.OutOfRange(Some(min), Some(max)) => s"Zadejte číslo od ${czech(min)} do ${czech(max)}"
+      case FieldIssue.OutOfRange(Some(min), None)      => s"Zadejte číslo ${czech(min)} nebo vyšší"
+      case FieldIssue.OutOfRange(None, Some(max))      => s"Zadejte číslo ${czech(max)} nebo nižší"
+      case FieldIssue.OutOfRange(None, None)           => "Zadejte jiné číslo"
+      case FieldIssue.App(key, _)                      => key
+      case FieldIssue.Message(text)                    => text
+    }
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

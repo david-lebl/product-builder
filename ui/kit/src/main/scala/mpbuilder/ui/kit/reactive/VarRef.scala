@@ -1,9 +1,12 @@
 package mpbuilder.ui.kit.reactive
 
 import com.raquo.laminar.api.L.*
+import mpbuilder.ui.kit.dsl.{UI, combineLatest as dslCombineLatest, mapDistinct as dslMapDistinct, render as dslRender}
 import zio.*
 
 import scala.language.implicitConversions
+
+export mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 
 /** Reactive state for ZIO code and Laminar views: an Airstream [[Var]] with an effectful, `Ref`-like API.
   *
@@ -37,19 +40,25 @@ final class VarRef[A] private (underlying: Var[A]):
   def unsafeSet(a: A): Unit =
     if underlying.now() != a then underlying.set(a)
 
+  /** Updates the value synchronously (for DOM event handlers). */
+  def updateNow(f: A => A): Unit = unsafeSet(f(underlying.now()))
+
   def map[B](f: A => B): Signal[B] = underlying.signal.map(f)
 
   /** [[map]] as a signal whose current value can be read at any time (`current`), without an owner. */
   def mapStrict[B](f: A => B): StrictSignal[B] = underlying.signal.mapLazy(f)
 
   /** [[map]] that emits only when the projected value changes. */
-  def mapDistinct[B](f: A => B): Signal[B] = underlying.signal.map(f).distinct
+  def mapDistinct[B](f: A => B): Signal[B] = underlying.signal.dslMapDistinct(f)
+
+  /** Reactive region over this ref's values. */
+  def render(f: A => UI): UI = underlying.signal.dslRender(f)
 
   /** The pair of this value and `other`'s, updated when either changes (nesting, unlike Airstream's tuple-flattening
     * `combineWith`).
     */
-  def combineLatest[B](other: Signal[B]): Signal[(A, B)] = underlying.signal.combineLatest(other)
-  def combineLatest[B](other: VarRef[B]): Signal[(A, B)] = underlying.signal.combineLatest(other.signal)
+  def combineLatest[B](other: Signal[B]): Signal[(A, B)] = underlying.signal.dslCombineLatest(other)
+  def combineLatest[B](other: VarRef[B]): Signal[(A, B)] = underlying.signal.dslCombineLatest(other.signal)
 
 object VarRef:
 
@@ -70,15 +79,6 @@ extension [A](source: Signal[A])
         try derived.observe(using owner).now()
         finally owner.killSubscriptions())
 
-/** Signal combinators shared by the UI libraries. */
+/** Signal combinators for pairing a `Signal` with a [[VarRef]]. */
 extension [A](source: Signal[A])
-
-  /** The pair of both current values, updated when either changes. Nested (`((a, b), c)`) when chained. */
-  def combineLatest[B](other: Signal[B]): Signal[(A, B)] = source.combineWithFn(other)((a, b) => (a, b))
   def combineLatest[B](other: VarRef[B]): Signal[(A, B)] = source.combineWithFn(other.signal)((a, b) => (a, b))
-
-  /** Like `map`, but only emits when the projected value actually changes: gives a sub-region or loader its own slice
-    * of a shared signal (e.g. one preset's quote out of `Map[PresetId, QuoteStatus]`), so unrelated keys arriving one
-    * by one neither re-render that region nor restart its loads.
-    */
-  def mapDistinct[B](f: A => B): Signal[B] = source.map(f).distinct
