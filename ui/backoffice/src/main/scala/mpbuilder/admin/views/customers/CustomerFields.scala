@@ -28,14 +28,14 @@ private[views] object CustomerFields:
 
   /** The company number; a Czech one has a check digit, which the server verifies too. */
   def regNoRule(country: String): Rule[String, NonEmptyString] =
-    if !CzechBusinessIds.isCzech(country) then AdminRules.text
-    else AdminRules.text.to(v => if Ico(v.value).isLeft then Result.fail(InvalidRegNo) else Result.succeed(v))
+    if !CzechBusinessIds.isCzech(country) then DomainRules.nonEmpty
+    else DomainRules.nonEmpty.to(v => if Ico(v.value).isLeft then Result.fail(InvalidRegNo) else Result.succeed(v))
 
   def vatIdRule(country: String): Rule[String, Option[NonEmptyString]] =
     if !CzechBusinessIds.isCzech(country) then AdminRules.optionalText
     else
       Rule.optional(
-        AdminRules.text.to(v =>
+        DomainRules.nonEmpty.to(v =>
           if CzechBusinessIds.validateDic(v.value).isLeft then Result.fail(FieldIssue.App("adm-cust-vat-invalid"))
           else Result.succeed(v)
         )
@@ -100,10 +100,10 @@ private[views] object CustomerFields:
   object Contact:
     def init(prefix: String, email: Signal[Rule[String, EmailAddress]]): Contact < Sync =
       for
-        first <- FormField.text(s"$prefix-first-name", AdminRules.text)
-        last  <- FormField.text(s"$prefix-last-name", AdminRules.text)
+        first <- FormField.text(s"$prefix-first-name", DomainRules.nonEmpty)
+        last  <- FormField.text(s"$prefix-last-name", DomainRules.nonEmpty)
         mail  <- FormField.dynamic(s"$prefix-email", "", email)
-        phone <- FormField.text(s"$prefix-phone", Rule.optional(Rule.phone.to(AdminRules.text)))
+        phone <- FormField.text(s"$prefix-phone", Rule.optional(Rule.phone.to(DomainRules.nonEmpty)))
         role  <- FormField.text(s"$prefix-role", AdminRules.optionalText)
       yield Contact(first, last, mail, phone, role)
 
@@ -148,11 +148,11 @@ private[views] object CustomerFields:
 
   object Location:
     def init(prefix: String): Location < Sync =
-      val country: Rule[String, NonEmptyString] = Rule.required.to(v => AdminRules.text(v.toUpperCase))
+      val country: Rule[String, NonEmptyString] = Rule.required.to(v => DomainRules.nonEmpty(v.toUpperCase))
       for
-        street <- FormField.text(s"$prefix-street", AdminRules.text)
-        city   <- FormField.text(s"$prefix-city", AdminRules.text)
-        postal <- FormField.text(s"$prefix-postal-code", AdminRules.text)
+        street <- FormField.text(s"$prefix-street", DomainRules.nonEmpty)
+        city   <- FormField.text(s"$prefix-city", DomainRules.nonEmpty)
+        postal <- FormField.text(s"$prefix-postal-code", DomainRules.nonEmpty)
         code   <- FormField.text(s"$prefix-country", country, "CZ")
       yield Location(street, city, postal, code)
 
@@ -218,7 +218,7 @@ private[views] object CustomerFields:
     ): Company < Sync =
       for
         regNo  <- FormField.dynamic(s"$prefix-reg-no", "", country.map(regNoRule), active)
-        name   <- FormField.text(s"$prefix-company-name", AdminRules.text, active = active)
+        name   <- FormField.text(s"$prefix-company-name", DomainRules.nonEmpty, active = active)
         vatId  <- FormField.dynamic(s"$prefix-vat-id", "", country.map(vatIdRule), active)
         lookup <- CompanyLookup.Controller.over(regNo, loaders)(
           find,

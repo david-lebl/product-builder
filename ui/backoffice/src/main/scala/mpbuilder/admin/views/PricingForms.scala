@@ -4,6 +4,7 @@ import java.time.{Instant, LocalDate, ZoneOffset}
 import kyo.*
 import kyo.UI.*
 import mpbuilder.admin.form.AdminRules
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
@@ -85,7 +86,7 @@ private[views] object PromoForm:
 
   def init(state: BackofficeState): PromoForm < Sync =
     for
-      code    <- FormField.text("adm-promo-code", Rule.required.to(s => AdminRules.text(s.toUpperCase)))
+      code    <- FormField.text("adm-promo-code", Rule.required.to(s => DomainRules.nonEmpty(s.toUpperCase)))
       kind    <- FormField.init("adm-promo-kind", Kind.Percent, Rule.any[Kind])
       percent <- FormField.text(
         "adm-promo-percent",

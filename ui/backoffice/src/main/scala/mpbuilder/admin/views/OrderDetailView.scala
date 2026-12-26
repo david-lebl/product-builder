@@ -13,7 +13,7 @@ import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.admin.form.AdminRules
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.kit.components.{ActionMenu, Button, ConfirmDialog, FormLayout, SelectField, TabBar, TextField}
 import mpbuilder.ui.kit.form.{FieldPort, Form, FormField}
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -46,7 +46,7 @@ object OrderDetailView:
       expandedRevisionsRef <- Signal.initRef[Set[ArtworkId]](Set.empty)
       uploadFixTargetRef   <- Signal.initRef[Option[ArtworkId]](None)
       lineForm             <- OrderLineForm.init(state, s"$idPrefix-line")
-      note                 <- FormField.text(s"$idPrefix-note", AdminRules.text)
+      note                 <- FormField.text(s"$idPrefix-note", DomainRules.nonEmpty)
       noteForm             <- Form.init(state.loaders)(note)
       profileChoiceRef     <- Signal.initRef[Map[DesignSnapshotId, ProductionProfileId]](Map.empty)
     yield

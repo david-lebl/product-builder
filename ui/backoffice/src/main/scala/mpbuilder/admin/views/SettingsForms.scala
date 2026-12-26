@@ -52,9 +52,9 @@ end StaffForm
 private[views] object StaffForm:
   def init(state: BackofficeState): StaffForm < Sync =
     for
-      name     <- FormField.text("adm-staff-name", AdminRules.text)
+      name     <- FormField.text("adm-staff-name", DomainRules.nonEmpty)
       email    <- FormField.text("adm-staff-email", DomainRules.email)
-      password <- FormField.text("adm-staff-password", AdminRules.text, "staff1234")
+      password <- FormField.text("adm-staff-password", DomainRules.nonEmpty, "staff1234")
       role     <- FormField.init("adm-staff-role", EmployeeRole.Operator, Rule.any[EmployeeRole])
       form     <- Form.init(state.loaders)(name, email, password, role)
     yield StaffForm(state, name, email, password, role, form)
@@ -70,12 +70,12 @@ final private[views] class NameFields private (
 private[views] object NameFields:
   def init(prefix: String): NameFields < Sync =
     for
-      en <- FormField.text(s"$prefix-name-en", AdminRules.text)
+      en <- FormField.text(s"$prefix-name-en", DomainRules.nonEmpty)
       cs <- FormField.text(s"$prefix-name-cs", AdminRules.optionalText)
     yield NameFields(en, cs)
 
   val optionId: Rule[String, DeliveryOptionId] =
-    AdminRules.text.to(id => Result.succeed(DeliveryOptionId.unsafe(id.value)))
+    DomainRules.nonEmpty.to(id => Result.succeed(DeliveryOptionId.unsafe(id.value)))
 
 /** Adds a pickup location, or replaces the one with the same id. */
 final private[views] class PickupForm private (
@@ -119,7 +119,7 @@ private[views] object PickupForm:
     for
       id      <- FormField.text("adm-pickup-id", NameFields.optionId)
       name    <- NameFields.init("adm-pickup")
-      address <- FormField.text("adm-pickup-address", AdminRules.text)
+      address <- FormField.text("adm-pickup-address", DomainRules.nonEmpty)
       form    <- Form.init(state.loaders)(id, name.en, name.cs, address)
     yield PickupForm(state, id, name, address, form)
 
@@ -227,8 +227,8 @@ private[views] object BankForm:
   def init(state: BackofficeState): BankForm < Sync =
     for
       currency <- FormField.init("adm-bank-currency", Currency.CZK, Rule.any[Currency])
-      iban     <- FormField.text("adm-bank-iban", AdminRules.text)
+      iban     <- FormField.text("adm-bank-iban", DomainRules.nonEmpty)
       bic      <- FormField.text("adm-bank-bic", AdminRules.optionalText)
-      holder   <- FormField.text("adm-bank-holder", AdminRules.text)
+      holder   <- FormField.text("adm-bank-holder", DomainRules.nonEmpty)
       form     <- Form.init(state.loaders)(currency, iban, bic, holder)
     yield BankForm(state, currency, iban, bic, holder, form)
