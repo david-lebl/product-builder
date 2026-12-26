@@ -14,7 +14,7 @@ import scala.scalajs.js
 
 /** Browser persistence of the Visual Editor in IndexedDB (database `mpbuilder-design-studio`):
   *
-  *   - `designs`: `{ id, json, syncedRevision, pendingPush, updatedAt }` — the [[DesignProject]] as circe JSON (`DesignCodecs`).
+  *   - `designs`: `{ id, json, syncedRevision, pendingPush, updatedAt }` — the [[DesignProject]] as JSON (`DesignCodecs`).
   *   - `assets`:  `{ id, blob, mime, name, width, height, size, sha256 }` — original photo bytes (never downscaled:
   *     print needs the full resolution). Content-addressed ids make re-uploads of the same photo free.
   *

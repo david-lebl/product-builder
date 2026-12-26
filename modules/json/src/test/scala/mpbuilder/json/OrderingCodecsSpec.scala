@@ -1,6 +1,6 @@
 package mpbuilder.json
 
-import io.circe.Codec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*

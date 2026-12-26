@@ -1,19 +1,18 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
 import mpbuilder.manufacturing.*
+import mpbuilder.shared.*
 
 /** Codecs for the parts of the `manufacturing` model surfaced through the BFF facades. */
 object ManufacturingCodecs:
-  given Codec[WorkflowId] = stringOpaque("WorkflowId")(WorkflowId(_))(_.value)
-  given Codec[StepId]     = stringOpaque("StepId")(StepId(_))(_.value)
+  given JsonValueCodec[WorkflowId] = stringOpaque("WorkflowId")(WorkflowId(_))(_.value)
+  given JsonValueCodec[StepId]     = stringOpaque("StepId")(StepId(_))(_.value)
 
-  given Codec[StepStatus]         = ConfiguredCodec.derived
-  given Codec[StationType]        = ConfiguredCodec.derived
-  given Codec[MachineStatus]      = ConfiguredCodec.derived
-  given Codec[ManufacturingError] = ConfiguredCodec.derived
+  given JsonValueCodec[StepStatus]         = derived
+  given JsonValueCodec[StationType]        = derived
+  given JsonValueCodec[MachineStatus]      = derived
+  given JsonValueCodec[ManufacturingError] = derived

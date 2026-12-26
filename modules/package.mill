@@ -140,7 +140,7 @@ object `package` extends Module {
     }
   }
 
-  /** Cross-compiled circe codecs for every public domain model (JSONB persistence + HTTP wire). */
+  /** Cross-compiled jsoniter-scala codecs for every public domain model (JSONB persistence + HTTP wire). */
   object json extends Module {
     private def dir = moduleDir
     private def coreJvm = Seq(

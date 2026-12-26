@@ -18,7 +18,7 @@ import BackofficeApiCodecs.given
 import BackofficeApiSchemas.given
 import sttp.model.{Header, StatusCode}
 import sttp.tapir.*
-import sttp.tapir.json.circe.*
+import sttp.tapir.json.jsoniter.*
 
 /** Cross-compiled Tapir endpoint definitions for `/api/v1/admin`, shared by the http4s server routes
   * (`modules/backoffice/02-i-http`), OpenAPI generation, and the HTTP clients (`ui/http-client` JVM + JS).

@@ -12,7 +12,7 @@ import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import sttp.tapir.Schema
 
-/** Tapir schemas (OpenAPI descriptions) of this BFF's models and request bodies, one per circe codec. */
+/** Tapir schemas (OpenAPI descriptions) of this BFF's models and request bodies, one per jsoniter-scala codec. */
 object BackofficeApiSchemas:
   given Schema[BackofficeError]              = Schema.derived
   given Schema[StaffArtworkUploadPayload]    = Schema.derived

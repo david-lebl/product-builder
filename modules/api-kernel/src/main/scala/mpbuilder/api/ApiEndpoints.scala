@@ -1,13 +1,13 @@
 package mpbuilder.api
 
-import io.circe.{Decoder, Encoder}
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.ApiSchemas.given
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Validation
 import sttp.model.StatusCode
 import sttp.tapir.*
-import sttp.tapir.json.circe.*
+import sttp.tapir.json.jsoniter.*
 
 /** Cross-compiled Tapir building blocks shared by the BFF endpoint contracts (`01-i-http-api`), the http4s server
   * routes (`02-i-http`), and the HTTP clients (`ui/http-client`).
@@ -25,7 +25,7 @@ object ApiEndpoints:
   type Failure[E] = (StatusCode, ApiError[E])
 
   /** The error output of a BFF's endpoints. */
-  def errorOutput[E: Encoder: Decoder: Schema]: EndpointOutput[Failure[E]] =
+  def errorOutput[E: JsonValueCodec: Schema]: EndpointOutput[Failure[E]] =
     statusCode.and(jsonBody[ApiError[E]].description("The typed facade error and a human-readable message"))
 
   def failure[E <: Product](e: E, message: String): Failure[E] =

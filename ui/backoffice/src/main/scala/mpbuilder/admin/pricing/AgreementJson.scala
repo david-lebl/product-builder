@@ -13,7 +13,7 @@ import mpbuilder.pricing.CustomerPriceAgreement
 
 /** JSON mode of the agreement editor: the exact wire / JSONB shape of `CustomerPriceAgreement`.
   *
-  * Decoding goes through the shared circe codecs, so opaque values (percentages, IDs, non-empty
+  * Decoding goes through the shared jsoniter-scala codecs, so opaque values (percentages, IDs, non-empty
   * tier lists) are validated by the same smart constructors as the HTTP API and the database.
   */
 object AgreementJson:

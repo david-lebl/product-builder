@@ -60,7 +60,7 @@ object `package` extends Module {
     }
   }
 
-  /** `01-i-http-api`: wire DTOs, circe codecs, OpenAPI schemas (JVM) & shared Tapir endpoints (JVM + JS). */
+  /** `01-i-http-api`: wire DTOs, jsoniter-scala codecs, OpenAPI schemas (JVM) & shared Tapir endpoints (JVM + JS). */
   object `01-i-http-api` extends Module {
     private def apiDir = moduleDir
     object jvm extends BackendJvmModule {

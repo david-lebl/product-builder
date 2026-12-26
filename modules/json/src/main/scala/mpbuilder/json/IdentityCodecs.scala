@@ -1,27 +1,26 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.identity.*
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
+import mpbuilder.shared.*
 
 /** Codecs for the public `identity` model. */
 object IdentityCodecs:
-  given Codec[SessionToken]   = stringOpaque("SessionToken")(SessionToken(_))(_.value)
-  given Codec[OtpChallengeId] = stringOpaque("OtpChallengeId")(OtpChallengeId(_))(_.value)
-  given Codec[OtpCode]        = stringOpaque("OtpCode")(OtpCode(_))(_.value)
+  given JsonValueCodec[SessionToken]   = stringOpaque("SessionToken")(SessionToken(_))(_.value)
+  given JsonValueCodec[OtpChallengeId] = stringOpaque("OtpChallengeId")(OtpChallengeId(_))(_.value)
+  given JsonValueCodec[OtpCode]        = stringOpaque("OtpCode")(OtpCode(_))(_.value)
 
-  given Codec[EmployeeRole]                               = ConfiguredCodec.derived
-  given Codec[Principal]                                  = ConfiguredCodec.derived
-  given employeePrincipalCodec: Codec[Principal.Employee] = ConfiguredCodec.derived
-  given Codec[LoginIdentifier]                            = ConfiguredCodec.derived
-  given Codec[AuthMethod]                                 = ConfiguredCodec.derived
-  given Codec[SessionSubject]                             = ConfiguredCodec.derived
-  given Codec[AuthSession]                                = ConfiguredCodec.derived
-  given Codec[OtpChallengeView]                           = ConfiguredCodec.derived
-  given Codec[StaffMemberView]                            = ConfiguredCodec.derived
-  given Codec[CreateStaffCmd]                             = ConfiguredCodec.derived
-  given Codec[IdentityError]                              = ConfiguredCodec.derived
+  given JsonValueCodec[EmployeeRole]                               = derived
+  given JsonValueCodec[Principal]                                  = derived
+  given employeePrincipalCodec: JsonValueCodec[Principal.Employee] = derived
+  given JsonValueCodec[LoginIdentifier]                            = derived
+  given JsonValueCodec[AuthMethod]                                 = derived
+  given JsonValueCodec[SessionSubject]                             = derived
+  given JsonValueCodec[AuthSession]                                = derived
+  given JsonValueCodec[OtpChallengeView]                           = derived
+  given JsonValueCodec[StaffMemberView]                            = derived
+  given JsonValueCodec[CreateStaffCmd]                             = derived
+  given JsonValueCodec[IdentityError]                              = derived

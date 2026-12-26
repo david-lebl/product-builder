@@ -2,9 +2,11 @@ package mpbuilder.httpclient
 
 import cats.data.EitherT
 import cats.effect.IO
-import io.circe.Decoder
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import mpbuilder.api.ApiError
 import mpbuilder.api.ApiEndpoints.Failure
 import mpbuilder.identity.SessionToken
+import mpbuilder.json.JsonSupport
 import mpbuilder.ui.ports.NetworkActivity
 import sttp.capabilities.Effect
 import sttp.client4.{Backend, GenericRequest, Response}
@@ -30,7 +32,7 @@ object HttpBackend:
 /** Interprets shared Tapir endpoints (`StorefrontEndpoints`, `BackofficeEndpoints`) over an sttp4 [[Backend]] and
   * decodes typed BFF errors (`ApiError[E]`) back into `EitherT[IO, E, O]`.
   */
-final class TapirCaller[E](backend: Backend[IO], baseUrl: String)(using errorDecoder: Decoder[E]):
+final class TapirCaller[E](backend: Backend[IO], baseUrl: String)(using JsonValueCodec[ApiError[E]]):
 
   /** The API origin (and path prefix) every root-relative URL is resolved against; empty = the page's origin. */
   val root: String = baseUrl.stripSuffix("/")
@@ -51,7 +53,7 @@ final class TapirCaller[E](backend: Backend[IO], baseUrl: String)(using errorDec
 
   /** The facade error of a non-2xx binary-upload response carrying the API's error envelope; `None` otherwise. */
   def errorOf(resp: BinaryUpload.Response): Option[E] =
-    io.circe.parser.parse(resp.body).toOption.flatMap(_.hcursor.downField("error").as[E].toOption)
+    JsonSupport.fromJson[ApiError[E]](resp.body).toOption.map(_.error)
 
   /** Sends `input` to `endpoint` and returns the typed output or facade error (unexpected statuses / decode failures
     * are raised as defects).
