@@ -3,14 +3,14 @@ package mpbuilder.admin.views.customers
 import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import mpbuilder.admin.state.{BackofficeState, FieldErrors}
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, Controls, ErrorSummary, FormLayout, Icons, TextField}
+import mpbuilder.ui.kit.components.{Button, ErrorSummary, FormLayout, RadioGroup, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
@@ -96,7 +96,10 @@ final private[views] class CustomerCreateForm(
     val companySection = FormLayout.section(t("adm-cust-sec-company"))(company.ui)
 
     FormLayout.form(submit)(
-      segmentChoice,
+      RadioGroup(FieldPort.over("cust-new-segment", segment), t("adm-cust-f-segment"))(
+        Seq(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual),
+        s => state.i18n.language.map(segmentLabel(s, _))
+      )(_.segmented, _.help <-- segmentNote),
       ErrorSummary(form)(
         company.regNo      -> t("adm-cust-f-regno"),
         company.name       -> t("adm-cust-f-company"),
@@ -125,34 +128,13 @@ final private[views] class CustomerCreateForm(
     )
   end ui
 
-  private def segmentChoice: UI =
-    segment.combineLatest(state.i18n.language).render { (seg, lang) =>
-      val isCs = lang == Language.Cs
-      div(
-        cls := "mp-stack-sm",
-        span(cls := "mp-label", state.i18n.t("adm-cust-f-segment")),
-        Controls.segmented[CustomerSegment](
-          options = List(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual)
-            .map(s => s -> span(segmentLabel(s, lang))),
-          current = seg,
-          onSelect = segment.set(_),
-          fullWidth = true,
-          ariaLabel = if isCs then "Typ zákazníka" else "Customer type"
-        ),
-        div(
-          cls := "mp-cust-inline-note",
-          Icons(Icon.Info, 14),
-          span(
-            flex := "1 1 0",
-            if seg.isB2b then
-              if isCs then
-                "Firemní účet začíná ve stavu „Čeká na schválení“. Po schválení lze nastavit fakturu se splatností."
-              else "Business accounts start as Pending approval. Once approved you can grant invoice terms."
-            else if isCs then "Účet jednotlivce je aktivní ihned, platí vždy předem."
-            else "Individual accounts are active immediately and always pay upfront."
-          )
-        )
-      )
+  private def segmentNote: Signal[String] =
+    isB2b.combineLatest(state.i18n.language).map {
+      case (true, Language.Cs) =>
+        "Firemní účet začíná ve stavu „Čeká na schválení“. Po schválení lze nastavit fakturu se splatností."
+      case (true, _) => "Business accounts start as Pending approval. Once approved you can grant invoice terms."
+      case (false, Language.Cs) => "Účet jednotlivce je aktivní ihned, platí vždy předem."
+      case (false, _)           => "Individual accounts are active immediately and always pay upfront."
     }
 
 end CustomerCreateForm

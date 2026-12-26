@@ -2,18 +2,24 @@ package mpbuilder.admin
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import cats.effect.IO
 import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators, ToastStack}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  Button,
+  Controls,
+  IconButton,
+  Icons,
+  LoadingIndicators,
+  ToastStack,
+  Tone
+}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -51,28 +57,11 @@ object BackofficeApp:
                 ),
                 mainTag(
                   cls := "mp-admin-content", // Dismissible error banner
-                  state.errorBanner.render {
-                    case None      => UI.empty: UI
-                    case Some(err) =>
-                      div(
-                        role            := "alert",
-                        cls             := "mp-row-between",
-                        padding         := "10px 10px 10px 14px",
-                        borderRadius    := "12px",
-                        backgroundColor := roseSoft,
-                        border          := s"1px solid ${roseBorder}",
-                        color           := roseInk,
-                        div(
-                          cls := "mp-row-sm",
-                          Icons(Icon.AlertTriangle, 17),
-                          span(fontSize := "13px", fontWeight := ("600"), err)
-                        ),
-                        IconButton(
-                          Icon.Close,
-                          state.i18n.language.map(l => if l == Language.Cs then "Zavřít" else "Dismiss")
-                        )(_.small, onClick.run(state.dismissError))
-                      )
-                  }, // Routed View
+                  state.errorBanner.render(
+                    _.fold(UI.empty)(message =>
+                      Alert(Tone.Danger, message)(_.announced, _.onDismiss(state.dismissError))(using state.i18n)
+                    )
+                  ), // Routed View
                   state.route.render {
                     case AdminRoute.Dashboard        => DashboardView.render(state)
                     case AdminRoute.Orders           => orderIntakeUI
@@ -178,7 +167,7 @@ object BackofficeApp:
           flexDirection.row,
           alignItems := "center",
           gap        := "10px",
-          Controls.avatar(staffAuth.employee.displayName.value),
+          Avatar(staffAuth.employee.displayName.value)(),
           div(
             flexDirection.column,
             gap      := "1px",
@@ -311,7 +300,7 @@ object BackofficeApp:
           margin          := "0px 4px",
           cls             := "mp-hide-sm"
         ),
-        Controls.avatar(staffAuth.employee.displayName.value, "sm"),
+        Avatar(staffAuth.employee.displayName.value)(_.small),
         Button(state.i18n.t("adm-sign-out"))(
           _.ghost,
           _.small,

@@ -1,23 +1,34 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
+import cats.effect.IO
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Badge, Button, ButtonTone, DataTable, TabBar, TableSort, TableState, Tone}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Button,
+  ButtonTone,
+  Card,
+  DataTable,
+  Fact,
+  Facts,
+  TableSort,
+  TableState,
+  Tabs,
+  Tone
+}
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Tabbed Catalog & Capabilities Manager:
-  *   - Underline `TabBar` across all 6 catalog facets
+  *   - `Tabs` across all 6 catalog facets
   *   - Universal `DataTable` on every tab with search, quick filters, sorting, pagination,
   *     and full expandable row detail with Manager/Admin availability toggles
   */
@@ -25,6 +36,10 @@ object CatalogManagerView:
 
   private enum Tab:
     case Categories, Materials, Finishes, Methods, Rules, Showcases
+
+    def key: String = s"adm-cat-tab-${toString.toLowerCase}"
+
+  private val tabsId = "adm-cat-tab"
 
   private def availabilityBadge(enabled: Boolean, isCs: Boolean): UI =
     Badge(if enabled then (if isCs then "Aktivní" else "Enabled")
@@ -80,92 +95,74 @@ object CatalogManagerView:
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
-      combined.render { case ((((activeTab, catOpt), rulesOpt), authOpt), lang) =>
-        val isCs      = lang == Language.Cs
-        val canManage = state.canManage(authOpt)
+      // In its own region: the search and the selected row of a table are kept by its `TableState`
+      val content: UI =
+        combined.render { case ((((activeTab, catOpt), rulesOpt), authOpt), lang) =>
+          val canManage = state.canManage(authOpt)
 
-        val tabs = List(
-          TabBar.TabItem(Tab.Categories, if isCs then "Kategorie" else "Categories", catOpt.map(_.categories.size)),
-          TabBar.TabItem(Tab.Materials, if isCs then "Materiály" else "Materials", catOpt.map(_.materials.size)),
-          TabBar.TabItem(Tab.Finishes, if isCs then "Zušlechtění" else "Finishes", catOpt.map(_.finishes.size)),
-          TabBar.TabItem(
-            Tab.Methods,
-            if isCs then "Tiskové metody" else "Print Methods",
-            catOpt.map(_.printingMethods.size)
-          ),
-          TabBar.TabItem(Tab.Rules, if isCs then "Pravidla" else "Rules", rulesOpt.map(_.rules.size)),
-          TabBar.TabItem(Tab.Showcases, if isCs then "Výloha e-shopu" else "Showcase", catOpt.map(_.showcases.size))
-        )
+          (catOpt, activeTab) match
+            case (None, _) =>
+              Card()(
+                span(cls := "mp-muted", if lang == Language.Cs then "Načítání katalogu..." else "Loading catalog...")
+              )
 
+            case (Some(cat), Tab.Categories) =>
+              renderCategoriesTable(state, cat, catTable, canManage, lang)
+
+            case (Some(cat), Tab.Materials) =>
+              renderMaterialsTable(state, cat, matTable, canManage, lang)
+
+            case (Some(cat), Tab.Finishes) =>
+              renderFinishesTable(state, cat, finTable, canManage, lang)
+
+            case (Some(cat), Tab.Methods) =>
+              renderMethodsTable(state, cat, pmTable, canManage, lang)
+
+            case (Some(_), Tab.Rules) =>
+              renderRulesTable(state, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
+
+            case (Some(cat), Tab.Showcases) =>
+              renderShowcasesTable(state, cat, scTable, canManage, lang)
+        }
+
+      val t = state.i18n.t(_: String)
+
+      def count(tab: Tab): Signal[Option[Int]] =
+        def ofCatalog(size: ProductCatalog => Int) = state.catalog.mapDistinct(_.map(size))
+        tab match
+          case Tab.Categories => ofCatalog(_.categories.size)
+          case Tab.Materials  => ofCatalog(_.materials.size)
+          case Tab.Finishes   => ofCatalog(_.finishes.size)
+          case Tab.Methods    => ofCatalog(_.printingMethods.size)
+          case Tab.Rules      => state.ruleset.mapDistinct(_.map(_.rules.size))
+          case Tab.Showcases  => ofCatalog(_.showcases.size)
+
+      div(
+        cls   := "mp-stack-md",
+        width := "100%",
         div(
-          cls   := "mp-stack-md",
-          width := "100%", // Header
+          cls      := "mp-row-between",
+          flexWrap := "wrap",
           div(
-            cls      := "mp-row-between",
-            flexWrap := "wrap",
-            div(
-              cls := "mp-stack-xs",
-              h1(
-                margin     := "0px",
-                fontSize   := "24px",
-                fontWeight := ("800"),
-                color      := ink,
-                state.i18n.t("adm-cat-title")
-              ),
-              p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-cat-subtitle"))
-            ),
-            div(
-              cls := "mp-row-sm",
-              catOpt.map(c => Badge(s"Catalog v${c.version.value}")(_.tone := Tone.Info)).getOrElse(UI.empty),
-              rulesOpt.map(r => Badge(s"Ruleset v${r.version.value}")()).getOrElse(UI.empty)
-            )
+            cls := "mp-stack-xs",
+            h1(margin := "0px", fontSize    := "24px", fontWeight := "800", color := ink, t("adm-cat-title")),
+            p(cls     := "mp-muted", margin := "0px", t("adm-cat-subtitle"))
           ),
           div(
-            padding         := "10px 14px",
-            borderRadius    := "10px",
-            backgroundColor := surfaceAlt,
-            border          := s"1px solid ${Palette.borderDefault}",
-            fontSize        := "12px",
-            color           := inkSecondary,
-            state.i18n.t("adm-cat-inspect-note")
-          ), // Underline TabBar
-          TabBar.render[Tab](
-            items = tabs,
-            active = activeTab,
-            onSelect = t => tabRef.set(t)
-          ),
-          ( // Tab Content
-            (catOpt, activeTab) match
-              case (None, _) =>
-                div(
-                  cls := "mp-card",
-                  span(
-                    cls := "mp-muted",
-                    if isCs then "Načítání katalogu..."
-                    else "Loading catalog..."
-                  )
-                )
-
-              case (Some(cat), Tab.Categories) =>
-                renderCategoriesTable(state, cat, catTable, canManage, lang)
-
-              case (Some(cat), Tab.Materials) =>
-                renderMaterialsTable(state, cat, matTable, canManage, lang)
-
-              case (Some(cat), Tab.Finishes) =>
-                renderFinishesTable(state, cat, finTable, canManage, lang)
-
-              case (Some(cat), Tab.Methods) =>
-                renderMethodsTable(state, cat, pmTable, canManage, lang)
-
-              case (Some(_), Tab.Rules) =>
-                renderRulesTable(state, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
-
-              case (Some(cat), Tab.Showcases) =>
-                renderShowcasesTable(state, cat, scTable, canManage, lang)
+            cls := "mp-row-sm",
+            state.catalog
+              .mapDistinct(_.map(_.version.value))
+              .render(_.map(v => Badge(s"Catalog v$v")(_.tone := Tone.Info))),
+            state.ruleset.mapDistinct(_.map(_.version.value)).render(_.map(v => Badge(s"Ruleset v$v")()))
           )
-        )
-      }
+        ),
+        Alert(Tone.Neutral, t("adm-cat-inspect-note"))(_.text <-- t("adm-cat-inspect-future"))(using state.i18n),
+        Tabs(FieldPort.over(tabsId, tabRef), t("adm-cat-title"))(Tab.values.toSeq, tab => t(tab.key))(_.count(count)),
+        div(Tabs.panel(tabsId), content)
+      )
+
+  private def ids(all: Set[String]): String =
+    if all.isEmpty then "—" else all.toList.sorted.mkString(", ")
 
   private def renderCategoriesTable(
       state: BackofficeState,
@@ -268,28 +265,30 @@ object CatalogManagerView:
             span(cls := "mp-label", if isCs then "Komponenty" else "Component Templates"),
             UI.fragment(
               pc.components.toList.map { comp =>
-                div(
-                  flexDirection.column,
-                  gap             := "4px",
-                  padding         := "10px",
-                  borderRadius    := "8px",
-                  backgroundColor := surface,
-                  border          := s"1px solid ${Palette.borderDefault}",
-                  div(
-                    cls := "mp-row-wrap",
-                    span(fontWeight := ("700"), color := ink, s"${comp.key.value} (${comp.label(lang)})"),
-                    if comp.required then Badge(if isCs then "Povinná" else "Required")(_.tone := Tone.Info)
-                    else Badge(if isCs then "Volitelná" else "Optional")(),
-                    if comp.printable then Badge(if isCs then "Tisknutelná" else "Printable")(_.tone := Tone.Success)
-                    else UI.empty
-                  ),
-                  span(
-                    cls := "mp-small",
-                    s"${if isCs then "Povolené materiály" else "Allowed Materials"} (${comp.allowedMaterialIds.size}): ${comp.allowedMaterialIds.map(_.value).toList.sorted.mkString(", ")}"
-                  ),
-                  span(
-                    cls := "mp-small",
-                    s"${if isCs then "Povolená zušlechtění" else "Allowed Finishes"} (${comp.allowedFinishIds.size}): ${comp.allowedFinishIds.map(_.value).toList.sorted.mkString(", ")}"
+                Card(
+                  _.section,
+                  _.tight,
+                  _.title(s"${comp.key.value} (${comp.label(lang)})"),
+                  _.actions(
+                    UI.fragment(
+                      if comp.required then Badge(if isCs then "Povinná" else "Required")(_.tone := Tone.Info)
+                      else Badge(if isCs then "Volitelná" else "Optional")(),
+                      if comp.printable then Badge(if isCs then "Tisknutelná" else "Printable")(_.tone := Tone.Success)
+                      else UI.empty
+                    )
+                  )
+                )(
+                  Facts()(
+                    Fact(
+                      s"${if isCs then "Povolené materiály" else "Allowed Materials"} (${comp.allowedMaterialIds.size})"
+                    )(
+                      ids(comp.allowedMaterialIds.map(_.value))
+                    ),
+                    Fact(
+                      s"${if isCs then "Povolená zušlechtění" else "Allowed Finishes"} (${comp.allowedFinishIds.size})"
+                    )(
+                      ids(comp.allowedFinishIds.map(_.value))
+                    )
                   )
                 )
               }*
@@ -536,14 +535,7 @@ object CatalogManagerView:
             ),
             span(cls := "mp-small", s"EN: ${f.name(Language.En)} · CS: ${f.name(Language.Cs)}")
           ),
-          div(
-            cls := "mp-stack-xs",
-            span(
-              fontSize := "13px",
-              color    := ink,
-              s"${if isCs then "Pravidlo stran" else "Side Policy"}: ${f.sidePolicy}"
-            )
-          )
+          Facts()(Fact(if isCs then "Pravidlo stran" else "Side Policy")(f.sidePolicy.toString))
         )
       },
       _.emptyText(if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter.")
@@ -738,30 +730,13 @@ object CatalogManagerView:
               Badge(r.scope.toString)()
             )
           ),
-          if !r.enabled then
-            div(
-              padding         := "8px 12px",
-              borderRadius    := "8px",
-              backgroundColor := amberSoft,
-              border          := s"1px solid ${amberBorder}",
-              fontSize        := "12px",
-              color           := amberInk,
-              state.i18n.t("adm-cat-rule-disabled-hint")
-            )
+          if !r.enabled then Alert(Tone.Warning, state.i18n.t("adm-cat-rule-disabled-hint"))()(using state.i18n)
           else UI.empty,
-          div(
-            cls := "mp-stack-xs",
-            span(fontSize := "13px", color := ink, s"EN: ${r.reason(Language.En)}"),
-            span(cls      := "mp-small", s"CS: ${r.reason(Language.Cs)}")
-          ),
-          div(
-            padding         := "10px 12px",
-            borderRadius    := "8px",
-            backgroundColor := surface,
-            border          := s"1px solid ${Palette.borderDefault}",
-            fontSize        := "12px",
-            color           := inkSecondary,
-            s"WHEN: ${r.when}  ⟹  MUST HOLD: ${r.mustHold}"
+          Facts()(
+            Fact(if isCs then "Důvod (EN)" else "Reason (EN)")(r.reason(Language.En)),
+            Fact(if isCs then "Důvod (CS)" else "Reason (CS)")(r.reason(Language.Cs)),
+            Fact(if isCs then "Podmínka" else "When")(r.when.toString),
+            Fact(if isCs then "Musí platit" else "Must hold")(r.mustHold.toString)
           )
         )
       },
@@ -862,28 +837,12 @@ object CatalogManagerView:
               Badge(sc.categoryId.value)()
             )
           ),
-          if parentDisabled then
-            div(
-              padding         := "8px 12px",
-              borderRadius    := "8px",
-              backgroundColor := amberSoft,
-              border          := s"1px solid ${amberBorder}",
-              fontSize        := "12px",
-              color           := amberInk,
-              state.i18n.t("adm-cat-category-disabled-hint")
-            )
+          if parentDisabled then Alert(Tone.Warning, state.i18n.t("adm-cat-category-disabled-hint"))()(using state.i18n)
           else UI.empty,
-          div(
-            cls := "mp-stack-xs",
-            span(fontSize := "13px", fontWeight := ("600"), color := ink, s"Tagline EN: ${sc.tagline(Language.En)}"),
-            span(cls      := "mp-small", s"Tagline CS: ${sc.tagline(Language.Cs)}"),
-            p(
-              margin     := "4px 0px 0px 0px",
-              fontSize   := "13px",
-              color      := inkSecondary,
-              lineHeight := "1.5",
-              sc.detailedDescription(lang)
-            )
+          Facts()(
+            Fact(if isCs then "Podtitulek (EN)" else "Tagline (EN)")(sc.tagline(Language.En)),
+            Fact(if isCs then "Podtitulek (CS)" else "Tagline (CS)")(sc.tagline(Language.Cs)),
+            Fact(if isCs then "Popis" else "Description")(sc.detailedDescription(lang))
           )
         )
       },

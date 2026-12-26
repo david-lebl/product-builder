@@ -31,6 +31,9 @@ final class AgreementForm(
 
   val mode: Ref[Mode] = Ref.make(Mode.Fields)
 
+  /** [[mode]] for its choice, which goes through [[switchTo]] and may be refused. */
+  val modePort: FieldPort[Mode] = FieldPort.of(s"$prefix-mode", mode.signal)(switchTo)
+
   val targetKind = FormField(s"$prefix-target", TargetKind.Tier, Rule.any[TargetKind])
   val tier       =
     FormField(s"$prefix-tier", CustomerTier.Gold, Rule.any[CustomerTier], targetKind.raw.map(_ == TargetKind.Tier))

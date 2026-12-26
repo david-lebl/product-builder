@@ -2,11 +2,7 @@ package mpbuilder.admin.i18n
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
-import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.state.Ref
+import cats.effect.IO
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -49,7 +45,7 @@ object AdminTranslations:
       |adm-login-error-not-staff = This account has no access to the backoffice.
       |adm-login-error-other = Sign-in did not work. Please try again.
       |adm-login-demo-title = Quick-fill Demo Staff Accounts
-      |adm-login-demo-hint = Click any role below to fill credentials (demo password: staff1234).
+      |adm-login-demo-hint = Click any role to fill credentials (demo password: staff1234).
       |adm-login-role-admin = Full access: Orders, Catalog, Pricing, Customers, Staff & Settings
       |adm-login-role-manager = Operations: Orders, Catalog, Pricing, Customers & Store Settings
       |adm-login-role-prepress = Read-only backoffice + Artwork Review & Internal Notes
@@ -188,7 +184,8 @@ object AdminTranslations:
       |adm-cat-cancel = Cancel
       |adm-cat-version = Catalog v{ $version }
       |adm-cat-ruleset-version = Ruleset v{ $version }
-      |adm-cat-inspect-note = Click any row to inspect technical attributes and toggle availability (Manager/Admin). Full catalog authoring is planned for a future phase.
+      |adm-cat-inspect-note = Click any row to inspect technical attributes and toggle availability (Manager/Admin).
+      |adm-cat-inspect-future = Full catalog authoring is planned for a future phase.
       |adm-cat-status = Availability
       |adm-cat-enabled = Enabled
       |adm-cat-disabled = Disabled
@@ -227,8 +224,7 @@ object AdminTranslations:
       |adm-pri-promo-f-value = Value
       |adm-pri-promo-f-max = Max Uses
       |adm-pri-promo-f-unlimited = Unlimited
-      |adm-pri-promo-f-expires = Expires (YYYY-MM-DD)
-      |adm-pri-promo-date-format = Enter the date as YYYY-MM-DD, e.g. 2026-12-31.
+      |adm-pri-promo-f-expires = Expires
       |adm-pri-promo-activate = Activate
       |adm-pri-promo-deactivate = Pause
       |adm-pri-promo-filter-lifecycle = Lifecycle
@@ -354,7 +350,7 @@ object AdminTranslations:
       |adm-cust-vat-invalid = Enter CZ followed by 8–10 digits.
       |adm-form-amount-positive = Enter an amount above zero.
       |adm-cust-days = days
-      |adm-cust-due-quick = Quick choice of due days:
+      |adm-cust-due-quick = Quick choice of due days
       |adm-cust-terms-prepaid-note = The customer pays every order upfront (card or bank transfer), without credit.
       |adm-cust-note-label = New note
       |adm-cust-note-example = Never shown to the customer, e.g. prefers courier delivery
@@ -371,6 +367,7 @@ object AdminTranslations:
       |adm-set-pickup-add = Save Pickup Location
       |adm-set-courier-add = Save Courier Option
       |adm-set-bank-save = Save Bank Account
+      |adm-set-staff-roles = Roles
       |adm-set-f-name = Display Name
       |adm-set-f-email = Work E-mail
       |adm-set-f-email-used = A staff member with this e-mail already exists.
@@ -561,7 +558,8 @@ object AdminTranslations:
       |adm-cat-cancel = Zrušit
       |adm-cat-version = Katalog v{ $version }
       |adm-cat-ruleset-version = Pravidla v{ $version }
-      |adm-cat-inspect-note = Kliknutím na řádek zobrazíte technické parametry a přepnete dostupnost položky (Manager/Admin). Plný editor katalogu je plánován v další fázi.
+      |adm-cat-inspect-note = Kliknutím na řádek zobrazíte technické parametry a přepnete dostupnost položky (Manager/Admin).
+      |adm-cat-inspect-future = Plný editor katalogu je plánován v další fázi.
       |adm-cat-status = Dostupnost
       |adm-cat-enabled = Aktivní
       |adm-cat-disabled = Neaktivní
@@ -600,8 +598,7 @@ object AdminTranslations:
       |adm-pri-promo-f-value = Hodnota
       |adm-pri-promo-f-max = Max. použití
       |adm-pri-promo-f-unlimited = Neomezeno
-      |adm-pri-promo-f-expires = Platnost do (RRRR-MM-DD)
-      |adm-pri-promo-date-format = Zadejte datum jako RRRR-MM-DD, např. 2026-12-31.
+      |adm-pri-promo-f-expires = Platnost do
       |adm-pri-promo-activate = Aktivovat
       |adm-pri-promo-deactivate = Pozastavit
       |adm-pri-promo-filter-lifecycle = Stav kódu
@@ -727,7 +724,7 @@ object AdminTranslations:
       |adm-cust-vat-invalid = Zadejte CZ a 8–10 číslic.
       |adm-form-amount-positive = Zadejte kladnou částku.
       |adm-cust-days = dní
-      |adm-cust-due-quick = Rychlá volba splatnosti:
+      |adm-cust-due-quick = Rychlá volba splatnosti
       |adm-cust-terms-prepaid-note = Zákazník platí objednávky předem (karta, převod), bez úvěru.
       |adm-cust-note-label = Nová poznámka
       |adm-cust-note-example = Zákazník ji neuvidí, např. preferuje doručení kurýrem
@@ -744,6 +741,7 @@ object AdminTranslations:
       |adm-set-pickup-add = Uložit odběrné místo
       |adm-set-courier-add = Uložit dopravce
       |adm-set-bank-save = Uložit bankovní účet
+      |adm-set-staff-roles = Role
       |adm-set-f-name = Jméno
       |adm-set-f-email = Pracovní e-mail
       |adm-set-f-email-used = Zaměstnanec s tímto e-mailem už existuje.

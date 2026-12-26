@@ -108,7 +108,8 @@ class LayoutSpec extends CESpec:
       div(
         Kpi("Orders", value.signal)(_.href := "#/orders", _.icon := Icon.Inbox, idAttr := "a"),
         Kpi("Late", "1")(_.action(opened.set(true)), _.tone := Tone.Danger, idAttr     := "b"),
-        Kpi("Margin", "20 %")(_.hint := "last month", idAttr                           := "c")
+        Kpi("Margin", "20 %")(_.hint := "last month", idAttr                           := "c"),
+        Kpi("Net", "1 200 Kč")(_.small, idAttr                                         := "d")
       )
     ) { root =>
       assert(attr(root, "a#a", "href") == "#/orders" && root.has("div#c") && root.textOf("#c").contains("last month"))
@@ -116,6 +117,7 @@ class LayoutSpec extends CESpec:
       assert(root.textOf("#a .mp-kpi-number") == "4")
       root.click("button#b")
       assert(opened.now() && root.has("#b.mp-tone-danger"))
+      assert(root.has("#d.mp-kpi-sm") && !root.has("#c.mp-kpi-sm"))
     }
   }
 

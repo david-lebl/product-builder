@@ -1,6 +1,6 @@
 package mpbuilder.admin.views
 
-import java.time.{Instant, LocalDate, ZoneOffset}
+import java.time.{Instant, ZoneOffset}
 import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
@@ -9,7 +9,7 @@ import mpbuilder.admin.form.AdminRules
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, SelectField, TextField}
+import mpbuilder.ui.kit.components.{Button, DateField, FormLayout, NumberField, SelectField, TextField}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -33,7 +33,7 @@ final private[views] class PromoForm(state: BackofficeState, onClose: IO[Unit]):
   )
   val amount  = FormField.text("adm-promo-amount", AdminRules.positiveMoney, active = kind.raw.map(_ == Kind.Fixed))
   val maxUses = FormField.text("adm-promo-max-uses", Rule.optional(Rule.int(min = Some(1))))
-  val expires = FormField.text("adm-promo-expires", Rule.optional(lastDay))
+  val expires = FormField.text("adm-promo-expires", Rule.optional(untilEndOfDay))
   val form    = Form(code, kind, percent, amount, maxUses, expires)
 
   private def benefit: EitherT[IO, FormInvalid, PromoBenefit] = kind.valid.flatMap {
@@ -74,7 +74,7 @@ final private[views] class PromoForm(state: BackofficeState, onClose: IO[Unit]):
           case Kind.FreeDelivery => UI.empty
         },
         NumberField(maxUses, t("adm-pri-promo-f-max"))(_.whole, _.placeholder <-- t("adm-pri-promo-f-unlimited")),
-        TextField(expires, t("adm-pri-promo-f-expires"))(_.placeholder := "2026-12-31")
+        DateField(expires, t("adm-pri-promo-f-expires"))(_.clearable, _.min := Dates.today())
       ),
       FormLayout.actions(
         Button(t("adm-pri-promo-create"))(_.primary, _.small, _.submit, _.busy <-- form.busy),
@@ -90,13 +90,9 @@ private[views] object PromoForm:
     case Fixed        extends Kind("adm-pri-promo-f-fixed")
     case FreeDelivery extends Kind("adm-pri-promo-f-free-delivery")
 
-  /** Valid until the end of the typed day. */
-  private val lastDay: Rule[String, Instant] = raw =>
-    scala.util
-      .Try(LocalDate.parse(raw.trim).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
-      .toEither
-      .left
-      .map(_ => FieldIssue.App("adm-pri-promo-date-format"))
+  /** A code is valid until the end of the chosen day. */
+  private val untilEndOfDay: Rule[String, Instant] =
+    Rule.date().to(day => Right(day.atTime(23, 59, 59).toInstant(ZoneOffset.UTC)))
 
 /** The overhead factor of the cost sheet in one currency. */
 final private[views] class OverheadForm(state: BackofficeState, currency: Currency):

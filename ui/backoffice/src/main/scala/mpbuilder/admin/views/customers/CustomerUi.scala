@@ -5,13 +5,10 @@ import mpbuilder.ui.kit.dsl.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Icons, Tone}
-import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.Tone
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Shared formatting and card helpers for the Customer Manager screens. */
+/** Shared formatting for the Customer Manager screens. */
 private[views] object CustomerUi:
 
   def personName(cp: ContactPerson): String = s"${cp.firstName.value} ${cp.lastName.value}"
@@ -93,25 +90,7 @@ private[views] object CustomerUi:
 
   def formatDate(i: java.time.Instant): String = formatInstant(i).take(10)
 
-  // ── Cards ──────────────────────────────────────────────────────────────────
-
-  /** Titled section card with an icon and a right-aligned slot for dedicated action buttons. */
-  def sectionCard(icon: Icon, title: UI, actions: UI = UI.empty, editing: Boolean = false)(body: UI*): UI =
-    div(
-      cls := (if editing then "mp-cust-card mp-cust-card-editing" else "mp-cust-card"),
-      div(
-        cls := "mp-cust-card-head",
-        div(
-          cls      := "mp-row-sm",
-          minWidth := "0px",
-          span(cls  := "mp-cust-card-icon", Icons(icon, 15)),
-          h3(margin := "0px", fontSize := "14px", fontWeight := ("800"), color := ink, title)
-        ),
-        div(cls := "mp-row-xs", flexShrink := "0", flexWrap := "wrap", actions)
-      ),
-      UI.fragment(body*)
-    )
-
-  def emptyHint(text: String): UI = span(cls := "mp-cust-empty", text)
+  /** What a card says in place of an empty list. */
+  def emptyHint(text: String): UI = span(cls := "mp-muted", text)
 
 end CustomerUi

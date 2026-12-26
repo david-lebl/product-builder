@@ -3,13 +3,13 @@ package mpbuilder.admin.views.customers
 import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import mpbuilder.admin.form.AdminRules
 import mpbuilder.admin.state.{BackofficeState, FieldErrors}
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, NumberField, SelectField}
+import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, RadioGroup, SelectField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
@@ -63,6 +63,12 @@ final private[views] class PaymentTermsForm(state: BackofficeState):
     case BackofficeError.CustomerFailure(CustomerError.InvalidCreditTerms(_)) =>
       limit.fail(FieldIssue.App("adm-form-amount-positive"))
 
+  /** [[dueDays]] while they are one of the usual numbers. */
+  private val quickDays: FieldPort[Option[Int]] =
+    FieldPort.of("cust-terms-days-quick", dueDays.raw.map(_.trim.toIntOption))(days =>
+      IO(days.foreach(n => dueDays.edit(n.toString)))
+    )
+
   /** Hidden invoice fields do not count as a change. */
   private val changed: Signal[Boolean] =
     Signal.combineWithFn(kind.dirty, kind.raw, form.isDirty)((kindChanged, k, any) =>
@@ -80,32 +86,19 @@ final private[views] class PaymentTermsForm(state: BackofficeState):
       SelectField(currency, t("adm-cust-f-currency"))(Currency.values.toSeq, _.toString)()
     )
     FormLayout.form(submit)(
-      kind.raw.combineLatest(state.i18n.language).render { (current, lang) =>
-        Controls.segmented[Kind](
-          options = List(Kind.Prepaid -> span(t("adm-cust-terms-prepaid")), Kind.Net -> span(t("adm-cust-terms-net"))),
-          current = current,
-          onSelect = k => IO(kind.edit(k)),
-          fullWidth = true,
-          ariaLabel = if lang == Language.Cs then "Typ platebních podmínek" else "Payment terms type"
-        )
-      },
+      RadioGroup(kind, t("adm-cust-terms-label"))(
+        Kind.values.toSeq,
+        {
+          case Kind.Prepaid => t("adm-cust-terms-prepaid")
+          case Kind.Net     => t("adm-cust-terms-net")
+        }
+      )(_.segmented, _.hideLabel, _.compact),
       kind.raw.render {
         case Kind.Prepaid => span(cls := "mp-small", t("adm-cust-terms-prepaid-note"))
         case Kind.Net     =>
           UI.fragment(
             invoiceFields,
-            div(
-              cls := "mp-row-wrap",
-              span(cls := "mp-small", t("adm-cust-due-quick")),
-              List(7, 14, 30, 60).map { n =>
-                button(
-                  typ := "button",
-                  cls <-- dueDays.raw.map(days => if days.trim == n.toString then "mp-pill-active" else "mp-pill"),
-                  onClick --> (_ => dueDays.edit(n.toString)),
-                  n.toString
-                )
-              }
-            )
+            RadioGroup.optional(quickDays, t("adm-cust-due-quick"))(Seq(7, 14, 30, 60), _.toString)(_.pills, _.small)
           )
       },
       UI.when(changed)(

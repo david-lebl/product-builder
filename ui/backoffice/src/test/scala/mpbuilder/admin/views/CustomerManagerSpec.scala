@@ -345,7 +345,7 @@ class CustomerManagerSpec extends CESpec:
           pendUi <- CustomerManagerView.render(state)
           pend   <- HtmlSnapshot.html(pendUi)
         yield
-          assert(en.contains("mp-cust-stats"))
+          assert(en.contains("mp-kpi-row"))
           assert(en.contains("Lifetime value"))
           assert(en.contains("Pricing &amp; Terms"))
           assert(en.contains("Make primary"))
@@ -414,7 +414,7 @@ class CustomerManagerSpec extends CESpec:
           assert(en.contains("Save Payment Terms"))
           assert(cs.contains("Čerpání úvěru"))
           assert(noMissingKeys(en) && noMissingKeys(cs))
-          assert(editEn.contains("mp-cust-card-editing"))
+          assert(editEn.contains("mp-card-active"))
           assert(editEn.contains("Save changes"))
           assert(noMissingKeys(editEn))
           assert(ok)

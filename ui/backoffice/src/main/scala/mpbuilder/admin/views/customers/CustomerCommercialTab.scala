@@ -1,7 +1,7 @@
 package mpbuilder.admin.views.customers
 
 import cats.syntax.all.*
-import com.raquo.laminar.api.L.{Span as _, *, given}
+import com.raquo.laminar.api.L.{Button as _, Span as _, *, given}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
@@ -9,11 +9,11 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Badge, Button, Controls, Icons, Tone}
+import mpbuilder.ui.kit.components.{Alert, Badge, Button, Card, Meter, RadioGroup, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Pricing & Terms tab: pricing tier (with confirm step + agreement preview), payment terms editor with eligibility
   * rules and credit usage, and the custom / tier-default price agreements that apply to the customer.
@@ -30,9 +30,10 @@ private[views] object CustomerCommercialTab:
       canManage: Boolean,
       lang: Language
   ): UI =
-    val isCs             = lang == Language.Cs
-    val canEdit          = canManage && c.status != CustomerStatus.Deactivated
-    def t(k: String): UI = span(state.i18n.t(k))
+    val isCs                = lang == Language.Cs
+    val canEdit             = canManage && c.status != CustomerStatus.Deactivated
+    val t                   = state.i18n.t(_: String)
+    given AppI18n[Language] = state.i18n
 
     val customAgreements                   = agreements.filter(_.target == AgreementTarget.SpecificCustomer(c.id))
     def tierAgreements(tier: CustomerTier) = agreements.filter(_.target == AgreementTarget.TierDefault(tier))
@@ -54,62 +55,58 @@ private[views] object CustomerCommercialTab:
 
     // ── Tier ─────────────────────────────────────────────────────────────────
     val tierCard: UI =
-      sectionCard(Icon.Star, t("adm-cust-tier-label"))(
+      val pending = pendingTier.mapDistinct(_.collect { case (id, tier) if id == c.id => tier }.filter(_ != c.tier))
+      Card(_.section, _.icon := Icon.Star, _.title(t("adm-cust-tier-label")))(
         p(
           cls    := "mp-muted",
           margin := "0px",
           if isCs then "Hladina určuje, která výchozí cenová smlouva pro hladinu se na zákazníka uplatní."
           else "The tier decides which tier-default price agreement applies to this customer."
         ),
-        pendingTier.render { pendingOpt =>
-          val pending  = pendingOpt.collect { case (id, tier) if id == c.id => tier }.filter(_ != c.tier)
-          val selected = pending.getOrElse(c.tier)
+        if canEdit then
+          RadioGroup(
+            FieldPort.of("cust-tier", pending.map(_.getOrElse(c.tier)))(tier =>
+              pendingTier.set(Option.when(tier != c.tier)(c.id -> tier))
+            ),
+            t("adm-cust-tier-label")
+          )(CustomerTier.values.toSeq, _.toString)(
+            _.segmented,
+            _.hideLabel,
+            _.compact,
+            _.hideText,
+            _.leading(tierBadge(_, compact = true))
+          )
+        else tierBadge(c.tier),
+        pending.render { chosen =>
+          val selected = chosen.getOrElse(c.tier)
           val preview  = tierAgreements(selected)
           div(
             cls := "mp-stack-sm",
-            if canEdit then
-              Controls.segmented[CustomerTier](
-                options = CustomerTier.values.toList.map(tier => tier -> tierBadge(tier, compact = true)),
-                current = selected,
-                onSelect = tier => pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
-                ariaLabel = if isCs then "Cenová hladina" else "Pricing tier"
-              )
-            else tierBadge(c.tier),
-            div(
-              cls := "mp-cust-inline-note",
-              Icons(Icon.Info, 14),
-              span(if preview.isEmpty then
+            Alert(
+              Tone.Neutral,
+              if preview.isEmpty then
                 if isCs then s"Hladina $selected nemá výchozí smlouvu — platí veřejný ceník."
                 else s"$selected has no tier-default agreement — the public pricelist applies."
               else if isCs then s"Výchozí smlouva hladiny $selected:"
-              else s"$selected tier default:"),
-              UI.fragment(preview.map(agreementBadges)*)
-            ),
-            (pending match
-              case Some(next) =>
-                div(
-                  cls := "mp-cust-confirm-row",
-                  span(
-                    fontSize   := "13px",
-                    fontWeight := ("600"),
-                    color      := ink,
-                    flexGrow   := "1",
-                    if isCs then s"Změnit hladinu z ${c.tier} na $next? Změna se zapíše do auditu."
-                    else s"Change tier from ${c.tier} to $next? This is recorded in the audit log."
+              else s"$selected tier default:"
+            )(_.body(preview.map(agreementBadges)*)),
+            chosen.map { next =>
+              Alert(
+                Tone.Warning,
+                if isCs then s"Změnit hladinu z ${c.tier} na $next? Změna se zapíše do auditu."
+                else s"Change tier from ${c.tier} to $next? This is recorded in the audit log."
+              )(
+                _.action(
+                  Button(t("adm-cust-apply-tier"))(
+                    _.primary,
+                    _.small,
+                    _.icon := Icon.Check,
+                    onClick.run(state.changeCustomerTier(c.id, next).flatMap(pendingTier.set(None).whenA(_)))
                   ),
-                  div(
-                    cls := "mp-row-xs",
-                    Button(state.i18n.t("adm-cust-apply-tier"))(
-                      _.primary,
-                      _.small,
-                      _.icon := Icon.Check,
-                      onClick.run(state.changeCustomerTier(c.id, next).flatMap(pendingTier.set(None).whenA(_)))
-                    ),
-                    Button(state.i18n.t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(pendingTier.set(None)))
-                  )
+                  Button(t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(pendingTier.set(None)))
                 )
-              case None => UI.empty
-            )
+              )
+            }
           )
         }
       )
@@ -131,28 +128,13 @@ private[views] object CustomerCommercialTab:
         val used =
           stats.unpaid.collectFirst { case (cur, m) if cur == lim.currency => m.value }.getOrElse(BigDecimal(0))
         val pct  = if lim.amount.value > 0 then (used / lim.amount.value * 100).toDouble else 0.0
-        val tone =
-          if pct > 100 then "mp-cust-meter-over" else if pct >= 80 then "mp-cust-meter-warn" else "mp-cust-meter-ok"
+        val tone = if pct > 100 then Tone.Danger else if pct >= 80 then Tone.Warning else Tone.Success
         div(
           cls := "mp-stack-xs",
-          div(
-            cls := "mp-row-between",
-            span(cls := "mp-label", t("adm-cust-credit-usage")),
-            span(
-              cls        := "mp-num",
-              fontSize   := "12px",
-              fontWeight := ("700"),
-              color      := ink,
-              s"${formatMoney(Money(used), lim.currency, lang)} / ${formatMoney(lim.amount, lim.currency, lang)}"
-            )
-          ),
-          div(
-            cls                  := "mp-cust-meter",
-            role                 := "meter",
-            ariaAttr("valuenow") := f"$pct%.0f",
-            ariaAttr("valuemin") := "0",
-            ariaAttr("valuemax") := "100",
-            div(cls := s"mp-cust-meter-fill $tone", width := s"${pct.min(100.0).max(0.0)}%")
+          Meter(used.toDouble, t("adm-cust-credit-usage"))(
+            _.max  := lim.amount.value.toDouble,
+            _.tone := tone,
+            _.valueText := s"${formatMoney(Money(used), lim.currency, lang)} / ${formatMoney(lim.amount, lim.currency, lang)}"
           ),
           span(
             cls := "mp-small",
@@ -163,7 +145,7 @@ private[views] object CustomerCommercialTab:
       case PaymentTerms.PrepaidOnly => UI.empty
 
     val termsCard: UI =
-      sectionCard(Icon.Wallet, t("adm-cust-terms-label"))(
+      Card(_.section, _.icon := Icon.Wallet, _.title(t("adm-cust-terms-label")))(
         div(
           cls := "mp-row-wrap",
           span(cls := "mp-small", if isCs then "Aktuálně:" else "Current:"),
@@ -176,7 +158,7 @@ private[views] object CustomerCommercialTab:
           case Some(reason) =>
             div(
               cls := "mp-stack-sm",
-              div(cls := "mp-cust-inline-note", Icons(Icon.Info, 14), span(reason)),
+              Alert(Tone.Neutral, reason)(),
               (c.paymentTerms match
                 case PaymentTerms.NetInvoice(_, _) if canEdit =>
                   div(
@@ -196,13 +178,18 @@ private[views] object CustomerCommercialTab:
     // ── Agreements ───────────────────────────────────────────────────────────
     val inherited          = tierAgreements(c.tier)
     val agreementsCard: UI =
-      sectionCard(
-        Icon.Percent,
-        t("adm-cust-agreements-title"),
+      Card(
+        _.section,
+        _.icon := Icon.Percent,
+        _.title(t("adm-cust-agreements-title")),
         if canManage then
-          Button(
-            state.i18n.t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing")
-          )(_.small, _.iconEnd := Icon.ArrowRight, onClick.run(state.openCustomerPricing(c.id)))
+          _.actions(
+            Button(t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing"))(
+              _.small,
+              _.iconEnd := Icon.ArrowRight,
+              onClick.run(state.openCustomerPricing(c.id))
+            )
+          )
         else UI.empty
       )(
         div(
