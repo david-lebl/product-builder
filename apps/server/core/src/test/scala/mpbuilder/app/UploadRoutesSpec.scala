@@ -18,12 +18,11 @@ import mpbuilder.storefront.http.api.{DraftArtworkRequest, StorefrontApi}
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 
 import java.io.ByteArrayInputStream
-import java.net.URI
-import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
-/** The staged-upload routes and blob downloads over the real Tapir / http4s Ember server, driven by a plain JDK client. */
+/** The staged-upload routes and blob downloads over the real Tapir / http4s Ember server. */
 class UploadRoutesSpec extends CESpec:
+  import TestHttpClient.{BodyPublishers, Reply, Req, ReqBuilder}
 
   /** Small parts, so that the server's body limit (one part + 1 MiB) is far below the files sent. */
   private val policy    = ArtworkStoragePolicy.default.copy(uploadPartSize = 256.kib)
@@ -36,32 +35,17 @@ class UploadRoutesSpec extends CESpec:
 
   private val smallPdf: Array[Byte] = ("%PDF-1.7\n" + "x" * 2000 + "\n%%EOF").getBytes(StandardCharsets.US_ASCII)
 
-  private val client = JHttpClient.newBuilder().version(JHttpClient.Version.HTTP_1_1).build()
+  private def send(request: Req): IO[Reply] = TestHttpClient.send(request)
 
-  private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
-    def text: String = new String(body, StandardCharsets.UTF_8)
-
-  private def send(request: JHttpRequest): IO[Reply] =
-    IO.blocking {
-      val res     = client.send(request, JHttpResponse.BodyHandlers.ofByteArray())
-      val headers = Map.from(
-        scala.jdk.CollectionConverters
-          .MapHasAsScala(res.headers().map())
-          .asScala
-          .map((k, v) => k.toLowerCase -> v.get(0))
-      )
-      Reply(res.statusCode(), res.body(), headers)
-    }
-
-  private def request(base: String, path: String, token: Option[String] = None): JHttpRequest.Builder =
-    val b = JHttpRequest.newBuilder(URI.create(base + path))
+  private def request(base: String, path: String, token: Option[String] = None): ReqBuilder =
+    val b = TestHttpClient.newBuilder(base + path)
     token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
 
   private def postJson(base: String, path: String, json: String, token: String): IO[Reply] =
     send(
       request(base, path, Some(token))
         .header("Content-Type", "application/json")
-        .POST(JHttpRequest.BodyPublishers.ofString(json))
+        .POST(BodyPublishers.ofString(json))
         .build()
     )
 
@@ -81,10 +65,10 @@ class UploadRoutesSpec extends CESpec:
           throttles
         )
         .scoped
-    yield s"http://127.0.0.1:${server.address.getPort}"
+    yield s"http://127.0.0.1:${server.addressIp4s.port}"
 
   private def guestSession(base: String): IO[String] =
-    send(request(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
+    send(request(base, StorefrontApi.path("session")).POST(BodyPublishers.noBody()).build())
       .map(r => JsonSupport.fromJsonUnsafe[ShopperSession](r.text).token.value)
 
   private def begin(base: String, token: String, bytes: Array[Byte], name: String = "a.pdf"): IO[Reply] =
@@ -115,7 +99,7 @@ class UploadRoutesSpec extends CESpec:
     send(
       request(base, parts.url + n, Some(token))
         .header("Content-Type", "application/octet-stream")
-        .PUT(JHttpRequest.BodyPublishers.ofByteArray(body))
+        .PUT(BodyPublishers.ofByteArray(body))
         .build()
     )
 
@@ -237,33 +221,33 @@ class UploadRoutesSpec extends CESpec:
           )
           unknown <- send(
             request(base, StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First), Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(smallPdf))
+              .PUT(BodyPublishers.ofByteArray(smallPdf))
               .build()
           )
           badPart <- send(
             request(base, StorefrontApi.uploadParts(UploadId.unsafe("upl_" + "0" * 32)) + "-1", Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(smallPdf))
+              .PUT(BodyPublishers.ofByteArray(smallPdf))
               .build()
           )
           html = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8) ++
             Array.fill[Byte](3 * partSize)(' '.toByte)
           htmlUp <- begin(base, token, html).map(partsOf)
           noAuth <- send(
-            request(base, htmlUp.url + 0).PUT(JHttpRequest.BodyPublishers.ofByteArray(html.take(partSize))).build()
+            request(base, htmlUp.url + 0).PUT(BodyPublishers.ofByteArray(html.take(partSize))).build()
           )
           wrong <- putPart(base, token, htmlUp, html, 0)
           // refused after its first KiB while the client is still streaming (chunked): the rest of the part is read
           // and dropped, so the client gets to read the answer
           wrongChk <- send(
             request(base, htmlUp.url + 0, Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofInputStream(() => new ByteArrayInputStream(html.take(partSize))))
+              .PUT(BodyPublishers.ofInputStream(() => new ByteArrayInputStream(html.take(partSize))))
               .build()
           )
           pdfUp   <- begin(base, token, bigPdf).map(partsOf)
           skipped <- putPart(base, token, pdfUp, bigPdf, 1)
           short   <- send(
             request(base, pdfUp.url + 0, Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(bigPdf.take(partSize - 1)))
+              .PUT(BodyPublishers.ofByteArray(bigPdf.take(partSize - 1)))
               .build()
           )
         yield
@@ -318,14 +302,14 @@ class UploadRoutesSpec extends CESpec:
           upload <- send(
             request(base, StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First), Some("t"))
               .expectContinue(true)
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(bigPdf))
+              .PUT(BodyPublishers.ofByteArray(bigPdf))
               .build()
           )
           json <- send(
             request(base, StorefrontApi.path("artwork", "drafts"), Some("t"))
               .expectContinue(true)
               .header("Content-Type", "application/json")
-              .POST(JHttpRequest.BodyPublishers.ofString("\"" + "x" * (2 * bodyLimit).toInt + "\""))
+              .POST(BodyPublishers.ofString("\"" + "x" * (2 * bodyLimit).toInt + "\""))
               .build()
           )
         yield

@@ -5,7 +5,7 @@ import cats.effect.std.Console
 import org.typelevel.log4cats.{LoggerFactory, SelfAwareStructuredLogger}
 
 /** Scala Native `LoggerFactory[IO]` writing warnings and errors to stderr via cats-effect `Console`. */
-private[http] object ServerLoggerFactory:
+private[app] object ServerLoggerFactory:
   given loggerFactory: LoggerFactory[IO] = new LoggerFactory[IO]:
     override def getLoggerFromName(name: String): SelfAwareStructuredLogger[IO] =
       new ConsoleLogger(name)
