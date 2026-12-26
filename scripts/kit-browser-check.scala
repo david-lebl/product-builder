@@ -87,6 +87,12 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
       case "Escape"    => (27, "")
       case "ArrowUp"   => (38, "")
       case "ArrowDown" => (40, "")
+      case "ArrowLeft"  => (37, "")
+      case "ArrowRight" => (39, "")
+      case "Home"       => (36, "")
+      case "End"        => (35, "")
+      case "PageUp"     => (33, "")
+      case "PageDown"   => (34, "")
       case " "         => (32, " ")
     key(if text.isEmpty then "rawKeyDown" else "keyDown", name, code, text)
     key("keyUp", name, code, "")
@@ -150,6 +156,12 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     case "Escape"    => "\uE00C"
     case "ArrowUp"   => "\uE013"
     case "ArrowDown" => "\uE015"
+    case "ArrowLeft"  => "\uE012"
+    case "ArrowRight" => "\uE014"
+    case "Home"       => "\uE011"
+    case "End"        => "\uE010"
+    case "PageUp"     => "\uE00E"
+    case "PageDown"   => "\uE00F"
     case other       => other
   ))
   def clickAt(x: Double, y: Double): Unit = perform(
@@ -259,6 +271,7 @@ final class Checks(tab: Tab, base: String):
     buttons()
     choices()
     comboBoxes()
+    layout()
     looks()
     overlays()
 
@@ -552,6 +565,29 @@ final class Checks(tab: Tab, base: String):
     check("while the list stays open", open)
     click("h1")
     check("a click elsewhere closes it", s"!($open) && ${value("multi")} === ''", value("multi"))
+
+  /** Tabs, folds and steps. */
+  private def layout(): Unit =
+    println("Layout")
+    page("tabs")
+    click("#parts-tab-0")
+    tab.press("ArrowRight")
+    check("an arrow key shows the next tab", s"$focused === 'parts-tab-1' && el('parts-panel').textContent === 'Address'", focused)
+    tab.press("End")
+    check("End the last one", s"$focused === 'parts-tab-2' && el('parts-tab-2').ariaSelected === 'true'", focused)
+    check("the tabs are one tab stop", "document.querySelectorAll('[id^=parts-tab][tabindex=\"0\"]').length === 1")
+    click("#acc details:nth-child(2) summary")
+    check(
+      "opening a fold closes the other one",
+      "[...document.querySelectorAll('#acc details')].map(d => d.open).join() === 'false,true,false'",
+      "[...document.querySelectorAll('#acc details')].map(d => d.open)"
+    )
+
+    page("stepper")
+    check(
+      "steps are side by side",
+      "(() => { const [a, b] = document.querySelectorAll('#steps li'); return b.getBoundingClientRect().left >= a.getBoundingClientRect().right })()"
+    )
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =

@@ -21,7 +21,8 @@ object KitCatalogMain extends IOApp.Simple:
     ChoicePages.all,
     Seq(ComboBoxPage.page, ButtonPage.page),
     OverlayPages.all,
-    FeedbackPages.all
+    FeedbackPages.all,
+    LayoutPages.all
   ).flatten
 
   private def stored(key: String): Option[String] =
