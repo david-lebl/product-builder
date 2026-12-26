@@ -388,7 +388,8 @@ object KitTheme:
       |""".stripMargin
 
   /** Everything the kit components need: reset, tokens, motion, utilities, components and fields. */
-  val css: String = baseCss + themeCss + motionCss + utilityCss + componentCss + FieldTheme.css
+  val css: String = baseCss + themeCss + motionCss + utilityCss + componentCss + FieldTheme.css + ToneTheme.css +
+    ChoiceTheme.css + OverlayTheme.css + LayoutTheme.css
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =

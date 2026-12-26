@@ -54,6 +54,20 @@ object CatalogTranslations:
       |saving = Saving…
       |saved = Submitted: { $value }
       |reset = Reset
+      |all = All
+      |terms-agree = I agree with the
+      |terms = terms and conditions
+      |same-address = Deliver to the billing address
+      |same-address-help = Untick it to enter another one
+      |express = Express production
+      |express-help = Ready one day earlier, for 20 % more
+      |delivery = Delivery
+      |courier = Courier
+      |courier-note = Tomorrow between 8 and 17
+      |pickup = Pick up in the shop
+      |pickup-note = Today from 15:00
+      |box = Parcel box
+      |box-note = Full now
       |""".stripMargin
 
   private val czech =
@@ -102,6 +116,20 @@ object CatalogTranslations:
       |saving = Ukládám…
       |saved = Odesláno: { $value }
       |reset = Obnovit
+      |all = Vše
+      |terms-agree = Souhlasím s
+      |terms = obchodními podmínkami
+      |same-address = Doručit na fakturační adresu
+      |same-address-help = Pro jinou adresu zrušte zaškrtnutí
+      |express = Expresní výroba
+      |express-help = Hotovo o den dříve, o 20 % dražší
+      |delivery = Doprava
+      |courier = Kurýr
+      |courier-note = Zítra mezi 8. a 17. hodinou
+      |pickup = Vyzvednutí na prodejně
+      |pickup-note = Dnes od 15:00
+      |box = Výdejní box
+      |box-note = Teď je plný
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =

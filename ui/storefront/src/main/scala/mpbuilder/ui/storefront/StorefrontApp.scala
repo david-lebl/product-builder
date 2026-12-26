@@ -230,7 +230,7 @@ object StorefrontApp:
                     _.trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true))),
                     _.iconOnCompact,
                     _.current := isAccount,
-                    cls       := "mp-account-btn",
+                    cls := "mp-account-btn",
                     onClick.run(state.openAccount)
                   )
                 case None =>
