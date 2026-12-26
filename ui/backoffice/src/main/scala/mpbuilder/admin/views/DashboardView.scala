@@ -12,7 +12,7 @@ import mpbuilder.ordering.OrderStatus
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -49,11 +49,11 @@ object DashboardView:
                 h1(cls := "mp-page-title", state.i18n.t("adm-dash-title")),
                 p(cls  := "mp-muted", margin := "0px", state.i18n.t("adm-dash-subtitle"))
               ),
-              button(
-                cls := "mp-btn mp-btn-primary mp-btn-sm",
-                onClick.run(state.navigate(AdminRoute.Orders)),
-                Icons(Icon.Inbox, 15),
-                span(state.i18n.t("adm-dash-view-all-orders"))
+              Button(state.i18n.t("adm-dash-view-all-orders"))(
+                _.primary,
+                _.small,
+                _.icon := Icon.Inbox,
+                onClick.run(state.navigate(AdminRoute.Orders))
               )
             ), // KPI Stat Grids — order pipeline, then business health
             div(
@@ -174,9 +174,10 @@ object DashboardView:
                             )
                           ),
                           div(
-                            cls        := "mp-row-sm",
-                            flexShrink := "0",
-                            margin     := "0px 0px 0px auto",
+                            cls            := "mp-row-sm",
+                            flexWrap       := "wrap",
+                            justifyContent := "flex-end",
+                            margin         := "0px 0px 0px auto",
                             span(
                               fontWeight := ("700"),
                               fontSize   := "14px",
@@ -185,18 +186,17 @@ object DashboardView:
                               formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
                             ),
                             if canIntake && needsAccept then
-                              button(
-                                cls := "mp-btn mp-btn-primary mp-btn-sm",
-                                onClick.run(state.acceptOrder(ord.id)),
-                                Icons(Icon.Check, 15),
-                                span(state.i18n.t("adm-od-accept"))
+                              Button(state.i18n.t("adm-od-accept"))(
+                                _.primary,
+                                _.small,
+                                _.icon := Icon.Check,
+                                onClick.run(state.acceptOrder(ord.id))
                               )
                             else UI.empty,
-                            button(
-                              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                              onClick.run(state.navigate(AdminRoute.OrderDetail(ord.id))),
-                              span(state.i18n.t("adm-orders-open")),
-                              Icons(Icon.ChevronRight, 15)
+                            Button(state.i18n.t("adm-orders-open"))(
+                              _.small,
+                              _.iconEnd := Icon.ChevronRight,
+                              onClick.run(state.navigate(AdminRoute.OrderDetail(ord.id)))
                             )
                           )
                         )
@@ -248,18 +248,17 @@ object DashboardView:
                           div(
                             cls := "mp-row-sm",
                             if canManage then
-                              button(
-                                cls := "mp-btn mp-btn-primary mp-btn-sm",
-                                onClick.run(state.approveCustomer(cust.id)),
-                                Icons(Icon.Check, 15),
-                                span(state.i18n.t("adm-cust-approve"))
+                              Button(state.i18n.t("adm-cust-approve"))(
+                                _.primary,
+                                _.small,
+                                _.icon := Icon.Check,
+                                onClick.run(state.approveCustomer(cust.id))
                               )
                             else UI.empty,
-                            button(
-                              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                              onClick.run(state.openCustomer(cust.id)),
-                              span(state.i18n.t("adm-orders-open")),
-                              Icons(Icon.ChevronRight, 15)
+                            Button(state.i18n.t("adm-orders-open"))(
+                              _.small,
+                              _.iconEnd := Icon.ChevronRight,
+                              onClick.run(state.openCustomer(cust.id))
                             )
                           )
                         )

@@ -1,20 +1,16 @@
 package mpbuilder.admin.views.customers
 
-import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
 import cats.syntax.all.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
-import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -25,17 +21,13 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   */
 private[views] object CustomerCommercialTab:
 
-  final case class Refs(
-      pendingTier: Ref[Option[(CustomerId, CustomerTier)]],
-      terms: Ref[Option[TermsDraft]]
-  )
-
   def render(
       state: BackofficeState,
       c: CustomerView,
       agreements: List[CustomerPriceAgreement],
       stats: OrderStats,
-      refs: Refs,
+      pendingTier: Ref[Option[(CustomerId, CustomerTier)]],
+      terms: PaymentTermsForm,
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -71,7 +63,7 @@ private[views] object CustomerCommercialTab:
           if isCs then "Hladina určuje, která výchozí cenová smlouva pro hladinu se na zákazníka uplatní."
           else "The tier decides which tier-default price agreement applies to this customer."
         ),
-        refs.pendingTier.render { pendingOpt =>
+        pendingTier.render { pendingOpt =>
           val pending  = pendingOpt.collect { case (id, tier) if id == c.id => tier }.filter(_ != c.tier)
           val selected = pending.getOrElse(c.tier)
           val preview  = tierAgreements(selected)
@@ -81,7 +73,7 @@ private[views] object CustomerCommercialTab:
               Controls.segmented[CustomerTier](
                 options = CustomerTier.values.toList.map(tier => tier -> tierBadge(tier, compact = true)),
                 current = selected,
-                onSelect = tier => refs.pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
+                onSelect = tier => pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
                 ariaLabel = if isCs then "Cenová hladina" else "Pricing tier"
               )
             else tierBadge(c.tier),
@@ -109,21 +101,13 @@ private[views] object CustomerCommercialTab:
                   ),
                   div(
                     cls := "mp-row-xs",
-                    button(
-                      cls := "mp-btn mp-btn-primary mp-btn-sm",
-                      onClick.run(
-                        state
-                          .changeCustomerTier(c.id, next)
-                          .flatMap(ok => if ok then refs.pendingTier.set(None) else IO.unit)
-                      ),
-                      Icons(Icon.Check, 14),
-                      t("adm-cust-apply-tier")
+                    Button(state.i18n.t("adm-cust-apply-tier"))(
+                      _.primary,
+                      _.small,
+                      _.icon := Icon.Check,
+                      onClick.run(state.changeCustomerTier(c.id, next).flatMap(pendingTier.set(None).whenA(_)))
                     ),
-                    button(
-                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                      onClick.run(refs.pendingTier.set(None)),
-                      t("adm-cat-cancel")
-                    )
+                    Button(state.i18n.t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(pendingTier.set(None)))
                   )
                 )
               case None => UI.empty
@@ -133,7 +117,6 @@ private[views] object CustomerCommercialTab:
       )
 
     // ── Payment terms ────────────────────────────────────────────────────────
-    val netEligible                      = c.isActiveB2b
     val ineligibleReason: Option[String] =
       if !c.segment.isB2b then
         Some(if isCs then "Faktura se splatností je dostupná jen pro firemní a agenturní účty."
@@ -201,124 +184,16 @@ private[views] object CustomerCommercialTab:
                 case PaymentTerms.NetInvoice(_, _) if canEdit =>
                   div(
                     cls := "mp-row-sm",
-                    button(
-                      cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                      onClick.run(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly)),
-                      t("adm-cust-terms-prepaid")
+                    Button(state.i18n.t("adm-cust-terms-prepaid"))(
+                      _.small,
+                      onClick.run(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly))
                     )
                   )
                 case _ => UI.empty
               )
             )
           case None if !canEdit => UI.empty
-          case None             =>
-            refs.terms.render { draftOpt =>
-              val original                                   = TermsDraft.from(c)
-              val d                                          = draftOpt.filter(_.customerId == c.id).getOrElse(original)
-              val errs                                       = validateTerms(d, isCs)
-              val shown                                      = if d.showErrors then errs else Map.empty[String, String]
-              val dirty                                      = !d.sameAs(original)
-              def upd(f: TermsDraft => TermsDraft): IO[Unit] = refs.terms.set(Some(f(d)))
-              div(
-                cls := "mp-stack-md",
-                Controls.segmented[TermsKind](
-                  options = List(
-                    TermsKind.Prepaid -> t("adm-cust-terms-prepaid"),
-                    TermsKind.Net     -> t("adm-cust-terms-net")
-                  ),
-                  current = d.kind,
-                  onSelect = k => upd(_.copy(kind = k)),
-                  fullWidth = true,
-                  ariaLabel = if isCs then "Typ platebních podmínek" else "Payment terms type"
-                ),
-                if d.kind == TermsKind.Net then
-                  div(
-                    cls := "mp-stack-sm",
-                    div(
-                      cls := "mp-field-row",
-                      field(
-                        t("adm-cust-f-due"),
-                        d.dueDays,
-                        v => upd(_.copy(dueDays = v)),
-                        shown.get("dueDays"),
-                        required = true,
-                        kind = FieldKind.Number
-                      ),
-                      field(
-                        t("adm-cust-f-limit"),
-                        d.limit,
-                        v => upd(_.copy(limit = v)),
-                        shown.get("limit"),
-                        required = true,
-                        kind = FieldKind.Number
-                      ),
-                      div(
-                        cls := "mp-field",
-                        label(
-                          cls        := "mp-small",
-                          fontWeight := ("600"),
-                          color      := inkSecondary,
-                          t("adm-cust-f-currency")
-                        ),
-                        select(
-                          cls := "mp-input",
-                          bindValue(d.currency.toString),
-                          onChange.mapToValue.runWith(v =>
-                            Currency.values
-                              .find(_.toString == v)
-                              .map(cur => upd(_.copy(currency = cur)))
-                              .getOrElse(IO.unit)
-                          ),
-                          Currency.values.toList
-                            .map(cur =>
-                              option(bindValue(cur.toString), L.selected.bind(cur == d.currency), cur.toString)
-                            )
-                        )
-                      )
-                    ),
-                    div(
-                      cls := "mp-row-wrap",
-                      span(cls := "mp-small", if isCs then "Rychlá volba splatnosti:" else "Quick due days:"),
-                      UI.fragment(
-                        List(7, 14, 30, 60).map { n =>
-                          button(
-                            cls := (if d.dueDays.trim == n.toString then "mp-pill-active" else "mp-pill"),
-                            onClick.run(upd(_.copy(dueDays = n.toString))),
-                            s"$n"
-                          )
-                        }*
-                      )
-                    )
-                  )
-                else
-                  span(
-                    cls := "mp-small",
-                    if isCs then "Zákazník platí objednávky předem (karta, převod) — bez úvěru."
-                    else "Customer pays every order upfront (card or bank transfer) — no credit."
-                  )
-                ,
-                if dirty then
-                  div(
-                    cls := "mp-cust-form-actions",
-                    button(
-                      cls := "mp-btn mp-btn-primary mp-btn-sm",
-                      onClick.run(if errs.nonEmpty then upd(_.copy(showErrors = true))
-                      else
-                        state
-                          .grantCustomerPaymentTerms(c.id, termsValue(d))
-                          .flatMap(ok => if ok then refs.terms.set(None) else IO.unit)),
-                      Icons(Icon.Check, 14),
-                      t("adm-cust-save-terms")
-                    ),
-                    button(
-                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                      onClick.run(refs.terms.set(None)),
-                      t("adm-cust-reset")
-                    )
-                  )
-                else UI.empty
-              )
-            }
+          case None             => terms.ui
       )
 
     // ── Agreements ───────────────────────────────────────────────────────────
@@ -328,12 +203,9 @@ private[views] object CustomerCommercialTab:
         Icon.Percent,
         t("adm-cust-agreements-title"),
         if canManage then
-          button(
-            cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(state.openCustomerPricing(c.id)),
-            t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing"),
-            Icons(Icon.ArrowRight, 14)
-          )
+          Button(
+            state.i18n.t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing")
+          )(_.small, _.iconEnd := Icon.ArrowRight, onClick.run(state.openCustomerPricing(c.id)))
         else UI.empty
       )(
         div(

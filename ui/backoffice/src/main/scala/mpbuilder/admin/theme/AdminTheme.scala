@@ -73,8 +73,6 @@ object AdminTheme:
       |.mp-cust-card-editing { border-color: var(--mp-brand-border); box-shadow: 0 0 0 3px var(--mp-brand-soft); }
       |.mp-cust-card-head { flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
       |.mp-cust-card-icon { flex-direction: row; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background-color: var(--mp-brand-soft); color: var(--mp-brand); flex-shrink: 0; }
-      |.mp-cust-card-btn { padding: 4px 9px; font-size: 12px; gap: 5px; white-space: nowrap; }
-      |.mp-cust-danger { color: var(--mp-rose); }
       |.mp-cust-empty { font-size: 13px; color: var(--mp-ink-muted); }
       |.mp-cust-kv { flex-direction: row; flex-wrap: wrap; gap: 20px; }
       |.mp-cust-kv-item { flex-direction: column; gap: 2px; min-width: 120px; }
@@ -91,13 +89,6 @@ object AdminTheme:
       |.mp-cust-meter-ok { background-color: var(--mp-emerald); }
       |.mp-cust-meter-warn { background-color: var(--mp-amber); }
       |.mp-cust-meter-over { background-color: var(--mp-rose); }
-      |.mp-cust-form-group { flex-direction: column; gap: 10px; padding: 12px 0 0 0; border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; }
-      |.mp-cust-form-legend { font-size: 12px; font-weight: 800; color: var(--mp-ink-secondary); text-transform: uppercase; letter-spacing: 0.4px; }
-      |.mp-cust-form-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 0 0; }
-      |.mp-cust-error-box { flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background-color: var(--mp-rose-soft); border-width: 1px; border-style: solid; border-color: var(--mp-rose-border); color: var(--mp-rose-ink); font-size: 12px; }
-      |.mp-field-required { color: var(--mp-rose); }
-      |.mp-field-error { font-size: 12px; font-weight: 600; color: var(--mp-rose); }
-      |.mp-input-invalid { border-color: var(--mp-rose); }
       |.mp-cust-order-row { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); color: var(--mp-ink-muted); text-align: left; cursor: pointer; transition: all 140ms ease-out; }
       |.mp-cust-order-row:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface); }
       |.mp-cust-order-row:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }

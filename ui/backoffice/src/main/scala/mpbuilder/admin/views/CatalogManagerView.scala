@@ -13,7 +13,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, DataTable, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -61,10 +61,10 @@ object CatalogManagerView:
   ): UI =
     if !canManage then UI.empty
     else
-      button(
-        cls := (if enabled then "mp-btn mp-btn-danger mp-btn-sm" else "mp-btn mp-btn-primary mp-btn-sm"),
-        onClick.run(onToggle()),
-        if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable")
+      Button(if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable"))(
+        _.tone := (if enabled then ButtonTone.Danger else ButtonTone.Primary),
+        _.small,
+        onClick.run(onToggle())
       )
 
   def render(state: BackofficeState): IO[UI] =

@@ -13,7 +13,7 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, IconButton, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -67,13 +67,10 @@ object BackofficeApp:
                           Icons(Icon.AlertTriangle, 17),
                           span(fontSize := "13px", fontWeight := ("600"), err)
                         ),
-                        button(
-                          cls        := "mp-icon-btn mp-icon-btn-sm",
-                          color      := roseInk,
-                          aria.label := "Dismiss",
-                          onClick.run(state.dismissError),
-                          Icons(Icon.Close, 15)
-                        )
+                        IconButton(
+                          Icon.Close,
+                          state.i18n.language.map(l => if l == Language.Cs then "Zavřít" else "Dismiss")
+                        )(_.small, onClick.run(state.dismissError))
                       )
                   }, // Routed View
                   state.route.render {
@@ -272,24 +269,29 @@ object BackofficeApp:
             span(cls   := "mp-hide-sm", color := borderStrong, flexDirection.row, Icons(Icon.ChevronRight, 15)),
             span(color := brand, flexDirection.row, Icons(item.icon, 17)),
             span(
-              fontSize   := "15px",
-              fontWeight := ("700"),
-              color      := ink,
-              whiteSpace := "nowrap",
+              fontSize     := "15px",
+              fontWeight   := ("700"),
+              color        := ink,
+              minWidth     := "0px",
+              overflow     := "hidden",
+              textOverflow := "ellipsis",
+              whiteSpace   := "nowrap",
               state.i18n.t(item.labelKey)
             )
           )
         }
       ),
       div(
-        cls := "mp-row-sm",
+        cls        := "mp-row-sm",
+        flexShrink := "0",
         (onBackToStorefront match
           case Some(goBack) =>
-            button(
-              cls := "mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm",
-              onClick.run(goBack()),
-              Icons(Icon.Store, 15),
-              span(state.i18n.t("adm-back-to-storefront"))
+            Button(state.i18n.t("adm-back-to-storefront"))(
+              _.ghost,
+              _.small,
+              _.icon := Icon.Store,
+              cls := "mp-hide-sm",
+              onClick.run(goBack())
             )
           case None => UI.empty
         ),
@@ -309,14 +311,13 @@ object BackofficeApp:
           margin          := "0px 4px",
           cls             := "mp-hide-sm"
         ),
-        button(
-          cls          := "mp-btn mp-btn-ghost mp-btn-sm",
-          padding      := "3px 10px 3px 3px",
-          borderRadius := "999px",
-          onClick.run(state.logout),
-          Controls.avatar(staffAuth.employee.displayName.value, "sm"),
-          span(cls := "mp-hide-sm", state.i18n.t("adm-sign-out")),
-          Icons(Icon.LogOut, 15)
+        Controls.avatar(staffAuth.employee.displayName.value, "sm"),
+        Button(state.i18n.t("adm-sign-out"))(
+          _.ghost,
+          _.small,
+          _.icon := Icon.LogOut,
+          _.iconOnPhone,
+          onClick.run(state.logout)
         )
       )
     )
@@ -331,15 +332,13 @@ object BackofficeApp:
           cls := "mp-admin-mobile-nav",
           UI.fragment(
             navItems.map { item =>
-              val active = isActive(item, activeRoute)
-              button(
-                cls            := (if active then "mp-btn mp-btn-on" else "mp-btn mp-btn-ghost"),
-                justifyContent := "flex-start",
-                width          := "100%",
-                padding        := "10px 12px",
-                onClick.run(state.mobileNavOpen.set(false).flatMap(_ => state.navigate(item.route))),
-                Icons(item.icon, 18),
-                span(state.i18n.t(item.labelKey))
+              Button(state.i18n.t(item.labelKey))(
+                _.ghost,
+                _.fullWidth,
+                _.alignStart,
+                _.icon    := item.icon,
+                _.current := isActive(item, activeRoute),
+                onClick.run(state.mobileNavOpen.set(false).flatMap(_ => state.navigate(item.route)))
               )
             }*
           ),
@@ -352,12 +351,11 @@ object BackofficeApp:
             Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
             (onBackToStorefront match
               case Some(goBack) =>
-                button(
-                  cls      := "mp-btn mp-btn-secondary mp-btn-sm",
-                  flexGrow := "1",
-                  onClick.run(state.mobileNavOpen.set(false).flatMap(_ => goBack())),
-                  Icons(Icon.Store, 15),
-                  span(state.i18n.t("adm-back-to-storefront"))
+                Button(state.i18n.t("adm-back-to-storefront"))(
+                  _.small,
+                  _.fullWidth,
+                  _.icon := Icon.Store,
+                  onClick.run(state.mobileNavOpen.set(false).flatMap(_ => goBack()))
                 )
               case None => UI.empty
             )
