@@ -27,6 +27,15 @@ object `package` extends Module {
         modules.manufacturing.`01-c-core`.js,
       )
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.shared.native,
+        modules.catalog.`01-c-core`.native,
+        modules.pricing.`01-c-core`.native,
+        modules.manufacturing.`01-c-core`.native,
+      )
+    }
   }
 
   /** Demo fixtures: customers, staff & customer logins, shop floor, delivery settings, orders, artworks and the
@@ -56,6 +65,17 @@ object `package` extends Module {
         modules.artwork.`01-c-core`.js,
       )
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.shared.native,
+        modules.customers.`01-c-core`.native,
+        modules.identity.`01-c-core`.native,
+        modules.manufacturing.`01-c-core`.native,
+        modules.ordering.`01-c-core`.native,
+        modules.artwork.`01-c-core`.native,
+      )
+    }
   }
 
   /** `AppAssembly` (the ONE service graph over any `ContextAdapters`) + cross-context ACL adapters. */
@@ -75,6 +95,14 @@ object `package` extends Module {
         modules.storefront.`01-c-core`.js,
         modules.backoffice.`01-c-core`.js,
         modules.notifications.`02-i-events`.js,
+      )
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.storefront.`01-c-core`.native,
+        modules.backoffice.`01-c-core`.native,
+        modules.notifications.`02-i-events`.native,
       )
     }
   }
@@ -118,6 +146,25 @@ object `package` extends Module {
         modules.notifications.`02-o-memory`.js,
         modules.notifications.`02-o-templates`.js,
       )
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        seed.native,
+        `demo-data`.native,
+        wiring.native,
+        modules.catalog.`02-o-memory`.native,
+        modules.pricing.`02-o-memory`.native,
+        modules.customers.`02-o-memory`.native,
+        modules.identity.`02-o-memory`.native,
+        modules.artwork.`02-o-memory`.native,
+        modules.ordering.`02-o-memory`.native,
+        modules.manufacturing.`02-o-memory`.native,
+        modules.design.`02-o-memory`.native,
+        modules.notifications.`02-o-memory`.native,
+        modules.notifications.`02-o-templates`.native,
+      )
+      object test extends CoreTests
     }
   }
 }

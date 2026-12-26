@@ -4,7 +4,6 @@ import cats.data.{EitherT, Kleisli, OptionT}
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import com.comcast.ip4s.{Host, Port}
-import io.circe.syntax.*
 import mpbuilder.api.server.{RateLimit, RateLimiter}
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.backoffice.BackofficeFacade
@@ -21,12 +20,10 @@ import org.http4s.headers.`Content-Type`
 import org.http4s.server.Server
 import org.http4s.server.middleware.{CORS, EntityLimiter}
 import org.typelevel.ci.*
-import sttp.apispec.openapi.Info
-import sttp.apispec.openapi.circe.*
 import sttp.capabilities.fs2.Fs2Streams
-import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.server.http4s.Http4sServerInterpreter
+import ServerLoggerFactory.given
 
 final case class HttpConfig(
     host: String = "0.0.0.0",
@@ -67,20 +64,9 @@ object ApiHttpServer:
       BackofficeRoutes(backoffice, policy.uploadPartSize).endpoints ++
       new SystemRoutes(blobs, storageLabel, ApiVersion, readiness).endpoints
 
-  /** The OpenAPI 3 document of `endpoints`. */
-  def openApiJson(endpoints: Endpoints): String =
-    OpenAPIDocsInterpreter()
-      .serverEndpointsToOpenAPI(
-        endpoints,
-        Info(
-          ApiTitle,
-          ApiVersion,
-          description = Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs.")
-        )
-      )
-      .asJson
-      .deepDropNullValues
-      .noSpaces
+  /** The OpenAPI 3 document of `endpoints` (`None` when OpenAPI generation is unavailable on the target platform). */
+  def openApiJson(endpoints: Endpoints): Option[String] =
+    OpenApiDocs.openApiJson(endpoints)
 
   /** Headroom above one upload part for every other body (JSON requests are a few KiB). */
   val RequestHeadroom: ByteSize = ByteSize.fromBytes(1L << 20)
@@ -121,7 +107,9 @@ object ApiHttpServer:
   ): HttpApp[IO] =
     lazy val openApi = openApiJson(endpoints)
     val docs         = HttpRoutes.of[IO] { case GET -> Root / "openapi.json" =>
-      Ok(openApi).map(_.withContentType(`Content-Type`(org.http4s.MediaType.application.json)))
+      openApi match
+        case Some(json) => Ok(json).map(_.withContentType(`Content-Type`(org.http4s.MediaType.application.json)))
+        case None       => NotFound("OpenAPI document is not embedded in this build")
     }
     val api      = Http4sServerInterpreter[IO]().toRoutes(endpoints) <+> docs
     val uploads  = throttles.uploads.fold(api)(_.middleware(isUpload)(api))
@@ -152,7 +140,7 @@ object ApiHttpServer:
         .build
       _ <- Resource.eval(
         Log.info(
-          s"$ApiTitle listening on http://${cfg.host}:${server.address.getPort} (OpenAPI: /openapi.json, Swagger UI: /docs)"
+          s"$ApiTitle listening on http://${cfg.host}:${server.addressIp4s.port} (OpenAPI: /openapi.json, Swagger UI: /docs)"
         )
       )
     yield server

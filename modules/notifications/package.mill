@@ -23,6 +23,11 @@ object `package` extends Module {
       def baseDir = dir
       def moduleDeps = Seq(`01-c-core`.js)
     }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(`01-c-core`.native)
+      object test extends CoreTests
+    }
   }
 
   /** Inbound event adapter (ACL): subscribes to ordering & artwork events and enqueues customer notifications. */
@@ -44,6 +49,15 @@ object `package` extends Module {
         modules.ordering.`01-c-core`.js,
         modules.artwork.`01-c-core`.js,
       )
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        `01-c-core`.native,
+        modules.ordering.`01-c-core`.native,
+        modules.artwork.`01-c-core`.native,
+      )
+      object test extends CoreTests
     }
   }
 

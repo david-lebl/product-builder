@@ -2,10 +2,11 @@
 
 package build
 
-import mill.*, scalalib.*, scalajslib.*
+import mill.*, scalalib.*, scalajslib.*, scalanativelib.*
 
 val scala3Version = "3.9.0"
 val scalaJsVersion = "1.23.0"
+val scalaNativeVersion = "0.5.14"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
 
@@ -47,6 +48,27 @@ val backendJsExtraDeps = Seq(
   // `java.security.SecureRandom` (behind `UUID.randomUUID`, e.g. order access keys) on `crypto.getRandomValues`.
   mvn"org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0",
 )
+
+val backendNativeExtraDeps = Seq(
+  mvn"io.github.cquiroz::scala-java-time::${javaTimeJsVer}",
+  // `java.security.SecureRandom` (behind `UUID.randomUUID`, `SecureTokenGenerator`, etc.) over OS CSPRNG.
+  mvn"com.github.lolgab::scala-native-crypto::0.4.0",
+)
+
+/** Extra linker flags for native C libraries (Homebrew `s2n`, `openssl`, `libidn2` on macOS, plus `-lcrypto` for `scala-native-crypto`). */
+lazy val nativeExtraLinkingOptions: Seq[String] =
+  Seq(
+    "/opt/homebrew/opt/s2n/lib",
+    "/opt/homebrew/opt/openssl/lib",
+    "/opt/homebrew/opt/openssl@3/lib",
+    "/opt/homebrew/opt/libidn2/lib",
+    "/usr/local/opt/s2n/lib",
+    "/usr/local/opt/openssl/lib",
+    "/usr/local/opt/openssl@3/lib",
+    "/usr/local/opt/libidn2/lib",
+    "/opt/homebrew/lib",
+    "/usr/local/lib",
+  ).filter(p => os.exists(os.Path(p))).map(p => s"-L$p") :+ "-lcrypto"
 
 // munit behind `modules/testkit` (`CESpec`: `IO` test bodies in the nested `"group" - { "case" in … }` layout),
 // cats-effect-testkit for `TestControl` (virtual time).
@@ -112,6 +134,17 @@ val httpDeps = Seq(
   mvn"com.softwaremill.sttp.apispec::openapi-circe::0.12.1",
   mvn"org.typelevel::log4cats-slf4j::${log4catsVersion}",
   mvn"org.slf4j:slf4j-simple:2.0.17",
+)
+
+// Scala Native HTTP server & client stack (no JVM-only tapir-openapi-docs or SLF4J).
+val httpNativeDeps = Seq(
+  mvn"org.http4s::http4s-ember-server::${http4sVersion}",
+  mvn"org.http4s::http4s-ember-client::${http4sVersion}",
+  mvn"org.http4s::http4s-circe::${http4sVersion}",
+  mvn"org.http4s::http4s-dsl::${http4sVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-http4s-server::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-json-circe::${tapirVersion}",
+  mvn"org.typelevel::log4cats-core::${log4catsVersion}",
 )
 
 // Only the HTTP client: the JVM transports of `02-o-ares` and `ui/http-client`.
@@ -227,6 +260,48 @@ trait BackendJsModule extends SharedJsModule {
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
+trait BackendNativeModule extends ScalaNativeModule {
+  def baseDir: os.Path = moduleDir
+  def scalaVersion = scala3Version
+  def scalaNativeVersion = build.scalaNativeVersion
+  def scalacOptions = backendScalacOptions
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala")
+  def resources = Task.Sources(baseDir / "src" / "main" / "resources")
+  def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps
+  def nativeMultithreading = Some(true)
+  def nativeLinkingOptions = Task { super.nativeLinkingOptions() ++ nativeExtraLinkingOptions }
+
+  private val nativeExcludedModules = coursier.core.MinimizedExclusions(
+    Set(
+      (coursier.Organization("io.github.cquiroz"), coursier.ModuleName("locales-full-currencies-db_native0.5_3")),
+      (coursier.Organization("io.github.cquiroz"), coursier.ModuleName("scala-java-time-tzdb_native0.5_3")),
+    )
+  )
+
+  override def mapDependencies = Task.Anon { (d: coursier.Dependency) =>
+    val mapped = super.mapDependencies()(d)
+    mapped.withMinimizedExclusions(mapped.minimizedExclusions.join(nativeExcludedModules))
+  }
+
+  override def mandatoryMvnDeps = Task {
+    super.mandatoryMvnDeps() ++ Seq(
+      mvn"io.github.cquiroz::locales-minimal-en_us-db::${localesJsVer}",
+    )
+  }
+
+  trait CoreTests extends ScalaNativeTests {
+    def sources = Task.Sources(baseDir / "src" / "test" / "scala")
+    def resources = Task.Sources(baseDir / "src" / "test" / "resources")
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.native)
+    def mvnDeps = backendTestDeps ++ Seq(
+      mvn"org.scala-native::test-interface::${build.scalaNativeVersion}",
+    )
+    def testFramework = munitTestFramework
+    def nativeMultithreading = Some(true)
+    def nativeLinkingOptions = Task { super.nativeLinkingOptions() ++ nativeExtraLinkingOptions }
+  }
+}
+
 /** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform.db` (Doobie/JDBC). */
 trait BackendDbModule extends BackendJvmModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
@@ -248,6 +323,11 @@ trait DomainCoreModule extends Module {
     def baseDir = dir
     def moduleDeps = Seq(build.modules.shared.js)
   }
+  object native extends BackendNativeModule {
+    def baseDir = dir
+    def moduleDeps = Seq(build.modules.shared.native)
+    object test extends CoreTests
+  }
 }
 
 /** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `Ref` repositories and the constructors building
@@ -262,6 +342,10 @@ trait ContextMemoryModule(core: DomainCoreModule) extends Module {
   object js extends BackendJsModule {
     def baseDir = dir
     def moduleDeps = Seq(core.js)
+  }
+  object native extends BackendNativeModule {
+    def baseDir = dir
+    def moduleDeps = Seq(core.native)
   }
 }
 
@@ -347,7 +431,8 @@ val crossContextAdapterDeps: Map[String, Set[String]] = Map(
 
 def verifyDeps() = Task.Command {
   /** A module's path without its cross-platform suffix: `modules.catalog.01-c-core.jvm` → `modules.catalog.01-c-core`. */
-  def key(m: JavaModule): String = m.moduleSegments.render.stripSuffix(".jvm").stripSuffix(".js")
+  def key(m: JavaModule): String =
+    m.moduleSegments.render.stripSuffix(".jvm").stripSuffix(".js").stripSuffix(".native")
   def directDeps(m: JavaModule): Seq[JavaModule] = (m.moduleDeps ++ m.compileModuleDeps ++ m.runModuleDeps).distinct
 
   /** Every dependency reachable from `m` with the path that reaches it (`m → … → dep`). */
