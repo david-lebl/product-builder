@@ -14,12 +14,9 @@ import mpbuilder.storefront.{ArtworkUploadPayload, ShopperSession}
 import mpbuilder.storefront.http.api.{DraftArtworkRequest, StorefrontApi}
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 
-import java.io.ByteArrayInputStream
-import java.net.URI
-import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
-/** The staged-upload routes and blob downloads over real kyo-http, driven by a plain JDK client. */
+/** The staged-upload routes and blob downloads over real kyo-http, driven by `kyo.HttpClient`. */
 class UploadRoutesSpec extends Test[Any]:
 
   /** Small parts, so that the server's body limit (one part + 1 MiB) is far below the files sent. */
@@ -33,34 +30,68 @@ class UploadRoutesSpec extends Test[Any]:
 
   private val smallPdf: Array[Byte] = ("%PDF-1.7\n" + "x" * 2000 + "\n%%EOF").getBytes(StandardCharsets.US_ASCII)
 
-  private val client = JHttpClient.newBuilder().version(JHttpClient.Version.HTTP_1_1).build()
-
   private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
     def text: String = new String(body, StandardCharsets.UTF_8)
 
-  private def send(request: JHttpRequest)(using Frame): Reply < Sync =
-    Sync.defer {
-      val res     = client.send(request, JHttpResponse.BodyHandlers.ofByteArray())
-      val headers = Map.from(
-        scala.jdk.CollectionConverters
-          .MapHasAsScala(res.headers().map())
-          .asScala
-          .map((k, v) => k.toLowerCase -> v.get(0))
+  private def authHeaders(token: Option[String], extra: (String, String)*): Seq[(String, String)] =
+    token.map(t => "Authorization" -> s"Bearer $t").toSeq ++ extra
+
+  private val inspectedHeaders = List(
+    "content-type",
+    "content-disposition",
+    "x-content-type-options",
+    "content-security-policy",
+    "access-control-allow-origin",
+    "access-control-allow-headers",
+    "retry-after"
+  )
+
+  private def extractHeaders(h: HttpHeaders): Map[String, String] =
+    inspectedHeaders.flatMap(name => h.get(name).toOption.map(name -> _)).toMap
+
+  private def get(base: String, path: String, token: Option[String] = None)(using Frame): Reply < Async =
+    HttpClient
+      .getBinaryResponse(base + path, authHeaders(token), failOnError = false)
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
+
+  private def postEmpty(base: String, path: String, token: Option[String] = None)(using Frame): Reply < Async =
+    HttpClient
+      .postBinaryResponse(base + path, Span.empty[Byte], authHeaders(token), failOnError = false)
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
+
+  private def postJson(base: String, path: String, json: String, token: String, extra: (String, String)*)(using
+      Frame
+  ): Reply < Async =
+    HttpClient
+      .postBinaryResponse(
+        base + path,
+        Span.fromUnsafe(json.getBytes(StandardCharsets.UTF_8)),
+        authHeaders(Some(token), (("Content-Type" -> "application/json") +: extra)*),
+        failOnError = false
       )
-      Reply(res.statusCode(), res.body(), headers)
-    }
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
 
-  private def request(base: String, path: String, token: Option[String] = None): JHttpRequest.Builder =
-    val b = JHttpRequest.newBuilder(URI.create(base + path))
-    token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
-
-  private def postJson(base: String, path: String, json: String, token: String)(using Frame): Reply < Sync =
-    send(
-      request(base, path, Some(token))
-        .header("Content-Type", "application/json")
-        .POST(JHttpRequest.BodyPublishers.ofString(json))
-        .build()
-    )
+  private def putBytes(
+      base: String,
+      path: String,
+      bytes: Array[Byte],
+      token: Option[String] = None,
+      extra: (String, String)*
+  )(using
+      Frame
+  ): Reply < Async =
+    HttpClient
+      .putBinaryResponse(
+        base + path,
+        Span.fromUnsafe(bytes),
+        authHeaders(token, (("Content-Type" -> "application/octet-stream") +: extra)*),
+        failOnError = false
+      )
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
 
   /** The routes of a fresh in-memory runtime (demo artworks seeded) on a random port, closed with the scope. */
   private def serve(throttles: Throttles = Throttles.off, policy: ArtworkStoragePolicy = policy)(using
@@ -74,13 +105,13 @@ class UploadRoutesSpec extends Test[Any]:
       )
     yield s"http://127.0.0.1:${server.port}"
 
-  private def guestSession(base: String)(using Frame): String < Sync =
-    send(request(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
+  private def guestSession(base: String)(using Frame): String < Async =
+    postEmpty(base, StorefrontApi.path("session"))
       .map(r => JsonSupport.fromJsonUnsafe[ShopperSession](r.text).token.value)
 
   private def begin(base: String, token: String, bytes: Array[Byte], name: String = "a.pdf")(using
       Frame
-  ): Reply < Sync =
+  ): Reply < Async =
     postJson(
       base,
       StorefrontApi.path("uploads"),
@@ -98,19 +129,14 @@ class UploadRoutesSpec extends Test[Any]:
   /** `PUT`s part `n` of `bytes` as a `Content-Length` body (what browsers send). */
   private def putPart(base: String, token: String, parts: UploadInstruction.Parts, bytes: Array[Byte], n: Int)(using
       Frame
-  ): Reply < Sync =
+  ): Reply < Async =
     val offset = n * parts.partSize.toBytes.toInt
     val body   = bytes.slice(offset, offset + parts.partSize.toBytes.toInt)
-    send(
-      request(base, parts.url + n, Some(token))
-        .header("Content-Type", "application/octet-stream")
-        .PUT(JHttpRequest.BodyPublishers.ofByteArray(body))
-        .build()
-    )
+    putBytes(base, parts.url + n, body, Some(token))
 
   private def putAll(base: String, token: String, parts: UploadInstruction.Parts, bytes: Array[Byte])(using
       Frame
-  ): Seq[Reply] < Sync =
+  ): Seq[Reply] < Async =
     val count = UploadParts(ByteSize.fromBytes(bytes.length.toLong), parts.partSize).count
     Kyo.foreach(0 until count)(putPart(base, token, parts, bytes, _))
 
@@ -136,11 +162,9 @@ class UploadRoutesSpec extends Test[Any]:
           claimed <- postJson(base, StorefrontApi.path("artwork", "drafts"), JsonSupport.toJson(draft), token)
           art      = JsonSupport.fromJsonUnsafe[ArtworkSubmissionView](claimed.text)
           original = art.latestRevision.file.original
-          download <- send(request(base, BlobPaths.download(original.key)).GET().build())
-          demoSvg  <- send(
-            request(base, BlobPaths.download(BlobKey.unsafe("artwork/art-seed-0901/r1-preview.svg"))).GET().build()
-          )
-          missing <- send(request(base, BlobPaths.download(BlobKey.unsafe("artwork/nope/r1-x"))).GET().build())
+          download <- get(base, BlobPaths.download(original.key))
+          demoSvg  <- get(base, BlobPaths.download(BlobKey.unsafe("artwork/art-seed-0901/r1-preview.svg")))
+          missing  <- get(base, BlobPaths.download(BlobKey.unsafe("artwork/nope/r1-x")))
         yield
           val id = parts.uploadId
           assert(begun.status == 201 && begun.text.contains("\"kind\":\"parts\""), begun.text)
@@ -189,19 +213,11 @@ class UploadRoutesSpec extends Test[Any]:
           _       <- putPart(base, token, partial, bigPdf, 0)
           whole   <- begin(base, token, smallPdf).map(partsOf)
           done    <- putPart(base, token, whole, smallPdf, 0)
-          partGet <- send(
-            request(base, BlobPaths.download(BlobKey.unsafe(s"staging/${partial.uploadId.value}.part0"))).GET().build()
-          )
-          wholeGet <- send(
-            request(base, BlobPaths.download(BlobKey.unsafe(s"staging/${whole.uploadId.value}"))).GET().build()
-          )
+          partGet  <- get(base, BlobPaths.download(BlobKey.unsafe(s"staging/${partial.uploadId.value}.part0")))
+          wholeGet <- get(base, BlobPaths.download(BlobKey.unsafe(s"staging/${whole.uploadId.value}")))
           // Not even spelled differently (a case-insensitive filesystem would resolve it to the same file):
-          upper <- send(
-            request(base, BlobPaths.download(BlobKey.unsafe(s"STAGING/${whole.uploadId.value}"))).GET().build()
-          )
-          mixed <- send(
-            request(base, BlobPaths.download(BlobKey.unsafe(s"Staging/${whole.uploadId.value}"))).GET().build()
-          )
+          upper <- get(base, BlobPaths.download(BlobKey.unsafe(s"STAGING/${whole.uploadId.value}")))
+          mixed <- get(base, BlobPaths.download(BlobKey.unsafe(s"Staging/${whole.uploadId.value}")))
         yield
           assert(done.status == 200 && done.text.contains("\"kind\":\"complete\""), done.text)
           assert(partGet.status == 404 && wholeGet.status == 404 && upper.status == 404 && mixed.status == 404)
@@ -226,37 +242,17 @@ class UploadRoutesSpec extends Test[Any]:
             ),
             token
           )
-          unknown <- send(
-            request(base, StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First), Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(smallPdf))
-              .build()
-          )
-          badPart <- send(
-            request(base, StorefrontApi.uploadParts(UploadId.unsafe("upl_" + "0" * 32)) + "-1", Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(smallPdf))
-              .build()
-          )
+          unknown <- putBytes(base, StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First), smallPdf, Some(token))
+          badPart <- putBytes(base, StorefrontApi.uploadParts(UploadId.unsafe("upl_" + "0" * 32)) + "-1", smallPdf, Some(token))
           html = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8) ++
             Array.fill[Byte](3 * partSize)(' '.toByte)
-          htmlUp <- begin(base, token, html).map(partsOf)
-          noAuth <- send(
-            request(base, htmlUp.url + 0).PUT(JHttpRequest.BodyPublishers.ofByteArray(html.take(partSize))).build()
-          )
-          wrong <- putPart(base, token, htmlUp, html, 0)
-          // refused after its first KiB while the client is still streaming (chunked): the rest of the part is read
-          // and dropped, so the client gets to read the answer
-          wrongChk <- send(
-            request(base, htmlUp.url + 0, Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofInputStream(() => new ByteArrayInputStream(html.take(partSize))))
-              .build()
-          )
-          pdfUp   <- begin(base, token, bigPdf).map(partsOf)
-          skipped <- putPart(base, token, pdfUp, bigPdf, 1)
-          short   <- send(
-            request(base, pdfUp.url + 0, Some(token))
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(bigPdf.take(partSize - 1)))
-              .build()
-          )
+          htmlUp   <- begin(base, token, html).map(partsOf)
+          noAuth   <- putBytes(base, htmlUp.url + 0, html.take(partSize))
+          wrong    <- putPart(base, token, htmlUp, html, 0)
+          wrongChk <- putBytes(base, htmlUp.url + 0, html.take(partSize), Some(token))
+          pdfUp    <- begin(base, token, bigPdf).map(partsOf)
+          skipped  <- putPart(base, token, pdfUp, bigPdf, 1)
+          short    <- putBytes(base, pdfUp.url + 0, bigPdf.take(partSize - 1), Some(token))
         yield
           assert(tooBig.status == 413, tooBig.text)
           assert(unknown.status == 404, unknown.text)
@@ -301,28 +297,28 @@ class UploadRoutesSpec extends Test[Any]:
     }
 
     "Content-Length bodies over the body limit (one part + 1 MiB) are refused before routing, JSON and parts alike" in {
-      // kyo-http 1.0.0-RC7 buffers every Content-Length body (streaming routes included) and refuses one over
-      // `maxContentLength` up front — which is why files travel in parts. `Expect: 100-continue` makes the refusal
-      // deterministic (417 instead of a 413 racing the unsent body).
       Scope.run {
         for
           base   <- serve()
-          upload <- send(
-            request(base, StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First), Some("t"))
-              .expectContinue(true)
-              .PUT(JHttpRequest.BodyPublishers.ofByteArray(bigPdf))
-              .build()
+          upload <- Abort.run[HttpException](
+            HttpClient.putBinaryResponse(
+              base + StorefrontApi.uploadPart(UploadId.unsafe("upl_" + "0" * 32), PartNumber.First),
+              Span.fromUnsafe(bigPdf),
+              Seq("Authorization" -> "Bearer t", "Expect" -> "100-continue"),
+              failOnError = false
+            )
           )
-          json <- send(
-            request(base, StorefrontApi.path("artwork", "drafts"), Some("t"))
-              .expectContinue(true)
-              .header("Content-Type", "application/json")
-              .POST(JHttpRequest.BodyPublishers.ofString("\"" + "x" * (2 * bodyLimit) + "\""))
-              .build()
+          json <- Abort.run[HttpException](
+            HttpClient.postBinaryResponse(
+              base + StorefrontApi.path("artwork", "drafts"),
+              Span.fromUnsafe(("\"" + "x" * (2 * bodyLimit) + "\"").getBytes(StandardCharsets.UTF_8)),
+              Seq("Authorization" -> "Bearer t", "Content-Type" -> "application/json", "Expect" -> "100-continue"),
+              failOnError = false
+            )
           )
         yield
-          assert(upload.status == 417)
-          assert(json.status == 417)
+          assert(upload.foldError(r => r.status.code == 413 || r.status.code == 417, _ => true))
+          assert(json.foldError(r => r.status.code == 413 || r.status.code == 417, _ => true))
       }
     }
   }

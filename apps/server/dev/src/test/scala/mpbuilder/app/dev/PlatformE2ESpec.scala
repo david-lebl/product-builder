@@ -31,8 +31,6 @@ import mpbuilder.ui.shared.files.{
   UploadTransport
 }
 
-import java.net.URI
-import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
@@ -52,48 +50,52 @@ class PlatformE2ESpec extends Test[Any]:
   ):
     def link(file: StoredFile): String = links.url(file.key).getOrElse("")
 
-  /** Plain JDK client, independent of the code under test. */
-  private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+  private val inspectedHeaders = List(
+    "content-type",
+    "content-disposition",
+    "x-content-type-options",
+    "content-security-policy",
+    "access-control-allow-origin",
+    "access-control-allow-headers",
+    "retry-after"
+  )
+
+  private def extractHeaders(h: HttpHeaders): Map[String, String] =
+    inspectedHeaders.flatMap(name => h.get(name).toOption.map(name -> _)).toMap
+
+  /** Direct HTTP client, independent of the facade adapters under test. */
+  private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Async =
     httpGetHeaders(url).map((status, body, headers) => (status, body, headers.getOrElse("content-type", "")))
 
-  private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
-    Sync.defer {
-      val res = JHttpClient
-        .newHttpClient()
-        .send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
-      val headers = Map.from(
-        scala.jdk.CollectionConverters
-          .MapHasAsScala(res.headers().map())
-          .asScala
-          .map((k, v) => k.toLowerCase -> v.get(0))
-      )
-      (res.statusCode(), res.body(), headers)
-    }
+  private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Async =
+    HttpClient
+      .getBinaryResponse(url, Seq.empty, failOnError = false)
+      .map(res => (res.status.code, res.fields.body.toArray, extractHeaders(res.headers)))
+      .orPanic
 
-  private def httpPostJson(url: String, json: String)(using Frame): Int < Sync =
-    Sync.defer {
-      val req = JHttpRequest
-        .newBuilder(URI.create(url))
-        .header("Content-Type", "application/json")
-        .POST(JHttpRequest.BodyPublishers.ofString(json))
-        .build()
-      JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
-    }
+  private def httpPostJson(url: String, json: String)(using Frame): Int < Async =
+    HttpClient
+      .postTextResponse(url, json, Seq("Content-Type" -> "application/json"), failOnError = false)
+      .map(_.status.code)
+      .orPanic
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
-  private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Sync =
-    Sync.defer {
-      val req = JHttpRequest
-        .newBuilder(URI.create(url))
-        .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
-        .header("Origin", "http://localhost:3000")
-        .header("Access-Control-Request-Method", "POST")
-        .header("Access-Control-Request-Headers", "content-type,authorization")
-        .build()
-      val res             = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
-      def h(name: String) = Option(res.headers().firstValue(name).orElse(null))
-      (res.statusCode(), h("Access-Control-Allow-Origin"), h("Access-Control-Allow-Headers"))
-    }
+  private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Async =
+    HttpClient
+      .options(
+        url,
+        Seq(
+          "Origin"                         -> "http://localhost:3000",
+          "Access-Control-Request-Method"  -> "POST",
+          "Access-Control-Request-Headers" -> "content-type,authorization"
+        ),
+        failOnError = false
+      )
+      .map { res =>
+        val headers = extractHeaders(res.headers)
+        (res.status.code, headers.get("access-control-allow-origin"), headers.get("access-control-allow-headers"))
+      }
+      .orPanic
 
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
   def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
@@ -369,24 +371,25 @@ class PlatformE2ESpec extends Test[Any]:
 
     "a guest order opens over HTTP by its link secret in the X-Order-Key header".timeout(2.minutes) in {
       def nes(v: String)                                                  = NonEmptyString.unsafe(v)
-      def rawStatus(c: Clients, token: SessionToken, key: Option[String]) = Sync.defer {
-        val base = JHttpRequest
-          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
-          .header("Authorization", s"Bearer ${token.value}")
-        val req = key.fold(base)(k => base.header(StorefrontApi.OrderKeyHeader, k)).GET().build()
-        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
-      }
-      def preflight(c: Clients) = Sync.defer {
-        val req = JHttpRequest
-          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
-          .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
-          .header("Origin", "http://localhost:3000")
-          .header("Access-Control-Request-Method", "GET")
-          .header("Access-Control-Request-Headers", "authorization,x-order-key")
-          .build()
-        val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
-        (res.statusCode(), Option(res.headers().firstValue("Access-Control-Allow-Headers").orElse(null)))
-      }
+      def rawStatus(c: Clients, token: SessionToken, key: Option[String])(using Frame): Int < Async =
+        val hdrs = ("Authorization" -> s"Bearer ${token.value}") +: key.map(StorefrontApi.OrderKeyHeader -> _).toSeq
+        HttpClient
+          .getBinaryResponse(c.baseUrl + StorefrontApi.path("order-link"), hdrs, failOnError = false)
+          .map(_.status.code)
+          .orPanic
+      def preflight(c: Clients)(using Frame): (Int, Option[String]) < Async =
+        HttpClient
+          .options(
+            c.baseUrl + StorefrontApi.path("order-link"),
+            Seq(
+              "Origin"                         -> "http://localhost:3000",
+              "Access-Control-Request-Method"  -> "GET",
+              "Access-Control-Request-Headers" -> "authorization,x-order-key"
+            ),
+            failOnError = false
+          )
+          .map(res => (res.status.code, res.headers.get("Access-Control-Allow-Headers").toOption))
+          .orPanic
       for
         rt    <- DevRuntime.memory(memoryCfg)
         c     <- serve(rt)
@@ -448,14 +451,11 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
     "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {
-      def status(c: Clients, path: String, token: SessionToken) = Sync.defer {
-        val req = JHttpRequest
-          .newBuilder(URI.create(c.baseUrl + path))
-          .header("Authorization", s"Bearer ${token.value}")
-          .GET()
-          .build()
-        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
-      }
+      def status(c: Clients, path: String, token: SessionToken)(using Frame): Int < Async =
+        HttpClient
+          .getBinaryResponse(c.baseUrl + path, Seq("Authorization" -> s"Bearer ${token.value}"), failOnError = false)
+          .map(_.status.code)
+          .orPanic
       for
         rt       <- DevRuntime.memory(memoryCfg)
         c        <- serve(rt)
@@ -486,16 +486,20 @@ class PlatformE2ESpec extends Test[Any]:
           ByteSize.fromBytes(tinyPdf.length.toLong)
         )
       )
-      def upload(c: Clients, session: SessionToken, ip: String) = Sync.defer {
-        val req = JHttpRequest
-          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("uploads")))
-          .header("Content-Type", "application/json")
-          .header("Authorization", s"Bearer ${session.value}")
-          .header("X-Real-IP", ip)
-          .POST(JHttpRequest.BodyPublishers.ofString(body))
-          .build()
-        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
-      }
+      def upload(c: Clients, session: SessionToken, ip: String)(using Frame): Int < Async =
+        HttpClient
+          .postTextResponse(
+            c.baseUrl + StorefrontApi.path("uploads"),
+            body,
+            Seq(
+              "Content-Type"  -> "application/json",
+              "Authorization" -> s"Bearer ${session.value}",
+              "X-Real-IP"     -> ip
+            ),
+            failOnError = false
+          )
+          .map(_.status.code)
+          .orPanic
       for
         rt    <- DevRuntime.memory(memoryCfg)
         c     <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
@@ -519,14 +523,16 @@ class PlatformE2ESpec extends Test[Any]:
     "guest-session creation answers 429 once its budget is spent".timeout(2.minutes) in {
       val tinyLimit =
         RateLimit(perClientMaxRequests = 2, globalMaxRequests = 100, windowSeconds = 600, trustProxyHeaders = true)
-      def startSession(c: Clients, ip: String) = Sync.defer {
-        val req = JHttpRequest
-          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("session")))
-          .header("X-Real-IP", ip)
-          .POST(JHttpRequest.BodyPublishers.noBody())
-          .build()
-        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
-      }
+      def startSession(c: Clients, ip: String)(using Frame): Int < Async =
+        HttpClient
+          .postBinaryResponse(
+            c.baseUrl + StorefrontApi.path("session"),
+            Span.empty[Byte],
+            Seq("X-Real-IP" -> ip),
+            failOnError = false
+          )
+          .map(_.status.code)
+          .orPanic
       for
         rt     <- DevRuntime.memory(memoryCfg)
         c      <- serve(rt, Throttles(RateLimit.uploads, tinyLimit))

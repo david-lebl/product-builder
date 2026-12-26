@@ -12,70 +12,46 @@ The platform is under active development and **has never been deployed to produc
 - **Migrations & formats:** SQL migrations may be edited, squashed or renumbered rather than stacking corrective `V<n>` files (afterwards reset local databases, e.g. `docker compose down -v`; test databases are recreated per run). Likewise `DesignDocument` changes don't need decode migrations for old formats unless one is trivial — the rules below about never editing applied migrations and bumping format versions apply once there is a real deployment.
 - **Still required:** keep everything compiling and all tests green, keep EN & CS translations complete, respect bounded-context boundaries, and update affected docs. Mention notable breaking changes in the PR description / changelog.
 
-## Prerequisites & Stack
+## Prerequisites & Stack (Scala Native Alternative Branch)
 
-- **JDK 25** (required by `io.getkyo:kyo-ui:1.0.0-RC7`, which targets JVM class file version 69.0) — **handled automatically**: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads (via Coursier, cached) and runs on Temurin 25 whatever `java`/`JAVA_HOME` the shell has. Just run `./mill …`; don't switch JDKs, `sdk use`, or export `JAVA_HOME` first. Never change it back to `system`.
-- **Scala 3.9.0**, **Scala.js 1.22.0**, **Mill 1.1.3**
-- **Kyo 1.0.0-RC7 everywhere**: `kyo-core` + `kyo-combinators` (effects), `kyo-schema-json` (JSON), `kyo-sql-postgres` (PostgreSQL 17, native wire driver), `kyo-http` (routes, server, OpenAPI, JVM client), `kyo-test` (tests), `kyo-pod` (test containers), `kyo-ui` + `kyo-i18n` (UI). No ZIO, Tapir, Magnum, Flyway, JDBC or jsoniter.
-- **Docker or Podman** must be running for the `02-o-db`, `platform.db` and `apps.server.*` test suites (kyo-pod), or set `TEST_DATABASE_URL` to an existing PostgreSQL (role with `CREATEDB`)
+- **Scala 3.9.0**, **Scala Native 0.5.14** (multithreading enabled, Immix GC, embedded resources), **Scala.js 1.22.0**, **Mill 1.1.3**
+- **Native toolchain:** `clang`/`clang++` (LLVM) + OpenSSL 3 (`brew install openssl@3` on macOS; `libssl-dev` + `liburing-dev` on Linux).
+- **JDK 25** (used by Mill itself) — **handled automatically**: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`.
+- **Kyo 1.0.0-RC7 everywhere (`_native0.5_3` + `_sjs1_3`)**: `kyo-core`, `kyo-combinators`, `kyo-schema-json`, `kyo-sql-postgres`, `kyo-http`, `kyo-test-runner` (`kyo.test.runner.NativeFramework`), `kyo-pod`, `kyo-ui`, `kyo-i18n`.
+- **Stubbed JVM-only adapters on this branch:** `platform/pdf` + `modules/design/02-o-pdf` (delegates to `StubPdfRenderer`), `platform/blob` `GcsBlobStorage` (`LocalFileBlobStorage` works natively), and `platform/mail` `SmtpClient` (`FileDropMailClient`, `FilteredMailClient`, and `MAIL=log` work natively).
+- **macOS `kqueue` workaround:** `platform/kyo-net-macos` shadows `kyo.net.internal.posix.KqueueBindingsImpl` (Kyo 1.0.0-RC7's `kyo-net_native0.5_3` jar was published on Linux with stubbed `kqueue` bindings).
+- **Docker or Podman** must be running for the `02-o-db`, `platform.db` and `apps.server.*` PostgreSQL tests (kyo-pod), or set `TEST_DATABASE_URL`.
 
 ## Build & Test Commands
 
 This project uses **Mill** (`build.mill`).
 
 ```bash
-# Compile everything (JVM + Scala.js)
+# Compile everything (Scala Native + Scala.js)
 ./mill __.compile
 
-# Run all tests (all backend bounded contexts + Kyo UI JVM tests)
-./mill __.test
+# Run all tests (Scala Native backend + Kyo UI Native tests)
+./mill -j 2 __.test
 
-# Module-graph layering rules (no compilation, CI runs it first); prints the offending dependency path on failure
+# Module-graph layering rules (no compilation, CI runs it first)
 ./mill verifyDeps
 
 # Targeted test suites
-./mill apps.runtime.showcase.jvm.test   # full-graph StorefrontFacade / BackofficeFacade specs
-./mill ui.kit.jvm.test
-./mill ui.storefront.jvm.test
-./mill ui.calculator.jvm.test
-./mill ui.backoffice.jvm.test
-./mill ui.e2e.test   # storefront → backoffice flows + EN/CS bundle completeness
-./mill 'modules.pricing.01-c-core.jvm.test'
+./mill apps.runtime.showcase.native.test   # full-graph StorefrontFacade / BackofficeFacade specs
+./mill ui.kit.native.test
+./mill ui.storefront.native.test
+./mill ui.calculator.native.test
+./mill ui.backoffice.native.test
+./mill ui.e2e.test
+./mill 'modules.pricing.01-c-core.native.test'
 
-# Persistence contract tests (in-memory vs PostgreSQL via kyo-pod / TEST_DATABASE_URL) & live HTTP E2E
-./mill 'modules.ordering.02-o-db.test'
-./mill apps.server.prod.test
-./mill apps.server.dev.test
+# Link native server binaries (Debug by default; set NATIVE_RELEASE_MODE=release-fast for -O2)
+./mill apps.server.dev.nativeLink                                       # → out/apps/server/dev/nativeLink.dest/out (MemoryMain)
+NATIVE_RELEASE_MODE=release-fast ./mill --no-daemon -j 1 apps.server.dev.nativeLink
+NATIVE_RELEASE_MODE=release-fast ./mill --no-daemon -j 1 apps.server.prod.nativeLink  # → out/apps/server/prod/nativeLink.dest/out (ProdMain)
 
-# Formatting (scalafmt, .scalafmt.conf) — CI runs checkFormatAll (report-only for now)
-./mill mill.scalalib.scalafmt/checkFormatAll
-./mill mill.scalalib.scalafmt/reformatAll
-
-# Assemble a site locally (fullLinkJS, one bundle per Mill invocation; add --fast for fastLinkJS)
-./scripts/dev.scala site        # GitHub Pages demo set → out/site/ (demo, demo-calculator, studio, /admin/ → /#/admin redirect)
-./scripts/dev.scala site-prod   # Docker image set → out/site-prod/ (storefront, backoffice, calculator, studio)
-
-# Run local dev server (zero-copy serving from apps/web/*/src/main/resources & out/; supports --watch)
-./scripts/dev.scala frontend --watch       # demo bundles, in-memory showcase
-./scripts/dev.scala frontend-api --watch   # production bundles against a local in-memory API
-
-# Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
-./mill apps.server.dev.run                                                     # zero-DB in-memory (MemoryMain)
-docker compose up -d postgres && ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain  # local Postgres + demo seeds
-DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run     # production binary (ProdMain, catalog/pricing bootstrap only)
-
-# Build Scala.js bundles — one module per app × mode (fastLinkJS = dev, fullLinkJS = Closure-optimised);
-# output in out/apps/web/<module>/{fastLinkJS,fullLinkJS}.dest/main.js. Link ONE bundle per ./mill invocation
-# for fullLinkJS (OOM guard; `./mill a b` runs only the first task in Mill 1.x — use `'apps.web._.fastLinkJS'`).
-./mill apps.web.demo.fastLinkJS             # GitHub Pages: unified Storefront + #/admin over the in-memory showcase
-./mill apps.web.demo-calculator.fastLinkJS  # GitHub Pages: calculator widget over the in-memory showcase
-./mill apps.web.storefront.fastLinkJS       # Docker: storefront over HTTP
-./mill apps.web.backoffice.fastLinkJS       # Docker: staff backoffice over HTTP (/admin/)
-./mill apps.web.calculator.fastLinkJS       # Docker: calculator widget over HTTP (/calculator/)
-./mill apps.web.studio.fastLinkJS           # Both sites: Design Studio (/editor/)
-./mill apps.web.storefront.fullLinkJS       # …same modules with fullLinkJS for production-sized bundles
-./mill ui.studio.jvm.test   # Editor controller/view tests
-./mill 'modules.design.01-c-core.jvm.test'
+# Link all 6 Scala.js web bundles
+./mill 'apps.web._.fastLinkJS'
 ```
 
 ## Architecture Overview
