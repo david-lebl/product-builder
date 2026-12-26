@@ -96,20 +96,11 @@ object Controls:
 
   // ── Avatar ─────────────────────────────────────────────────────────────────
 
-  /** Up-to-two-letter initials from a display name ("Jana Nováková" → "JN"). */
-  def initials(name: String): String =
-    val parts = name.trim.split("\\s+").toList.filter(_.nonEmpty)
-    parts match
-      case Nil           => "?"
-      case single :: Nil => single.take(2).toUpperCase
-      case first :: rest => s"${first.head}${rest.last.head}".toUpperCase
-
   def avatar(name: String, size: String = "md"): HtmlElement =
-    val sizeCls = size match
-      case "sm" => " mp-avatar-sm"
-      case "lg" => " mp-avatar-lg"
-      case _    => ""
-    span(cls := s"mp-avatar$sizeCls", aria.hidden := true, initials(name))
+    Avatar(name)(size match
+      case "sm" => _.small
+      case "lg" => _.large
+      case _    => identity)
 
   // ── Empty State ────────────────────────────────────────────────────────────
 

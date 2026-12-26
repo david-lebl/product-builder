@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.i18n
 
+import mpbuilder.ui.kit.components.StepState
 import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.theme.ThemeMode
 
@@ -34,6 +35,8 @@ final case class KitLabels(
     detail: String,
     fullView: String,
     clearField: String => String,
+    breadcrumbs: String,
+    stepState: StepState => String,
     help: String,
     showPassword: String,
     hidePassword: String,
@@ -81,6 +84,14 @@ object KitLabels:
     detail = "Detail",
     fullView = "⤢ Full View",
     clearField = label => s"Clear: $label",
+    breadcrumbs = "Breadcrumbs",
+    stepState = {
+      case StepState.Done     => "done"
+      case StepState.Current  => "current step"
+      case StepState.Upcoming => "not started"
+      case StepState.Waiting  => "on hold"
+      case StepState.Failed   => "failed"
+    },
     help = "Help",
     showPassword = "Show password",
     hidePassword = "Hide password",
@@ -133,6 +144,14 @@ object KitLabels:
     detail = "Detail",
     fullView = "⤢ Celá stránka",
     clearField = label => s"Vymazat: $label",
+    breadcrumbs = "Drobečková navigace",
+    stepState = {
+      case StepState.Done     => "hotovo"
+      case StepState.Current  => "aktuální krok"
+      case StepState.Upcoming => "ještě nezačalo"
+      case StepState.Waiting  => "pozastaveno"
+      case StepState.Failed   => "selhalo"
+    },
     help = "Nápověda",
     showPassword = "Zobrazit heslo",
     hidePassword = "Skrýt heslo",
