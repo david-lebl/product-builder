@@ -20,8 +20,6 @@ import mpbuilder.storefront.*
 import mpbuilder.storefront.http.api.*
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 
-import java.net.URI
-import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
 /** End-to-end HTTP tests for Design Studio session sync, private photo asset uploads, checkout snapshot freezing,
@@ -31,7 +29,6 @@ import java.nio.charset.StandardCharsets
 class DesignProductionRoutesSpec extends Test[Any]:
 
   private val policy = ArtworkStoragePolicy.default
-  private val client = JHttpClient.newBuilder().version(JHttpClient.Version.HTTP_1_1).build()
 
   /** Minimal valid 1x1 PNG bytes (sniffed as FileFormat.Png). */
   private val samplePng: Array[Byte] = Array[Byte](
@@ -109,39 +106,65 @@ class DesignProductionRoutesSpec extends Test[Any]:
   private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
     def text: String = new String(body, StandardCharsets.UTF_8)
 
-  private def send(req: JHttpRequest)(using Frame): Reply < Sync =
-    Sync.defer {
-      val res     = client.send(req, JHttpResponse.BodyHandlers.ofByteArray())
-      val headers = Map.from(
-        scala.jdk.CollectionConverters
-          .MapHasAsScala(res.headers().map())
-          .asScala
-          .map((k, v) => k.toLowerCase -> v.get(0))
-      )
-      Reply(res.statusCode(), res.body(), headers)
-    }
+  private def authHeaders(token: Option[String], extra: (String, String)*): Seq[(String, String)] =
+    token.map(t => "Authorization" -> s"Bearer $t").toSeq ++ extra
 
-  private def req(base: String, path: String, token: Option[String] = None): JHttpRequest.Builder =
-    val b = JHttpRequest.newBuilder(URI.create(base + path))
-    token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
+  private val inspectedHeaders = List(
+    "content-type",
+    "content-disposition",
+    "x-content-type-options",
+    "content-security-policy"
+  )
+
+  private def extractHeaders(h: HttpHeaders): Map[String, String] =
+    inspectedHeaders.flatMap(name => h.get(name).toOption.map(name -> _)).toMap
+
+  private def get(base: String, path: String, token: Option[String] = None)(using Frame): Reply < Async =
+    HttpClient
+      .getBinaryResponse(base + path, authHeaders(token), failOnError = false)
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
+
+  private def postEmpty(base: String, path: String, token: Option[String] = None)(using Frame): Reply < Async =
+    HttpClient
+      .postBinaryResponse(base + path, Span.empty[Byte], authHeaders(token), failOnError = false)
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
 
   private def postJson(base: String, path: String, json: String, token: Option[String] = None)(using
       Frame
-  ): Reply < Sync =
-    send(
-      req(base, path, token)
-        .header("Content-Type", "application/json")
-        .POST(JHttpRequest.BodyPublishers.ofString(json))
-        .build()
-    )
+  ): Reply < Async =
+    HttpClient
+      .postBinaryResponse(
+        base + path,
+        Span.fromUnsafe(json.getBytes(StandardCharsets.UTF_8)),
+        authHeaders(token, "Content-Type" -> "application/json"),
+        failOnError = false
+      )
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
 
-  private def putJson(base: String, path: String, json: String, token: String)(using Frame): Reply < Sync =
-    send(
-      req(base, path, Some(token))
-        .header("Content-Type", "application/json")
-        .PUT(JHttpRequest.BodyPublishers.ofString(json))
-        .build()
-    )
+  private def putJson(base: String, path: String, json: String, token: String)(using Frame): Reply < Async =
+    HttpClient
+      .putBinaryResponse(
+        base + path,
+        Span.fromUnsafe(json.getBytes(StandardCharsets.UTF_8)),
+        authHeaders(Some(token), "Content-Type" -> "application/json"),
+        failOnError = false
+      )
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
+
+  private def putBytes(base: String, path: String, bytes: Array[Byte], token: String)(using Frame): Reply < Async =
+    HttpClient
+      .putBinaryResponse(
+        base + path,
+        Span.fromUnsafe(bytes),
+        authHeaders(Some(token), "Content-Type" -> "application/octet-stream"),
+        failOnError = false
+      )
+      .map(r => Reply(r.status.code, r.fields.body.toArray, extractHeaders(r.headers)))
+      .orPanic
 
   private def serve()(using Frame): (String, DesignProductionService) < (Async & Scope & Abort[Any]) =
     for
@@ -156,7 +179,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
       using
       Frame,
       AssertScope
-  ): UploadId < Sync =
+  ): UploadId < Async =
     for
       beginRes <- postJson(
         base,
@@ -167,12 +190,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
         Some(token)
       )
       inst = JsonSupport.fromJsonUnsafe[UploadInstruction](beginRes.text)
-      putRes <- send(
-        req(base, StorefrontApi.uploadPart(inst.uploadId, PartNumber.First), Some(token))
-          .header("Content-Type", "application/octet-stream")
-          .PUT(JHttpRequest.BodyPublishers.ofByteArray(bytes))
-          .build()
-      )
+      putRes <- putBytes(base, StorefrontApi.uploadPart(inst.uploadId, PartNumber.First), bytes, token)
     yield
       assert(beginRes.status == 201, beginRes.text)
       assert(putRes.status == 200, putRes.text)
@@ -207,7 +225,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
           (base, production) <- serve()
 
           // 1. Guest starts session, creates design, uploads photo via DesignAsset staged upload
-          guestRes <- send(req(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
+          guestRes <- postEmpty(base, StorefrontApi.path("session"))
           guestTok = JsonSupport.fromJsonUnsafe[ShopperSession](guestRes.text).token.value
 
           createRes <- postJson(
@@ -237,7 +255,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
           dedup = JsonSupport.fromJsonUnsafe[CheckDesignAssetsResponse](dedupRes.text)
 
           // Verify public /api/v1/blobs/ refuses private designs/assets/* keys!
-          publicAssetGet <- send(req(base, BlobPaths.download(assetRec.storageKey)).GET().build())
+          publicAssetGet <- get(base, BlobPaths.download(assetRec.storageKey))
 
           // 2. Guest logs in as B2B customer -> design and photo asset transfer to customer
           loginRes <- postJson(
@@ -251,9 +269,9 @@ class DesignProductionRoutesSpec extends Test[Any]:
           custTok = JsonSupport.fromJsonUnsafe[SignedIn](loginRes.text).session.token.value
 
           // Cross-device: customer lists designs and fetches private photo via authenticated storefront route
-          listRes       <- send(req(base, StorefrontApi.path("designs"), Some(custTok)).GET().build())
-          authedAsset   <- send(req(base, StorefrontApi.designAssetDownload(assetRec.id), Some(custTok)).GET().build())
-          unauthedAsset <- send(req(base, StorefrontApi.designAssetDownload(assetRec.id)).GET().build())
+          listRes       <- get(base, StorefrontApi.path("designs"), Some(custTok))
+          authedAsset   <- get(base, StorefrontApi.designAssetDownload(assetRec.id), Some(custTok))
+          unauthedAsset <- get(base, StorefrontApi.designAssetDownload(assetRec.id))
 
           // 3. Attach Design Studio preview PNG as draft artwork (still has DeviceOnly photo in saved design -> checkout must block!)
           proofUploadId <- uploadOnePart(base, custTok, UploadPurpose.Original, "sticker-preview.png", samplePng)
@@ -279,7 +297,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
           draftArt = JsonSupport.fromJsonUnsafe[ArtworkSubmissionView](draftArtRes.text)
 
           // Configure a quick order item with this Design Studio draft artwork
-          catRes <- send(req(base, StorefrontApi.path("catalog")).GET().build())
+          catRes <- get(base, StorefrontApi.path("catalog"))
           cat        = JsonSupport.fromJsonUnsafe[ProductCatalog](catRes.text)
           stickerCat = cat.categories.values.find(_.id.value == "cat-stickers").get
           preset     = stickerCat.presets.head
@@ -363,58 +381,42 @@ class DesignProductionRoutesSpec extends Test[Any]:
           )
           staffTok = JsonSupport.fromJsonUnsafe[StaffAuthResult](staffLogin.text).session.token.value
 
-          profilesRes <- send(req(base, BackofficeApi.path("production-profiles"), Some(staffTok)).GET().build())
+          profilesRes <- get(base, BackofficeApi.path("production-profiles"), Some(staffTok))
           profiles = JsonSupport.fromJsonUnsafe[List[ProductionProfile]](profilesRes.text)
 
-          snapsRes <- send(
-            req(
-              base,
-              BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "design-snapshots"),
-              Some(staffTok)
-            )
-              .GET()
-              .build()
+          snapsRes <- get(
+            base,
+            BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "design-snapshots"),
+            Some(staffTok)
           )
           snaps = JsonSupport.fromJsonUnsafe[List[DesignSnapshot]](snapsRes.text)
 
-          outsRes <- send(
-            req(
-              base,
-              BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "production-outputs"),
-              Some(staffTok)
-            )
-              .GET()
-              .build()
+          outsRes <- get(
+            base,
+            BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "production-outputs"),
+            Some(staffTok)
           )
           initialOuts = JsonSupport.fromJsonUnsafe[List[ProductionOutput]](outsRes.text)
           queuedOut   = initialOuts.head
 
           // Background PDF worker drains the queued checkout job outside the checkout request
           dispatchReport <- production.processQueued()
-          readyOutsRes   <- send(
-            req(
-              base,
-              BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "production-outputs"),
-              Some(staffTok)
-            )
-              .GET()
-              .build()
+          readyOutsRes   <- get(
+            base,
+            BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "production-outputs"),
+            Some(staffTok)
           )
           readyOuts = JsonSupport.fromJsonUnsafe[List[ProductionOutput]](readyOutsRes.text)
           autoOut   = readyOuts.head
 
           // 5. Security verification: customers and public blob URLs CANNOT download manufacturing PDFs!
-          publicPdfGet <- send(req(base, BlobPaths.download(autoOut.files.head.blobKey)).GET().build())
-          custAdminGet <- send(
-            req(
-              base,
-              BackofficeApi.productionFileDownload(autoOut.id, ProductionFileRole.Combined),
-              Some(custTok)
-            ).GET().build()
+          publicPdfGet <- get(base, BlobPaths.download(autoOut.files.head.blobKey))
+          custAdminGet <- get(
+            base,
+            BackofficeApi.productionFileDownload(autoOut.id, ProductionFileRole.Combined),
+            Some(custTok)
           )
-          anonAdminGet <- send(
-            req(base, BackofficeApi.productionFileDownload(autoOut.id, ProductionFileRole.Combined)).GET().build()
-          )
+          anonAdminGet <- get(base, BackofficeApi.productionFileDownload(autoOut.id, ProductionFileRole.Combined))
 
           // 6. Staff re-generates for Summa GoSign (Split Print + Cut) and downloads BOTH PDFs!
           gsGenRes <- postJson(
@@ -427,16 +429,8 @@ class DesignProductionRoutesSpec extends Test[Any]:
           )
           gsOut = JsonSupport.fromJsonUnsafe[ProductionOutput](gsGenRes.text)
 
-          gsPrintDl <- send(
-            req(base, BackofficeApi.productionFileDownload(gsOut.id, ProductionFileRole.Print), Some(staffTok))
-              .GET()
-              .build()
-          )
-          gsCutDl <- send(
-            req(base, BackofficeApi.productionFileDownload(gsOut.id, ProductionFileRole.Cut), Some(staffTok))
-              .GET()
-              .build()
-          )
+          gsPrintDl <- get(base, BackofficeApi.productionFileDownload(gsOut.id, ProductionFileRole.Print), Some(staffTok))
+          gsCutDl   <- get(base, BackofficeApi.productionFileDownload(gsOut.id, ProductionFileRole.Cut), Some(staffTok))
         yield
           assert(createRes.status == 200 && regRes.status == 200 && dedupRes.status == 200)
           assert(dedup.assets.map(_.id) == List(assetRec.id))
