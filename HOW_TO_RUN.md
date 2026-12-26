@@ -156,4 +156,4 @@ Database test suites (`02-o-db`, `platform.db`, `apps.server.*`) start a throwaw
 
 - [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — Persistence, migrations, and HTTP API design
 - [deploy/staging/staging-deployment.md](deploy/staging/staging-deployment.md) — Staging deployment (Docker Compose + Cloudflare Tunnel)
-- [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — Known issues and solutions
+- [.dev/troubleshooting/](.dev/troubleshooting/README.md) — Known issues and solutions
