@@ -7,7 +7,7 @@ import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.form.FieldIssue
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.Palette
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -68,24 +68,10 @@ object AuthModal:
 
   private def requestForm(session: SignInSession)(using i18n: AppI18n[Language]): UI =
     FormLayout.form(session.requestCode)(
-      div(
-        flexDirection.column,
-        gap := "6px",
-        span(cls := "mp-label", i18n.t("auth-id-type")),
-        div(
-          flexDirection.row,
-          flexWrap := "wrap",
-          gap      := "6px",
-          IdKind.values.toSeq.map { kind =>
-            button(
-              typ := "button",
-              cls <-- session.idKind.map(current => if kind == current then "mp-pill-active" else "mp-pill"),
-              onClick.run(session.chooseIdKind(kind)),
-              i18n.t(kind.labelKey)
-            )
-          }
-        )
-      ),
+      RadioGroup(
+        FieldPort.of("auth-id-kind", session.idKind.signal)(session.chooseIdKind),
+        i18n.t("auth-id-type")
+      )(IdKind.values.toSeq, kind => i18n.t(kind.labelKey))(_.pills, _.compact),
       TextField(session.identifier, session.idKind.signal.flatMapSwitch(kind => i18n.t(kind.labelKey)))(
         _.required,
         _.placeholder <-- session.idKind.map(_.example),

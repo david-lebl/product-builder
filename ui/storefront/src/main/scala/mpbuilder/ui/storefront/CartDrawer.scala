@@ -260,14 +260,7 @@ object CartDrawer:
               alignItems := "center",
               span(cls := "mp-small", i18n.t("cart-promo-try")),
               UI.fragment(demoPromoCodes.map { code =>
-                button(
-                  typ      := "button",
-                  cls      := "mp-pill",
-                  padding  := "3px 9px",
-                  fontSize := "11px",
-                  onClick.run(IO(promo.edit(code)) *> applyCode(code)),
-                  code
-                )
+                Button(code)(_.extraSmall, onClick.run(IO(promo.edit(code)) *> applyCode(code)))
               }*)
             )
           )

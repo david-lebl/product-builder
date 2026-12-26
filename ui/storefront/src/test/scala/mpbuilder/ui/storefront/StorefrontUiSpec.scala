@@ -824,7 +824,8 @@ class StorefrontUiSpec extends CESpec:
           assert(ShippingChoice.of(sameInit, saved, streetInit, "Praha 10", "10200", "CZ") == ShippingChoice.Saved(0))
           assert(enHtml.contains("Ship to") && enHtml.contains("Different address"))
           assert(enHtml.contains("Průmyslová 45, Sklad B") && enHtml.contains("Vinohradská 10"))
-          assert(enHtml.contains("mp-option-card-active mp-ship-choice"))
+          // The default address is the chosen one.
+          assert("""checked=""[^<]*>[^A-Z]*Průmyslová 45""".r.findFirstIn(enHtml).isDefined)
           assert(csHtml.contains("Doručit na") && csHtml.contains("Jiná adresa"))
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(!csHtml.contains("‹") && !csHtml.contains("›"))

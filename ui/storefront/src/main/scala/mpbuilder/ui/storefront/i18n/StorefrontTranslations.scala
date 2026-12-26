@@ -44,6 +44,7 @@ object StorefrontTranslations:
       |catalog-search-label = Search products
       |catalog-search-placeholder = Search products, formats, or materials...
       |catalog-filter-all = All Products
+      |catalog-filter-label = Product groups
       |catalog-group-sheet = Sheet Print
       |catalog-group-largeformat = Large Format
       |catalog-group-bound = Bound & Books
@@ -427,6 +428,7 @@ object StorefrontTranslations:
       |catalog-search-label = Hledat produkty
       |catalog-search-placeholder = Hledat produkty, formáty nebo materiály...
       |catalog-filter-all = Všechny produkty
+      |catalog-filter-label = Skupiny produktů
       |catalog-group-sheet = Archový tisk
       |catalog-group-largeformat = Velkoformát
       |catalog-group-bound = Vazby a brožury

@@ -12,7 +12,7 @@ import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField, RadioGroup}
 import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons.Icon
@@ -409,16 +409,10 @@ object ProductDetailView:
       ),
       div(
         cls := "mp-pd-qty-row",
-        UI.fragment(
-          choices.map { q =>
-            button(
-              cls     := (if q == current then "mp-pill-active" else "mp-pill"),
-              padding := "6px 12px",
-              onClick.run(setQty(q)),
-              q.toString
-            )
-          }*
-        ),
+        RadioGroup.optional(
+          FieldPort.of("detail-quantity", Val(Some(current)))(_.fold(IO.unit)(setQty)),
+          c.t("detail-quantity-label")
+        )(choices, _.toString)(_.pills, _.hideLabel, _.compact)(using c.state.i18n),
         div(
           cls := "mp-pd-qty-input",
           NumberField(field, c.t("detail-quantity-custom"))(_.whole, _.small, _.hideLabel, onEnter.run(confirm))(using

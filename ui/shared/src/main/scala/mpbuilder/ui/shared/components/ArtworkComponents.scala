@@ -451,19 +451,13 @@ object ArtworkComponents:
           gap        := "6px",
           alignItems := "center",
           span(fontSize := "11px", color := inkMuted, if isCs then "Ukázkový soubor:" else "Quick demo file:"),
-          button(
-            cls      := "mp-pill",
-            padding  := "3px 9px",
-            fontSize := "11px",
-            onClick.run(upload.pick(demoPrintReadyFile(componentKey, expectedTrim))),
-            if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)"
+          Button(if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)")(
+            _.extraSmall,
+            onClick.run(upload.pick(demoPrintReadyFile(componentKey, expectedTrim)))
           ),
-          button(
-            cls      := "mp-pill",
-            padding  := "3px 9px",
-            fontSize := "11px",
-            onClick.run(upload.pick(demoDraftRgbFile(componentKey, expectedTrim))),
-            if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)"
+          Button(if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)")(
+            _.extraSmall,
+            onClick.run(upload.pick(demoDraftRgbFile(componentKey, expectedTrim)))
           )
         )
       else UI.empty
