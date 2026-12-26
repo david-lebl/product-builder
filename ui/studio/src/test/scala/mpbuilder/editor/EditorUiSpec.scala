@@ -13,6 +13,7 @@ import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import org.scalajs.dom
 
 class EditorUiSpec extends CESpec:
 
@@ -28,6 +29,27 @@ class EditorUiSpec extends CESpec:
 
   private def html(ui: UI, i18n: AppI18n[Language]): IO[String] =
     (HtmlSnapshot.html(ui))
+
+  /** `ui` in the document until the end of the test, for real DOM events. */
+  private def mounted(ui: UI): IO[dom.Element] =
+    Resource
+      .make(IO {
+        val root = dom.document.createElement("div")
+        dom.document.body.appendChild(root)
+        (root, L.render(root, div(ui)))
+      })((root, view) => IO { view.unmount(); dom.document.body.removeChild(root); () })
+      .map(_._1)
+      .scoped
+
+  private def field(root: dom.Element, id: String): dom.HTMLInputElement =
+    root.querySelector(s"#$id").asInstanceOf[dom.HTMLInputElement]
+
+  private def area(root: dom.Element): dom.HTMLTextAreaElement =
+    root.querySelector(s"#${EditorBridge.TextInputId}").asInstanceOf[dom.HTMLTextAreaElement]
+
+  private def enter(input: dom.HTMLInputElement, text: String): Unit =
+    input.value = text
+    val _ = input.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")
 
@@ -210,7 +232,90 @@ class EditorUiSpec extends CESpec:
       yield
         assert(stored.exists(_.project.document == d))
         assert(renders.forall(noMissingKeys))
-        assert(renders.exists(_.contains("ve-textarea")) || renders.exists(_.contains("Month grid")))
+        assert(renders.exists(_.contains(s"id=\"${EditorBridge.TextInputId}\"")))
+        assert(renders.exists(_.contains("Month grid")))
+    }
+
+    "inspector fields show the element's numbers with units, follow undo and are read-only while it is locked" in {
+      for
+        (ctrl, i18n, _) <- boot()
+        _               <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _               <- ctrl.addShape(ShapeKind.Rectangle)
+        _               <- ctrl.setSelectedPlacement(_.copy(x = 12.345, width = 81))
+        ui = EditorApp.render(ctrl)
+        moved  <- html(ui, i18n)
+        _      <- ctrl.undo
+        undone <- html(ui, i18n)
+        _      <- ctrl.updateSelected(_.copy(locked = true))
+        locked <- html(ui, i18n)
+      yield
+        assert(moved.contains("value=\"12.3\"") && moved.contains("value=\"81\""))
+        assert(moved.contains(">mm<") && moved.contains(">°<") && !moved.contains("readonly"))
+        assert(!undone.contains("value=\"81\""))
+        assert(locked.contains("readonly"))
+    }
+
+    "a number typed in the inspector applies at once in the same input, and a refused one never reaches the design" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addShape(ShapeKind.Rectangle)
+        root         <- mounted(EditorApp.render(ctrl))
+        width = ctrl.selectedElements.map(_.head.frame.width)
+        input = field(root, "ve-width")
+        _ <- IO(enter(input, "62,"))
+        typing = input.value
+        whole <- width.current
+        _     <- IO(enter(input, "62,56"))
+        rounded = input.value
+        exact <- width.current
+        _     <- IO(enter(input, "0"))
+        _     <- IO(input.dispatchEvent(new dom.Event("blur")))
+        kept  <- width.current
+        refused   = input.value
+        isInvalid = input.getAttribute("aria-invalid")
+        isSame    = field(root, "ve-width") eq input
+        _ <- ctrl.setSelectedPlacement(_.copy(width = 55))
+      yield
+        assert(typing == "62," && whole == 62.0)
+        assert(rounded == "62,56" && exact == 62.56)
+        assert(refused == "0" && isInvalid == "true" && kept == 62.56)
+        assert(isSame && (field(root, "ve-width") eq input) && input.value == "55")
+    }
+
+    "typing a text keeps the text box, and selecting another element shows that one" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addText(TextPreset.Heading)
+        first        <- ctrl.selection.get
+        _            <- ctrl.addText(TextPreset.Body)
+        root         <- mounted(EditorApp.render(ctrl))
+        box = area(root)
+        _ <- IO {
+          box.value = "Hello "; box.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+        }
+        text <- ctrl.selectedElements.current.map(_.map(_.content))
+        isSame = (area(root) eq box) && box.value == "Hello "
+        _ <- ctrl.select(first)
+      yield
+        assert(text.collect { case t: ElementContent.Text => t.text } == List("Hello "))
+        assert(isSame)
+        assert(area(root).value == "Heading")
+    }
+
+    "the name of the design survives a save while it is typed, and an empty one is refused" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.rename("Spring sale")
+        root         <- mounted(EditorApp.render(ctrl))
+        input = root.querySelector(".ve-name-input").asInstanceOf[dom.HTMLInputElement]
+        _ <- IO { input.value = "Autumn" }
+        _ <- ctrl.saveNow
+        typing = input.value
+        _ <- IO { input.value = " "; input.dispatchEvent(new dom.Event("change")) }
+      yield assert(typing == "Autumn" && input.value == "Spring sale")
     }
 
     "editor stylesheet covers the workspace and responsive breakpoints" in {

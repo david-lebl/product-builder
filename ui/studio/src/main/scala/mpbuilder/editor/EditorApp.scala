@@ -7,7 +7,7 @@ import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
-import mpbuilder.editor.views.{EditorView, HomeView}
+import mpbuilder.editor.views.{EditorView, EditorWidgets, HomeView}
 
 /** Root of the Visual Editor: the home screen ("My designs" / templates) or the editing workspace. */
 object EditorApp:
@@ -27,7 +27,7 @@ object EditorApp:
             role      := "status",
             aria.live := "polite",
             span(ctrl.i18n.t(key)),
-            button(cls := "mp-icon-btn mp-icon-btn-sm", aria.label := "Dismiss", onClick.run(ctrl.dismissToast), "×")
+            EditorWidgets.closeButton(ctrl.i18n, ctrl.dismissToast)(cls := "mp-toast-close")
           )
       }
     )

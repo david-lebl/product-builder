@@ -786,7 +786,7 @@ object BrowserEditor:
           if closest(ev.target, "[data-ve-canvas]").isDefined && closest(ev.target, "[data-ve-el]").isDefined then
             val _ = dom.window.setTimeout(
               () =>
-                Option(dom.document.querySelector("[data-ve-text-input]")).foreach { el =>
+                Option(dom.document.getElementById(EditorBridge.TextInputId)).foreach { el =>
                   val ta = el.asInstanceOf[dom.HTMLTextAreaElement]
                   ta.focus()
                   ta.select()

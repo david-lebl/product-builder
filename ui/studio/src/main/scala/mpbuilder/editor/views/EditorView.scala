@@ -11,7 +11,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
@@ -36,25 +36,14 @@ object EditorView:
   private def topBar(ctrl: EditorController): UI =
     headerTag(
       cls := "ve-topbar",
-      button(
-        cls := "mp-btn mp-btn-ghost mp-btn-sm ve-back",
-        onClick.run(if ctrl.host.onClose.isDefined then ctrl.close else ctrl.goHome),
-        Icons(Icon.ArrowLeft, 16),
-        span(
-          cls := "ve-hide-sm",
-          ctrl.i18n.t(if ctrl.host.onClose.isDefined then "ve-back-to-shop" else "ve-my-designs")
-        )
+      Button(ctrl.i18n.t(if ctrl.host.onClose.isDefined then "ve-back-to-shop" else "ve-my-designs"))(
+        _.ghost,
+        _.small,
+        _.icon := Icon.ArrowLeft,
+        _.iconOnPhone,
+        onClick.run(if ctrl.host.onClose.isDefined then ctrl.close else ctrl.goHome)
       ),
-      ctrl.session.render {
-        case None    => (UI.empty: UI)
-        case Some(s) =>
-          input(
-            cls        := "ve-name-input",
-            aria.label := "Design name",
-            bindValue(s.name),
-            onChange.mapToValue.runWith(v => ctrl.rename(v))
-          )
-      },
+      nameInput(ctrl),
       saveIndicator(ctrl),
       uploadIndicator(ctrl),
       ctrl.doc.combineLatest(ctrl.language).render { case (d, lang) =>
@@ -83,16 +72,28 @@ object EditorView:
           toolButton(Icon.Plus, "Zoom in", ctrl.zoomBy(1.2))
         )
       },
-      ctrl.showGuides.render { g =>
-        iconToggle(Icon.Ruler, "Guides", g, ctrl.showGuides.set(!g))
-      },
-      button(
-        cls := "mp-btn mp-btn-primary ve-done",
-        onClick.run(ctrl.openReview),
-        Icons(Icon.Check, 16),
-        span(ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey else "ve-preview"))
+      iconToggle(Icon.Ruler, "Guides", ctrl.showGuides, ctrl.showGuides.update(!_)),
+      Button(ctrl.i18n.t(if ctrl.host.onComplete.isDefined then ctrl.host.completeLabelKey else "ve-preview"))(
+        _.primary,
+        _.icon := Icon.Check,
+        onClick.run(ctrl.openReview)
       )
     )
+
+  /** The name of the design, written like a title: it is renamed when the user leaves it, not while typing. */
+  private def nameInput(ctrl: EditorController): UI =
+    UI.when(ctrl.session.map(_.isDefined)) {
+      val name = ctrl.session.mapDistinct(_.fold("")(_.name))
+      input(
+        cls        := "ve-name-input",
+        aria.label := "Design name",
+        value <-- name,
+        // An empty name is refused, and the design keeps its own.
+        inContext(el =>
+          onChange.mapToValue.runWith(v => ctrl.rename(v) *> name.current.flatMap(n => IO { el.ref.value = n }))
+        )
+      )
+    }
 
   private def saveIndicator(ctrl: EditorController): UI =
     ctrl.saveStatus.render {
@@ -193,12 +194,7 @@ object EditorView:
               div(
                 cls := "ve-review-head",
                 h2(cls := "ve-review-title", ctrl.i18n.t("ve-review-title")),
-                button(
-                  cls        := "mp-icon-btn mp-icon-btn-sm",
-                  aria.label := "Close",
-                  onClick.run(ctrl.reviewOpen.set(false)),
-                  Icons(Icon.Close, 16)
-                )
+                closeButton(ctrl.i18n, ctrl.reviewOpen.set(false))()
               ),
               p(cls := "ve-hint", ctrl.i18n.t("ve-review-subtitle")),
               div(
@@ -224,24 +220,17 @@ object EditorView:
               p(cls := "ve-hint", ctrl.i18n.t("ve-review-colour-note")),
               div(
                 cls := "ve-review-actions",
-                button(
-                  cls                             := "mp-btn mp-btn-secondary",
-                  dataAttr("ve-download-preview") := "1",
-                  Icons(Icon.Download, 15),
-                  span(ctrl.i18n.t("ve-review-download"))
+                Button(ctrl.i18n.t("ve-review-download"))(
+                  _.icon := Icon.Download,
+                  dataAttr("ve-download-preview") := "1"
                 ),
                 div(cls := "ve-topbar-spacer"),
-                button(
-                  cls := "mp-btn mp-btn-secondary",
-                  onClick.run(ctrl.reviewOpen.set(false)),
-                  ctrl.i18n.t("ve-review-back")
-                ),
+                Button(ctrl.i18n.t("ve-review-back"))(onClick.run(ctrl.reviewOpen.set(false))),
                 if ctrl.host.onComplete.isDefined then
-                  button(
-                    cls := "mp-btn mp-btn-primary",
-                    onClick.run(ctrl.complete),
-                    Icons(Icon.Check, 16),
-                    span(ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey))
+                  Button(ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey))(
+                    _.primary,
+                    _.icon := Icon.Check,
+                    onClick.run(ctrl.complete)
                   )
                 else UI.empty
               )
