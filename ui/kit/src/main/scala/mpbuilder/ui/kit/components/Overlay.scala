@@ -1,0 +1,202 @@
+package mpbuilder.ui.kit.components
+
+import scala.scalajs.js
+
+import cats.effect.IO
+import com.raquo.laminar.api.L.{*, given}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.task.Run
+import org.scalajs.dom
+
+/** The stack of open layers — dialogs, drawers, popovers, menus, drop-down lists — and what they share: Escape and a
+  * click outside reach only the topmost one, the keyboard focus moves in and later back to where it came from, and a
+  * modal layer keeps Tab inside itself and the page behind it from scrolling.
+  *
+  * A layer is an element that is mounted while it is open (`child.maybe <-- open…`) and carries [[modal]] or [[popup]]
+  * as its LAST modifier. `Dialog`, `Drawer`, `Popover` and `Menu` do that.
+  *
+  * A control that uses Escape itself (a search field with text in it) stops the event, so the layer does not get it.
+  */
+object Overlay:
+
+  final private class Layer(
+      val panel: dom.HTMLElement,
+      val anchor: Option[dom.Element],
+      val isModal: Boolean,
+      val close: () => IO[Unit],
+      var opener: Option[dom.HTMLElement]
+  ):
+    def owns(target: dom.Node): Boolean = panel.contains(target) || anchor.exists(_.contains(target))
+
+  /** Topmost first. */
+  private var layers: List[Layer] = Nil
+
+  private var pageOverflow = ""
+  private var pagePadding  = ""
+
+  /** How many layers are open: the next one goes above them. */
+  private[components] def depth: Int = layers.size
+
+  /** Makes the element a modal layer: the rest of the page is out of reach until `close` has unmounted it. */
+  def modal(close: => IO[Unit]): UI = UI.fragment(
+    ariaAttr("modal") := "true",
+    tabIndex          := -1,
+    layer(el => open(new Layer(el, None, true, () => close, currentOpener), takeFocus = true))
+  )
+
+  /** Makes the element a layer that leaves the page usable: a click or a focus change outside it and its `anchor`
+    * closes it. Without `takeFocus` the focus stays where it is, e.g. in a text field with suggestions.
+    *
+    * Give the element the class `mp-popup`: it opens under the anchor's positioned parent, or upwards or aligned to the
+    * other edge where the window would cut it off.
+    */
+  def popup(close: => IO[Unit], anchor: => dom.Element, takeFocus: Boolean = true): UI = UI.fragment(
+    if takeFocus then tabIndex := -1 else UI.empty,
+    layer { el =>
+      fit(el, anchor)
+      val opener = if takeFocus then currentOpener else None
+      open(new Layer(el, Some(anchor), false, () => close, opener), takeFocus)
+    }
+  )
+
+  /** Marks a control that gets the initial focus only when there is nothing else, e.g. the close button of a header. */
+  private[components] val focusLast: UI = dataAttr("focus-last") := "true"
+
+  private def layer(start: dom.HTMLElement => Layer): UI =
+    onMountUnmountCallbackWithState[HtmlElement, Layer](
+      ctx => start(ctx.thisNode.ref),
+      (_, started) => started.foreach(remove)
+    )
+
+  private def open(added: Layer, takeFocus: Boolean): Layer =
+    listen
+    if added.isModal && !layers.exists(_.isModal) then lockPage()
+    layers = added :: layers
+    if takeFocus then focusInside(added.panel)
+    added
+
+  private def remove(closed: Layer): Unit =
+    val wasTop = layers.headOption.contains(closed)
+    layers = layers.filterNot(_ eq closed)
+    layers.foreach(above => if above.opener.exists(closed.panel.contains) then above.opener = closed.opener)
+    if closed.isModal && !layers.exists(_.isModal) then unlockPage()
+    val active = dom.document.activeElement
+    // Focus the user has already moved elsewhere stays there.
+    if wasTop && (active == null || active == dom.document.body || closed.panel.contains(active)) then
+      closed.opener.flatMap(stillThere).foreach(_.focus())
+
+  /** The element itself, or the one with its id that a re-render put in its place. */
+  private def stillThere(element: dom.HTMLElement): Option[dom.HTMLElement] =
+    if dom.document.contains(element) then Some(element)
+    else
+      Option(element.id).filter(_.nonEmpty).flatMap(id => Option(dom.document.getElementById(id))).collect {
+        case found: dom.HTMLElement => found
+      }
+
+  private def currentOpener: Option[dom.HTMLElement] = dom.document.activeElement match
+    case element: dom.HTMLElement if element != dom.document.body => Some(element)
+    case _                                                        => clickedControl
+
+  /** Safari does not focus a button that is clicked. */
+  private def clickedControl: Option[dom.HTMLElement] =
+    (dom.window.asInstanceOf[js.Dynamic].event: Any) match
+      case ev: dom.MouseEvent =>
+        ev.target match
+          case target: dom.Element => Option(target.closest(Focusable)).map(_.asInstanceOf[dom.HTMLElement])
+          case _                   => None
+      case _ => None
+
+  // ── Focus ──────────────────────────────────────────────────────────────────
+
+  private val Focusable =
+    "a[href], button, input, select, textarea, iframe, summary, [contenteditable='true'], [tabindex]"
+
+  /** What Tab stops at, in document order. */
+  private def tabStops(panel: dom.HTMLElement): List[dom.HTMLElement] =
+    val candidates = panel.querySelectorAll(Focusable).toList.map(_.asInstanceOf[dom.HTMLElement]).filter { el =>
+      el.tabIndex >= 0 && !el.hasAttribute("disabled") && el.closest("[hidden]") == null && isRendered(el)
+    }
+    val radios = candidates.collect { case input: dom.HTMLInputElement if input.`type` == "radio" => input }
+    candidates.filter {
+      // Of a radio group with a choice, only the chosen one is a stop.
+      case input: dom.HTMLInputElement if input.`type` == "radio" && !input.checked =>
+        !radios.exists(other => other.name == input.name && other.checked)
+      case _ => true
+    }
+
+  private def isRendered(element: dom.HTMLElement): Boolean =
+    val el = element.asInstanceOf[js.Dynamic]
+    js.typeOf(el.checkVisibility) != "function" || el.checkVisibility().asInstanceOf[Boolean]
+
+  /** Focuses the `autofocus` control, else the first one, else the panel itself. */
+  private def focusInside(panel: dom.HTMLElement): Unit =
+    val stops = tabStops(panel)
+    stops
+      .find(_.hasAttribute("autofocus"))
+      .orElse(stops.find(!_.hasAttribute("data-focus-last")))
+      .getOrElse(panel)
+      .focus()
+
+  private def trap(ev: dom.KeyboardEvent, panel: dom.HTMLElement): Unit =
+    val active         = dom.document.activeElement
+    val inside         = active != null && panel.contains(active)
+    val stops          = tabStops(panel)
+    val (edge, target) =
+      if ev.shiftKey then (stops.headOption, stops.lastOption) else (stops.lastOption, stops.headOption)
+    if stops.isEmpty || !inside || edge.exists(_ eq active) || (ev.shiftKey && (active eq panel)) then
+      ev.preventDefault()
+      target.getOrElse(panel).focus()
+
+  // ── Dismissal ──────────────────────────────────────────────────────────────
+
+  private lazy val listen: Unit =
+    dom.document.addEventListener[dom.KeyboardEvent]("keydown", onKey(_))
+    dom.document.addEventListener[dom.MouseEvent]("click", ev => dismissOutside(ev.target), useCapture = true)
+    dom.document.addEventListener[dom.FocusEvent]("focusin", ev => onFocusMoved(ev.target), useCapture = true)
+
+  private def onKey(ev: dom.KeyboardEvent): Unit =
+    layers.headOption.foreach { top =>
+      ev.key match
+        case "Escape" if !isComposing(ev) && !ev.defaultPrevented =>
+          ev.preventDefault()
+          Run.handle(top.close())
+        case "Tab" => layers.find(_.isModal).foreach(modal => trap(ev, modal.panel))
+        case _     => ()
+    }
+
+  private def onFocusMoved(target: dom.EventTarget): Unit =
+    dismissOutside(target)
+    (layers.headOption, target) match
+      case (Some(top), element: dom.Element)
+          if top.isModal && !top.panel.contains(element) && element.closest("[aria-modal='true']") == null =>
+        focusInside(top.panel)
+      case _ => ()
+
+  private def dismissOutside(target: dom.EventTarget): Unit = target match
+    case node: dom.Node =>
+      layers.takeWhile(open => !open.isModal && !open.owns(node)).foreach(open => Run.handle(open.close()))
+    case _ => ()
+
+  // ── Page and placement ─────────────────────────────────────────────────────
+
+  /** Stops the page from scrolling, and keeps the width its scrollbar took. */
+  private def lockPage(): Unit =
+    val style     = dom.document.body.style
+    val scrollbar = dom.window.innerWidth - dom.document.documentElement.clientWidth
+    pageOverflow = style.overflow
+    pagePadding = style.paddingRight
+    style.overflow = "hidden"
+    if scrollbar > 0 && scrollbar < 40 then style.paddingRight = s"${scrollbar.toInt}px"
+
+  private def unlockPage(): Unit =
+    val style = dom.document.body.style
+    style.overflow = pageOverflow
+    style.paddingRight = pagePadding
+
+  private def fit(panel: dom.HTMLElement, anchor: dom.Element): Unit =
+    val (box, around) = (panel.getBoundingClientRect(), anchor.getBoundingClientRect())
+    if box.bottom > dom.window.innerHeight && around.top > dom.window.innerHeight - around.bottom then
+      panel.classList.add("mp-popup-above")
+    if box.right > dom.window.innerWidth && around.right > box.width then panel.classList.add("mp-popup-end")
+    else if box.left < 0 && around.left + box.width <= dom.window.innerWidth then panel.classList.remove("mp-popup-end")
+end Overlay
