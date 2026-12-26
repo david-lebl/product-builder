@@ -3,19 +3,21 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.ButtonTone
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.views.customers.*
-import mpbuilder.admin.views.customers.CustomerDrafts.{ProfileDraft, Section, TermsDraft}
+import mpbuilder.admin.views.customers.CustomerDrafts.Section
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.CustomerArtworkEntry
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, Controls, DataTable, Icons, TabBar}
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.{Form, FormField}
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -48,24 +50,20 @@ object CustomerManagerView:
       dialog         <- ConfirmDialog.Handle.make
       actionMenu     <- ActionMenu.Handle.make
       detailTabRef   <- Signal.initRef[DetailTab](DetailTab.Profile)
-      editingRef     <- Signal.initRef[Option[(CustomerId, Section)]](None)
-      profileDraft   <- Signal.initRef[Option[ProfileDraft]](None)
+      editor         <- ProfileEditor.init(state)
       pendingTierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](None)
-      termsRef       <- Signal.initRef[Option[TermsDraft]](None)
-      createRefs     <- CustomerCreateForm.Refs.make(state.lookupCompany, state.loaders)
-      noteRef        <- Signal.initRef("")
+      terms          <- PaymentTermsForm.init(state)
+      _              <- Kyo.foreachDiscard(initialSel.toList)(d => terms.load(d.customer.paymentTerms))
+      createSession  <- CustomerCreateForm.Session.init(state)
+      note           <- FormField.text("cust-note", DomainRules.nonEmpty)
+      noteForm       <- Form.init(state.loaders)(note)
     yield
-      val profileRefs    = CustomerProfileTab.Refs(editingRef, profileDraft)
-      val commercialRefs = CustomerCommercialTab.Refs(pendingTierRef, termsRef)
-
       val resetDetailState: Unit < Async =
         for
           _ <- actionMenu.close
-          _ <- editingRef.set(None)
-          _ <- profileDraft.set(None)
+          _ <- editor.close
           _ <- pendingTierRef.set(None)
-          _ <- termsRef.set(None)
-          _ <- noteRef.set("")
+          _ <- noteForm.reset
         yield ()
 
       val combined =
@@ -73,7 +71,7 @@ object CustomerManagerView:
           .combineLatest(state.agreements)
           .combineLatest(state.orders)
           .combineLatest(state.selectedCustomer)
-          .combineLatest(editingRef)
+          .combineLatest(editor.editing)
           .combineLatest(detailTabRef)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
@@ -175,12 +173,15 @@ object CustomerManagerView:
                 .map(_.artworks)
                 .getOrElse(List.empty[CustomerArtworkEntry])
 
-              def goTab(tab: DetailTab): Unit < Async = actionMenu.close.andThen(detailTabRef.set(tab))
+              def goTab(tab: DetailTab): Unit < Async =
+                for
+                  _ <- actionMenu.close
+                  _ <- if tab == DetailTab.Commercial && activeTab != tab then terms.load(c.paymentTerms) else Kyo.unit
+                  _ <- detailTabRef.set(tab)
+                yield ()
 
               def openEdit(sec: Section): Unit < Async =
-                goTab(DetailTab.Profile)
-                  .andThen(profileDraft.set(Some(ProfileDraft.from(c, sec))))
-                  .andThen(editingRef.set(Some(c.id -> sec)))
+                goTab(DetailTab.Profile).andThen(editor.open(c, sec))
 
               val approveDialog: Unit < Async =
                 dialog.open(
@@ -220,7 +221,7 @@ object CustomerManagerView:
                     reasonRequired = true,
                     reasonErrorText =
                       if isCs then "Zadejte důvod pozastavení." else "Please enter a suspension reason.",
-                    onConfirm = reasonOpt => state.suspendCustomer(c.id, reasonOpt.getOrElse("")).unit
+                    onConfirm = reasonOpt => state.suspendCustomer(c.id, reasonOpt.getOrElse(""))
                   )
                 )
 
@@ -243,7 +244,7 @@ object CustomerManagerView:
                     reasonRequired = true,
                     reasonErrorText =
                       if isCs then "Zadejte důvod deaktivace." else "Please enter a deactivation reason.",
-                    onConfirm = reasonOpt => state.deactivateCustomer(c.id, reasonOpt.getOrElse("")).unit
+                    onConfirm = reasonOpt => state.deactivateCustomer(c.id, reasonOpt.getOrElse(""))
                   )
                 )
 
@@ -256,17 +257,20 @@ object CustomerManagerView:
                   UI.fragment(
                     c.status match
                       case CustomerStatus.PendingApproval =>
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                          .onClick(approveDialog)(Icons(Icon.Check, 14), t("adm-cust-approve"))
+                        Button(state.i18n.t("adm-cust-approve")).primary.small
+                          .icon(Icon.Check)
+                          .onClick(approveDialog)
+                          .ui
                       case CustomerStatus.Suspended =>
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                          .onClick(approveDialog)(Icons(Icon.Play, 14), t("adm-cust-reactivate"))
+                        Button(state.i18n.t("adm-cust-reactivate")).primary.small
+                          .icon(Icon.Play)
+                          .onClick(approveDialog)
+                          .ui
                       case _ => UI.empty,
-                    button
-                      .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                      .onClick(goTab(DetailTab.Activity))(Icons(Icon.Message, 14), t("adm-cust-add-note"))
+                    Button(state.i18n.t("adm-cust-add-note")).small
+                      .icon(Icon.Message)
+                      .onClick(goTab(DetailTab.Activity))
+                      .ui
                   )
 
               // Overflow menu: editing shortcuts, pricing deep-link and lifecycle actions
@@ -460,15 +464,15 @@ object CustomerManagerView:
                 ),
                 activeTab match
                   case DetailTab.Profile =>
-                    CustomerProfileTab.render(state, c, allCustomers, editing, profileRefs, dialog, canManage, lang)
+                    CustomerProfileTab.render(state, c, editing, editor, dialog, canManage, lang)
                   case DetailTab.Commercial =>
-                    CustomerCommercialTab.render(state, c, allAgreements, stats, commercialRefs, canManage, lang)
+                    CustomerCommercialTab.render(state, c, allAgreements, stats, pendingTierRef, terms, canManage, lang)
                   case DetailTab.Orders =>
                     renderOrders(state, customerOrders, stats, lang)
                   case DetailTab.Artworks =>
                     renderArtworks(state, customerArtworks, lang)
                   case DetailTab.Activity =>
-                    renderActivity(state, c, noteRef, canManage, lang)
+                    renderActivity(state, c, note, noteForm, canManage, lang)
               )
 
             DataTable.render[CustomerView, CustomerId](
@@ -492,7 +496,8 @@ object CustomerManagerView:
                   ) ||
                   c.tags.exists(_.toLowerCase.contains(q)),
               filterGroups = filterGroups,
-              onRowSelect = Some(c => resetDetailState.andThen(state.selectCustomer(c.id))),
+              onRowSelect =
+                Some(c => resetDetailState.andThen(terms.load(c.paymentTerms)).andThen(state.selectCustomer(c.id))),
               renderDetail = Some(renderCustomerDetail),
               detailTitle = Some(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
               createConfig =
@@ -504,7 +509,7 @@ object CustomerManagerView:
                       renderForm = closeCreate =>
                         CustomerCreateForm.render(
                           state,
-                          createRefs,
+                          createSession,
                           lang,
                           onCreated = id =>
                             for
@@ -518,9 +523,8 @@ object CustomerManagerView:
                   )
                 else None,
               emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
-              else "No customers match the current filters.",
-              locale = Languages.toLocale(lang)
-            )
+              else "No customers match the current filters."
+            )(using state.i18n)
         },
         dialog.render(using state.i18n)
       )
@@ -599,10 +603,9 @@ object CustomerManagerView:
                     badge(s"v${art.revisionCount}", BadgeTone.Neutral)
                   ),
                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                    button
-                      .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .style(Style.padding(1.px, 6.px).color(brand).fontWeight(FontWeight.w700))
-                      .onClick(state.navigate(AdminRoute.OrderDetail(entry.orderId)))(entry.orderNumber.value),
+                    Button(entry.orderNumber.value).ghost.extraSmall
+                      .onClick(state.navigate(AdminRoute.OrderDetail(entry.orderId)))
+                      .ui,
                     span(s"· #${entry.lineIndex + 1} ${entry.productName(lang)} (${art.componentKey.value})")
                       .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary))
                   ),
@@ -614,11 +617,9 @@ object CustomerManagerView:
                 )
               ),
               div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                button
-                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
-                    state.i18n.t("adm-od-artwork-preview")
-                  ),
+                Button(state.i18n.t("adm-od-artwork-preview")).small
+                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))
+                  .ui,
                 ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                 ArtworkComponents.copyLinkButton(rev, state.blobLinks, lang, onCopied = state.notifyLinkCopied)
               )
@@ -632,37 +633,26 @@ object CustomerManagerView:
   private def renderActivity(
       state: BackofficeState,
       c: CustomerView,
-      noteRef: SignalRef[String],
+      note: FormField[String, NonEmptyString],
+      noteForm: Form,
       canManage: Boolean,
       lang: Language
   ): UI =
-    val isCs = lang == Language.Cs
+    given AppI18n[Language] = state.i18n
+    val isCs                = lang == Language.Cs
     div.style(stackMd)(
       sectionCard(Icon.Message, span(state.i18n.t("adm-cust-notes-title")))(
         if canManage then
-          div.style(stackSm)(
-            textarea
-              .cssClass("mp-input")
-              .style(Style.minHeight(72.px))
-              .placeholder(
-                if isCs then "Interní poznámka (zákazník ji neuvidí) — např. preferuje doručení kurýrem..."
-                else "Internal note (never shown to the customer) — e.g. prefers courier delivery..."
-              )
-              .value(noteRef)
-              .onInput(v => noteRef.set(v)),
-            div.style(rowSm)(
-              button
-                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                .onClick(
-                  noteRef.get.flatMap(text =>
-                    state
-                      .addCustomerNote(c.id, text)
-                      .map(ok => (if ok then noteRef.set("") else Kyo.unit): Unit < Async)
-                  )
-                )(
-                  Icons(Icon.Plus, 14),
-                  state.i18n.t("adm-od-notes-add")
-                )
+          FormLayout.form(
+            noteForm.submit(note.valid)(text =>
+              state.addCustomerNote(c.id, text).map(if _ then noteForm.reset else Kyo.unit)
+            )
+          )(
+            TextArea(note, state.i18n.t("adm-cust-note-label")).hideLabel
+              .placeholder(state.i18n.t("adm-cust-note-example"))
+              .ui,
+            FormLayout.actions(
+              Button(state.i18n.t("adm-od-notes-add")).primary.small.submit.icon(Icon.Plus).busy(noteForm.busy).ui
             )
           )
         else UI.empty,

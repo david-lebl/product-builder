@@ -212,6 +212,7 @@ final case class IconButton private (
     options: ButtonOptions,
     isPrimary: Boolean,
     isOutlined: Boolean,
+    isDanger: Boolean,
     isSubmit: Boolean,
     hasTooltip: Boolean
 ) extends ButtonBuilder[IconButton]:
@@ -222,6 +223,9 @@ final case class IconButton private (
   def primary: IconButton = copy(isPrimary = true)
 
   def outlined: IconButton = copy(isOutlined = true)
+
+  /** For an action that deletes something. */
+  def danger: IconButton = copy(isDanger = true)
 
   /** Submits the form around it, see [[Button.submit]]. */
   def submit: IconButton = copy(isSubmit = true)
@@ -236,6 +240,7 @@ final case class IconButton private (
         "mp-icon-btn",
         if isPrimary then "mp-icon-btn-primary" else "",
         if isOutlined then "mp-icon-btn-outline" else "",
+        if isDanger then "mp-icon-btn-danger" else "",
         if small then "mp-icon-btn-sm" else "",
         if s.pressed.contains(true) || s.current then "mp-icon-btn-on" else "",
         options.layoutClass
@@ -257,6 +262,7 @@ object IconButton:
       ButtonOptions(label),
       isPrimary = false,
       isOutlined = false,
+      isDanger = false,
       isSubmit = false,
       hasTooltip = false
     )

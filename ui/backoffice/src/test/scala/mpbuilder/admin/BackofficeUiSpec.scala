@@ -119,14 +119,18 @@ class BackofficeUiSpec extends Test[Any]:
           ui        <- I18n.let(i18n.handle)(BackofficeApp.render(state))
           loginHtml <- renderHtml(ui, i18n)
           // Log in as Prepress (read-only intake/management)
-          prepress  <- I18n.let(i18n.handle)(state.login("prepress@printshop.cz", "staff1234"))
+          prepress <- I18n.let(i18n.handle)(
+            state.login(EmailAddress.unsafe("prepress@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           _         <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Orders))
           queueHtml <- renderHtml(ui, i18n)
           _         <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(OrderId.unsafe("ord-seed-0902"))))
           prepHtml  <- renderHtml(ui, i18n)
           _         <- I18n.let(i18n.handle)(state.logout)
           // Log in as Admin
-          admin      <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
+          admin <- I18n.let(i18n.handle)(
+            state.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           _          <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Dashboard))
           dashEnHtml <- renderHtml(ui, i18n)
           _          <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
@@ -135,7 +139,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(loginHtml.contains("Staff Backoffice Sign In"))
           assert(loginHtml.contains("admin@printshop.cz"))
           assert(!loginHtml.contains("‹") && !loginHtml.contains("›"))
-          assert(prepress.isRight)
+          assert(prepress.isSuccess)
           assert(prepHtml.contains("Read-only Intake (Prepress)"))
           // Intake queue flags orders with customer instructions and offers a filter for them
           assert(queueHtml.contains("Customer instructions · 1"))
@@ -144,7 +148,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(prepHtml.contains("Customer production instructions"))
           assert(prepHtml.contains("Pantone 286 C"))
           assert(!prepHtml.contains("‹") && !prepHtml.contains("›"))
-          assert(admin.isRight)
+          assert(admin.isSuccess)
           assert(dashEnHtml.contains("Operations Dashboard"))
           assert(dashEnHtml.contains("ORD-2026-0901"))
           assert(!dashEnHtml.contains("‹") && !dashEnHtml.contains("›"))
@@ -160,8 +164,10 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
+          _       <- I18n.let(i18n.handle)(
+            boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
+          boUi <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
 
           // Catalog
           _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))
@@ -221,47 +227,48 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Pricing))
-          catOpt  <- boState.catalog.get
-          cat     <- Abort.get(catOpt.toRight("Expected catalog"))
+          _       <- I18n.let(i18n.handle)(
+            boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
+          _      <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Pricing))
+          catOpt <- boState.catalog.get
+          cat    <- Abort.get(catOpt.toRight("Expected catalog"))
           withPre = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
           // Pick a non-default category & its last preset, so a fallback to the first option would be visible.
           selCat = withPre.last
           selPre = selCat.presets.last
-          catRef   <- Signal.initRef(selCat.id.value)
-          preRef   <- Signal.initRef(selPre.id.value)
-          qtyRef   <- Signal.initRef("1200")
-          curRef   <- Signal.initRef[Currency](Currency.USD)
-          spdRef   <- Signal.initRef[ManufacturingSpeed](ManufacturingSpeed.Express)
-          tierRef  <- Signal.initRef("Gold")
-          promoRef <- Signal.initRef("")
-          resRef   <- Signal.initRef[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
-          ui = mpbuilder.admin.views.PricingManagerView.renderSimulator(
-            boState,
-            catOpt,
-            catRef,
-            preRef,
-            qtyRef,
-            curRef,
-            spdRef,
-            tierRef,
-            promoRef,
-            resRef,
-            Language.En
-          )
-          html <- renderHtml(ui, i18n)
+          sim  <- mpbuilder.admin.views.MarginSimulator.init(boState)
+          _    <- sim.chooseCategory(selCat.id)
+          _    <- sim.choosePreset(selPre.id)
+          _    <- sim.quantity.edit("1200")
+          _    <- sim.currency.set(Currency.USD)
+          _    <- sim.speed.set(ManufacturingSpeed.Express)
+          _    <- sim.tier.set(Some(CustomerTier.Gold))
+          html <- renderHtml(sim.ui, i18n)
+          _    <- I18n.let(i18n.handle)(sim.run)
+          _    <- boState.loaders.settled
+          res  <- sim.result.get
+          // An invalid quantity is marked and keeps the result; a changed choice runs again
+          _     <- sim.quantity.edit("0")
+          _     <- I18n.let(i18n.handle)(sim.run)
+          issue <- sim.quantity.issue.current
+          kept  <- sim.result.get
+          _     <- sim.quantity.edit("600")
+          _     <- I18n.let(i18n.handle)(sim.choosePreset(selCat.presets.head.id))
+          _     <- boState.loaders.settled
+          again <- sim.result.get
         yield {
           assert(withPre.size > 1)
-          assert(html.contains(s"""value="${selCat.id.value}" selected"""))
-          assert(html.contains(s"""value="${selPre.id.value}" selected"""))
-          assert(html.contains("""value="USD" selected"""))
-          assert(!html.contains("""value="CZK" selected"""))
-          assert(html.contains("""value="Express" selected"""))
-          assert(html.contains("""value="Gold" selected"""))
-          assert(!html.contains("""value="None" selected"""))
+          def selected(text: String) = html.contains(s"selected>$text</option>")
+          assert(selected(selCat.name(Language.En)) && selected(selPre.name(Language.En)))
+          assert(selected("USD") && !selected("CZK"))
+          assert(selected("Express"))
+          assert(selected("Gold") && !selected("Public (Walk-in)"))
           assert(html.contains("data-kyo-filter=\"digits\""))
           assert(!html.contains("type=\"number\""))
+          assert(res.exists(r => r.quote.quantity.value == 1200 && r.quote.currency == Currency.USD))
+          assert(issue.isDefined && kept == res)
+          assert(again.exists(_.quote.quantity.value == 600))
         }
       }
     }
@@ -271,8 +278,10 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
+          _       <- I18n.let(i18n.handle)(
+            boState.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
+          boUi <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
 
           // 1. Order Intake queue renders DataTable + split filter sections + Priority & Deadline
           _          <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Orders))
@@ -412,7 +421,9 @@ class BackofficeUiSpec extends Test[Any]:
           i18n <- AdminTranslations.init(Language.En)
           bo   <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
           boUi <- I18n.let(i18n.handle)(BackofficeApp.render(bo, onBackToStorefront = None))
-          _    <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          _    <- I18n.let(i18n.handle)(
+            bo.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
 
           // 1. Open seeded order ord-seed-0902 in OrderDetail -> verify thumbnail, preview, download, copy-link, rerun preflight, staff upload dropzone
           ord2Id = OrderId.unsafe("ord-seed-0902")
@@ -496,7 +507,9 @@ class BackofficeUiSpec extends Test[Any]:
             TestFiles.staff(boClient),
             TestFiles.links
           )
-          loginRes <- I18n.let(i18n.handle)(first.login("admin@printshop.cz", "staff1234"))
+          loginRes <- I18n.let(i18n.handle)(
+            first.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           savedTok <- storedRef.get
 
           // 2. Reloading with the saved token resumes auth without logging in again and loads the route
@@ -540,14 +553,16 @@ class BackofficeUiSpec extends Test[Any]:
           cleared   <- storedRef.get
 
           // 5. Server-side session revocation during an active session signs out and clears storage
-          relogin   <- I18n.let(i18n.handle)(stale.login("admin@printshop.cz", "staff1234"))
+          relogin <- I18n.let(i18n.handle)(
+            stale.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           activeTok <- storedRef.get
           _         <- activeTok.fold(Kyo.unit: Unit < Async)(boClient.logoutStaff)
           _         <- stale.refreshOrders
           revAuth   <- stale.auth.get
           revStored <- storedRef.get
         yield {
-          assert(loginRes.isRight)
+          assert(loginRes.isSuccess)
           assert(savedTok.isDefined)
           assert(resumedA.map(_.employee.email.value).contains("admin@printshop.cz"))
           assert(resumedO.nonEmpty)
@@ -555,7 +570,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(afterOut.isEmpty)
           assert(staleAuth.isEmpty)
           assert(cleared.isEmpty)
-          assert(relogin.isRight)
+          assert(relogin.isSuccess)
           assert(revAuth.isEmpty)
           assert(revStored.isEmpty)
         }
@@ -726,7 +741,9 @@ class BackofficeUiSpec extends Test[Any]:
             i18n,
             onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
           )(TestFiles.staff(boClient), TestFiles.links)
-          _           <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
+          _ <- I18n.let(i18n.handle)(
+            state.login(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+          )
           _           <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
           snaps       <- state.selectedOrderSnapshots.get
           outsQueued  <- state.selectedOrderProductionOutputs.get

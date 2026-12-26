@@ -36,7 +36,11 @@ object AdminTranslations:
       |adm-login-email = Work Email
       |adm-login-password = Password
       |adm-login-submit = Sign In to Backoffice
-      |adm-login-signing-in = Signing in...
+      |adm-login-failed = Sign-in failed
+      |adm-login-error-credentials = The e-mail or the password is not correct.
+      |adm-login-error-inactive = This account is not active. Ask an administrator to activate it.
+      |adm-login-error-not-staff = This account has no access to the backoffice.
+      |adm-login-error-other = Sign-in did not work. Please try again.
       |adm-login-demo-title = Quick-fill Demo Staff Accounts
       |adm-login-demo-hint = Click any role below to fill credentials (demo password: staff1234).
       |adm-login-role-admin = Full access: Orders, Catalog, Pricing, Customers, Staff & Settings
@@ -105,6 +109,11 @@ object AdminTranslations:
       |adm-od-line-breakdown = Price Breakdown
       |adm-od-line-edit = Edit Line
       |adm-od-line-spec-note = Additional Specification Note
+      |adm-od-line-spec-note-example = e.g. Pantone swatch, special packaging
+      |adm-od-line-quantity = Run Quantity
+      |adm-od-line-pcs = pcs
+      |adm-od-line-copies = Copies
+      |adm-od-line-speed = Production Speed
       |adm-od-line-customer-note = Customer production instructions
       |adm-od-totals-card = Commercial Summary
       |adm-od-artwork-card = Artwork & Preflight Review
@@ -125,6 +134,7 @@ object AdminTranslations:
       |adm-od-artwork-link-copied = Artwork URL copied to clipboard.
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Manufacturing PDF (RIP)
+      |adm-od-pdf-profile = Target RIP / Press Format
       |adm-od-pdf-profile-label = Target RIP / Press Format
       |adm-od-pdf-generate = Generate Manufacturing PDF
       |adm-od-pdf-generating = Generating…
@@ -139,6 +149,7 @@ object AdminTranslations:
       |adm-od-pdf-status-failed = Failed
       |adm-od-pdf-refresh = Refresh status
       |adm-od-notes-card = Internal Staff Notes
+      |adm-od-notes-label = New internal note
       |adm-od-notes-empty = No internal staff notes yet.
       |adm-od-notes-placeholder = Write an internal note visible only to staff...
       |adm-od-notes-add = Add Note
@@ -189,6 +200,11 @@ object AdminTranslations:
       |adm-pri-tab-pricelists = Pricelists
       |adm-pri-tab-costs = Cost Sheets
       |adm-pri-sim-run = Calculate Margin
+      |adm-pri-sim-category = Category
+      |adm-pri-sim-preset = Preset
+      |adm-pri-sim-tier = Customer Tier
+      |adm-pri-sim-tier-public = Public (Walk-in)
+      |adm-pri-sim-promo = Promo Code
       |adm-pri-sim-net = Selling Price (Net)
       |adm-pri-sim-gross = Selling Price (Gross)
       |adm-pri-sim-cost = Production Cost (Net)
@@ -197,6 +213,16 @@ object AdminTranslations:
       |adm-pri-sim-warnings = Margin Alerts
       |adm-pri-sim-healthy = Healthy margin — above production cost and threshold.
       |adm-pri-promo-create = Create Promo Code
+      |adm-pri-promo-f-code = Code
+      |adm-pri-promo-f-benefit = Benefit
+      |adm-pri-promo-f-percent = Percentage Off
+      |adm-pri-promo-f-fixed = Fixed Amount
+      |adm-pri-promo-f-free-delivery = Free Delivery
+      |adm-pri-promo-f-value = Value
+      |adm-pri-promo-f-max = Max Uses
+      |adm-pri-promo-f-unlimited = Unlimited
+      |adm-pri-promo-f-expires = Expires (YYYY-MM-DD)
+      |adm-pri-promo-date-format = Enter the date as YYYY-MM-DD, e.g. 2026-12-31.
       |adm-pri-promo-activate = Activate
       |adm-pri-promo-deactivate = Pause
       |adm-pri-promo-filter-lifecycle = Lifecycle
@@ -208,7 +234,30 @@ object AdminTranslations:
       |adm-pri-agr-edit = Edit Agreement
       |adm-pri-agr-edit-json = Edit as JSON
       |adm-pri-agr-rules = Agreement Rules
+      |adm-agr-target-kind = Target kind
+      |adm-agr-target-tier = Customer tier
+      |adm-agr-target-customer = Specific customer
+      |adm-agr-tier = Tier
+      |adm-agr-customer = Customer
+      |adm-agr-global-discount = Global discount
+      |adm-agr-minimum-order = Minimum order (net)
+      |adm-agr-minimum-default = pricelist default
+      |adm-agr-discount = Discount
+      |adm-agr-remove = Remove
+      |adm-agr-rate-kind = Rate per
+      |adm-agr-rate-amount = Rate
+      |adm-agr-rate-unit = per unit
+      |adm-agr-rate-sheet = per sheet
+      |adm-agr-rate-sqm = per m²
+      |adm-agr-rate-linear = per linear m
+      |adm-agr-rate-perimeter = per perimeter m
+      |adm-agr-rate-flat = flat fee
+      |adm-agr-repeated = This item is listed more than once.
+      |adm-agr-exists = An agreement for this target and currency already exists. Edit that one instead.
+      |adm-agr-unknown-customer = The agreement is for an unknown customer.
+      |adm-agr-json-invalid = The JSON is not valid: { $error }
       |adm-pri-cost-save = Update Overhead Factor
+      |adm-pri-cost-factor = Overhead factor
       |
       |# Customer Manager
       |adm-cust-title = Customer Accounts & B2B Approvals
@@ -285,9 +334,25 @@ object AdminTranslations:
       |adm-cust-f-country = Country code
       |adm-cust-f-tags = Tags
       |adm-cust-f-id = Customer ID
-      |adm-cust-f-due = Due days
+      |adm-cust-f-due = Due within
       |adm-cust-f-limit = Credit limit
       |adm-cust-f-currency = Currency
+      |adm-cust-f-role-example = e.g. Purchasing
+      |adm-cust-f-tags-help = Separate tags with commas.
+      |adm-cust-f-id-help = Optional. Left empty, the ID will be { $id }.
+      |adm-cust-email-taken = This e-mail already belongs to “{ $owner }”.
+      |adm-cust-email-registered = This e-mail is already registered.
+      |adm-cust-email-duplicate = Another contact already has this e-mail.
+      |adm-cust-id-taken = This ID is already in use.
+      |adm-cust-id-format = Use lowercase letters, digits and dashes.
+      |adm-cust-regno-invalid = Enter an IČO of 8 digits with a valid check digit.
+      |adm-cust-vat-invalid = Enter CZ followed by 8–10 digits.
+      |adm-form-amount-positive = Enter an amount above zero.
+      |adm-cust-days = days
+      |adm-cust-due-quick = Quick choice of due days:
+      |adm-cust-terms-prepaid-note = The customer pays every order upfront (card or bank transfer), without credit.
+      |adm-cust-note-label = New note
+      |adm-cust-note-example = Never shown to the customer, e.g. prefers courier delivery
       |
       |# Staff & Store Settings
       |adm-set-title = Staff Directory & Store Settings
@@ -301,6 +366,21 @@ object AdminTranslations:
       |adm-set-pickup-add = Save Pickup Location
       |adm-set-courier-add = Save Courier Option
       |adm-set-bank-save = Save Bank Account
+      |adm-set-f-name = Display Name
+      |adm-set-f-email = Work E-mail
+      |adm-set-f-email-used = A staff member with this e-mail already exists.
+      |adm-set-f-password = Initial Password
+      |adm-set-f-role = Primary Role
+      |adm-set-f-pickup-id = Location ID
+      |adm-set-f-courier-id = Courier ID
+      |adm-set-f-name-en = Name (EN)
+      |adm-set-f-name-cs = Name (CS)
+      |adm-set-f-address = Address
+      |adm-set-f-currency = Currency
+      |adm-set-f-fee = Net Fee
+      |adm-set-f-free-over = Free Over (Net)
+      |adm-set-f-holder = Account Holder
+      |adm-staff-role-required = A staff member needs at least one role.
       |
       |# Common Toasts
       |adm-toast-saved = Changes saved.
@@ -331,7 +411,11 @@ object AdminTranslations:
       |adm-login-email = Pracovní e-mail
       |adm-login-password = Heslo
       |adm-login-submit = Přihlásit se do administrace
-      |adm-login-signing-in = Přihlašování...
+      |adm-login-failed = Přihlášení se nezdařilo
+      |adm-login-error-credentials = E-mail nebo heslo nesouhlasí.
+      |adm-login-error-inactive = Tento účet není aktivní. Požádejte správce o aktivaci.
+      |adm-login-error-not-staff = Tento účet nemá do administrace přístup.
+      |adm-login-error-other = Přihlášení se nepodařilo. Zkuste to prosím znovu.
       |adm-login-demo-title = Rychlé demo účty zaměstnanců
       |adm-login-demo-hint = Kliknutím předvyplníte přihlašovací údaje (demo heslo: staff1234).
       |adm-login-role-admin = Plný přístup: Objednávky, Katalog, Ceníky, Zákazníci, Zaměstnanci a Nastavení
@@ -400,6 +484,11 @@ object AdminTranslations:
       |adm-od-line-breakdown = Rozpis ceny
       |adm-od-line-edit = Upravit položku
       |adm-od-line-spec-note = Doplňující textová specifikace
+      |adm-od-line-spec-note-example = např. barva Pantone, speciální balení
+      |adm-od-line-quantity = Množství
+      |adm-od-line-pcs = ks
+      |adm-od-line-copies = Počet sad (kopií)
+      |adm-od-line-speed = Rychlost výroby
       |adm-od-line-customer-note = Pokyny zákazníka pro výrobu
       |adm-od-totals-card = Obchodní souhrn
       |adm-od-artwork-card = Tisková data a Preflight
@@ -420,6 +509,7 @@ object AdminTranslations:
       |adm-od-artwork-link-copied = Odkaz na soubor zkopírován do schránky.
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Výrobní PDF (RIP)
+      |adm-od-pdf-profile = Cílový RIP / formát tisku
       |adm-od-pdf-profile-label = Cílový RIP / formát tisku
       |adm-od-pdf-generate = Vygenerovat výrobní PDF
       |adm-od-pdf-generating = Generuji…
@@ -434,6 +524,7 @@ object AdminTranslations:
       |adm-od-pdf-status-failed = Chyba
       |adm-od-pdf-refresh = Obnovit stav
       |adm-od-notes-card = Interní poznámky zaměstnanců
+      |adm-od-notes-label = Nová interní poznámka
       |adm-od-notes-empty = Zatím žádné interní poznámky.
       |adm-od-notes-placeholder = Napište interní poznámku viditelnou pouze pro tým...
       |adm-od-notes-add = Přidat poznámku
@@ -484,6 +575,11 @@ object AdminTranslations:
       |adm-pri-tab-pricelists = Ceníky
       |adm-pri-tab-costs = Nákladové listy
       |adm-pri-sim-run = Spočítat marži
+      |adm-pri-sim-category = Kategorie
+      |adm-pri-sim-preset = Šablona
+      |adm-pri-sim-tier = Cenová hladina
+      |adm-pri-sim-tier-public = Veřejná (Walk-in)
+      |adm-pri-sim-promo = Slevový kód
       |adm-pri-sim-net = Prodejní cena (bez DPH)
       |adm-pri-sim-gross = Prodejní cena (vč. DPH)
       |adm-pri-sim-cost = Výrobní náklady (bez DPH)
@@ -492,6 +588,16 @@ object AdminTranslations:
       |adm-pri-sim-warnings = Upozornění na marži
       |adm-pri-sim-healthy = Zdravá marže — nad výrobními náklady i prahem.
       |adm-pri-promo-create = Vytvořit slevový kód
+      |adm-pri-promo-f-code = Kód
+      |adm-pri-promo-f-benefit = Typ slevy
+      |adm-pri-promo-f-percent = Procentuální sleva
+      |adm-pri-promo-f-fixed = Pevná částka
+      |adm-pri-promo-f-free-delivery = Doprava zdarma
+      |adm-pri-promo-f-value = Hodnota
+      |adm-pri-promo-f-max = Max. použití
+      |adm-pri-promo-f-unlimited = Neomezeno
+      |adm-pri-promo-f-expires = Platnost do (RRRR-MM-DD)
+      |adm-pri-promo-date-format = Zadejte datum jako RRRR-MM-DD, např. 2026-12-31.
       |adm-pri-promo-activate = Aktivovat
       |adm-pri-promo-deactivate = Pozastavit
       |adm-pri-promo-filter-lifecycle = Stav kódu
@@ -503,7 +609,30 @@ object AdminTranslations:
       |adm-pri-agr-edit = Upravit smlouvu
       |adm-pri-agr-edit-json = Upravit jako JSON
       |adm-pri-agr-rules = Pravidla smlouvy
+      |adm-agr-target-kind = Typ cíle
+      |adm-agr-target-tier = Cenová hladina (Tier)
+      |adm-agr-target-customer = Konkrétní zákazník
+      |adm-agr-tier = Cenová hladina
+      |adm-agr-customer = Zákazník
+      |adm-agr-global-discount = Globální sleva
+      |adm-agr-minimum-order = Min. objednávka bez DPH
+      |adm-agr-minimum-default = dle ceníku
+      |adm-agr-discount = Sleva
+      |adm-agr-remove = Odebrat
+      |adm-agr-rate-kind = Sazba za
+      |adm-agr-rate-amount = Sazba
+      |adm-agr-rate-unit = za kus
+      |adm-agr-rate-sheet = za arch
+      |adm-agr-rate-sqm = za m²
+      |adm-agr-rate-linear = za běžný metr
+      |adm-agr-rate-perimeter = za metr obvodu
+      |adm-agr-rate-flat = paušál
+      |adm-agr-repeated = Tato položka je uvedena vícekrát.
+      |adm-agr-exists = Smlouva pro tento cíl a měnu už existuje. Upravte raději ji.
+      |adm-agr-unknown-customer = Smlouva odkazuje na neznámého zákazníka.
+      |adm-agr-json-invalid = JSON není platný: { $error }
       |adm-pri-cost-save = Uložit režijní koeficient
+      |adm-pri-cost-factor = Režijní koeficient
       |
       |# Správa zákazníků
       |adm-cust-title = Zákaznické účty a schvalování B2B
@@ -580,9 +709,25 @@ object AdminTranslations:
       |adm-cust-f-country = Kód země
       |adm-cust-f-tags = Štítky
       |adm-cust-f-id = ID zákazníka
-      |adm-cust-f-due = Splatnost (dny)
+      |adm-cust-f-due = Splatnost
       |adm-cust-f-limit = Kreditní limit
       |adm-cust-f-currency = Měna
+      |adm-cust-f-role-example = např. nákup
+      |adm-cust-f-tags-help = Oddělte štítky čárkou.
+      |adm-cust-f-id-help = Nepovinné. Při prázdném poli bude ID { $id }.
+      |adm-cust-email-taken = Tento e-mail už používá zákazník „{ $owner }“.
+      |adm-cust-email-registered = Tento e-mail je už zaregistrovaný.
+      |adm-cust-email-duplicate = Tento e-mail už má jiná kontaktní osoba.
+      |adm-cust-id-taken = Toto ID už existuje.
+      |adm-cust-id-format = Použijte malá písmena, číslice a pomlčky.
+      |adm-cust-regno-invalid = Zadejte IČO s 8 číslicemi a platnou kontrolní číslicí.
+      |adm-cust-vat-invalid = Zadejte CZ a 8–10 číslic.
+      |adm-form-amount-positive = Zadejte kladnou částku.
+      |adm-cust-days = dní
+      |adm-cust-due-quick = Rychlá volba splatnosti:
+      |adm-cust-terms-prepaid-note = Zákazník platí objednávky předem (karta, převod), bez úvěru.
+      |adm-cust-note-label = Nová poznámka
+      |adm-cust-note-example = Zákazník ji neuvidí, např. preferuje doručení kurýrem
       |
       |# Zaměstnanci a nastavení obchodu
       |adm-set-title = Zaměstnanci a nastavení obchodu
@@ -596,6 +741,21 @@ object AdminTranslations:
       |adm-set-pickup-add = Uložit odběrné místo
       |adm-set-courier-add = Uložit dopravce
       |adm-set-bank-save = Uložit bankovní účet
+      |adm-set-f-name = Jméno
+      |adm-set-f-email = Pracovní e-mail
+      |adm-set-f-email-used = Zaměstnanec s tímto e-mailem už existuje.
+      |adm-set-f-password = Počáteční heslo
+      |adm-set-f-role = Hlavní role
+      |adm-set-f-pickup-id = ID odběrného místa
+      |adm-set-f-courier-id = ID dopravce
+      |adm-set-f-name-en = Název (EN)
+      |adm-set-f-name-cs = Název (CS)
+      |adm-set-f-address = Adresa
+      |adm-set-f-currency = Měna
+      |adm-set-f-fee = Cena bez DPH
+      |adm-set-f-free-over = Zdarma od (bez DPH)
+      |adm-set-f-holder = Majitel účtu
+      |adm-staff-role-required = Zaměstnanec musí mít alespoň jednu roli.
       |
       |# Společná oznámení
       |adm-toast-saved = Změny uloženy.

@@ -48,11 +48,14 @@ class FieldsSpec extends KitTest:
       given AppI18n[Locale] <- initI18n
       note                  <- FormField.text("note", Rule.text, "Ring twice")
       out                   <- html(TextArea(note, "Note").rows(5).counter(80).ui)
+      json                  <- html(TextArea(note, "JSON").code.ui)
     yield
       val area = tag(out, "note")
       assert(area.startsWith("<textarea") && area.contains("""data-rendered="Ring twice""""))
       assert(area.contains("""data-kyo-prop-rows="5""""))
       assert(out.contains("10 / 80"))
+      assert(!area.contains("mp-input-code") && tag(json, "note").contains("mp-input-code"))
+      assert(tag(json, "note").contains("""data-kyo-prop-spellcheck="""""))
   }
 
   "NumberField" - {

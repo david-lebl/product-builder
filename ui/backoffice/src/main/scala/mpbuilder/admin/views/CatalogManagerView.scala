@@ -9,7 +9,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, DataTable, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -57,11 +57,10 @@ object CatalogManagerView:
   ): UI =
     if !canManage then UI.empty
     else
-      button
-        .cssClass(if enabled then "mp-btn mp-btn-danger mp-btn-sm" else "mp-btn mp-btn-primary mp-btn-sm")
-        .onClick(onToggle())(
-          if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable")
-        )
+      Button(state.i18n.t(if enabled then "adm-cat-disable" else "adm-cat-enable")).small
+        .tone(if enabled then ButtonTone.Danger else ButtonTone.Primary)
+        .onClick(onToggle())
+        .ui
 
   def render(state: BackofficeState): UI < Sync =
     for
@@ -299,9 +298,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter."
+    )(using state.i18n)
 
   private def renderMaterialsTable(
       state: BackofficeState,
@@ -423,9 +421,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter."
+    )(using state.i18n)
 
   private def renderFinishesTable(
       state: BackofficeState,
@@ -521,9 +518,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter."
+    )(using state.i18n)
 
   private def renderMethodsTable(
       state: BackofficeState,
@@ -630,9 +626,8 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter."
+    )(using state.i18n)
 
   private def renderRulesTable(
       state: BackofficeState,
@@ -745,9 +740,8 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter."
+    )(using state.i18n)
 
   private def renderShowcasesTable(
       state: BackofficeState,
@@ -864,6 +858,5 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter."
+    )(using state.i18n)

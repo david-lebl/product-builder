@@ -206,11 +206,13 @@ object FieldTheme:
   /** The few declarations `kyo.Style` has no property for. Unlike `KitTheme.documentCss` this touches only the kit's own
     * classes, so embeds such as the calculator widget inject it too.
     */
+  // An empty line for messages gives back the gap above it: a search box would sit too high next to buttons.
   // A click on a label or icon INSIDE a submit button does not submit in kyo-ui, so clicks must hit the button itself.
   val css: String =
     """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
       |.mp-input-native{outline:none;font-family:inherit}
       |.mp-field-count{font-variant-numeric:tabular-nums}
+      |.mp-field-foot:not(.mp-field-foot-reserved):not(:has(.mp-field-msg,.mp-field-help,.mp-field-count)){margin-top:-6px}
       |.mp-field-msg>.mp-icon{flex-shrink:0}
       |.mp-form-row{row-gap:10px}
       |.mp-form-row>*{flex:1 1 170px;min-width:0}
@@ -218,6 +220,7 @@ object FieldTheme:
       |.mp-error-summary-link{text-align:left}
       |.mp-error-summary-link:hover{text-decoration:underline}
       |.mp-input-number{font-variant-numeric:tabular-nums}
+      |.mp-input-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5}
       |textarea.mp-input-native{resize:vertical;min-height:2.9em}
       |select.mp-input-native{appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis;padding-right:26px;margin-right:-30px}
       |select.mp-input-native option{background:var(--mp-surface);color:var(--mp-ink)}

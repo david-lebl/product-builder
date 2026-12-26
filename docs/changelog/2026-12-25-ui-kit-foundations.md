@@ -1,14 +1,18 @@
 # UI kit: form fields, forms and the component catalog
 
-Steps 1–4 of the [component catalog plan](../architecture/ui-component-catalog.md).
+Steps 1–5 of the [component catalog plan](../architecture/ui-component-catalog.md).
 
 **Added**
 - `ui/kit`: `form` package (`Rule`, `FormField`, `Form`), `TextField` on the common `FieldChrome`, `Tooltip`, `FormLayout.form`.
 - `PasswordField`, `SearchField`, `TextArea`, `NumberField`, `SelectField`, form sections and rows, `ErrorSummary` (step 2).
 - `Button`, `IconButton`, `ButtonGroup`; the existing kit components use them (step 3).
 - Storefront and `ui/shared` on these components (step 4). Checkout, sign-in and the account addresses are forms: each invalid field is marked, and server errors about a promo code, a sign-in code or an unknown account show at their field, in EN and CS.
+- Backoffice: every form, button and table search uses the kit (step 5). `Button.alignStart`, `IconButton.danger`, `TextArea.code`.
 
 **Breaking**
+- `DataTable.render` takes the page's `AppI18n` instead of a locale; its searches are kit fields, so typing no longer replaces the input.
+- Backoffice form errors are per field and translated. Values that were silently corrected (promo percentage, courier fee, overhead factor, line quantity) are refused with a message.
+- `AgreementForm` replaces `AgreementDraft`; `CustomerUi.field` and `boundField` are gone.
 - `Controls.iconButton` and `countPill`, `ConfirmDialog.DialogTone` and `ActionMenu`'s `buttonClass` are gone; use `IconButton`, `Button.count` and `ButtonTone`.
 - `ConfirmDialog.Handle.render` needs the page's `AppI18n`. Labels of `ActionMenu` and `DataTable.CreateConfig` are text, not `UI`.
 - `mp-btn-lg` is no longer full-width; add `fullWidth`.

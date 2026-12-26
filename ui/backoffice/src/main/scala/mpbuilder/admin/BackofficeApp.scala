@@ -3,14 +3,13 @@ package mpbuilder.admin
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.IconButton
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -66,11 +65,10 @@ object BackofficeApp:
                             Icons(Icon.AlertTriangle, 17),
                             span(err).style(Style.fontSize(13.px).fontWeight(FontWeight.w600))
                           ),
-                          button
-                            .cssClass("mp-icon-btn mp-icon-btn-sm")
-                            .style(Style.color(roseInk))
-                            .aria("label", "Dismiss")
-                            .onClick(state.dismissError)(Icons(Icon.Close, 15))
+                          IconButton(
+                            Icon.Close,
+                            state.i18n.language.map(l => if l == Language.Cs then "Zavřít" else "Dismiss")
+                          ).small.onClick(state.dismissError).ui
                         )
                   },
 
@@ -240,9 +238,11 @@ object BackofficeApp:
       div.style(rowSm)(
         onBackToStorefront match
           case Some(goBack) =>
-            button
-              .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm")
-              .onClick(goBack())(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
+            Button(state.i18n.t("adm-back-to-storefront")).ghost.small
+              .icon(Icon.Store)
+              .layout("mp-hide-sm")
+              .onClick(goBack())
+              .ui
           case None => UI.empty,
         div.cssClass("mp-hide-sm")(
           Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
@@ -255,14 +255,8 @@ object BackofficeApp:
           .onClick(state.refreshCurrentRoute)
           .ui,
         div.style(Style.width(1.px).height(24.px).bg(Palette.border).margin(0.px, 4.px)).cssClass("mp-hide-sm"),
-        button
-          .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-          .style(Style.padding(3.px, 10.px, 3.px, 3.px).rounded(999.px))
-          .onClick(state.logout)(
-            Controls.avatar(staffAuth.employee.displayName.value, "sm"),
-            span(state.i18n.t("adm-sign-out")).cssClass("mp-hide-sm"),
-            Icons(Icon.LogOut, 15)
-          )
+        Controls.avatar(staffAuth.employee.displayName.value, "sm"),
+        Button(state.i18n.t("adm-sign-out")).ghost.small.icon(Icon.LogOut).iconOnPhone.onClick(state.logout).ui
       )
     )
 
@@ -275,14 +269,11 @@ object BackofficeApp:
         div.cssClass("mp-admin-mobile-nav")(
           UI.fragment(
             navItems.map { item =>
-              val active = isActive(item, activeRoute)
-              button
-                .cssClass(if active then "mp-btn mp-btn-on" else "mp-btn mp-btn-ghost")
-                .style(Style.justify(Justification.start).width(100.pct).padding(10.px, 12.px))
-                .onClick(state.mobileNavOpen.set(false).andThen(state.navigate(item.route)))(
-                  Icons(item.icon, 18),
-                  span(state.i18n.t(item.labelKey))
-                )
+              Button(state.i18n.t(item.labelKey)).ghost.fullWidth.alignStart
+                .icon(item.icon)
+                .pressed(isActive(item, activeRoute))
+                .onClick(state.mobileNavOpen.set(false).andThen(state.navigate(item.route)))
+                .ui
             }*
           ),
           div.style(
@@ -291,13 +282,10 @@ object BackofficeApp:
             Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
             onBackToStorefront match
               case Some(goBack) =>
-                button
-                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                  .style(Style.flexGrow(1.0))
-                  .onClick(state.mobileNavOpen.set(false).andThen(goBack()))(
-                    Icons(Icon.Store, 15),
-                    span(state.i18n.t("adm-back-to-storefront"))
-                  )
+                Button(state.i18n.t("adm-back-to-storefront")).small.fullWidth
+                  .icon(Icon.Store)
+                  .onClick(state.mobileNavOpen.set(false).andThen(goBack()))
+                  .ui
               case None => UI.empty
           )
         )

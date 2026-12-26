@@ -13,7 +13,7 @@ import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Shared formatting, form-field and card helpers for the Customer Manager screens. */
+/** Shared formatting and card helpers for the Customer Manager screens. */
 private[views] object CustomerUi:
 
   def personName(cp: ContactPerson): String = s"${cp.firstName.value} ${cp.lastName.value}"
@@ -95,60 +95,6 @@ private[views] object CustomerUi:
 
   def formatDate(i: java.time.Instant): String = formatInstant(i).take(10)
 
-  // ── Form fields ────────────────────────────────────────────────────────────
-
-  enum FieldKind:
-    case Text, Email, Phone, Number
-
-  /** Labelled input with required marker, inline error message and optional hint. */
-  def field(
-      lbl: UI,
-      value: String,
-      onChange: String => Unit < Async,
-      error: Option[String] = None,
-      required: Boolean = false,
-      placeholder: String = "",
-      kind: FieldKind = FieldKind.Text,
-      hint: Option[String] = None
-  ): UI =
-    val cls         = if error.isDefined then "mp-input mp-input-invalid" else "mp-input"
-    val invalid     = error.isDefined.toString
-    val control: UI = kind match
-      case FieldKind.Email =>
-        emailInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Phone =>
-        telInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Number =>
-        numberInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Text =>
-        input.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-    div.cssClass("mp-field")(
-      label(
-        lbl,
-        if required then span(" *").cssClass("mp-field-required") else UI.empty
-      ).style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
-      control,
-      error match
-        case Some(msg) => span(msg).cssClass("mp-field-error")
-        case None      => hint.map(h => span(h).style(smallText)).getOrElse(UI.empty)
-    )
-
-  /** Rose summary box listing validation problems after a failed save attempt. */
-  def errorSummary(errors: Iterable[String], lang: Language): UI =
-    if errors.isEmpty then UI.empty
-    else
-      div
-        .cssClass("mp-cust-error-box")
-        .role("alert")(
-          div.style(rowXs)(
-            Icons(Icon.AlertTriangle, 15),
-            span(if lang == Language.Cs then "Opravte prosím zvýrazněná pole:"
-            else "Please fix the highlighted fields:")
-              .style(Style.fontWeight(FontWeight.w700))
-          ),
-          ul.style(Style.margin(0.px).padding(0.px, 0.px, 0.px, 18.px))(errors.toList.distinct.map(e => li(e))*)
-        )
-
   // ── Cards ──────────────────────────────────────────────────────────────────
 
   /** Titled section card with an icon and a right-aligned slot for dedicated action buttons. */
@@ -162,16 +108,6 @@ private[views] object CustomerUi:
         div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions)
       ),
       UI.fragment(body*)
-    )
-
-  /** Small ghost button with a leading icon, used for in-card actions (Edit, Add, Remove...). */
-  def iconAction(icon: Icon, text: UI, onClick: => Any < Async, tone: String = "mp-btn-ghost"): UI =
-    button.cssClass(s"mp-btn $tone mp-btn-sm mp-cust-card-btn").onClick(onClick)(Icons(icon, 14), text)
-
-  def formActions(saveLabel: UI, cancelLabel: UI, onSave: => Any < Async, onCancel: => Any < Async): UI =
-    div.cssClass("mp-cust-form-actions")(
-      button.cssClass("mp-btn mp-btn-primary mp-btn-sm").onClick(onSave)(Icons(Icon.Check, 14), saveLabel),
-      button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(onCancel)(cancelLabel)
     )
 
   def emptyHint(text: String): UI = span(text).cssClass("mp-cust-empty")

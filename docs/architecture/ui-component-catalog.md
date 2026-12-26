@@ -155,13 +155,13 @@ TextField(session.email, t("checkout-email")).required
 | `TextField` | Kinds `text`, `email`, `tel`, `url`; `inputMask` for postal codes |
 | `PasswordField` | Show/hide button, `current-password` / `new-password` |
 | `SearchField` | Search icon, clear, Escape |
-| `TextArea` | Rows, counter |
+| `TextArea` | Rows, counter, `code` for JSON |
 | `NumberField` | A text input with `InputFilter`, never `type="number"`. Accepts `,` and `.`; optional −/+ buttons and arrow keys; unit suffix. Keeps the typed text while it is invalid |
 | `SelectField[A]` | Native `<select>` with typed options; for about 10 options or fewer, otherwise `ComboBox` |
 | `Tooltip` | Replaces the `data-tooltip` CSS hint |
 | `FormLayout` | `form`, `section`, `row` with weighted `cell`s that wrap where they do not fit, `actions` |
 | `ErrorSummary` | List of issues that focuses the field on click; for long forms |
-| `Button`, `IconButton`, `ButtonGroup` | `Primary` / `Secondary` / `Ghost` / `Danger` / `Success`, `Sm` / `Md` / `Lg`, icons, `busy`, `count`, `fullWidth`, `.submit`; `onColor` on brand backgrounds, `current` for navigation, `iconOnCompact` for headers. `IconButton` requires an accessible label |
+| `Button`, `IconButton`, `ButtonGroup` | `Primary` / `Secondary` / `Ghost` / `Danger` / `Success`, `Sm` / `Md` / `Lg`, icons, `busy`, `count`, `fullWidth`, `.submit`; `onColor` on brand backgrounds, `current` for navigation, `iconOnCompact` for headers. `IconButton` requires an accessible label; `danger` for deleting |
 
 The built-in EN/CS copy goes to `KitLabels`; colours and rules go to `KitTheme`. The field rules in `AdminTheme` are deleted.
 
