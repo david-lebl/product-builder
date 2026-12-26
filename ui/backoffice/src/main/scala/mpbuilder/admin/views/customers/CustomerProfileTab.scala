@@ -13,7 +13,7 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{ConfirmDialog, Controls, Icons}
+import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, Controls, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -63,7 +63,7 @@ private[views] object CustomerProfileTab:
           message = message,
           confirmLabel = confirmLabel,
           cancelLabel = if isCs then "Zrušit" else "Cancel",
-          tone = ConfirmDialog.DialogTone.Danger,
+          tone = ButtonTone.Danger,
           onConfirm = _ => state.updateCustomerProfile(cmd).void
         )
       )

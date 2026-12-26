@@ -1015,12 +1015,12 @@ class StorefrontUiSpec extends CESpec:
             renderDetail = Some(r => div(span(s"DETAIL:${r.name}"))),
             onOpenFullScreen = Some(r => fullRef.set(Some(r.id))),
             createConfig = Some(
-              DataTable.CreateConfig(span("+ Add Item"), span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
+              DataTable.CreateConfig("Add Item", span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
             )
           )
           menuUi = menu.render(
             key = "demo-menu",
-            buttonLabel = span("Actions"),
+            buttonLabel = "Actions",
             items = List(
               ActionMenu.Item(span("Edit"), () => IO.unit, ActionMenu.ItemTone.Primary),
               ActionMenu.Item(span("Delete"), () => IO.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)

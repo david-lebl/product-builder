@@ -234,7 +234,7 @@ object AuthModal:
                             )
                           ),
                           button(
-                            cls := "mp-btn mp-btn-primary mp-btn-lg",
+                            cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                             disabled.bind(busy),
                             onClick.run(requestOtp),
                             state.i18n.t("auth-send-otp")
@@ -343,7 +343,7 @@ object AuthModal:
                         )
                       ),
                       button(
-                        cls := "mp-btn mp-btn-primary mp-btn-lg",
+                        cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                         disabled.bind(busy),
                         onClick.run(loginPassword),
                         state.i18n.t("auth-submit-password")

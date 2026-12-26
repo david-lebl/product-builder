@@ -16,7 +16,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState}
+import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, ToastState}
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
@@ -619,7 +619,7 @@ final class StorefrontState(
                 message = message,
                 confirmLabel = confirm,
                 cancelLabel = cancel,
-                tone = ConfirmDialog.DialogTone.Amber,
+                tone = ButtonTone.Warning,
                 onConfirm = _ => loadAssistantProposal(proposal)
               )
             )

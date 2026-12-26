@@ -34,9 +34,8 @@ object ActionMenu:
 
     def render(
         key: String,
-        buttonLabel: UI,
-        items: List[Item],
-        buttonClass: String = "mp-btn mp-btn-secondary mp-btn-sm"
+        buttonLabel: Live[String],
+        items: List[Item]
     ): UI =
       if items.isEmpty then UI.empty
       else
@@ -46,17 +45,11 @@ object ActionMenu:
             cls := "mp-action-menu-wrap",
             if isOpen then div(cls := "mp-action-menu-backdrop", onClick.run(close))
             else UI.empty,
-            button(
-              cls        := buttonClass,
-              whiteSpace := "nowrap",
-              onClick.run(toggle(key)),
-              buttonLabel,
-              span(
-                flexDirection.row,
-                transition := "all 140ms ease-out",
-                opacity    := "0.75",
-                Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
-              )
+            Button(buttonLabel)(
+              _.small,
+              _.iconEnd  := (if isOpen then Icons.Icon.ChevronUp else Icons.Icon.ChevronDown),
+              _.expanded := isOpen,
+              onClick.run(toggle(key))
             ),
             if isOpen then
               div(

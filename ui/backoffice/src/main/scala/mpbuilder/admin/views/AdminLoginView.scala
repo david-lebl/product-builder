@@ -161,7 +161,7 @@ object AdminLoginView:
           ),
           state.busy.render { isBusy =>
             button(
-              cls := "mp-btn mp-btn-primary mp-btn-lg",
+              cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
               disabled.bind(isBusy),
               onClick.run(submitLogin),
               if isBusy then span(state.i18n.t("adm-login-signing-in"))

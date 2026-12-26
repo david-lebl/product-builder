@@ -237,6 +237,7 @@ final class Checks(tab: Tab, base: String):
   def all(): Unit =
     typing()
     composition()
+    buttons()
     looks()
 
   private def typing(): Unit =
@@ -295,6 +296,21 @@ final class Checks(tab: Tab, base: String):
       "el('tf-mask').value === '132 00' && el('tf-mask').selectionStart === 2",
       "[el('tf-mask').value, el('tf-mask').selectionStart]"
     )
+
+  private def buttons(): Unit =
+    println("Buttons")
+    page("button")
+    click("#btn-save")
+    check("a click makes the button busy", "el('btn-save').ariaBusy === 'true'")
+    checkFocus("which keeps the focus", s"$focused === 'btn-save'")
+    click("#btn-save")
+    stays("and ignores clicks", "el('btn-clicks').textContent === '1 clicks'", "el('btn-clicks').textContent")
+    check("then it is ready again", "el('btn-save').ariaBusy !== 'true'", "el('btn-save').ariaBusy")
+    checkFocus("still with the focus", s"$focused === 'btn-save'")
+    if tab.sendsFocusEvents then
+      tab.press("Enter")
+      check("Enter clicks it once", "el('btn-clicks').textContent === '2 clicks'", "el('btn-clicks').textContent")
+    check("a disabled link leads nowhere", "!el('btn-link-off').hasAttribute('href') && el('btn-link').hash === '#/button'")
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =
