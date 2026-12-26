@@ -781,9 +781,8 @@ object PricingManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter."
+    )(using state.i18n)
 
   private def renderAgreements(
       state: BackofficeState,
@@ -1085,9 +1084,8 @@ object PricingManagerView:
           }
         },
         emptyMessage =
-          if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter.",
-        locale = Languages.toLocale(lang)
-      )
+          if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter."
+      )(using state.i18n)
     )
 
   private def renderPricelists(
@@ -1246,9 +1244,8 @@ object PricingManagerView:
           )
         },
         emptyMessage =
-          if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter.",
-        locale = Languages.toLocale(lang)
-      )
+          if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter."
+      )(using state.i18n)
     )
 
   private def renderCostSheets(

@@ -486,7 +486,11 @@ object CustomerManagerView:
                       cls := "mp-cust-head-actions",
                       headerButtons,
                       actionMenu
-                        .render(key = s"cust-${c.id.value}", buttonLabel = state.i18n.t("adm-cust-more"), items = menuItems)
+                        .render(
+                          key = s"cust-${c.id.value}",
+                          buttonLabel = state.i18n.t("adm-cust-more"),
+                          items = menuItems
+                        )
                     )
                   else UI.empty
                 ),
@@ -559,9 +563,8 @@ object CustomerManagerView:
                   )
                 else None,
               emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
-              else "No customers match the current filters.",
-              locale = Languages.toLocale(lang)
-            )
+              else "No customers match the current filters."
+            )(using state.i18n)
         },
         dialog.render(using state.i18n)
       )

@@ -335,9 +335,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter."
+    )(using state.i18n)
 
   private def renderMaterialsTable(
       state: BackofficeState,
@@ -465,9 +464,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter."
+    )(using state.i18n)
 
   private def renderFinishesTable(
       state: BackofficeState,
@@ -573,9 +571,8 @@ object CatalogManagerView:
           )
         )
       },
-      emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter."
+    )(using state.i18n)
 
   private def renderMethodsTable(
       state: BackofficeState,
@@ -688,9 +685,8 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter."
+    )(using state.i18n)
 
   private def renderRulesTable(
       state: BackofficeState,
@@ -804,9 +800,8 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter."
+    )(using state.i18n)
 
   private def renderShowcasesTable(
       state: BackofficeState,
@@ -932,6 +927,5 @@ object CatalogManagerView:
         )
       },
       emptyMessage =
-        if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+        if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter."
+    )(using state.i18n)

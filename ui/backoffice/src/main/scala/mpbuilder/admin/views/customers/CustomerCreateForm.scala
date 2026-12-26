@@ -6,6 +6,7 @@ import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
@@ -80,7 +81,7 @@ private[views] object CustomerCreateForm:
     def reset: IO[Unit] =
       for
         _ <- texts.traverse_(_.set(""))
-        _ <- companyLookup.reset()
+        _ <- companyLookup.reset
         _ <- segment.set(CustomerSegment.Business)
         _ <- countryCode.set("CZ")
         _ <- errors.set(Map.empty)
@@ -107,8 +108,9 @@ private[views] object CustomerCreateForm:
         id  <- Ref.init("")
         err <- Ref.init[Errors](Map.empty)
         bsy <- Ref.init(false)
-        ctl <- CompanyLookup.Controller.over(
-          reg,
+        ctl = CompanyLookup.Controller.over(
+          FieldPort.of("customer-ico", reg.signal, err.signal.map(_.get("regNo").map(FieldIssue.Message(_))))(reg.set)
+        )(
           lookup,
           (c: RegisteredCompany) =>
             for
@@ -259,14 +261,10 @@ private[views] object CustomerCreateForm:
               cls := "mp-cust-form-legend",
               t("adm-cust-sec-company")
             ), // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
-            CompanyLookup.field(
-              state.i18n,
-              refs.companyLookup,
-              t("adm-cust-f-regno"),
-              placeholder = "28991125",
-              required = true,
-              error = refs.errors.map(_.get("regNo"))
-            ),
+            CompanyLookup.field(refs.companyLookup, state.i18n.t("adm-cust-f-regno"))(
+              _.required,
+              _.placeholder := "28991125"
+            )(using state.i18n),
             div(
               cls := "mp-field-row",
               boundField(

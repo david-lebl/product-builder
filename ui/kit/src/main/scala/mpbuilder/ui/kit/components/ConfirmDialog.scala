@@ -1,10 +1,10 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import cats.effect.IO
+import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -29,22 +29,17 @@ object ConfirmDialog:
   /** Stateful dialog handle that can be opened from any action bar button. */
   final class Handle(
       val config: Ref[Option[Config]],
-      val reason: Ref[String],
-      val error: Ref[Option[String]]
+      val reason: FormField[String, Option[String]]
   ):
-    def open(cfg: Config): IO[Unit] =
-      for
-        _ <- reason.set("")
-        _ <- error.set(None)
-        _ <- config.set(Some(cfg))
-      yield ()
+    def open(cfg: Config): IO[Unit] = reason.load("") *> config.set(Some(cfg))
 
-    def close: IO[Unit] =
-      for
-        _ <- config.set(None)
-        _ <- reason.set("")
-        _ <- error.set(None)
-      yield ()
+    def close: IO[Unit] = config.set(None) *> reason.load("")
+
+    private def confirm(cfg: Config): IO[Unit] =
+      reason.reveal *> reason.valid.value.flatMap {
+        case Left(invalid) => KitDom.focus(invalid.fieldId)
+        case Right(text)   => close *> cfg.onConfirm(text)
+      }
 
     def render(using i18n: AppI18n[?]): UI =
       config.render {
@@ -60,30 +55,12 @@ object ConfirmDialog:
                 IconButton(Icons.Icon.Close, i18n.locale.map(KitLabels.of(_).close))(_.small, onClick.run(close))
               ),
               p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
-              (cfg.reasonLabel match
-                case Some(lbl) =>
-                  div(
-                    cls := "mp-stack-xs",
-                    label(cls := "mp-label", lbl),
-                    textArea(
-                      cls       := "mp-input",
-                      minHeight := "84px",
-                      bindValue(reason),
-                      placeholder.bind(cfg.reasonPlaceholder.getOrElse("")),
-                      onInput.mapToValue.runWith(v =>
-                        reason
-                          .set(v)
-                          .flatMap(_ => error.get.flatMap(e => if e.isDefined then error.set(None) else IO.unit))
-                      )
-                    ),
-                    error.render {
-                      case Some(e) =>
-                        span(fontSize := "12px", fontWeight := "600", color := roseInk, e)
-                      case None => UI.empty: UI
-                    }
-                  )
-                case None => UI.empty
-              ),
+              cfg.reasonLabel.fold(UI.empty) { label =>
+                TextArea(reason, label)(
+                  _.placeholder := cfg.reasonPlaceholder.getOrElse(""),
+                  if cfg.reasonRequired then _.required else identity
+                )
+              },
               div(
                 flexDirection.row,
                 justifyContent := "flex-end",
@@ -92,21 +69,7 @@ object ConfirmDialog:
                 Button(cfg.cancelLabel)(onClick.run(close)),
                 Button(cfg.confirmLabel)(
                   _.tone := cfg.tone,
-                  onClick.run({
-                    for
-                      raw <- reason.get
-                      trimmed = raw.trim
-                      _ <-
-                        if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
-                          error.set(Some(cfg.reasonErrorText))
-                        else
-                          val arg = Option.when(trimmed.nonEmpty)(trimmed)
-                          for
-                            _ <- close
-                            _ <- cfg.onConfirm(arg)
-                          yield ()
-                    yield ()
-                  })
+                  onClick.run(confirm(cfg))
                 )
               )
             )
@@ -114,9 +77,14 @@ object ConfirmDialog:
       }
 
   object Handle:
-    def make: IO[Handle] =
-      for
-        c <- Ref.init[Option[Config]](None)
-        r <- Ref.init("")
-        e <- Ref.init[Option[String]](None)
-      yield new Handle(c, r, e)
+    def make: IO[Handle] = IO {
+      val config                                 = Ref.make(Option.empty[Config])
+      val optional: Rule[String, Option[String]] = Rule.optional(Rule.text)
+      // Asked for only when the dialog shows the field.
+      val rule = config.signal.map {
+        case Some(cfg) if cfg.reasonLabel.isDefined && cfg.reasonRequired =>
+          Rule.required.or(FieldIssue.Message(cfg.reasonErrorText)).to(text => Right(Some(text)))
+        case _ => optional
+      }
+      new Handle(config, FormField.dynamic("confirm-reason", "", rule))
+    }

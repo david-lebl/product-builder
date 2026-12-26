@@ -249,7 +249,6 @@ object OrderIntakeView:
             state.i18n.t("adm-refresh")
           ),
           emptyMessage =
-            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
-          locale = Languages.toLocale(lang)
-        )
+            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters."
+        )(using state.i18n)
       }

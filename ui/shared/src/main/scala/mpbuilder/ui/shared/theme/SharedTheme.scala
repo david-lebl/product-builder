@@ -15,8 +15,6 @@ object SharedTheme:
       |.mp-upload-preview { width: 40px; height: 40px; min-width: 40px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-shrink: 0; }
       |.mp-option-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; padding: 12px 14px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); transition: all 140ms ease-out; }
       |.mp-option-card:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
-      |.mp-lookup-row { flex-direction: row; align-items: center; gap: 8px; width: 100%; }
-      |.mp-lookup-btn { flex-shrink: 0; white-space: nowrap; }
       |.mp-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; justify-content: flex-end; }
       |.mp-action-bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
       |.mp-detail-head { flex-direction: column; gap: 8px; width: 100%; padding: 0 0 12px 0; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }

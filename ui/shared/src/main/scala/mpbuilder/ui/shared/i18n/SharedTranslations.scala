@@ -44,7 +44,7 @@ object SharedTranslations:
       |# Configurator
       |cfg-production-note-placeholder = e.g. which side is the front, colour to match, how to cut or pack…
       |note-production-label = Production instructions
-      |note-production-add = + Add production instructions
+      |note-production-add = Add production instructions
       |note-production-edit = Edit
       |note-production-save = Save
       |note-production-cancel = Cancel
@@ -97,7 +97,7 @@ object SharedTranslations:
       |# Konfigurátor
       |cfg-production-note-placeholder = např. která strana je přední, barva ke shodě, jak řezat nebo balit…
       |note-production-label = Pokyny pro výrobu
-      |note-production-add = + Přidat pokyny pro výrobu
+      |note-production-add = Přidat pokyny pro výrobu
       |note-production-edit = Upravit
       |note-production-save = Uložit
       |note-production-cancel = Zrušit
