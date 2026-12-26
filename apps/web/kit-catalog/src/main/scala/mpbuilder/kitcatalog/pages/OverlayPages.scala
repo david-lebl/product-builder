@@ -60,7 +60,7 @@ object OverlayPages:
             div.id("dialog-result")(result),
             UI.when(plain)(
               Dialog("dialog-plain", "Delivery times", plain.set(false))(
-                p("We print on working days. An order paid before noon leaves the next day.").cssClass("mp-dialog-text")
+                p("We print on working days. An order paid before noon leaves the next day.")
               ).subtitle("Valid until the end of the year")
                 .icon(Icon.Truck)
                 .tags(badge("New", BadgeTone.Brand))
@@ -79,7 +79,7 @@ object OverlayPages:
             ),
             UI.when(long)(
               Dialog("dialog-long", "Terms", long.set(false))(
-                (1 to 14).map(n => p(s"$n. $longText").cssClass("mp-dialog-text"))*
+                (1 to 14).map(n => p(s"$n. $longText"))*
               ).large.footer(Button("Close").primary.onClick(long.set(false)).ui).ui
             ),
             confirm.render

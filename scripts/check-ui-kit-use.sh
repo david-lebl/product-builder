@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 status=0
-found=$(git grep -nE '[" ]mp-(input|btn|icon-btn|choices?|check|pick|card-btn|ms|tag|modal|overlay|dialog|drawer|popover|toasts?|alert|progress)([" -]|$)|(^|[^A-Za-z.])(checkbox|radio)([.(]|$)' -- 'ui/*/src/main/*.scala' 'apps/*/src/main/*.scala' ':!ui/kit/') || status=$?
+found=$(git grep --untracked -nE '[" ]mp-(input|btn|icon-btn|choices?|check|pick|card-btn|ms|tag|modal|overlay|dialog|drawer|popover|toasts?|alert|progress)([" -]|$)|(^|[^A-Za-z.])(checkbox|radio)([.(]|$)' -- 'ui/*/src/main/*.scala' 'apps/*/src/main/*.scala' ':!ui/kit/') || status=$?
 case $status in
   0)
     echo "Use TextField, Button, ChoiceGroup, Checkbox, Dialog, Alert, … from ui/kit instead of raw elements and CSS classes:"
