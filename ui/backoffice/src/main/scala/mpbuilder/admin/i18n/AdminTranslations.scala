@@ -273,6 +273,7 @@ object AdminTranslations:
       |adm-cust-deactivate = Deactivate
       |adm-cust-tier-label = Pricing Tier
       |adm-cust-terms-label = Payment Terms
+      |adm-cust-terms-kind = Payment terms type
       |adm-cust-terms-prepaid = Prepaid Only
       |adm-cust-terms-net = Net Invoice Credit
       |adm-cust-save-terms = Save Payment Terms
@@ -360,6 +361,7 @@ object AdminTranslations:
       |adm-set-tab-staff = Staff Directory
       |adm-set-tab-delivery = Pickup & Couriers
       |adm-set-tab-bank = Bank QR Accounts
+      |adm-set-staff-roles = Roles
       |adm-set-staff-add = Add Staff Member
       |adm-set-staff-activate = Activate
       |adm-set-staff-deactivate = Deactivate
@@ -648,6 +650,7 @@ object AdminTranslations:
       |adm-cust-deactivate = Deaktivovat
       |adm-cust-tier-label = Cenová hladina
       |adm-cust-terms-label = Platební podmínky
+      |adm-cust-terms-kind = Typ platebních podmínek
       |adm-cust-terms-prepaid = Pouze platba předem
       |adm-cust-terms-net = Faktura se splatností
       |adm-cust-save-terms = Uložit platební podmínky
@@ -735,6 +738,7 @@ object AdminTranslations:
       |adm-set-tab-staff = Zaměstnanci
       |adm-set-tab-delivery = Odběr a dopravci
       |adm-set-tab-bank = Bankovní QR účty
+      |adm-set-staff-roles = Role
       |adm-set-staff-add = Přidat zaměstnance
       |adm-set-staff-activate = Aktivovat
       |adm-set-staff-deactivate = Deaktivovat

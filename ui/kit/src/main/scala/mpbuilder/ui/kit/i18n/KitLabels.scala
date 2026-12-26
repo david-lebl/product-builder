@@ -41,6 +41,11 @@ final case class KitLabels(
     increase: String => String,
     decrease: String => String,
     choose: String,
+    clearSearch: String,
+    comboSearch: String,
+    comboNoResults: String,
+    comboKeys: String,
+    comboCount: (Int, Int) => String,
     errorSummary: String,
     issue: FieldIssue => String
 ):
@@ -85,6 +90,11 @@ object KitLabels:
     increase = label => s"Increase: $label",
     decrease = label => s"Decrease: $label",
     choose = "Choose…",
+    clearSearch = "Clear search",
+    comboSearch = "Search…",
+    comboNoResults = "Nothing matches your search.",
+    comboKeys = "↑↓ navigate · Enter select · Esc close",
+    comboCount = (shown, total) => s"$shown of $total",
     errorSummary = "Please correct these fields",
     issue = {
       case FieldIssue.Required                         => "This field is required"
@@ -134,6 +144,11 @@ object KitLabels:
     increase = label => s"Zvýšit: $label",
     decrease = label => s"Snížit: $label",
     choose = "Vyberte…",
+    clearSearch = "Vymazat hledání",
+    comboSearch = "Hledat…",
+    comboNoResults = "Hledání nic neodpovídá.",
+    comboKeys = "↑↓ pohyb · Enter výběr · Esc zavřít",
+    comboCount = (shown, total) => s"$shown z $total",
     errorSummary = "Opravte prosím tato pole",
     issue = {
       case FieldIssue.Required                         => "Toto pole je povinné"

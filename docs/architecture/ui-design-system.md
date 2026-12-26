@@ -31,15 +31,18 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 | Form layout | `FormLayout.form` / `section` / `row` / `cell` / `actions`, `ErrorSummary` | Structure of a form; the summary lists what to correct after a refused submit |
 | Tooltip | `Tooltip.hint(id, text)` | `(?)` with an explanation; hover, focus and tap |
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
-| Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
+| Choice | `ChoiceGroup(port, label)(values)(text)` + `.cards` / `.pills` / `.segmented` | One of up to about seven visible options; `ChoiceItem` adds badge, icon, details |
+| Several choices | `CheckboxGroup`, `MultiSelect` | A set of values from a short or a long list |
+| Checkbox, switch | `Checkbox`, `Switch` | One yes or no; `Checkbox.card` opens more fields |
 | Button | `Button(label)…ui` | Six tones, four sizes, icons, count, busy, pressed, link; only `.submit` submits a form |
 | Button group | `ButtonGroup(label)(buttons)` | Joined buttons |
 | Icon button | `IconButton(icon, label)…ui` | Icon-only actions; the label is required for screen readers |
+| Chip, card button | `Chip(label)`, `RemovableTag`, `CardButton` | Actions that look like choices: suggestions, filters, demo accounts |
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
 | Toast | `Controls.toast` | Status messages with dismiss |
 | Empty state | `Controls.emptyState` | No-results / empty lists |
 | CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
-| Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
+| Combo box | `ComboBox(port, handle, label)(items)…ui` | One of many options: search without accents, groups, keyboard |
 
 ## Responsive Behavior
 

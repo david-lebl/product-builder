@@ -1,6 +1,6 @@
 # UI Component Catalog — Plan
 
-**Status:** Accepted (2026-12-25), wave 1 implemented. Waves 2–4 are scoped only.
+**Status:** Accepted (2026-12-25), waves 1 and 2 implemented. Waves 3 and 4 are scoped only.
 **Goal:** every control in the apps comes from `ui/kit`, and every kit component is shown in all its states in a runnable catalog. Input fields come first.
 **Current design system:** [ui-design-system.md](ui-design-system.md). **Prior art:** the ZIO + Laminar kit in PRs #335, #336 and #338.
 
@@ -187,7 +187,7 @@ Steps 4–6 depend on 1–3 but not on each other.
 
 ### 4.6 Keeping it that way
 
-`scripts/check-ui-kit-use.sh` (run by CI) fails when `mp-input`, `mp-btn` or `mp-icon-btn` appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
+`scripts/check-ui-kit-use.sh` (run by CI) fails when a kit class such as `mp-input`, `mp-btn` or `mp-choice`, or a raw `checkbox` or `radio`, appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
 
 ### 4.7 Tests
 
@@ -195,7 +195,28 @@ Steps 4–6 depend on 1–3 but not on each other.
 - **Browser check**: `./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala [chrome|firefox]` drives the built catalog with real key and mouse input and asserts section 3 — same node, caret, undo, no false blur, default button. CI runs it in Chrome. JVM tests cannot see any of these.
 - **Existing suites**: `StorefrontUiSpec`, `BackofficeUiSpec`, `ui.e2e.test`.
 
-## 5. Full catalog
+## 5. Wave 2 — choices
+
+| Component | Notes |
+|---|---|
+| `ChoiceGroup` | One of a few visible options, as native radio buttons in four looks: list, `cards`, `pills`, `segmented`. `ChoiceItem` adds an icon, badge, count, details and `disabled`. `otherwise` shows a value outside the options |
+| `CheckboxGroup` | The same looks and items for a `Set[A]` |
+| `Checkbox`, `Switch` | One yes or no. `Checkbox.card` opens more fields while ticked. `Rule.accepted` for terms |
+| `ComboBox` | Now a field: label, help, errors, `disabled`. Finds words in any order without accents |
+| `MultiSelect` | Tags plus a searchable checklist; moved out of `DataTable`, which uses it for long filters |
+| `Chip`, `RemovableTag`, `CardButton` | Buttons that look like choices but run an action |
+
+**Which one:** up to about seven options `ChoiceGroup`, up to about ten `SelectField`, more `ComboBox`. For several values `CheckboxGroup`, then `MultiSelect`.
+
+They replace `Controls.segmented`, `ComboBox.render` and the `mp-pill*`, `mp-seg*`, `mp-option-card*` and `mp-dt-check*` classes. The old ones were buttons that only looked like choices: screen readers did not say which one was chosen, and arrow keys did nothing.
+
+| kyo-ui problem | Workaround |
+|---|---|
+| Inside a form, a radio group could show no choice at all. kyo-ui parses the HTML of the first render again to compare it, and the browser counts the parsed buttons to the group of the same name in the form. | `ChoiceGroup` sets `name` as a DOM property, which parsed HTML does not have |
+| The browser changes a box before the click handler runs. When the change is refused, nothing is rendered, and the box stays wrong. | `KitDom.whileChecking` shows the real state after the edit |
+| Focus is lost when a popup with the focused input closes | `KitDom.focus` waits a few frames for the element, so the field gets the focus back |
+
+## 6. Full catalog
 
 "Extend" means a kit component exists today.
 
@@ -205,11 +226,11 @@ Steps 4–6 depend on 1–3 but not on each other.
 | Form, rules, layout, error summary | Hand-written | **1** |
 | Tooltip | CSS attribute | **1** |
 | Button, icon button, button group | CSS classes; extend `Controls.iconButton` | **1** |
-| Checkbox, checkbox group, switch | 2 raw checkboxes, custom toggles | 2 |
-| Radio group, option cards | `mp-option-card` buttons without radio semantics | 2 |
-| Pills / chips | 33 `mp-pill` uses | 2 |
-| Segmented control | Extend `Controls.segmented` | 2 |
-| Combo box as a field, multi-select | Extend `ComboBox`; the multi-select is inside `DataTable` | 2 |
+| Checkbox, checkbox group, switch | 2 raw checkboxes, custom toggles | **2** |
+| Radio group, option cards | `mp-option-card` buttons without radio semantics | **2** |
+| Pills / chips | 33 `mp-pill` uses | **2** |
+| Segmented control | Extend `Controls.segmented` | **2** |
+| Combo box as a field, multi-select | Extend `ComboBox`; the multi-select is inside `DataTable` | **2** |
 | Dialog, confirm dialog | 4 `mp-modal` shells; `ConfirmDialog` moves onto the new `Dialog` | 3 |
 | Drawer, popover | Cart drawer; `ActionMenu` panel | 3 |
 | Menu | Extend `ActionMenu` with arrow keys | 3 |
@@ -227,7 +248,7 @@ Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of over
 
 **Not planned** until something needs them: rich text editor, tree, carousel, colour picker, time picker, charts (kyo-ui has its own).
 
-## 6. Decisions (confirmed 2026-12-25)
+## 7. Decisions (confirmed 2026-12-25)
 
 1. **`private[kyo]` `jsProp` is used through one file.** Without it there is no `autocomplete`, and `<form>` cannot be used with clearable fields.
 2. **The catalog is published on GitHub Pages at `/kit/`**, as in the ZIO branch.

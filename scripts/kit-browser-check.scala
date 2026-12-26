@@ -86,9 +86,10 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
       case "Escape"    => (27, "")
       case "ArrowUp"   => (38, "")
       case "ArrowDown" => (40, "")
-      case " "         => (32, " ")
-    key(if text.isEmpty then "rawKeyDown" else "keyDown", name, code, text)
-    key("keyUp", name, code, "")
+      case "ArrowRight" => (39, "")
+      case "Space"      => (32, " ")
+    key(if text.isEmpty then "rawKeyDown" else "keyDown", if name == "Space" then " " else name, code, text)
+    key("keyUp", if name == "Space" then " " else name, code, "")
   def clickAt(x: Double, y: Double): Unit = List("mousePressed", "mouseReleased").foreach { kind =>
     ws.call(
       "Input.dispatchMouseEvent",
@@ -143,6 +144,7 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     case "Escape"    => "\uE00C"
     case "ArrowUp"   => "\uE013"
     case "ArrowDown" => "\uE015"
+    case "ArrowRight" => "\uE014"
     case other       => other
   ))
   def clickAt(x: Double, y: Double): Unit = perform(
@@ -240,6 +242,7 @@ final class Checks(tab: Tab, base: String):
     forms()
     composition()
     fields()
+    choices()
     buttons()
     looks()
 
@@ -308,11 +311,11 @@ final class Checks(tab: Tab, base: String):
     check("a server error lands on its field", "el('form-email-msg').textContent.includes('already has an account')")
     tab.typeText("x")
     check("and disappears on the next edit", s"${invalid("form-email")} === 'false'")
-    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'CS').click()")
+    language("CS")
     click("#form-name ~ button")
     tab.press("Tab")
     check("errors follow the language", "el('form-name-msg').textContent === 'Toto pole je povinné'", "el('form-name-msg').textContent")
-    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'EN').click()")
+    language("EN")
 
   private def composition(): Unit =
     println("Text composition")
@@ -430,6 +433,85 @@ final class Checks(tab: Tab, base: String):
     tab.press("Enter")
     check("Enter submits", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
     stays("once", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+
+  /** The space bar. Firefox does not click a box for keys that come from a script, so there it is a click. */
+  private def space(): Unit =
+    if tab.sendsFocusEvents then tab.press("Space")
+    else tab.eval("(() => { document.activeElement.click(); return 1 })()")
+
+  private def language(code: String): Unit =
+    tab.eval(s"[...document.querySelectorAll('.kit-top label')].find(b => b.textContent === '$code').click()")
+
+  /** The label of the chosen option of a group. */
+  private def chosen(id: String): String =
+    s"[...el('$id').querySelectorAll('input:checked')].map(i => i.closest('label').textContent).join()"
+
+  private def choices(): Unit =
+    println("Choices")
+    page("choice-group")
+    check("a group in a form shows its value", s"${chosen("ch-form")} === 'Matte'", chosen("ch-form"))
+    click("#ch-refused .mp-choice:nth-child(2)")
+    check("a refused choice goes back", s"${chosen("ch-refused")} === 'Matte'", chosen("ch-refused"))
+    List("ch-list", "ch-pills", "ch-segmented", "ch-small").foreach { id =>
+      click(s"#$id .mp-choice:nth-child(1)")
+      check(s"$id: a click chooses", s"${chosen(id)} === 'Matte'", chosen(id))
+      tab.press("ArrowRight")
+      check("an arrow key moves the choice", s"${chosen(id)} === 'Gloss'", chosen(id))
+      check("and the focus stays in the group", s"el('$id').contains(document.activeElement) && document.activeElement.checked")
+    }
+    check("groups of one value agree", s"${chosen("ch-list")} === 'Gloss'", chosen("ch-list"))
+    click("#ch-cards .mp-choice:nth-child(3)")
+    stays("a disabled card cannot be chosen", s"!${chosen("ch-cards")}.includes('Recycled')", chosen("ch-cards"))
+    click("#ch-many .mp-choice:nth-child(2)")
+    check("a checkbox group takes several", s"${chosen("ch-many")} === 'Matte,Gloss'", chosen("ch-many"))
+    space()
+    check("Space unticks", s"${chosen("ch-many")} === 'Matte'", chosen("ch-many"))
+    click("#ch-many-pills .mp-choice:nth-child(2)")
+    click("#ch-many-pills .mp-choice:nth-child(3)")
+    check("two quick clicks both count", "el('ch-many').querySelectorAll('input:checked').length === 3", chosen("ch-many"))
+    check("an unmade required choice is invalid", s"${invalid("ch-required")} === 'true'")
+    click("#ch-required .mp-choice:nth-child(1)")
+    check("until it is made", s"${invalid("ch-required")} === 'false'")
+
+    page("checkbox")
+    click("label[for='cb-plain']")
+    check("a label ticks its box", "el('cb-plain').checked && el('cb-switch').checked")
+    click("#cb-switch")
+    check("the switch changes the same value", "!el('cb-plain').checked && !el('cb-switch').checked")
+    space()
+    check("also with the keyboard", "el('cb-plain').checked && el('cb-switch').checked && document.activeElement.id === 'cb-switch'", focused)
+    click("#cb-terms")
+    check("ticking corrects the error", s"${invalid("cb-terms")} === 'false'")
+    click("#cb-card")
+    check("a card closes", "el('cb-folds') === null")
+
+    page("combo-box")
+    click("#combo-main")
+    check("the search has the focus", "document.activeElement.matches('.mp-combo-input')", "document.activeElement.className")
+    tab.typeText("300 kridovy")
+    check("words match in any order without accents", "document.querySelectorAll('[role=option]').length === 2", "document.querySelectorAll('[role=option]').length")
+    tab.press("ArrowDown")
+    tab.press("Enter")
+    check("Enter chooses", "el('combo-result').textContent.startsWith('Křídový mat 300')", "el('combo-result').textContent")
+    stays("and does not submit the form", "el('combo-result').textContent.endsWith('submitted 0×')", "el('combo-result').textContent")
+    checkFocus("the focus is back on the field", "document.activeElement.id === 'combo-main'")
+    tab.press("Enter")
+    check("Enter opens it again at the chosen option", "document.querySelector('.mp-combo-option-active')?.textContent.includes('Křídový mat 300')")
+    tab.press("Escape")
+    check("Escape closes it", "document.querySelector('[role=listbox]') === null")
+    checkFocus("and returns the focus", "document.activeElement.id === 'combo-main'")
+
+    page("multi-select")
+    click("#multi-main")
+    tab.typeText("krida")
+    check("typing opens the matching options", "document.querySelectorAll('.mp-ms-options input').length === 2", "document.querySelectorAll('.mp-ms-options input').length")
+    click(".mp-ms-options .mp-choice:nth-child(1)")
+    check("a click adds a value", "el('multi-result').textContent === 'Kraft, Křída lesk'", "el('multi-result').textContent")
+    check("and the list stays open", "document.querySelectorAll('.mp-ms-options input').length === 2")
+    click(".mp-ms-foot button:last-child")
+    checkFocus("the button closes it and returns the focus", "document.querySelector('.mp-ms-options') === null && document.activeElement.id === 'multi-main'")
+    click(".mp-tag-remove")
+    check("a tag removes its value", "el('multi-result').textContent === 'Křída lesk'", "el('multi-result').textContent")
 
   private def buttons(): Unit =
     println("Buttons")

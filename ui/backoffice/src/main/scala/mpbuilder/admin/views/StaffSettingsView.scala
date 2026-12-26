@@ -8,7 +8,8 @@ import mpbuilder.identity.EmployeeRole
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, TabBar}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, CheckboxGroup, TabBar}
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -107,21 +108,21 @@ object StaffSettingsView:
                               )
                             ),
                             span(emp.email.value).style(smallText),
-                            div.style(rowWrap)(
-                              EmployeeRole.values.toList.map { r =>
-                                val has = emp.roles.contains(r)
-                                if isAdmin then
-                                  button
-                                    .cssClass(if has then "mp-pill-active" else "mp-pill")
-                                    .style(Style.padding(3.px, 10.px).fontSize(11.px))
-                                    .onClick {
-                                      val next = if has then emp.roles - r else emp.roles + r
-                                      state.updateStaffRoles(emp.employeeId, next)
-                                    }(r.toString)
-                                else if has then badge(r.toString, BadgeTone.Brand)
-                                else UI.empty
-                              }*
-                            )
+                            if isAdmin then
+                              CheckboxGroup(
+                                FieldPort.of[Set[EmployeeRole]](
+                                  s"staff-roles-${emp.employeeId.value}",
+                                  Signal.initConst(emp.roles),
+                                  state.updateStaffRoles(emp.employeeId, _)
+                                ),
+                                state.i18n.t("adm-set-staff-roles")
+                              )(EmployeeRole.values.toSeq)(_.toString).pills.small.hideLabel.ui(using state.i18n)
+                            else
+                              div.style(rowWrap)(
+                                EmployeeRole.values.toSeq
+                                  .filter(emp.roles.contains)
+                                  .map(r => badge(r.toString, BadgeTone.Brand))*
+                              )
                           ),
                           if isAdmin then
                             Button(state.i18n.t(if emp.isActive then "adm-set-staff-deactivate"

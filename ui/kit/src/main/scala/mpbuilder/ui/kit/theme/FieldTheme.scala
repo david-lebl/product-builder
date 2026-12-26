@@ -209,7 +209,7 @@ object FieldTheme:
   // An empty line for messages gives back the gap above it: a search box would sit too high next to buttons.
   // A click on a label or icon INSIDE a submit button does not submit in kyo-ui, so clicks must hit the button itself.
   val css: String =
-    """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
+    ChoiceTheme.css + """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
       |.mp-btn{font-family:inherit}
       |.mp-input-native{outline:none;font-family:inherit}
       |.mp-field-count{font-variant-numeric:tabular-nums}

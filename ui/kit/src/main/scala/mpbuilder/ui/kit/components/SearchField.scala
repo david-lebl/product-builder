@@ -26,21 +26,24 @@ final case class SearchField private (
   def onEnter(action: => Unit < Async): SearchField = copy(enterAction = Sync.defer(action))
 
   def ui(using AppI18n[?]): UI =
-    FieldChrome.shell(
-      port,
-      options,
-      control = FieldChrome.control(port, options) { s =>
-        val e = input.value(s.value).placeholder(s.placeholder).disabled(s.disabled).readOnly(s.readOnly)
-        FieldChrome.onKeys(
-          FieldChrome.wire(e.onInput(port.edit), port, options, s).role("searchbox").onBlur(port.blur)
-        ) {
-          // Not `if s.value.nonEmpty`: that is the rendered value, which may be older than the typed one.
-          case Keyboard.Escape if !s.readOnly => port.edit("")
-          case Keyboard.Enter                 => enterAction
-        }
-      },
-      trailing = FieldChrome.clearButton(port, options)
-    )
+    FieldChrome.shell(port, options, control, FieldChrome.clearButton(port, options))
+
+  /** Without label and messages, for a field that has its own. */
+  private[components] def bare(using AppI18n[?]): UI =
+    FieldChrome.box(options, control, FieldChrome.clearButton(port, options))
+
+  private def control: UI =
+    FieldChrome.control(port, options) { s =>
+      val e = input.value(s.value).placeholder(s.placeholder).disabled(s.disabled).readOnly(s.readOnly)
+      FieldChrome.onKeys(
+        FieldChrome.wire(e.onInput(port.edit), port, options, s).role("searchbox").onBlur(port.blur)
+      ) {
+        // Not `if s.value.nonEmpty`: that is the rendered value, which may be older than the typed one.
+        case Keyboard.Escape if !s.readOnly => port.edit("")
+        case Keyboard.Enter                 => enterAction
+      }
+    }
+end SearchField
 
 object SearchField:
   def apply(port: FieldPort[String], label: Prop[String]): SearchField =

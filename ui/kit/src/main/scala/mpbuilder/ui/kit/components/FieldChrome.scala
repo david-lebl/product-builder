@@ -114,6 +114,7 @@ end FieldBuilder
 object FieldChrome:
 
   private[components] def messageId(fieldId: String): String = s"$fieldId-msg"
+  private[components] def labelId(fieldId: String): String   = s"$fieldId-label"
   private def tooltipId(fieldId: String): String             = s"$fieldId-tip"
 
   /** Everything the control's attributes depend on, as plain values. */
@@ -165,17 +166,24 @@ object FieldChrome:
       o: FieldOptions,
       s: ControlState[?]
   ): E =
-    val described = messageId(port.id) +: o.tooltip.map(_ => tooltipId(port.id)).toList
-    val base      = element
-      .id(port.id)
-      .cssClass("mp-input-native")
-      .aria("describedby", described.mkString(" "))
-      .aria("invalid", s.issue.isDefined.toString)
-    val named    = if o.labelHidden then base.aria("label", s.label) else base
+    val named    = describe(element.id(port.id).cssClass("mp-input-native"), port, o, s)
     val required = if o.required then named.aria("required", "true") else named
     s.tone match
       case Some(tone) => required.data("tone", tone.toString.toLowerCase)
       case None       => required
+
+  /** The part of [[wire]] about the message, the issue and a hidden label. */
+  private[components] def describe[E <: Ast.Element { type Self = E }](
+      element: E,
+      port: FieldPort[?],
+      o: FieldOptions,
+      s: ControlState[?]
+  ): E =
+    val described = messageId(port.id) +: o.tooltip.map(_ => tooltipId(port.id)).toList
+    val base      = element
+      .aria("describedby", described.mkString(" "))
+      .aria("invalid", s.issue.isDefined.toString)
+    if o.labelHidden then base.aria("label", s.label) else base
 
   /** Handles keys of the control. kyo-ui submits the form itself for an Enter it sees, and the browser submits too, so
     * the key must not reach the form.
@@ -194,33 +202,61 @@ object FieldChrome:
       length: Option[Signal[Int]] = None,
       boxClass: String = ""
   )(using AppI18n[?]): UI =
-    val small = o.size == FieldSize.Sm
-    val box   = List("mp-input-box", if small then "mp-input-box-sm" else "", boxClass).filter(_.nonEmpty).mkString(" ")
     div.cssClass("mp-field")(
-      if o.labelHidden then UI.empty else labelRow(port, o),
-      div.cssClass(box)(
-        if o.leading.isEmpty then UI.empty else span.cssClass("mp-input-addon")(UI.fragment(o.leading*)),
-        control,
-        UI.when(o.loading.asSignal)(span.cssClass("mp-spinner").aria("hidden", "true")),
-        trailing,
-        UI.fragment(o.trailing*)
-      ),
-      div.cssClass(if small || o.compact then "mp-field-foot" else "mp-field-foot mp-field-foot-reserved")(
-        div.id(messageId(port.id)).cssClass("mp-field-msgs").aria("live", "polite")(messages(port, o)),
-        counter(o, length)
-      )
+      if o.labelHidden then UI.empty
+      else labelRow(port, o, label.forId(port.id).cssClass("mp-field-label")(labelText(o))),
+      box(o, control, trailing, boxClass),
+      foot(port, o, reserveLine = o.size != FieldSize.Sm && !o.compact, length)
     )
 
-  private def labelRow(port: FieldPort[?], o: FieldOptions)(using AppI18n[?]): UI =
-    div.cssClass("mp-field-head")(
-      label
-        .forId(port.id)
-        .cssClass("mp-field-label")(
-          span(o.label.asSignal),
-          if o.required then span("*").cssClass("mp-field-star").aria("hidden", "true") else UI.empty
-        ),
-      o.tooltip.fold(UI.empty)(Tooltip.hint(tooltipId(port.id), _))
+  /** The bordered box alone. */
+  private[components] def box(o: FieldOptions, control: UI, trailing: UI, boxClass: String = ""): UI =
+    val small = o.size == FieldSize.Sm
+    val cls   = List("mp-input-box", if small then "mp-input-box-sm" else "", boxClass).filter(_.nonEmpty).mkString(" ")
+    div.cssClass(cls)(
+      if o.leading.isEmpty then UI.empty else span.cssClass("mp-input-addon")(UI.fragment(o.leading*)),
+      control,
+      UI.when(o.loading.asSignal)(span.cssClass("mp-spinner").aria("hidden", "true")),
+      trailing,
+      UI.fragment(o.trailing*)
     )
+
+  /** The shell of a control that is not one box, e.g. a group of radio buttons. `aria-labelledby` of the control must be
+    * [[labelId]]: a `<label>` can only name a single input.
+    */
+  private[components] def group(port: FieldPort[?], o: FieldOptions, control: UI)(using AppI18n[?]): UI =
+    div.cssClass("mp-field")(
+      if o.labelHidden then UI.empty
+      else labelRow(port, o, span.id(labelId(port.id)).cssClass("mp-field-label")(labelText(o))),
+      control,
+      foot(port, o, reserveLine = o.required && !o.compact)
+    )
+
+  /** Error, message or help text, and the counter. */
+  private[components] def foot(
+      port: FieldPort[?],
+      o: FieldOptions,
+      reserveLine: Boolean,
+      length: Option[Signal[Int]] = None
+  )(using AppI18n[?]): UI =
+    div.cssClass(if reserveLine then "mp-field-foot mp-field-foot-reserved" else "mp-field-foot")(
+      div.id(messageId(port.id)).cssClass("mp-field-msgs").aria("live", "polite")(messages(port, o)),
+      counter(o, length)
+    )
+
+  private def labelRow(port: FieldPort[?], o: FieldOptions, named: UI)(using AppI18n[?]): UI =
+    div.cssClass("mp-field-head")(named, hint(port, o))
+
+  /** The label with its `*`. */
+  private[components] def labelText(o: FieldOptions): UI =
+    UI.fragment(
+      span(o.label.asSignal),
+      if o.required then span("*").cssClass("mp-field-star").aria("hidden", "true") else UI.empty
+    )
+
+  /** The `(?)` with the tooltip. */
+  private[components] def hint(port: FieldPort[?], o: FieldOptions)(using AppI18n[?]): UI =
+    o.tooltip.fold(UI.empty)(Tooltip.hint(tooltipId(port.id), _))
 
   /** Error, else message; help text when neither shows (or always with `keepHelp`). */
   private def messages(port: FieldPort[?], o: FieldOptions)(using AppI18n[?]): UI =

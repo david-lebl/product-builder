@@ -42,23 +42,6 @@ object SharedTheme:
         "mp-upload-preview",
         Style.width(40.px).height(40.px).minWidth(40.px).rounded(6.px).border(1.px, Palette.border).flexShrink(0.0)
       )
-      .rule(
-        "mp-option-card",
-        Style.column
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(12.px)
-          .padding(12.px, 14.px)
-          .gap(4.px)
-          .flexGrow(1.0)
-          .flexBasis(200.px)
-          .align(Alignment.stretch)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .color(ink)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
-      )
       // Drawer & Modal Overlays
       .rule(
         "mp-backdrop",
@@ -194,7 +177,6 @@ object SharedTheme:
           .color(Color.white)
           .shadow(0.px, 4.px, 12.px, (-2).px, Color.rgba(79, 70, 229, 0.45))
       )
-      .rule(Selector.cls("mp-option-card").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-matrix-cell-btn").pseudo("focus-visible"), focusVisibleRing)
       // Quantity & Speed Price Matrix (Tier Table)
       .rule(
@@ -295,11 +277,6 @@ object SharedTheme:
       .rule(
         "mp-matrix-total",
         Style.fontSize(11.px).color(inkMuted).lineHeight(1.25)
-      )
-      // Mobile breakpoint (<= 640px)
-      .media(Stylesheet.MediaQuery.maxWidth(640.px))(
-        Stylesheet
-          .rule("mp-option-card", Style.flexBasis(140.px))
       )
 
   /** Document-level CSS of these components (see `KitTheme.documentCss`). */

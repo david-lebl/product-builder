@@ -129,7 +129,7 @@ object StorefrontApp:
         state.assistant.fold(UI.empty: UI)(AssistantPanel.render(state, _)),
         cartDrawerUI,
         AuthModal.render(state, signIn),
-        state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
+        state.artworkPreview.render(state.i18n, url => state.notifyLinkCopied(url)),
         renderToast(state)
       )
 
@@ -291,7 +291,8 @@ object StorefrontApp:
                 .padding(10.px, 0.px, 0.px, 0.px)
                 .borderTop(1.px, Palette.border)
             )(
-              Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+              Controls
+                .languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l), id = "mp-menu-language")
             ),
             Controls.themeSegmented(state.theme, state.i18n)
           )

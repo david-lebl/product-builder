@@ -36,10 +36,7 @@ object ConfiguratorTranslations:
       |cfg-component-material = Substrate / Material
       |cfg-material-search-placeholder = Search material, surface or weight (e.g. matte 300, 200-350)…
       |cfg-material-choose = Choose a material
-      |cfg-material-no-results = No material matches your search.
-      |cfg-material-clear-search = Clear search
-      |cfg-material-keyboard-hint = ↑↓ navigate · Enter select · Esc close
-      |cfg-material-count = { $shown } of { $total } materials
+      |cfg-currency = Currency
       |cfg-material-weight-variants = Also available in
       |cfg-component-print-method = Printing Method
       |cfg-component-ink = Ink Configuration
@@ -161,10 +158,7 @@ object ConfiguratorTranslations:
       |cfg-component-material = Materiál / substrát
       |cfg-material-search-placeholder = Hledat materiál, povrch nebo gramáž (např. matný 300, 200-350)…
       |cfg-material-choose = Vyberte materiál
-      |cfg-material-no-results = Hledání neodpovídá žádný materiál.
-      |cfg-material-clear-search = Vymazat hledání
-      |cfg-material-keyboard-hint = ↑↓ pohyb · Enter výběr · Esc zavřít
-      |cfg-material-count = { $shown } z { $total } materiálů
+      |cfg-currency = Měna
       |cfg-material-weight-variants = K dispozici také v gramáži
       |cfg-component-print-method = Technologie tisku
       |cfg-component-ink = Barevnost tisku

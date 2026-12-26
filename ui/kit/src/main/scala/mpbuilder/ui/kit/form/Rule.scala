@@ -39,6 +39,14 @@ object Rule:
     case Some(a) => Result.succeed(a)
     case None    => Result.fail(FieldIssue.Required)
 
+  /** A tick that must be set, e.g. on the terms of business. */
+  val accepted: Rule[Boolean, Unit] =
+    on => if on then Result.succeed(()) else Result.fail(FieldIssue.Required)
+
+  /** At least one choice. */
+  def nonEmpty[A]: Rule[Set[A], Set[A]] =
+    chosen => if chosen.isEmpty then Result.fail(FieldIssue.Required) else Result.succeed(chosen)
+
   def minLength(min: Int): Rule[String, String] =
     s => if s.length < min then Result.fail(FieldIssue.TooShort(min)) else Result.succeed(s)
 

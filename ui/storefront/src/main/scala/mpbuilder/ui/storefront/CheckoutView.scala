@@ -11,7 +11,7 @@ import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.{mapDistinct, prompt}
-import mpbuilder.ui.kit.form.{FieldIssue, FormField}
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort, FormField}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -182,20 +182,9 @@ object CheckoutView:
   /** "Buying as" switch; in company mode the IČO comes first and fills the rest from ARES. */
   private def buyerBlock(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
     div.style(Style.column.gap(12.px))(
-      div.style(Style.column.gap(6.px))(
-        span(i18n.t("checkout-buyer-type")).style(labelStyle),
-        session.companyModeRef.combineLatest(i18n.t("checkout-buyer-type")).prompt.render { (company, label) =>
-          Controls.segmented[Boolean](
-            options = List(
-              false -> span(i18n.t("checkout-buyer-person")),
-              true  -> span(i18n.t("checkout-buyer-company"))
-            ),
-            current = company,
-            onSelect = v => session.companyModeRef.set(v),
-            ariaLabel = label
-          )
-        }
-      ),
+      ChoiceGroup(FieldPort.over("checkout-buyer", session.companyModeRef), i18n.t("checkout-buyer-type"))(
+        Seq(false, true)
+      )(company => i18n.t(if company then "checkout-buyer-company" else "checkout-buyer-person")).segmented.ui,
       UI.when(session.companyModeRef)(
         div
           .cssClass("mp-checkout-company")
@@ -220,16 +209,24 @@ object CheckoutView:
   private def deliveryCard(state: StorefrontState, session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
     div.cssClass("mp-card")(
       h2(i18n.t("checkout-step-delivery")).style(sectionTitle.margin(0.px)),
-      session.optionsRef.combineLatest(session.selectedDeliv).combineLatest(i18n.language).prompt.render {
-        case ((None, _), _)                 => span(i18n.t("checkout-options-loading")).style(mutedText): UI
-        case ((Some(opts), selected), lang) =>
-          div
-            .cssClass("mp-option-grid")
-            .id(CheckoutSession.DeliveryId)
-            .tabIndex(-1)(
-              opts.deliveryOptions
-                .map(option => deliveryOption(state, session, option, selected.exists(_.id == option.id), lang))*
-            ): UI
+      session.optionsRef.combineLatest(i18n.language).prompt.render {
+        case (None, _)          => span(i18n.t("checkout-options-loading")).style(mutedText): UI
+        case (Some(opts), lang) =>
+          ChoiceGroup
+            .optional(
+              FieldPort.of(
+                CheckoutSession.DeliveryId,
+                session.selectedDeliv.map(_.map(_.id)),
+                id =>
+                  session.selectedDeliv
+                    .set(opts.deliveryOptions.find(o => id.contains(o.id)))
+                    .andThen(state.loaders.spawn(session.refreshPreview(state)))
+              ),
+              i18n.t("checkout-step-delivery")
+            )(opts.deliveryOptions.map(deliveryOption(_, lang)))
+            .cards
+            .hideLabel
+            .ui: UI
       },
       UI.when(session.selectedDeliv.mapDistinct(_.exists(!_.isPickup)))(
         div.style(
@@ -237,10 +234,10 @@ object CheckoutView:
         )(
           session.savedShipRef.render { saved =>
             if saved.isEmpty then
-              div.style(Style.row.align(Alignment.center).gap(8.px))(
-                checkbox.checked(session.sameShipRef),
-                span(i18n.t("checkout-same-shipping")).style(Style.fontSize(13.px).color(inkSecondary))
-              ): UI
+              Checkbox(
+                FieldPort.over("checkout-same-shipping", session.sameShipRef),
+                i18n.t("checkout-same-shipping")
+              ).ui: UI
             else savedShippingPicker(state, session, saved): UI
           },
           UI.when(session.sameShipRef.map(!_))(
@@ -253,35 +250,28 @@ object CheckoutView:
       )
     )
 
-  private def deliveryOption(
-      state: StorefrontState,
-      session: CheckoutSession,
-      option: DeliveryOptionQuote,
-      selected: Boolean,
-      lang: Language
-  ): UI =
-    button
-      .cssClass(if selected then "mp-option-card-active" else "mp-option-card")
+  private def deliveryOption(option: DeliveryOptionQuote, lang: Language)(using
+      i18n: AppI18n[Language]
+  ): ChoiceItem[DeliveryOptionId] =
+    ChoiceItem(option.id, option.name(lang))
       .disabled(!option.available)
-      .onClick(session.selectedDeliv.set(Some(option)).andThen(state.loaders.spawn(session.refreshPreview(state))))(
-        div.style(rowBetween)(
-          span(option.name(lang)).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-          if option.freeShippingApplied || option.feeGross.value == BigDecimal(0) then
-            reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
-          else badge(formatMoney(option.feeGross, option.currency, lang), BadgeTone.Neutral)
-        ),
-        div.style(smallText)(option.description(lang)),
-        option.unavailableReason
-          .map(r => div.style(Style.fontSize(12.px).color(roseInk))(r))
-          .getOrElse(UI.empty)
+      .badge(
+        if option.freeShippingApplied || option.feeGross.value == BigDecimal(0) then
+          reactiveBadge(i18n.t("checkout-free-badge"), BadgeTone.Emerald)
+        else badge(formatMoney(option.feeGross, option.currency, lang), BadgeTone.Neutral)
       )
+      .details(span(option.description(lang)), unavailable(option.unavailableReason))
+
+  /** Why an option cannot be chosen. */
+  private def unavailable(reason: Option[String]): UI =
+    reason.fold(UI.empty)(r => span(r).style(Style.fontSize(12.px).color(roseInk)))
 
   /** One-click picker over the account's saved delivery addresses, plus "same as billing" and "different address". */
   private def savedShippingPicker(
       state: StorefrontState,
       session: CheckoutSession,
       saved: List[SavedShippingAddress]
-  ): UI =
+  )(using i18n: AppI18n[Language]): UI =
     val ship   = session.shipping
     val choice =
       session.sameShipRef
@@ -293,78 +283,57 @@ object CheckoutView:
           ShippingChoice.of(same, saved, street, city, postal, country)
         }
         .prompt
-    div.style(Style.column.gap(8.px))(
-      span(state.i18n.t("checkout-ship-to")).style(labelStyle),
-      choice.render { current =>
-        val titleStyle = Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)
-        def card(active: Boolean, onPick: Unit < Async, title: UI, desc: UI) =
-          button
-            .cssClass(if active then "mp-option-card-active mp-ship-choice" else "mp-option-card mp-ship-choice")
-            .onClick(onPick.andThen(state.loaders.spawn(session.refreshPreview(state))))(title, desc)
-        val billingCard = card(
-          current == ShippingChoice.SameAsBilling,
-          session.sameShipRef.set(true),
-          span(state.i18n.t("checkout-ship-same-billing")).style(titleStyle),
-          div.style(smallText)(state.i18n.t("checkout-ship-same-billing-desc"))
-        )
-        val savedCards = saved.zipWithIndex.map { case (s, idx) =>
-          card(
-            current == ShippingChoice.Saved(idx),
-            session.selectSavedShipping(s.address),
-            div.style(rowBetween)(
-              span(s.address.street.value).style(titleStyle),
-              if s.isDefault then reactiveBadge(state.i18n.t("account-default-badge"), BadgeTone.Emerald) else UI.empty
-            ),
-            div.style(smallText)(
-              s"${s.address.postalCode.value} ${s.address.city.value}, ${s.address.countryCode.value}"
-            )
-          )
-        }
-        val newCard = card(
-          current == ShippingChoice.Other,
-          session.selectNewShipping,
-          span(state.i18n.t("checkout-ship-new")).style(titleStyle),
-          div.style(smallText)(state.i18n.t("checkout-ship-new-desc"))
-        )
-        val cards: Seq[UI.Ast.HtmlChildVal] =
-          (billingCard :: savedCards ::: List(newCard)).map(c => c: UI.Ast.HtmlChildVal)
-        div.cssClass("mp-option-grid")(cards*)
-      }
-    )
+    def pick(chosen: ShippingChoice): Unit < Async =
+      val select: Unit < Sync = chosen match
+        case ShippingChoice.SameAsBilling => session.sameShipRef.set(true)
+        case ShippingChoice.Saved(idx)    =>
+          saved.lift(idx).fold(Kyo.unit: Unit < Sync)(s => session.selectSavedShipping(s.address))
+        case ShippingChoice.Other => session.selectNewShipping
+      select.andThen(state.loaders.spawn(session.refreshPreview(state)))
+    val billing = ChoiceItem[ShippingChoice](ShippingChoice.SameAsBilling, i18n.t("checkout-ship-same-billing"))
+      .details(span(i18n.t("checkout-ship-same-billing-desc")))
+    val addresses = saved.zipWithIndex.map { (s, idx) =>
+      ChoiceItem[ShippingChoice](ShippingChoice.Saved(idx), s.address.street.value)
+        .badge(if s.isDefault then reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Emerald) else UI.empty)
+        .details(span(s"${s.address.postalCode.value} ${s.address.city.value}, ${s.address.countryCode.value}"))
+    }
+    val other = ChoiceItem[ShippingChoice](ShippingChoice.Other, i18n.t("checkout-ship-new"))
+      .details(span(i18n.t("checkout-ship-new-desc")))
+    ChoiceGroup
+      .of(FieldPort.of("checkout-ship-to", choice, pick), i18n.t("checkout-ship-to"))(
+        (billing :: addresses) :+ other
+      )
+      .cards
+      .ui
 
   // ── Step 3: Payment ────────────────────────────────────────────────────────
 
   private def paymentCard(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
     div.cssClass("mp-card")(
       h2(i18n.t("checkout-step-payment")).style(sectionTitle.margin(0.px)),
-      session.optionsRef.combineLatest(session.selectedPay).prompt.render {
-        case (None, _)              => span(i18n.t("checkout-options-loading")).style(mutedText): UI
-        case (Some(opts), selected) =>
-          div.cssClass("mp-option-grid")(
-            opts.paymentOptions.map { option =>
-              val (titleKey, descKey) = option.method match
-                case PaymentMethod.BankTransferQR   => ("checkout-pay-qr", "checkout-pay-qr-desc")
-                case PaymentMethod.Card             => ("checkout-pay-card", "checkout-pay-card-desc")
-                case PaymentMethod.InvoiceOnAccount => ("checkout-pay-invoice", "checkout-pay-invoice-desc")
-              button
-                .cssClass(if selected == option.method then "mp-option-card-active" else "mp-option-card")
-                .disabled(!option.available)
-                .onClick(session.selectedPay.set(option.method))(
-                  div.style(rowBetween)(
-                    span(i18n.t(titleKey)).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-                    if option.method == PaymentMethod.InvoiceOnAccount && option.available then
-                      opts.prefill.invoiceDueDays
-                        .map(d => badge(s"Net $d", BadgeTone.Emerald))
-                        .getOrElse(UI.empty)
-                    else UI.empty
-                  ),
-                  div.style(smallText)(i18n.t(descKey)),
-                  option.unavailableReason
-                    .map(r => div.style(Style.fontSize(12.px).color(roseInk))(r))
-                    .getOrElse(UI.empty)
-                )
-            }*
-          ): UI
+      session.optionsRef.render {
+        case None       => span(i18n.t("checkout-options-loading")).style(mutedText): UI
+        case Some(opts) =>
+          ChoiceGroup
+            .of(FieldPort.over("checkout-payment", session.selectedPay), i18n.t("checkout-step-payment"))(
+              opts.paymentOptions.map { option =>
+                val (titleKey, descKey) = option.method match
+                  case PaymentMethod.BankTransferQR   => ("checkout-pay-qr", "checkout-pay-qr-desc")
+                  case PaymentMethod.Card             => ("checkout-pay-card", "checkout-pay-card-desc")
+                  case PaymentMethod.InvoiceOnAccount => ("checkout-pay-invoice", "checkout-pay-invoice-desc")
+                val dueDays =
+                  opts.prefill.invoiceDueDays.filter(_ =>
+                    option.method == PaymentMethod.InvoiceOnAccount && option.available
+                  )
+                ChoiceItem(option.method, i18n.t(titleKey))
+                  .disabled(!option.available)
+                  .badge(dueDays.fold(UI.empty)(d => badge(s"Net $d", BadgeTone.Emerald)))
+                  .details(span(i18n.t(descKey)), unavailable(option.unavailableReason))
+              }
+            )
+            .cards
+            .hideLabel
+            .ui: UI
       }
     )
 

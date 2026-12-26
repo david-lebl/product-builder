@@ -279,17 +279,6 @@ object KitTheme:
         Style.row.align(Alignment.center).gap(8.px).padding(4.px, 6.px, 4.px, 12.px)
       )
       .rule(
-        "mp-combo-input",
-        Style
-          .flexGrow(1.0)
-          .minWidth(0.px)
-          .padding(8.px, 0.px)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .bg(Color.transparent)
-          .color(ink)
-          .fontSize(14.px)
-      )
-      .rule(
         "mp-combo-panel",
         Style
           .position(Position.absolute)
@@ -463,37 +452,6 @@ object KitTheme:
           .border(1.px, amberBorder)
           .hover(Style.borderColor(amber))
           .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
-      )
-      // Pills / Chips
-      .rule(
-        "mp-pill",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(7.px, 14.px)
-          .rounded(999.px)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .bg(surface)
-          .color(inkSecondary)
-          .border(1.px, border)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(brand).bg(brandSoft))
-      )
-      .rule(
-        "mp-pill-active",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(7.px, 14.px)
-          .rounded(999.px)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .bg(brand)
-          .color(Color.white)
-          .border(1.px, brand)
-          .cursor(Cursor.pointer)
       )
       // Form Inputs
       .rule(
@@ -822,118 +780,6 @@ object KitTheme:
           .margin(0.px, 2.px, 0.px, 0.px)
       )
       .rule(
-        "mp-dt-check",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(4.px, 9.px)
-          .rounded(7.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .color(inkSecondary)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(ink))
-      )
-      .rule(
-        "mp-dt-check-active",
-        Style
-          .bg(brandSoft)
-          .borderColor(brand)
-          .color(brandDark)
-          .fontWeight(FontWeight.w700)
-          .hover(Style.bg(brandSoft).borderColor(brand))
-      )
-      .rule(
-        "mp-dt-check-box",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(14.px)
-          .height(14.px)
-          .rounded(4.px)
-          .border(1.px, borderStrong)
-          .bg(surface)
-          .fontSize(10.px)
-          .fontWeight(FontWeight.w800)
-          .lineHeight(1.0)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-check-box-checked",
-        Style.bg(brand).borderColor(brand).color(Color.white)
-      )
-      .rule(
-        "mp-dt-ms-wrap",
-        Style
-          .position(Position.relative)
-          .minWidth(210.px)
-          .maxWidth(340.px)
-          .flexGrow(1.0)
-      )
-      .rule(
-        "mp-dt-ms-tag",
-        Style.row
-          .align(Alignment.center)
-          .gap(4.px)
-          .padding(2.px, 7.px)
-          .rounded(6.px)
-          .bg(brandSoft)
-          .color(brandDark)
-          .border(1.px, brandBorder)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w700)
-      )
-      .rule(
-        "mp-dt-ms-tag-remove",
-        Style
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(brandDark)
-          .padding(0.px, 2.px)
-          .cursor(Cursor.pointer)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w800)
-      )
-      .rule(
-        "mp-dt-ms-menu",
-        Style
-          .position(Position.absolute)
-          .top(100.pct)
-          .left(0.px)
-          .right(0.px)
-          .zIndex(45)
-          .margin(4.px, 0.px, 0.px, 0.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .rounded(10.px)
-          .padding(6.px)
-          .shadow(0.px, 10.px, 28.px, 0.px, shadowMedium)
-          .column
-          .gap(2.px)
-          .maxHeight(240.px)
-          .overflowY(Overflow.auto)
-      )
-      .rule(
-        "mp-dt-ms-option",
-        Style.row
-          .align(Alignment.center)
-          .gap(8.px)
-          .width(100.pct)
-          .padding(6.px, 8.px)
-          .rounded(7.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(ink)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .hover(Style.bg(surfaceAlt))
-      )
-      .rule(
         "mp-dt-table-scroll",
         Style
           .width(100.pct)
@@ -1012,54 +858,6 @@ object KitTheme:
           .justify(Justification.center)
           .flexShrink(0.0)
           .lineHeight(1.0)
-      )
-      // ── Segmented Control (single-select multi-button) ─────────────────────
-      .rule(
-        "mp-seg",
-        Style.row
-          .align(Alignment.center)
-          .gap(2.px)
-          .padding(3.px)
-          .rounded(11.px)
-          .bg(surfaceAlt)
-          .border(1.px, border)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-seg-btn",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .gap(6.px)
-          .padding(5.px, 10.px)
-          .rounded(8.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(inkMuted)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w700)
-          .letterSpacing(0.2.px)
-          .lineHeight(1.2)
-          .whiteSpace(WhiteSpace.noWrap)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.color(ink))
-      )
-      .rule(
-        "mp-seg-btn-active",
-        Style
-          .bg(surface)
-          .color(ink)
-          .shadow(0.px, 1.px, 3.px, 0.px, shadowMedium)
-          .hover(Style.color(ink))
-      )
-      .rule(
-        "mp-seg-full",
-        Style.width(100.pct)
-      )
-      .rule(
-        Selector.cls("mp-seg-full").child(Selector.cls("mp-seg-btn")),
-        Style.flexGrow(1.0).flexBasis(0.px)
       )
       // ── Joined Button Group ────────────────────────────────────────────────
       .rule(
@@ -1231,9 +1029,6 @@ object KitTheme:
       // ── Keyboard Focus Rings (only for keyboard navigation) ────────────────
       .rule(Selector.cls("mp-btn").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-icon-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-seg-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-pill").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-pill-active").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-tab").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-combo-trigger").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-action-menu-item").pseudo("focus-visible"), focusVisibleRing)

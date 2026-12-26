@@ -7,7 +7,7 @@ import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, ChoiceGroup, Icons, LoadingIndicators, NumberField}
 import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.SignalOps.*
@@ -391,14 +391,10 @@ object ProductDetailView:
         else UI.empty
       ),
       div.cssClass("mp-pd-qty-row")(
-        UI.fragment(
-          choices.map { q =>
-            button
-              .cssClass(if q == current then "mp-pill-active" else "mp-pill")
-              .style(Style.padding(6.px, 12.px))
-              .onClick(setQty(q))(q.toString)
-          }*
-        ),
+        ChoiceGroup(
+          FieldPort.of[Int]("detail-quantity-choice", Signal.initConst(current), setQty),
+          c.t("detail-quantity-label")
+        )(choices)(_.toString).pills.hideLabel.ui(using c.state.i18n),
         div.cssClass("mp-pd-qty-input")(
           NumberField(typed, c.t("detail-quantity-custom")).whole.small.hideLabel
             .onEnter(confirm)

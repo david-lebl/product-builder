@@ -14,6 +14,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Drop-zone registry of picked artwork files: the thin browser listener (`ui/browser`) dispatches HTML5
   * drag-and-drop & `<input type="file">` events into the Kyo UI upload zones without `org.scalajs.dom` in the UI.
@@ -416,18 +418,12 @@ object ArtworkComponents:
       if showDemoQuickAttach && !disabled then
         div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px).align(Alignment.center))(
           span(if isCs then "Ukázkový soubor:" else "Quick demo file:").style(Style.fontSize(11.px).color(inkMuted)),
-          button
-            .cssClass("mp-pill")
-            .style(Style.padding(3.px, 9.px).fontSize(11.px))
-            .onClick(upload.pick(demoPrintReadyFile(componentKey, expectedTrim)))(
-              if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)"
-            ),
-          button
-            .cssClass("mp-pill")
-            .style(Style.padding(3.px, 9.px).fontSize(11.px))
-            .onClick(upload.pick(demoDraftRgbFile(componentKey, expectedTrim)))(
-              if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)"
-            )
+          Chip(if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)").small
+            .onClick(upload.pick(demoPrintReadyFile(componentKey, expectedTrim)))
+            .ui,
+          Chip(if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)").small
+            .onClick(upload.pick(demoDraftRgbFile(componentKey, expectedTrim)))
+            .ui
         )
       else UI.empty
     )
@@ -461,10 +457,10 @@ object ArtworkComponents:
         stateRef.set(None)
 
       def render(
-          langSignal: Signal[Language],
+          i18n: AppI18n[Language],
           onCopiedLink: String => Unit < Async
       ): UI =
-        stateRef.combineLatest(langSignal).render {
+        stateRef.combineLatest(i18n.language).render {
           case (None, _)        => UI.empty
           case (Some(st), lang) =>
             val isCs = lang == Language.Cs
@@ -507,20 +503,16 @@ object ArtworkComponents:
 
                   // Revision selector bar (when multiple revisions exist)
                   if revs.size > 1 then
-                    div.style(rowWrap)(
-                      span(if isCs then "Revize:" else "Revisions:").style(smallText.fontWeight(FontWeight.w700)),
-                      UI.fragment(
-                        revs.reverse.map { r =>
-                          val active = r.revisionNumber == rev.revisionNumber
-                          button
-                            .cssClass(if active then "mp-pill-active" else "mp-pill")
-                            .style(Style.padding(3.px, 10.px).fontSize(12.px))
-                            .onClick(selectRevision(r.revisionNumber))(
-                              s"v${r.revisionNumber} · ${r.file.fileName.value}"
-                            )
-                        }*
-                      )
-                    )
+                    ChoiceGroup(
+                      FieldPort.of[Int](
+                        "artwork-preview-revision",
+                        Signal.initConst(rev.revisionNumber),
+                        selectRevision
+                      ),
+                      if isCs then "Revize" else "Revision"
+                    )(revs.reverse.map(_.revisionNumber)) { n =>
+                      s"v$n" + revs.find(_.revisionNumber == n).fold("")(r => s" · ${r.file.fileName.value}")
+                    }.pills.small.ui(using i18n)
                   else UI.empty,
 
                   // Main Visual Preview Frame

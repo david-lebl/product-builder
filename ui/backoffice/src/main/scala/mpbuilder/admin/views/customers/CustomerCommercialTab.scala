@@ -9,8 +9,9 @@ import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, ChoiceGroup, ChoiceItem, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -67,12 +68,18 @@ private[views] object CustomerCommercialTab:
           val preview  = tierAgreements(selected)
           div.style(stackSm)(
             if canEdit then
-              Controls.segmented[CustomerTier](
-                options = CustomerTier.values.toList.map(tier => tier -> tierBadge(tier, compact = true)),
-                current = selected,
-                onSelect = tier => pendingTier.set(Option.when(tier != c.tier)(c.id -> tier)),
-                ariaLabel = if isCs then "Cenová hladina" else "Pricing tier"
-              )
+              ChoiceGroup
+                .of(
+                  FieldPort.of[CustomerTier](
+                    "cust-tier",
+                    Signal.initConst(selected),
+                    tier => pendingTier.set(Option.when(tier != c.tier)(c.id -> tier))
+                  ),
+                  if isCs then "Cenová hladina" else "Pricing tier"
+                )(CustomerTier.values.toSeq.map(t => ChoiceItem(t, t.toString).shown(tierBadge(t, compact = true))))
+                .segmented
+                .hideLabel
+                .ui
             else tierBadge(c.tier),
             div.cssClass("mp-cust-inline-note")(
               Icons(Icon.Info, 14),
