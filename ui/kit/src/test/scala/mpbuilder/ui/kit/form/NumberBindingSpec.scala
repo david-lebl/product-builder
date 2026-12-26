@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.form
 
+import com.raquo.airstream.ownership.ManualOwner
 import mpbuilder.testkit.CESpec
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
@@ -67,6 +68,17 @@ class NumberBindingSpec extends CESpec:
     assert(field.raw.peek() == "127")
     field.blur()
     assert(field.raw.peek() == "120")
+  }
+
+  "a number the controller rounds never flashes in the field, which would move the caret" in {
+    val width = Ref.make(100)
+    val field = NumberBinding("width", width.signal, Rule.int())(n => width.set(n / 10 * 10))
+    var shown = List.empty[String]
+    val owner = new ManualOwner
+    val _     = field.raw.foreach(t => shown = shown :+ t)(using owner)
+    field.edit("127")
+    owner.killSubscriptions()
+    assert(shown == List("100", "127") && width.now() == 120)
   }
 
   "reset drops the typed text" in {

@@ -25,6 +25,7 @@ import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 import mpbuilder.testkit.CESpec
+import org.scalajs.dom
 
 class StorefrontUiSpec extends CESpec:
 
@@ -1780,12 +1781,11 @@ class StorefrontUiSpec extends CESpec:
           _       <- state.settled
           qStatus <- state.configurator.quoteStatus.get
         yield {
-          // Numeric fields are filtered text inputs, not `type="number"`: the configurator re-renders on every
-          // keystroke and the view can only restore the caret on inputs exposing `selectionStart` (number inputs
-          // don't, so the refocused field came back fully selected and the next digit overwrote it).
+          // Numeric fields are filtered text inputs, not `type="number"`, which rejects the decimal comma in some
+          // browsers.
           assert(!stdHtml.contains("type=\"number\""))
-          assert(stdHtml.contains("data-filter=\"digits\""))
-          assert(stdHtml.contains("data-filter=\"decimal\""))
+          assert(stdHtml.contains("data-format=\"digits\""))
+          assert(stdHtml.contains("data-format=\"decimal\""))
           assert(stdHtml.contains("input"))
           assert(!stdHtml.contains(">Custom</span>"))
           // Custom values render active Custom / Vlastní pill and update input values
@@ -1800,6 +1800,54 @@ class StorefrontUiSpec extends CESpec:
           assert(qStatus match
             case QuoteStatus.Ready(res) => res.pricing.effectiveQuote.quantity.value == 333
             case _                      => false)
+        }
+      }
+    }
+
+    "Configurator sizes and quantities survive typing: the same input keeps what was typed" in {
+      withClient { client =>
+        for
+          i18n  <- StorefrontTranslations.init(Language.En)
+          state <- StorefrontState
+            .init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("cat-flyers")), None))(
+              TestFiles.storefront(client),
+              TestFiles.links
+            )
+            .scoped
+          _ <- state.settled
+          ctrl = state.configurator
+          _     <- ctrl.updateSpecs(_.copy(dimensions = ProductDimensions.Flat2D(Dimension2D.A5)))
+          appUi <- StorefrontApp.render(state)
+          root = dom.document.createElement("div")
+          _ <- Resource
+            .make(IO { dom.document.body.appendChild(root); L.render(root, div(appUi)) })(view =>
+              IO { view.unmount(); dom.document.body.removeChild(root); () }
+            )
+            .scoped
+          field    = (id: String) => root.querySelector(s"#$id").asInstanceOf[dom.HTMLInputElement]
+          width    = field("mp-cfg-width")
+          quantity = field("mp-cfg-quantity")
+          enter    = (in: dom.HTMLInputElement, text: String) =>
+            IO {
+              in.value = text
+              in.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+            } *> state.settled
+          specs = ctrl.draft.get.map(_.specs)
+          _           <- enter(width, "120,")
+          afterComma  <- specs
+          shownComma  <- IO(width.value)
+          _           <- enter(width, "")
+          afterEmpty  <- specs
+          shownEmpty  <- IO(width.value)
+          _           <- enter(quantity, "333")
+          afterNumber <- specs
+          _           <- enter(quantity, "")
+          afterClear  <- specs
+        yield {
+          assert(shownComma == "120," && afterComma.dimensions.finishedBoundingBox.width.value == BigDecimal(120))
+          assert(shownEmpty == "" && afterEmpty.dimensions == afterComma.dimensions)
+          assert(afterNumber.quantity.value == 333 && afterClear.quantity.value == 333 && quantity.value == "")
+          assert((field("mp-cfg-width") eq width) && (field("mp-cfg-quantity") eq quantity))
         }
       }
     }

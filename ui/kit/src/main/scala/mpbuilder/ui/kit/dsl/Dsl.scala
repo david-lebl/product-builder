@@ -146,32 +146,6 @@ def ariaAttr(name: String): HtmlAttr[String] = htmlAttr(s"aria-$name", StringAsI
 /** The `indeterminate` property of a checkbox (a dash, not a tick). */
 val indeterminate: HtmlProp[Boolean, Boolean] = htmlProp("indeterminate", com.raquo.laminar.codecs.BooleanAsIsCodec)
 
-// ── Input filters ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Characters a text input accepts while typing (numeric fields are text inputs so the caret survives re-renders). */
-enum InputFilter derives CanEqual:
-  case Digits, Decimal
-
-  def accepts(c: Char): Boolean = this match
-    case Digits  => c.isDigit
-    case Decimal => c.isDigit || c == '.' || c == ','
-
-/** Drops typed characters `filter` does not accept (keeping the caret in place). Put it before other input handlers. */
-def inputFilter(filter: InputFilter): UI = UI.fragment(
-  dataAttr("filter") := filter.toString.toLowerCase,
-  onInput --> { ev =>
-    ev.target match
-      case el: dom.HTMLInputElement =>
-        val raw     = el.value
-        val cleaned = raw.filter(filter.accepts)
-        if cleaned != raw then
-          val caret = el.selectionStart - (raw.length - cleaned.length)
-          el.value = cleaned
-          el.setSelectionRange(caret.max(0), caret.max(0))
-      case _ => ()
-  }
-)
-
 // ── Keyboard ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The typed identity of a key: named non-printable keys, `Char` for printable ones, `Unknown` for anything else. */

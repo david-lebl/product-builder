@@ -2,14 +2,15 @@ package mpbuilder.editor.views
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import cats.effect.IO
 import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.shared.Language
+import mpbuilder.ui.kit.components.{IconButton, Icons, KitMod, NumberField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.{NumberBinding, Rule}
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import scala.math.BigDecimal.RoundingMode
 
 /** Small form controls used by the editor panels (all styled by `EditorTheme.css`). */
 object EditorWidgets:
@@ -22,65 +23,77 @@ object EditorWidgets:
   def panelSection(title: Signal[String], children: UI*): UI =
     div(cls := "ve-section", h4(cls := "ve-section-title", title), UI.fragment(children*))
 
-  def field(label: Signal[String], control: UI): UI =
-    label_(label, control)
-
-  private def label_(label: Signal[String], control: UI): UI =
-    L.label(cls := "ve-field", span(cls := "ve-field-label", label), control)
-
-  /** Numeric input that commits on change (blur / Enter). */
-  def number(
-      value: Double,
-      onCommit: Double => IO[Unit],
+  /** A number of the design, shown with `decimals` places. The up and down arrow keys change it by `step`. Accepted
+    * numbers go to `onChange` while the user types.
+    */
+  def numberField(
+      id: String,
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
       step: Double = 0.5,
-      min: Double = -10000,
-      max: Double = 10000,
       decimals: Int = 1
-  ): UI =
-    input(
-      tpe := "number",
-      cls := "mp-input ve-num",
-      bindValue(fmt(value, decimals)),
-      stepAttr := (step).toString,
-      minAttr  := (min).toString,
-      maxAttr  := (max).toString,
-      onChange.mapToValue.runWith(raw =>
-        raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
-          case Some(v) => onCommit(v)
-          case None    => IO.unit
+  )(onChange: Double => IO[Unit])(options: KitMod[NumberField.Options]*)(using AppI18n[?]): UI =
+    val shown = value.mapDistinct(v => BigDecimal(v).setScale(decimals, RoundingMode.HALF_UP))
+    val rule  = Rule.decimal(Some(BigDecimal(min)), Some(BigDecimal(max)))
+    val sign  = if min < 0 then Seq[KitMod[NumberField.Options]](_.negative) else Nil
+    NumberField(NumberBinding(id, shown, rule)(v => onChange(v.toDouble)), label)(
+      (Seq[KitMod[NumberField.Options]](
+        _.small,
+        _.arrowStep(BigDecimal(step), BigDecimal(min), BigDecimal(max))
+      ) ++ sign ++ options)*
+    )
+
+  /** A labelled slider; `text` writes its value next to it. */
+  def slider(
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
+      step: Double,
+      text: Option[Double => String] = None
+  )(onInput: Double => IO[Unit]): UI =
+    val range = input(
+      tpe      := "range",
+      cls      := "ve-range",
+      minAttr  := min.toString,
+      maxAttr  := max.toString,
+      stepAttr := step.toString,
+      L.value <-- value.map(_.toString),
+      onChange.mapToValue.runWith(raw => raw.toDoubleOption.fold(IO.unit)(onInput))
+    )
+    L.label(
+      cls := "ve-field",
+      span(cls := "ve-field-label", label),
+      text.fold[UI](range)(t =>
+        div(cls := "ve-row ve-row-tight", range, span(cls := "ve-range-val", child.text <-- value.map(t)))
       )
     )
 
-  def slider(value: Double, min: Double, max: Double, step: Double, onInput: Double => IO[Unit]): UI =
-    input(
-      tpe      := "range",
-      cls      := "ve-range",
-      minAttr  := (min).toString,
-      maxAttr  := (max).toString,
-      stepAttr := (step).toString,
-      L.value  := value.toString,
-      L.onChange.mapToValue.runWith(raw => raw.toDoubleOption.fold(IO.unit: IO[Unit])(onInput))
-    )
+  def closeButton(i18n: AppI18n[Language], onClose: => IO[Unit])(place: UI*): UI =
+    IconButton(Icon.Close, i18n.locale.map(KitLabels.of(_).close))(_.small, onClick.run(onClose), UI.fragment(place*))
 
-  def iconToggle(icon: Icon, label: String, active: Boolean, onClick: => IO[Unit]): UI =
+  def iconToggle(icon: Icon, label: String, active: Signal[Boolean], onClick: => IO[Unit]): UI =
+    toggle(label, active, onClick)(Icons(icon, 16))
+
+  def textToggle(
+      text: String,
+      label: String,
+      active: Signal[Boolean],
+      onClick: => IO[Unit],
+      extraClass: String = ""
+  ): UI = toggle(label, active, onClick)(cls := extraClass, text)
+
+  private def toggle(label: String, active: Signal[Boolean], onClick: => IO[Unit])(content: UI*): UI =
     button(
-      cls                 := (if active then "ve-tool ve-tool-active" else "ve-tool"),
-      aria.label          := label,
-      aria.pressed        := active.toString,
+      cls := "ve-tool",
+      cls("ve-tool-active") <-- active,
+      aria.label := label,
+      aria.pressed <-- active.map(_.toString),
       dataAttr("tooltip") := label,
       L.onClick.run(onClick),
-      Icons(icon, 16)
-    )
-
-  def textToggle(text: String, label: String, active: Boolean, onClick: => IO[Unit], extraClass: String = ""): UI =
-    button(
-      cls := (if active then "ve-tool ve-tool-active" else "ve-tool") + (if extraClass.nonEmpty then s" $extraClass"
-                                                                         else ""),
-      aria.label          := label,
-      aria.pressed        := active.toString,
-      dataAttr("tooltip") := label,
-      L.onClick.run(onClick),
-      text
+      content
     )
 
   def toolButton(icon: Icon, label: String, onClick: => IO[Unit], disabled: Boolean = false): UI =
@@ -115,15 +128,15 @@ object EditorWidgets:
   )
 
   /** Colour picker: swatch grid + native colour input. */
-  def colorPicker(current: Option[DesignColor], onPick: DesignColor => IO[Unit]): UI =
+  def colorPicker(current: Signal[Option[DesignColor]], onPick: DesignColor => IO[Unit]): UI =
     div(
       cls := "ve-colors",
       div(
         cls := "ve-swatches",
         Swatches.map { hex =>
-          val active = current.exists(_.hex == hex)
           button(
-            cls             := (if active then "ve-swatch ve-swatch-active" else "ve-swatch"),
+            cls := "ve-swatch",
+            cls("ve-swatch-active") <-- current.map(_.exists(_.hex == hex)),
             aria.label      := hex,
             backgroundColor := hex,
             L.onClick.run(onPick(DesignColor.unsafe(hex)))
@@ -133,20 +146,9 @@ object EditorWidgets:
       input(
         tpe := "color",
         cls := "ve-color-input",
-        bindValue(current.map(_.hex).getOrElse("#000000")),
-        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold(IO.unit: IO[Unit])(onPick))
+        value <-- current.map(_.fold("#000000")(_.hex)),
+        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold(IO.unit)(onPick))
       )
-    )
-
-  def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => IO[Unit])(using CanEqual[A, A]): UI =
-    val indexed = options.zipWithIndex
-    select(
-      cls := "mp-input ve-select",
-      bindValue(indexed.find(_._1._1 == current).map(_._2.toString).getOrElse("0")),
-      onChange.mapToValue.runWith(raw =>
-        raw.toIntOption.flatMap(i => options.lift(i)).fold(IO.unit: IO[Unit])(o => onSelect(o._1))
-      ),
-      indexed.map { case ((a, label), i) => option(bindValue(i.toString), selected.bind(a == current), label) }
     )
 
   /** Live SVG render of a page (thumbnails, template cards, review). */

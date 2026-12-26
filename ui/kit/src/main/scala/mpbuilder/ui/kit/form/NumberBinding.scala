@@ -43,13 +43,13 @@ final class NumberBinding[A] private (
     val before = shown.peek()
     rule(text) match
       case Right(a) if number(a) != before =>
-        val sent = Typed(text, Set(before, number(a)))
+        val sent = Typed(text, None)
         typed.setNow(Some(sent))
-        // Afterwards only the number the controller really took counts: it may have rounded or refused it.
-        Run.handle(onChange(a) *> IO {
-          if typed.now().exists(_ eq sent) then typed.setNow(Some(Typed(text, Set(shown.peek()))))
-        })
-      case _ => typed.setNow(Some(Typed(text, Set(before))))
+        // Only the number the controller really took counts, once it has: it may round or refuse it.
+        Run.handle(onChange(a).void.guarantee(IO {
+          if typed.now().exists(_ eq sent) then typed.setNow(Some(Typed(text, Some(shown.peek()))))
+        }))
+      case _ => typed.setNow(Some(Typed(text, Some(before))))
 
   /** Tidies an accepted text ("012," becomes "12") and reveals the issue of any other. */
   def blur(): Unit =
@@ -59,7 +59,7 @@ final class NumberBinding[A] private (
         val n     = shown.peek()
         val tidy  = plain(n)
         val comma = left.contains(',') && tidy.contains('.')
-        typed.setNow(Option.when(comma)(Typed(tidy.replace('.', ','), Set(n))))
+        typed.setNow(Option.when(comma)(Typed(tidy.replace('.', ','), Some(n))))
         revealed.setNow(false)
       case Left(_) => revealed.setNow(true)
 
@@ -80,12 +80,12 @@ object NumberBinding:
       onChange: A => IO[Any]
   ): NumberBinding[A] = new NumberBinding(id, value, rule, number, onChange)
 
-  /** What the user typed, and the controller's numbers it may stand next to. Any other number outdates it for good, also
-    * when the old number comes back later.
+  /** What the user typed, and the controller's number it stands next to; `None` while the controller takes the typed one.
+    * Any other number outdates it for good, also when the old number comes back later.
     */
-  final private class Typed(val text: String, numbers: Set[BigDecimal]):
+  final private class Typed(val text: String, number: Option[BigDecimal]):
     private var isOutdated                      = false
     def standsFor(current: BigDecimal): Boolean =
-      if !numbers.contains(current) then isOutdated = true
+      if number.exists(_ != current) then isOutdated = true
       !isOutdated
 end NumberBinding

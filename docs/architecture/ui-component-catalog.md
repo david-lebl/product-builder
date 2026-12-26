@@ -1,14 +1,14 @@
 # UI Component Catalog — Plan (cats-effect + Laminar)
 
-**Status:** wave 1 planned in detail and implemented in the stack of section 5. Waves 2–4 are scoped only.
+**Status:** wave 1 is implemented (steps 0–6 of section 5). Waves 2–4 are scoped only.
 **Goal:** every control in the apps comes from `ui/kit`, and every kit component is shown in all its states in a runnable catalog. Input fields come first.
 **Current design system:** [ui-design-system.md](ui-design-system.md). **Design followed:** the Kyo kit on `develop` (PRs #343–#360).
 
-## 1. Where we are
+## 1. Where we started
 
-Views assemble controls by hand from Laminar elements and `mp-*` CSS classes:
+Before wave 1, views assembled controls by hand from Laminar elements and `mp-*` CSS classes:
 
-| What | Today | Consequence |
+| What | Before | Consequence |
 |---|---|---|
 | Buttons | `mp-btn` class strings in 39 files, `mp-icon-btn` in 18 | Variants, icons and busy states are decided again at every call site |
 | Inputs | `mp-input` class strings in 28 files | No shared read-only, clear, icon, help or error states |
@@ -64,6 +64,8 @@ What stays the same although it is not needed for kyo-ui reasons: field ids are 
 
 1. **Create a `FormField` where the state of its form lives**, never inside `signal.render`: the region would create an empty one on every change.
 2. **Keep a field outside any region that depends on the value it edits.** `signal.render` replaces its content. `Preserve` restores focus and caret, but undo is lost and the field gets a false `blur`, which shows its error too early. Render on what decides the *structure* (which tab, which element is selected) and bind everything else.
+3. **Create conditional fields of a form outside `render` / `UI.when`** and only show or hide them there: a region rebuilds its content each time it is mounted.
+4. **Hold a larger form in a class of the page state** (`CheckoutSession`, `AddressEditor`, `AgreementForm`), so a rebuilt view shows the same text.
 
 ## 3. Wave 1 — fields, forms and buttons
 
@@ -84,7 +86,7 @@ type Rule[-Raw, +A] = Raw => Either[FieldIssue, A]
 - **`Rule`** validates and parses in one step: `text`, `required`, `optional(rule)`, `chosen`, `email`, `phone`, `int(min, max)`, `decimal(min, max)`, `minLength`, `maxLength`, `matching`; `to` chains, `or` replaces the issue.
 - **`FormField[Raw, A]`**: `id`, `raw`, `rule` (a `Signal`, so the DIČ rule can depend on the country), `active`, `issue`, `edit`, `blur`, `load`, `reset`, `fail(issue)` for server errors, `valid: EitherT[IO, FormInvalid, A]`.
 - **`FieldPort[Raw]`** is all a component needs. `FieldPort.over(id, ref)` binds a search box to a `Ref`; `FieldPort.of` binds a value another controller owns.
-- **`NumberBinding[A]`**: for a number that a controller owns and that has no submit (a configurator, an editor). Accepted text goes to the controller at once; incomplete or refused text stays in the field until the controller's number changes otherwise.
+- **`NumberBinding[A]`**: for a number that a controller owns and that has no submit (a configurator, an editor). Accepted text goes to the controller at once; incomplete or refused text stays in the field until the controller's number changes otherwise. The typed text also stays when the controller rounds the number.
 - **`Form(fields*)`**: `submit`, `issues`, `isDirty`, `busy`, `refused`, `reset`.
 
 ```scala
@@ -170,7 +172,8 @@ Taken over from the Kyo migration, so that the alternatives stay comparable:
 - Backoffice numbers out of range (e.g. a promo percentage) are refused with a message instead of silently corrected.
 - Design Studio numbers apply while typing.
 - The checkout country must be a two-letter code.
-- Checkout and account forms mark each invalid field instead of showing one banner.
+- Checkout and account forms mark each invalid field instead of showing one banner. Checkout adds a summary that leads to the fields.
+- An invalid sender or recipient address keeps the calculator from opening the e-mail client.
 
 ## 5. Steps (one PR each)
 
