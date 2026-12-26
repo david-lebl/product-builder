@@ -3,14 +3,27 @@ package mpbuilder.admin.views.customers
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.ButtonTone
+import mpbuilder.ui.kit.components.{
+  Avatar,
+  AvatarSize,
+  Badge,
+  Button,
+  ButtonTone,
+  Card,
+  ConfirmDialog,
+  FormLayout,
+  IconButton,
+  Icons,
+  KeyValue,
+  KeyValues,
+  TextField,
+  Tone
+}
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, ConfirmDialog, Controls, FormLayout, IconButton, Icons, TextField}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -83,23 +96,22 @@ private[views] object CustomerProfileTab:
       if !b2b then UI.empty
       else
         val isEditing = editing.contains(Section.Company)
-        sectionCard(
-          Icon.Building,
-          span(t("adm-cust-sec-company")),
-          if isEditing then UI.empty else editButton(Section.Company),
-          isEditing
-        )(
+        Card(t("adm-cust-sec-company"))(
           if isEditing then sectionForm(Section.Company)(editor.company.ui)
           else
             c.company match
               case Some(comp) =>
-                div.cssClass("mp-cust-kv")(
-                  kv(span(t("adm-cust-f-company")), comp.legalName.value),
-                  kv(span(t("adm-cust-f-regno")), comp.registrationNumber.value),
-                  kv(span(t("adm-cust-f-vat")), comp.vatId.map(_.value).getOrElse("—"))
-                )
+                KeyValues(
+                  KeyValue(t("adm-cust-f-company"), comp.legalName.value),
+                  KeyValue(t("adm-cust-f-regno"), comp.registrationNumber.value),
+                  KeyValue(t("adm-cust-f-vat"), comp.vatId.map(_.value).getOrElse("—"))
+                ).columns.ui
               case None => emptyHint(if isCs then "Firemní údaje chybí." else "Company details missing.")
-        )
+        ).icon(Icon.Building)
+          .small
+          .actions(if isEditing then UI.empty else editButton(Section.Company))
+          .active(isEditing)
+          .ui
 
     // ── Contacts ─────────────────────────────────────────────────────────────
     val contactsCard: UI =
@@ -118,12 +130,12 @@ private[views] object CustomerProfileTab:
 
       def contactRow(cp: ContactPerson, primary: Boolean, actions: UI): UI =
         div.cssClass(if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact")(
-          Controls.avatar(personName(cp), "sm"),
+          Avatar(personName(cp), AvatarSize.Sm),
           div.style(Style.column.gap(2.px).minWidth(0.px).flexGrow(1.0))(
             div.style(rowXs.flexWrap(FlexWrap.wrap))(
               span(personName(cp)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-              if primary then badge(if isCs then "Hlavní kontakt" else "Primary", BadgeTone.Brand) else UI.empty,
-              cp.roleTitle.map(r => badge(r.value, BadgeTone.Neutral)).getOrElse(UI.empty)
+              if primary then Badge(if isCs then "Hlavní kontakt" else "Primary", Tone.Brand) else UI.empty,
+              cp.roleTitle.map(r => Badge(r.value, Tone.Neutral)).getOrElse(UI.empty)
             ),
             div.style(rowXs.flexWrap(FlexWrap.wrap))(
               span(Icons(Icon.Mail, 12)).style(Style.color(inkMuted)),
@@ -141,7 +153,7 @@ private[views] object CustomerProfileTab:
           div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions)
         )
 
-      sectionCard(Icon.Users, span(t("adm-cust-contacts-title")), headActions, isEditing)(
+      Card(t("adm-cust-contacts-title"))(
         if isEditing then
           sectionForm(Section.Contacts)(
             span(t("adm-cust-main-contact")).style(labelStyle),
@@ -201,7 +213,7 @@ private[views] object CustomerProfileTab:
               emptyHint(if isCs then "Žádné další kontaktní osoby." else "No additional contact persons yet.")
             else UI.empty
           )
-      )
+      ).icon(Icon.Users).small.actions(headActions).active(isEditing).ui
 
     // ── Addresses ────────────────────────────────────────────────────────────
     val addressesCard: UI =
@@ -215,7 +227,7 @@ private[views] object CustomerProfileTab:
               .ui,
             editButton(Section.Addresses)
           )
-      sectionCard(Icon.Truck, span(t("adm-cust-sec-addresses")), headActions, isEditing)(
+      Card(t("adm-cust-sec-addresses"))(
         if isEditing then
           sectionForm(Section.Addresses)(
             span(t("adm-cust-billing")).style(labelStyle),
@@ -228,8 +240,7 @@ private[views] object CustomerProfileTab:
                     div.style(rowXs)(
                       span(s"#${i + 1}").style(labelStyle),
                       editor.defaultShipping.render { default =>
-                        if default.contains(row.key) then
-                          badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
+                        if default.contains(row.key) then Badge(if isCs then "Výchozí" else "Default", Tone.Success)
                         else
                           Button(t("adm-cust-set-default")).ghost.extraSmall
                             .onClick(editor.defaultShipping.set(Some(row.key)))
@@ -266,7 +277,7 @@ private[views] object CustomerProfileTab:
                    div.cssClass("mp-cust-address-row")(
                      span(formatAddress(addr)).style(Style.fontSize(13.px).color(ink).flexGrow(1.0).minWidth(0.px)),
                      div.style(rowXs.flexShrink(0.0))(
-                       if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
+                       if isDef then Badge(if isCs then "Výchozí" else "Default", Tone.Success)
                        else if canEdit && editing.isEmpty then
                          Button(state.i18n.t("adm-cust-set-default")).ghost.extraSmall
                            .onClick(save(setDefaultShippingCmd(c, i)))
@@ -291,17 +302,12 @@ private[views] object CustomerProfileTab:
               )
             )
           )
-      )
+      ).icon(Icon.Truck).small.actions(headActions).active(isEditing).ui
 
     // ── Tags ─────────────────────────────────────────────────────────────────
     val tagsCard: UI =
       val isEditing = editing.contains(Section.Tags)
-      sectionCard(
-        Icon.Tag,
-        span(t("adm-cust-sec-tags")),
-        if isEditing then UI.empty else editButton(Section.Tags),
-        isEditing
-      )(
+      Card(t("adm-cust-sec-tags"))(
         if isEditing then
           sectionForm(Section.Tags)(
             TextField(editor.tags, t("adm-cust-f-tags"))
@@ -310,15 +316,9 @@ private[views] object CustomerProfileTab:
               .ui
           )
         else if c.tags.isEmpty then emptyHint(if isCs then "Bez štítků." else "No tags.")
-        else div.style(rowWrap)(c.tags.toList.sorted.map(tag => badge(tag, BadgeTone.Neutral))*)
-      )
+        else div.style(rowWrap)(c.tags.toList.sorted.map(tag => Badge(tag, Tone.Neutral))*)
+      ).icon(Icon.Tag).small.actions(if isEditing then UI.empty else editButton(Section.Tags)).active(isEditing).ui
 
     div.style(stackMd)(companyCard, contactsCard, addressesCard, tagsCard)
-
-  private def kv(k: UI, v: String): UI =
-    div.cssClass("mp-cust-kv-item")(
-      span(k).style(smallText),
-      span(v).style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink))
-    )
 
 end CustomerProfileTab

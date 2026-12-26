@@ -11,7 +11,6 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.CustomerArtworkEntry
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.shared.components.ArtworkComponents
@@ -82,9 +81,9 @@ object CustomerManagerView:
                 ((((((allCustomers, allAgreements), allOrders), selectedDetailOpt), editingOpt), activeTab), authOpt),
                 lang
               ) =>
-            val isCs             = lang == Language.Cs
-            def t(k: String): UI = span(state.i18n.t(k))
-            val canManage        = state.canManage(authOpt)
+            val isCs                         = lang == Language.Cs
+            def t(k: String): Signal[String] = state.i18n.t(k)
+            val canManage                    = state.canManage(authOpt)
 
             val columns: List[DataTable.Column[CustomerView]] = List(
               DataTable.Column[CustomerView](
@@ -101,7 +100,7 @@ object CustomerManagerView:
                 id = "segment",
                 header = "Segment",
                 sortKey = Some(_.segment.toString),
-                cell = c => badge(segmentLabel(c.segment, lang), BadgeTone.Neutral)
+                cell = c => Badge(segmentLabel(c.segment, lang), Tone.Neutral)
               ),
               DataTable.Column[CustomerView](
                 id = "tier",
@@ -113,7 +112,7 @@ object CustomerManagerView:
                 id = "status",
                 header = if isCs then "Stav" else "Status",
                 sortKey = Some(_.status.toString),
-                cell = c => badge(statusLabel(c.status, lang), statusTone(c.status))
+                cell = c => Badge(statusLabel(c.status, lang), statusTone(c.status))
               ),
               DataTable.Column[CustomerView](
                 id = "terms",
@@ -123,11 +122,11 @@ object CustomerManagerView:
                   c.paymentTerms match
                     case PaymentTerms.NetInvoice(d, lim) =>
                       div.style(Style.column.gap(1.px))(
-                        badge(s"Net-$d", BadgeTone.Emerald),
+                        Badge(s"Net-$d", Tone.Success),
                         span(formatMoney(lim.amount, lim.currency, lang)).style(smallText)
                       )
                     case PaymentTerms.PrepaidOnly =>
-                      badge(if isCs then "Předem" else "Prepaid", BadgeTone.Neutral)
+                      Badge(if isCs then "Předem" else "Prepaid", Tone.Neutral)
               ),
               DataTable.Column[CustomerView](
                 id = "contacts",
@@ -342,24 +341,18 @@ object CustomerManagerView:
                     .ui
                 case CustomerStatus.Active => UI.empty
 
-              def statTile(lbl: UI, value: String, sub: String, tab: DetailTab): UI =
-                button
-                  .cssClass("mp-cust-stat")
-                  .onClick(goTab(tab))(
-                    span(lbl).cssClass("mp-cust-stat-label"),
-                    span(value).cssClass("mp-cust-stat-value mp-num"),
-                    span(sub).cssClass("mp-cust-stat-sub")
-                  )
+              def stat(label: Signal[String], value: String, note: String, tab: DetailTab): UI =
+                StatCard(label, value).note(note).small.onClick(goTab(tab)).ui
 
               val statsStrip: UI =
-                div.cssClass("mp-cust-stats")(
-                  statTile(
+                StatCard.grid(
+                  stat(
                     t("adm-cust-kpi-orders"),
                     stats.count.toString,
                     if isCs then s"${stats.openCount} rozpracovaných" else s"${stats.openCount} in progress",
                     DetailTab.Orders
                   ),
-                  statTile(
+                  stat(
                     t("adm-cust-kpi-ltv"),
                     formatAmounts(stats.lifetime, lang),
                     stats.lastOrder
@@ -367,13 +360,13 @@ object CustomerManagerView:
                       .getOrElse(if isCs then "Zatím bez objednávek" else "No orders yet"),
                     DetailTab.Orders
                   ),
-                  statTile(
+                  stat(
                     t("adm-cust-kpi-unpaid"),
                     formatAmounts(stats.unpaid, lang),
                     if isCs then "Neuhrazené aktivní objednávky" else "Unpaid active orders",
                     DetailTab.Orders
                   ),
-                  statTile(
+                  stat(
                     t("adm-cust-terms-label"),
                     c.paymentTerms match
                       case PaymentTerms.PrepaidOnly      => if isCs then "Předem" else "Prepaid"
@@ -387,19 +380,19 @@ object CustomerManagerView:
                 )
 
               val detailTabs = List(
-                TabBar.TabItem(
+                TabItem(
                   DetailTab.Profile,
                   if isCs then "Profil" else "Profile",
                   Some(1 + c.additionalContacts.size)
                 ),
-                TabBar.TabItem(DetailTab.Commercial, if isCs then "Ceny a podmínky" else "Pricing & Terms", None),
-                TabBar.TabItem(DetailTab.Orders, if isCs then "Objednávky" else "Orders", Some(customerOrders.size)),
-                TabBar.TabItem(
+                TabItem(DetailTab.Commercial, if isCs then "Ceny a podmínky" else "Pricing & Terms", None),
+                TabItem(DetailTab.Orders, if isCs then "Objednávky" else "Orders", Some(customerOrders.size)),
+                TabItem(
                   DetailTab.Artworks,
                   if isCs then "Tisková data" else "Artworks",
                   Some(customerArtworks.size)
                 ),
-                TabBar.TabItem(
+                TabItem(
                   DetailTab.Activity,
                   if isCs then "Poznámky a aktivita" else "Notes & Activity",
                   Some(c.notes.size)
@@ -410,7 +403,7 @@ object CustomerManagerView:
                 div.cssClass("mp-detail-head")(
                   div.cssClass("mp-detail-head-row")(
                     div.style(rowMd.minWidth(0.px).flexGrow(1.0))(
-                      Controls.avatar(title, "lg"),
+                      Avatar(title, AvatarSize.Lg),
                       div.style(Style.column.gap(2.px).minWidth(0.px))(
                         h2(title).style(Style.margin(0.px).fontSize(19.px).fontWeight(FontWeight.w800).color(ink)),
                         span(s"${personName(c.contact)} · ${c.contact.email.value}").style(smallText)
@@ -418,11 +411,11 @@ object CustomerManagerView:
                     )
                   ),
                   div.cssClass("mp-detail-tags-row")(
-                    badge(statusLabel(c.status, lang), statusTone(c.status)),
+                    Badge(statusLabel(c.status, lang), statusTone(c.status)),
                     tierBadge(c.tier),
-                    badge(segmentLabel(c.segment, lang), BadgeTone.Neutral),
+                    Badge(segmentLabel(c.segment, lang), Tone.Neutral),
                     c.company
-                      .map(comp => badge(s"IČO ${comp.registrationNumber.value}", BadgeTone.Neutral))
+                      .map(comp => Badge(s"IČO ${comp.registrationNumber.value}", Tone.Neutral))
                       .getOrElse(UI.empty),
                     span(s"${c.id.value} · ${if isCs then "od" else "since"} ${formatDate(c.createdAt)}")
                       .style(smallText.fontFamily(FontFamily.Monospace))
@@ -441,23 +434,27 @@ object CustomerManagerView:
                 ),
                 statusBanner,
                 statsStrip,
-                TabBar.render[DetailTab](
-                  items = detailTabs,
-                  active = activeTab,
-                  onSelect = tab => goTab(tab),
-                  compact = true
-                ),
-                activeTab match
-                  case DetailTab.Profile =>
-                    CustomerProfileTab.render(state, c, editing, editor, dialog, canManage, lang)
-                  case DetailTab.Commercial =>
-                    CustomerCommercialTab.render(state, c, allAgreements, stats, pendingTierRef, terms, canManage, lang)
-                  case DetailTab.Orders =>
-                    renderOrders(state, customerOrders, stats, lang)
-                  case DetailTab.Artworks =>
-                    renderArtworks(state, customerArtworks, lang)
-                  case DetailTab.Activity =>
-                    renderActivity(state, c, note, noteForm, canManage, lang)
+                Tabs(
+                  "adm-customer-tabs",
+                  if isCs then "Části zákazníka" else "Parts of the customer",
+                  activeTab,
+                  goTab
+                )(detailTabs).small
+                  .panel(
+                    activeTab match
+                      case DetailTab.Profile =>
+                        CustomerProfileTab.render(state, c, editing, editor, dialog, canManage, lang)
+                      case DetailTab.Commercial =>
+                        CustomerCommercialTab
+                          .render(state, c, allAgreements, stats, pendingTierRef, terms, canManage, lang)
+                      case DetailTab.Orders =>
+                        renderOrders(state, customerOrders, stats, lang)
+                      case DetailTab.Artworks =>
+                        renderArtworks(state, customerArtworks, lang)
+                      case DetailTab.Activity =>
+                        renderActivity(state, c, note, noteForm, canManage, lang)
+                  )
+                  .ui
               )
 
             DataTable.render[CustomerView, CustomerId](
@@ -524,12 +521,10 @@ object CustomerManagerView:
   ): UI =
     val isCs = lang == Language.Cs
     if orders.isEmpty then
-      Controls.emptyState(
-        Icon.Inbox,
-        span(if isCs then "Zatím žádné objednávky" else "No orders yet"),
-        span(if isCs then "Objednávky zákazníka se zde zobrazí po jejich odeslání."
+      EmptyState(Icon.Inbox, if isCs then "Zatím žádné objednávky" else "No orders yet")
+        .text(if isCs then "Objednávky zákazníka se zde zobrazí po jejich odeslání."
         else "Orders placed by this customer will appear here.")
-      )
+        .ui
     else
       div.style(stackSm)(
         div.style(rowWrap)(
@@ -548,7 +543,7 @@ object CustomerManagerView:
                     span(formatDate(o.placedAt)).style(smallText)
                   ),
                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                    badge(orderStatusLabel(o.status, lang), orderStatusTone(o.status)),
+                    Badge(orderStatusLabel(o.status, lang), orderStatusTone(o.status)),
                     paymentStatusBadge(o.payment.status, lang)
                   )
                 ),
@@ -572,44 +567,47 @@ object CustomerManagerView:
           val art      = entry.artwork
           val rev      = art.latestRevision
           val ctxTitle = Some(s"${entry.orderNumber.value} · ${entry.productName(lang)}")
-          div.cssClass("mp-cust-card")(
-            div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-              div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
-                ArtworkComponents.renderThumbnail(
-                  rev,
-                  state.blobLinks,
-                  sizePx = 52,
-                  onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
+          Card
+            .plain(
+              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+                div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
+                  ArtworkComponents.renderThumbnail(
+                    rev,
+                    state.blobLinks,
+                    sizePx = 52,
+                    onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
+                  ),
+                  div.style(stackXs.minWidth(0.px))(
+                    div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                      span(rev.file.fileName.value).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                      artworkStatusBadge(art.status, lang),
+                      Badge(s"v${art.revisionCount}", Tone.Neutral)
+                    ),
+                    div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                      Button(entry.orderNumber.value).ghost.extraSmall
+                        .onClick(state.navigate(AdminRoute.OrderDetail(entry.orderId)))
+                        .ui,
+                      span(s"· #${entry.lineIndex + 1} ${entry.productName(lang)} (${art.componentKey.value})")
+                        .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary))
+                    ),
+                    span(
+                      s"${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${rev.extractedSpecs.resolutionDpi} DPI · ${rev.extractedSpecs.colorSpace} · ${
+                          if isCs then "Vytvořeno" else "Created"
+                        }: ${formatInstant(art.createdAt)}"
+                    ).style(smallText)
+                  )
                 ),
-                div.style(stackXs.minWidth(0.px))(
-                  div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                    span(rev.file.fileName.value).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                    artworkStatusBadge(art.status, lang),
-                    badge(s"v${art.revisionCount}", BadgeTone.Neutral)
-                  ),
-                  div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                    Button(entry.orderNumber.value).ghost.extraSmall
-                      .onClick(state.navigate(AdminRoute.OrderDetail(entry.orderId)))
-                      .ui,
-                    span(s"· #${entry.lineIndex + 1} ${entry.productName(lang)} (${art.componentKey.value})")
-                      .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary))
-                  ),
-                  span(
-                    s"${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${rev.extractedSpecs.resolutionDpi} DPI · ${rev.extractedSpecs.colorSpace} · ${
-                        if isCs then "Vytvořeno" else "Created"
-                      }: ${formatInstant(art.createdAt)}"
-                  ).style(smallText)
+                div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                  Button(state.i18n.t("adm-od-artwork-preview")).small
+                    .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))
+                    .ui,
+                  ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
+                  ArtworkComponents.copyLinkButton(rev, state.blobLinks, lang, onCopied = state.notifyLinkCopied)
                 )
-              ),
-              div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                Button(state.i18n.t("adm-od-artwork-preview")).small
-                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))
-                  .ui,
-                ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
-                ArtworkComponents.copyLinkButton(rev, state.blobLinks, lang, onCopied = state.notifyLinkCopied)
               )
             )
-          )
+            .small
+            .ui
         }*
       )
 
@@ -626,7 +624,7 @@ object CustomerManagerView:
     given AppI18n[Language] = state.i18n
     val isCs                = lang == Language.Cs
     div.style(stackMd)(
-      sectionCard(Icon.Message, span(state.i18n.t("adm-cust-notes-title")))(
+      Card(state.i18n.t("adm-cust-notes-title"))(
         if canManage then
           FormLayout.form(
             noteForm.submit(note.valid)(text =>
@@ -652,26 +650,22 @@ object CustomerManagerView:
               )
             }*
           )
-      ),
-      sectionCard(
-        Icon.Clock,
-        span(state.i18n.t("adm-cust-audit-title")),
-        badge(c.auditLog.size.toString, BadgeTone.Neutral)
-      )(
+      ).icon(Icon.Message).small.ui,
+      Card(state.i18n.t("adm-cust-audit-title"))(
         if c.auditLog.isEmpty then emptyHint(if isCs then "Žádné auditní záznamy." else "No audit entries recorded.")
         else
           div.cssClass("mp-timeline")(
             c.auditLog.sortBy(_.occurredAt).reverse.map { entry =>
               div.style(stackXs)(
                 div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                  badge(entry.action, BadgeTone.Neutral),
+                  Badge(entry.action, Tone.Neutral),
                   span(entry.summary).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(ink))
                 ),
                 span(s"${actorLabel(entry.actor, lang)} · ${formatInstant(entry.occurredAt)}").style(smallText)
               )
             }*
           )
-      )
+      ).icon(Icon.Clock).small.tags(Badge(c.auditLog.size.toString, Tone.Neutral)).ui
     )
 
   private def actorLabel(a: CustomerActor, lang: Language): String = a match

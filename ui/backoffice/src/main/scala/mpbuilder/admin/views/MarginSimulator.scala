@@ -8,8 +8,18 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
 import mpbuilder.catalog.{CategoryPreset, PresetId, ProductCategory}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Alert, Button, FormLayout, NumberField, SelectField, TextField, Tone}
-import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Button,
+  Card,
+  FormLayout,
+  NumberField,
+  SelectField,
+  StatCard,
+  TextField,
+  Tone
+}
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -105,8 +115,7 @@ final private[admin] class MarginSimulator private (
     val t                   = state.i18n.t(_: String)
     val language            = state.i18n.language
     div.style(stackMd)(
-      div.cssClass("mp-card")(
-        h2(t("adm-pri-tab-simulator")).style(sectionTitle.margin(0.px)),
+      Card(t("adm-pri-tab-simulator"))(
         FormLayout.form(run)(
           FormLayout.row(
             SelectField(
@@ -145,7 +154,7 @@ final private[admin] class MarginSimulator private (
           ),
           FormLayout.actions(Button(t("adm-pri-sim-run")).primary.submit.busy(form.busy).ui)
         )
-      ),
+      ).ui,
       result.combineLatest(category).combineLatest(language).render { case ((found, cat), lang) =>
         found.fold(UI.empty)(res => resultCard(res, cat.fold("")(_.name(lang)), lang))
       }
@@ -154,39 +163,30 @@ final private[admin] class MarginSimulator private (
 
   private def resultCard(res: MarginSimulationResult, title: String, lang: Language): UI =
     val marginTone =
-      if res.margin.isBelowCost then BadgeTone.Rose
-      else if res.margin.warnings.nonEmpty then BadgeTone.Amber
-      else BadgeTone.Emerald
+      if res.margin.isBelowCost then Tone.Danger
+      else if res.margin.warnings.nonEmpty then Tone.Warning
+      else Tone.Success
     val marginPct = res.margin.marginPercent.setScale(1, BigDecimal.RoundingMode.HALF_UP)
 
-    div.cssClass("mp-card")(
-      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-        h2(s"$title — ${res.quote.quantity.value} pcs")
-          .style(sectionTitle.margin(0.px)),
-        badge(s"Margin $marginPct%", marginTone)
-      ),
-      div.cssClass("mp-kpi-grid")(
-        statBox(
+    Card(s"$title — ${res.quote.quantity.value} pcs")(
+      StatCard.grid(
+        StatCard(
           state.i18n.t("adm-pri-sim-net"),
-          formatMoney(res.quote.netTotal, res.quote.currency, lang),
-          ink
-        ),
-        statBox(
+          formatMoney(res.quote.netTotal, res.quote.currency, lang)
+        ).small.ui,
+        StatCard(
           state.i18n.t("adm-pri-sim-gross"),
-          formatMoney(res.quote.grossTotal, res.quote.currency, lang),
-          brand
-        ),
-        statBox(
+          formatMoney(res.quote.grossTotal, res.quote.currency, lang)
+        ).small.ui,
+        StatCard(
           state.i18n.t("adm-pri-sim-cost"),
-          formatMoney(res.margin.productionCostNet, res.quote.currency, lang),
-          inkSecondary
-        ),
-        statBox(
+          formatMoney(res.margin.productionCostNet, res.quote.currency, lang)
+        ).small.ui,
+        StatCard(
           state.i18n.t("adm-pri-sim-margin"),
-          s"${formatMoney(res.margin.marginNet, res.quote.currency, lang)} ($marginPct%)",
-          if res.margin.isBelowCost then rose else emerald
-        ),
-        statBox(state.i18n.t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString, ink)
+          s"${formatMoney(res.margin.marginNet, res.quote.currency, lang)} ($marginPct%)"
+        ).tone(if res.margin.isBelowCost then Tone.Danger else Tone.Success).small.ui,
+        StatCard(state.i18n.t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString).small.ui
       ),
       if res.margin.warnings.isEmpty then
         Alert(
@@ -198,14 +198,8 @@ final private[admin] class MarginSimulator private (
           .tone(if res.margin.isBelowCost then Tone.Danger else Tone.Warning)
           .lines(res.margin.warnings.map(_.toString))
           .ui
-    )
+    ).actions(Badge(s"Margin $marginPct%", marginTone)).ui
   end resultCard
-
-  private def statBox(lbl: UI, valueText: String, accent: Color): UI =
-    div.cssClass("mp-kpi-card")(
-      span(lbl).style(smallText.fontWeight(FontWeight.w600)),
-      span(valueText).style(Style.fontSize(20.px).fontWeight(FontWeight.w800).color(accent))
-    )
 end MarginSimulator
 
 private[admin] object MarginSimulator:

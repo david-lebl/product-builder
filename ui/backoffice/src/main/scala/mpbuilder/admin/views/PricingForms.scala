@@ -1,6 +1,6 @@
 package mpbuilder.admin.views
 
-import java.time.{Instant, LocalDate, ZoneOffset}
+import java.time.{Instant, ZoneOffset}
 import kyo.*
 import kyo.UI.*
 import mpbuilder.admin.form.AdminRules
@@ -8,7 +8,7 @@ import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, SelectField, TextField}
+import mpbuilder.ui.kit.components.{Button, DateField, FormLayout, NumberField, SelectField, TextField}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 
@@ -62,7 +62,7 @@ final private[views] class PromoForm private (
           case Kind.FreeDelivery => UI.empty: UI
         },
         NumberField(maxUses, t("adm-pri-promo-f-max")).whole.placeholder(t("adm-pri-promo-f-unlimited")).ui,
-        TextField(expires, t("adm-pri-promo-f-expires")).placeholder("2026-12-31").ui
+        DateField(expires, t("adm-pri-promo-f-expires")).ui
       ),
       FormLayout.actions(
         Button(t("adm-pri-promo-create")).primary.small.submit.busy(form.busy).ui,
@@ -78,11 +78,9 @@ private[views] object PromoForm:
     case Fixed        extends Kind("adm-pri-promo-f-fixed")
     case FreeDelivery extends Kind("adm-pri-promo-f-free-delivery")
 
-  /** Valid until the end of the typed day. */
-  private val lastDay: Rule[String, Instant] = raw =>
-    scala.util
-      .Try(LocalDate.parse(raw.trim).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
-      .fold(_ => Result.fail(FieldIssue.App("adm-pri-promo-date-format")), Result.succeed(_))
+  /** Valid until the end of the chosen day. */
+  private val lastDay: Rule[String, Instant] =
+    Rule.date().to(day => Result.succeed(day.atTime(23, 59, 59).toInstant(ZoneOffset.UTC)))
 
   def init(state: BackofficeState): PromoForm < Sync =
     for

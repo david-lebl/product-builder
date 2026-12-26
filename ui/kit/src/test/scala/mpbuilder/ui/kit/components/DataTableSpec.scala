@@ -51,7 +51,7 @@ class DataTableSpec extends KitTest:
       )
       out <- html(table(state))
     yield
-      val menu = out.drop(out.indexOf("mp-dt-ms-menu"))
+      val menu = out.drop(out.indexOf("mp-popover"))
       assert(tag(out, "test-fruits-filter-colour").contains("""placeholder="Add...""""))
       assert(menu.contains("Green") && menu.contains("Grey") && !menu.contains("Gold"))
       assert(out.contains("Clear: Red"))

@@ -6,13 +6,18 @@ import kyo.Style.*
 import mpbuilder.ui.kit.components.{
   ActionMenu,
   Alert,
+  Badge,
   Button,
   ButtonTone,
+  Card,
   ConfirmDialog,
   FormLayout,
   Icons,
+  KeyValue,
+  KeyValues,
   SelectField,
-  TabBar,
+  TabItem,
+  Tabs,
   TextField,
   Tone
 }
@@ -21,7 +26,6 @@ import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutco
 import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.form.DomainRules
@@ -89,17 +93,19 @@ object OrderDetailView:
 
             orderOpt match
               case None =>
-                div.cssClass("mp-card")(
-                  div.style(rowBetween)(
-                    span(if isCs then "Načítání objednávky..." else "Loading order...").style(mutedText),
-                    if !embedded then
-                      Button(state.i18n.t("adm-od-back")).small
-                        .icon(Icon.ArrowLeft)
-                        .onClick(state.navigate(AdminRoute.Orders))
-                        .ui
-                    else UI.empty
+                Card
+                  .plain(
+                    div.style(rowBetween)(
+                      span(if isCs then "Načítání objednávky..." else "Loading order...").style(mutedText),
+                      if !embedded then
+                        Button(state.i18n.t("adm-od-back")).small
+                          .icon(Icon.ArrowLeft)
+                          .onClick(state.navigate(AdminRoute.Orders))
+                          .ui
+                      else UI.empty
+                    )
                   )
-                )
+                  .ui
 
               case Some(ord) =>
                 val canAccept = ord.status match
@@ -381,12 +387,8 @@ object OrderDetailView:
                     else UI.empty
                   )
 
-                val linesSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-lines-card")).style(sectionTitle.margin(0.px)),
-                      badge(ord.lines.size.toString, BadgeTone.Neutral)
-                    ),
+                val linesSection: Card =
+                  Card(state.i18n.t("adm-od-lines-card"))(
                     div.style(stackSm)(
                       ord.lines.toList.zipWithIndex.map { case (ln, lineIdx) =>
                         val showBreakdown = expandedBreakdowns.contains(ln.lineId)
@@ -397,19 +399,18 @@ object OrderDetailView:
                             case _                                   => false
                         }
                         val lineArtworkBadge: UI =
-                          if lineArts.isEmpty then
-                            reactiveBadge(state.i18n.t("adm-od-artwork-missing-badge"), BadgeTone.Rose)
+                          if lineArts.isEmpty then Badge(state.i18n.t("adm-od-artwork-missing-badge"), Tone.Danger)
                           else if lineArts.forall(_.status.isInstanceOf[ArtworkStatus.OperatorApproved]) then
-                            badge(
+                            Badge(
                               if isCs then s"✓ Data schválena (${lineArts.size})"
                               else s"✓ Artwork Approved (${lineArts.size})",
-                              BadgeTone.Emerald
+                              Tone.Success
                             )
                           else
-                            badge(
+                            Badge(
                               if isCs then s"⚠ Data ke kontrole (${lineArts.size})"
                               else s"⚠ Artwork Review (${lineArts.size})",
-                              BadgeTone.Amber
+                              Tone.Warning
                             )
 
                         div.style(
@@ -425,10 +426,10 @@ object OrderDetailView:
                             div.style(rowSm.flexWrap(FlexWrap.wrap))(
                               span(s"#${lineIdx + 1} ${ln.product.categoryName(lang)}")
                                 .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-                              badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}", BadgeTone.Brand),
-                              badge(
+                              Badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}", Tone.Brand),
+                              Badge(
                                 speedLabel(ln.speed, lang),
-                                if ln.speed == ManufacturingSpeed.Express then BadgeTone.Rose else BadgeTone.Neutral
+                                if ln.speed == ManufacturingSpeed.Express then Tone.Danger else Tone.Neutral
                               ),
                               lineArtworkBadge,
                               span(s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}").style(smallText)
@@ -470,9 +471,9 @@ object OrderDetailView:
                                   span(s"${comp.key.value}: ${comp.materialName(lang)}")
                                     .style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
                                   comp.printingMethodId
-                                    .map(pm => badge(pm.value, BadgeTone.Neutral))
+                                    .map(pm => Badge(pm.value, Tone.Neutral))
                                     .getOrElse(UI.empty),
-                                  comp.inkNotation.map(inkN => badge(inkN, BadgeTone.Brand)).getOrElse(UI.empty)
+                                  comp.inkNotation.map(inkN => Badge(inkN, Tone.Brand)).getOrElse(UI.empty)
                                 ),
                                 span(
                                   s"${if isCs then "Čistý rozměr" else "Finished"}: ${formatDimension(comp.finishedSize)} · " +
@@ -547,29 +548,32 @@ object OrderDetailView:
                                 .border(1.px, Palette.border)
                             )(
                               span(state.i18n.t("adm-od-line-breakdown")).style(labelStyle),
-                              totalRow(
-                                span(if isCs then "Jednotková cena za sadu (bez DPH)" else "Per-copy Net"),
-                                formatMoney(ln.price.netAmount, ln.price.currency, lang)
-                              ),
-                              totalRow(
-                                span(s"${if isCs then "DPH za sadu" else "Per-copy VAT"} (${ln.price.taxRate.value}%)"),
-                                formatMoney(ln.price.taxAmount, ln.price.currency, lang)
-                              ),
-                              totalRow(span(if isCs then "Počet sad / kopií" else "Copies"), s"× ${ln.copies.value}"),
+                              KeyValues(
+                                KeyValue(
+                                  if isCs then "Jednotková cena za sadu (bez DPH)" else "Per-copy Net",
+                                  formatMoney(ln.price.netAmount, ln.price.currency, lang)
+                                ),
+                                KeyValue(
+                                  s"${if isCs then "DPH za sadu" else "Per-copy VAT"} (${ln.price.taxRate.value}%)",
+                                  formatMoney(ln.price.taxAmount, ln.price.currency, lang)
+                                ),
+                                KeyValue(if isCs then "Počet sad / kopií" else "Copies", s"× ${ln.copies.value}")
+                              ).ui,
                               hr.style(dividerStyle),
-                              totalRow(
-                                span(if isCs then "Celkem položka bez DPH" else "Line Net Total"),
-                                formatMoney(ln.lineNetTotal, ln.price.currency, lang)
-                              ),
-                              totalRow(
-                                span(if isCs then "Celkem DPH" else "Line VAT Total"),
-                                formatMoney(ln.lineTaxTotal, ln.price.currency, lang)
-                              ),
-                              totalRow(
-                                span(if isCs then "Celkem položka s DPH" else "Line Gross Total"),
-                                formatMoney(ln.lineGrossTotal, ln.price.currency, lang),
-                                brand
-                              ),
+                              KeyValues(
+                                KeyValue(
+                                  if isCs then "Celkem položka bez DPH" else "Line Net Total",
+                                  formatMoney(ln.lineNetTotal, ln.price.currency, lang)
+                                ),
+                                KeyValue(
+                                  if isCs then "Celkem DPH" else "Line VAT Total",
+                                  formatMoney(ln.lineTaxTotal, ln.price.currency, lang)
+                                ),
+                                KeyValue(
+                                  if isCs then "Celkem položka s DPH" else "Line Gross Total",
+                                  formatMoney(ln.lineGrossTotal, ln.price.currency, lang)
+                                ).brand
+                              ).ui,
                               span(
                                 s"Pricelist: ${ln.price.pricelistId.value} v${ln.price.pricelistVersion.value} · Quote: ${ln.price.quoteId.value}"
                               ).style(smallText)
@@ -593,7 +597,7 @@ object OrderDetailView:
                         )
                       }*
                     )
-                  )
+                  ).tags(Badge(ord.lines.size.toString))
 
                 // Identify printable line/component slots that are still missing artwork
                 val missingArtworkSlots: List[(Int, OrderLine, ComponentSnapshot)] =
@@ -611,21 +615,8 @@ object OrderDetailView:
                       .map(comp => (lineIdx, ln, comp))
                   }
 
-                val artworkSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-artwork-card")).style(sectionTitle.margin(0.px)),
-                      div.style(rowXs)(
-                        badge(artworks.size.toString, BadgeTone.Neutral),
-                        if missingArtworkSlots.nonEmpty then
-                          badge(
-                            if isCs then s"Chybí: ${missingArtworkSlots.size}"
-                            else s"Missing: ${missingArtworkSlots.size}",
-                            BadgeTone.Rose
-                          )
-                        else UI.empty
-                      )
-                    ),
+                val artworkSection: Card =
+                  Card(state.i18n.t("adm-od-artwork-card"))(
                     if artworks.isEmpty then p(state.i18n.t("adm-od-artwork-empty")).style(mutedText.margin(0.px))
                     else
                       div.style(stackSm)(
@@ -665,7 +656,7 @@ object OrderDetailView:
                                     artworkStatusBadge(art.status, lang),
                                     art.source match
                                       case _: ArtworkSource.DesignStudio =>
-                                        reactiveBadge(state.i18n.t("adm-od-design-badge"), BadgeTone.Brand)
+                                        Badge(state.i18n.t("adm-od-design-badge"), Tone.Brand)
                                       case ArtworkSource.CustomerUpload => UI.empty
                                   ),
                                   span(
@@ -673,14 +664,14 @@ object OrderDetailView:
                                   )
                                     .style(smallText),
                                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                    badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                                    badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
-                                    badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                                    badge(
+                                    Badge(s"${rev.extractedSpecs.resolutionDpi} DPI", Tone.Neutral),
+                                    Badge(formatDimension(rev.extractedSpecs.trimSize), Tone.Neutral),
+                                    Badge(rev.extractedSpecs.colorSpace.toString, Tone.Brand),
+                                    Badge(
                                       s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}",
-                                      BadgeTone.Neutral
+                                      Tone.Neutral
                                     ),
-                                    badge(s"${rev.extractedSpecs.pageCount}p", BadgeTone.Neutral)
+                                    Badge(s"${rev.extractedSpecs.pageCount}p", Tone.Neutral)
                                   )
                                 )
                               ),
@@ -704,11 +695,11 @@ object OrderDetailView:
                                 div.style(stackXs)(
                                   rep.checks.map { ch =>
                                     val (tone, detail) = ch.outcome match
-                                      case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                                      case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                                      case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                                      case CheckOutcome.Passed       => (Tone.Success, "OK")
+                                      case CheckOutcome.Warning(msg) => (Tone.Warning, msg)
+                                      case CheckOutcome.Failed(msg)  => (Tone.Danger, msg)
                                     div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                                      badge(ch.kind.toString, tone),
+                                      Badge(ch.kind.toString, tone),
                                       span(detail).style(Style.fontSize(12.px).color(inkSecondary))
                                     )
                                   }*
@@ -895,10 +886,10 @@ object OrderDetailView:
                                     rowBetween.flexWrap(FlexWrap.wrap).padding(6.px, 8.px).rounded(8.px).bg(surfaceAlt)
                                   )(
                                     div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                      badge(
+                                      Badge(
                                         s"v${r.revisionNumber}",
-                                        if r.revisionNumber == rev.revisionNumber then BadgeTone.Brand
-                                        else BadgeTone.Neutral
+                                        if r.revisionNumber == rev.revisionNumber then Tone.Brand
+                                        else Tone.Neutral
                                       ),
                                       span(r.file.fileName.value)
                                         .style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(ink)),
@@ -932,7 +923,7 @@ object OrderDetailView:
                             div.style(rowBetween.flexWrap(FlexWrap.wrap))(
                               span(s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}")
                                 .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                              reactiveBadge(state.i18n.t("adm-od-artwork-missing-badge"), BadgeTone.Rose)
+                              Badge(state.i18n.t("adm-od-artwork-missing-badge"), Tone.Danger)
                             ),
                             ArtworkComponents.dropZone(
                               zoneId = s"staff-missing-${ord.id.value}-$lineIdx-${comp.key.value}",
@@ -955,25 +946,32 @@ object OrderDetailView:
                         }*
                       )
                     else UI.empty
+                  ).tags(
+                    Badge(artworks.size.toString),
+                    if missingArtworkSlots.nonEmpty then
+                      Badge(
+                        if isCs then s"Chybí: ${missingArtworkSlots.size}" else s"Missing: ${missingArtworkSlots.size}",
+                        Tone.Danger
+                      )
+                    else UI.empty
                   )
 
-                val paymentSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                      h2(state.i18n.t("adm-od-payment-card")).style(sectionTitle.margin(0.px)),
-                      paymentStatusBadge(ord.payment.status, lang)
-                    ),
+                val paymentSection: Card =
+                  Card(state.i18n.t("adm-od-payment-card"))(
                     span(state.i18n.t("adm-od-payment-b2b-hint")).style(smallText),
-                    infoRow(
-                      if isCs then "Platební metoda" else "Payment Method",
-                      paymentMethodLabel(ord.payment.method, lang)
-                    ),
-                    ord.payment.externalReference
-                      .map(r => infoRow(if isCs then "Reference" else "Reference", r))
-                      .getOrElse(UI.empty),
-                    ord.payment.confirmedAt
-                      .map(t => infoRow(if isCs then "Potvrzeno dne" else "Confirmed At", formatInstant(t)))
-                      .getOrElse(UI.empty),
+                    KeyValues(
+                      List(
+                        Some(
+                          KeyValue(
+                            if isCs then "Platební metoda" else "Payment Method",
+                            paymentMethodLabel(ord.payment.method, lang)
+                          )
+                        ),
+                        ord.payment.externalReference.map(KeyValue("Reference", _)),
+                        ord.payment.confirmedAt
+                          .map(t => KeyValue(if isCs then "Potvrzeno dne" else "Confirmed At", formatInstant(t)))
+                      ).flatten*
+                    ).stacked.ui,
                     if canManage then
                       div.style(rowWrap)(
                         if !ord.isPaid then
@@ -1018,74 +1016,88 @@ object OrderDetailView:
                             .ui
                       )
                     else UI.empty
-                  )
+                  ).tags(paymentStatusBadge(ord.payment.status, lang))
 
-                val customerSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-customer-card")).style(sectionTitle.margin(0.px)),
-                    infoRow(
-                      if isCs then "Zákazník" else "Customer",
-                      s"${ord.customer.fullName.value} (${ord.customer.segment})"
-                    ),
-                    ord.customer.companyName
-                      .map(cn =>
-                        infoRow(
-                          if isCs then "Firma" else "Company",
-                          s"${cn.value}${ord.customer.companyRegNo.map(r => s" · IČO ${r.value}").getOrElse("")}${ord.customer.vatId.map(v => s" · DIČ ${v.value}").getOrElse("")}"
+                val customerSection: Card =
+                  Card(state.i18n.t("adm-od-customer-card"))(
+                    KeyValues(
+                      List(
+                        Some(
+                          KeyValue(
+                            if isCs then "Zákazník" else "Customer",
+                            s"${ord.customer.fullName.value} (${ord.customer.segment})"
+                          )
+                        ),
+                        ord.customer.companyName.map(cn =>
+                          KeyValue(
+                            if isCs then "Firma" else "Company",
+                            s"${cn.value}${ord.customer.companyRegNo.map(r => s" · IČO ${r.value}").getOrElse("")}${ord.customer.vatId.map(v => s" · DIČ ${v.value}").getOrElse("")}"
+                          )
+                        ),
+                        Some(KeyValue("Email", ord.customer.email.value)),
+                        Some(
+                          KeyValue(
+                            if isCs then "Fakturační adresa" else "Billing Address",
+                            s"${ord.billingAddress.street.value}, ${ord.billingAddress.postalCode.value} ${ord.billingAddress.city.value}, ${ord.billingAddress.countryCode.value}"
+                          )
+                        ),
+                        Some(
+                          KeyValue(
+                            if isCs then "Doručení" else "Delivery",
+                            ord.delivery match
+                              case DeliverySelection.ShopPickup(locId)          => s"Shop Pickup (${locId.value})"
+                              case DeliverySelection.Courier(svcId, addr, _, _) =>
+                                s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}"
+                          )
                         )
-                      )
-                      .getOrElse(UI.empty),
-                    infoRow("Email", ord.customer.email.value),
-                    infoRow(
-                      if isCs then "Fakturační adresa" else "Billing Address",
-                      s"${ord.billingAddress.street.value}, ${ord.billingAddress.postalCode.value} ${ord.billingAddress.city.value}, ${ord.billingAddress.countryCode.value}"
-                    ),
-                    infoRow(
-                      if isCs then "Doručení" else "Delivery",
-                      ord.delivery match
-                        case DeliverySelection.ShopPickup(locId)          => s"Shop Pickup (${locId.value})"
-                        case DeliverySelection.Courier(svcId, addr, _, _) =>
-                          s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}"
-                    ),
+                      ).flatten*
+                    ).stacked.ui,
                     ord.customerNote
                       .map(cn => Alert(state.i18n.t("adm-od-customer-note")).line(cn).ui)
                       .getOrElse(UI.empty)
                   )
 
-                val totalsSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-totals-card")).style(sectionTitle.margin(0.px)),
-                    totalRow(
-                      state.i18n.t("adm-od-subtotal"),
-                      formatMoney(ord.totals.linesNetTotal, ord.totals.currency, lang)
-                    ),
-                    if ord.totals.promoDiscountNet.isPositive then
-                      totalRow(
-                        span(s"${ord.appliedPromo.map(_.code.value).getOrElse("Promo")}"),
-                        s"−${formatMoney(ord.totals.promoDiscountNet, ord.totals.currency, lang)}",
-                        emeraldInk
-                      )
-                    else UI.empty,
-                    totalRow(
-                      state.i18n.t("adm-od-shipping"),
-                      formatMoney(ord.totals.shippingNet, ord.totals.currency, lang)
-                    ),
-                    totalRow(state.i18n.t("adm-od-vat"), formatMoney(ord.totals.taxTotal, ord.totals.currency, lang)),
+                val totalsSection: Card =
+                  Card(state.i18n.t("adm-od-totals-card"))(
+                    KeyValues(
+                      List(
+                        Some(
+                          KeyValue(
+                            state.i18n.t("adm-od-subtotal"),
+                            formatMoney(ord.totals.linesNetTotal, ord.totals.currency, lang)
+                          )
+                        ),
+                        Option.when(ord.totals.promoDiscountNet.isPositive)(
+                          KeyValue(
+                            ord.appliedPromo.map(_.code.value).getOrElse("Promo"),
+                            s"−${formatMoney(ord.totals.promoDiscountNet, ord.totals.currency, lang)}"
+                          ).success
+                        ),
+                        Some(
+                          KeyValue(
+                            state.i18n.t("adm-od-shipping"),
+                            formatMoney(ord.totals.shippingNet, ord.totals.currency, lang)
+                          )
+                        ),
+                        Some(
+                          KeyValue(
+                            state.i18n.t("adm-od-vat"),
+                            formatMoney(ord.totals.taxTotal, ord.totals.currency, lang)
+                          )
+                        )
+                      ).flatten*
+                    ).ui,
                     hr.style(dividerStyle),
-                    div.style(rowBetween)(
-                      span(state.i18n.t("adm-od-grand-total"))
-                        .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-                      span(formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang))
-                        .style(Style.fontWeight(FontWeight.w800).fontSize(18.px).color(brand))
-                    )
+                    KeyValues(
+                      KeyValue(
+                        state.i18n.t("adm-od-grand-total"),
+                        formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
+                      ).strong.brand
+                    ).ui
                   )
 
-                val notesSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-notes-card")).style(sectionTitle.margin(0.px)),
-                      badge(ord.internalNotes.size.toString, BadgeTone.Neutral)
-                    ),
+                val notesSection: Card =
+                  Card(state.i18n.t("adm-od-notes-card"))(
                     if ord.internalNotes.isEmpty then
                       p(state.i18n.t("adm-od-notes-empty")).style(smallText.margin(0.px))
                     else
@@ -1119,11 +1131,10 @@ object OrderDetailView:
                         .action(Button(state.i18n.t("adm-od-notes-add")).small.submit.busy(noteForm.busy).ui)
                         .ui
                     )
-                  )
+                  ).tags(Badge(ord.internalNotes.size.toString))
 
-                val timelineSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-timeline-card")).style(sectionTitle.margin(0.px)),
+                val timelineSection: Card =
+                  Card(state.i18n.t("adm-od-timeline-card"))(
                     div.cssClass("mp-timeline")(
                       ord.statusHistory.map { ev =>
                         val actorText = ev.actor match
@@ -1135,7 +1146,7 @@ object OrderDetailView:
                             ev.from
                               .map(f => span(s"${orderStatusLabel(f, lang)} → ").style(smallText))
                               .getOrElse(UI.empty),
-                            badge(orderStatusLabel(ev.to, lang), orderStatusTone(ev.to))
+                            Badge(orderStatusLabel(ev.to, lang), orderStatusTone(ev.to))
                           ),
                           div.style(smallText)(s"$actorText · ${formatInstant(ev.occurredAt)}"),
                           ev.note
@@ -1176,13 +1187,13 @@ object OrderDetailView:
                           )
                         )
                       else
-                        badge(
+                        Badge(
                           if isCs then "Pouze čtení (Prepress)" else "Read-only Intake (Prepress)",
-                          BadgeTone.Neutral
+                          Tone.Neutral
                         )
                     ),
                     div.cssClass("mp-detail-tags-row")(
-                      badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+                      Badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
                       paymentStatusBadge(ord.payment.status, lang),
                       priorityBadge(ord.priority, lang),
                       span(s"· ${ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value)}")
@@ -1191,11 +1202,10 @@ object OrderDetailView:
                   )
 
                 val embeddedTabs = List(
-                  TabBar.TabItem(DetailTab.Items, if isCs then "Položky" else "Items", Some(ord.lines.size)),
-                  TabBar.TabItem(DetailTab.Artwork, if isCs then "Tisková data" else "Artwork", Some(artworks.size)),
-                  TabBar
-                    .TabItem(DetailTab.CustomerPayment, if isCs then "Zákazník a platba" else "Customer & Pay", None),
-                  TabBar.TabItem(
+                  TabItem(DetailTab.Items, if isCs then "Položky" else "Items", Some(ord.lines.size)),
+                  TabItem(DetailTab.Artwork, if isCs then "Tisková data" else "Artwork", Some(artworks.size)),
+                  TabItem(DetailTab.CustomerPayment, if isCs then "Zákazník a platba" else "Customer & Pay", None),
+                  TabItem(
                     DetailTab.NotesHistory,
                     if isCs then "Poznámky a historie" else "Notes & History",
                     Some(ord.internalNotes.size + ord.statusHistory.size)
@@ -1207,70 +1217,45 @@ object OrderDetailView:
                   statusBanners,
                   summaryStrip,
                   if embedded then
-                    // Master-Detail side pane: clean single-column scrollable layout with compact sub-tabs
+                    // The detail pane of the order list: one column, split into tabs
                     div.style(stackMd)(
-                      TabBar.render[DetailTab](
-                        items = embeddedTabs,
-                        active = activeDetailTab,
-                        onSelect = t => detailTabRef.set(t),
-                        compact = true
-                      ),
-                      activeDetailTab match
-                        case DetailTab.Items =>
-                          div.style(stackMd)(
-                            linesSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                              totalsSection
-                            )
+                      Tabs(
+                        "adm-order-tabs",
+                        if isCs then "Části objednávky" else "Parts of the order",
+                        activeDetailTab,
+                        detailTabRef.set
+                      )(embeddedTabs).small
+                        .panel(
+                          UI.fragment(
+                            (activeDetailTab match
+                              case DetailTab.Items           => List(linesSection, totalsSection)
+                              case DetailTab.Artwork         => List(artworkSection)
+                              case DetailTab.CustomerPayment => List(paymentSection, customerSection)
+                              case DetailTab.NotesHistory    => List(notesSection, timelineSection)
+                            ).map(_.small.ui)*
                           )
-                        case DetailTab.Artwork =>
-                          artworkSection
-                        case DetailTab.CustomerPayment =>
-                          div.style(stackMd)(
-                            paymentSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                              customerSection
-                            )
-                          )
-                        case DetailTab.NotesHistory =>
-                          div.style(stackMd)(
-                            notesSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                              timelineSection
-                            )
-                          )
+                        )
+                        .ui
                     )
                   else
-                    // Full-screen dedicated OrderDetail route: spacious 2-column layout with all cards visible
+                    // The page of its own: all parts in two columns
                     div.cssClass("mp-admin-split")(
                       div.cssClass("mp-admin-split-right")(
-                        div.cssClass("mp-card")(linesSection),
-                        div.cssClass("mp-card")(artworkSection)
+                        linesSection.ui,
+                        artworkSection.ui
                       ),
                       div.cssClass("mp-admin-split-left")(
-                        div.cssClass("mp-card")(paymentSection),
-                        div.cssClass("mp-card")(customerSection),
-                        div.cssClass("mp-card")(totalsSection),
-                        div.cssClass("mp-card")(notesSection),
-                        div.cssClass("mp-card")(timelineSection)
+                        paymentSection.ui,
+                        customerSection.ui,
+                        totalsSection.ui,
+                        notesSection.ui,
+                        timelineSection.ui
                       )
                     )
                 )
         },
         dialog.render(using state.i18n)
       )
-
-  private def infoRow(labelText: String, valueText: String): UI =
-    div.style(Style.column.gap(2.px))(
-      span(labelText).style(smallText.fontWeight(FontWeight.w700)),
-      span(valueText).style(Style.fontSize(13.px).color(ink))
-    )
-
-  private def totalRow(labelNode: UI, amountText: String, valueColor: Color = ink): UI =
-    div.style(rowBetween.fontSize(13.px))(
-      span(labelNode).style(Style.color(inkSecondary)),
-      span(amountText).style(Style.fontWeight(FontWeight.w700).color(valueColor))
-    )
 
   /** Backoffice-only Manufacturing PDF controls for Design Studio artworks:
     * pick any target RIP/press profile (RasterLink, GoSign Combined/Split, VersaWorks, Onyx/Caldera, Press PDF/X-4),
@@ -1317,7 +1302,7 @@ object OrderDetailView:
                   Icons(Icon.FileText, 14),
                   span(state.i18n.t("adm-od-pdf-title"))
                     .style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
-                  badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
+                  Badge(s"${snap.name} · r${snap.sourceRevision}", Tone.Neutral)
                 ),
                 if hasPending then
                   Button(state.i18n.t("adm-od-pdf-refresh")).small
@@ -1348,10 +1333,10 @@ object OrderDetailView:
                 div.style(stackXs)(
                   snapOutputs.map { out =>
                     val (stKey, stTone) = out.status match
-                      case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", BadgeTone.Emerald)
-                      case ProductionOutputStatus.Generating => ("adm-od-pdf-status-generating", BadgeTone.Amber)
-                      case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", BadgeTone.Neutral)
-                      case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", BadgeTone.Rose)
+                      case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", Tone.Success)
+                      case ProductionOutputStatus.Generating => ("adm-od-pdf-status-generating", Tone.Warning)
+                      case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", Tone.Neutral)
+                      case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", Tone.Danger)
 
                     div.style(
                       Style.column
@@ -1364,8 +1349,8 @@ object OrderDetailView:
                       div.style(rowBetween.flexWrap(FlexWrap.wrap))(
                         div.style(rowXs.flexWrap(FlexWrap.wrap))(
                           span(out.profileName).style(Style.fontWeight(FontWeight.w600).fontSize(12.px).color(ink)),
-                          badge(out.ripProvider.toString, BadgeTone.Brand),
-                          reactiveBadge(state.i18n.t(stKey), stTone),
+                          Badge(out.ripProvider.toString, Tone.Brand),
+                          Badge(state.i18n.t(stKey), stTone),
                           span(formatInstant(out.createdAt)).style(smallText)
                         ),
                         if out.files.nonEmpty then

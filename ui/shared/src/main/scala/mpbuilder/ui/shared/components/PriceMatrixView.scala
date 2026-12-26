@@ -5,7 +5,6 @@ import kyo.UI.*
 import kyo.Style.{Prop as _, *}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -39,17 +38,7 @@ object PriceMatrixView:
       case PriceMatrixStatus.Failed(_)                  => UI.empty
       case PriceMatrixStatus.Ready(m) if m.rows.isEmpty => UI.empty
       case _                                            =>
-        div.cssClass("mp-card mp-price-matrix")(
-          div.style(rowBetween.flexWrap(FlexWrap.wrap).align(Alignment.end))(
-            div.style(stackXs)(
-              div.style(rowSm)(
-                span(Icons(Icon.Percent, 16)).style(Style.color(brand).row.align(Alignment.center)),
-                h2(i18n.t("matrix-title")).style(sectionTitle.margin(0.px))
-              ),
-              p(subtitle).style(smallText.margin(0.px))
-            ),
-            span(i18n.t("matrix-unit-note")).style(smallText)
-          ),
+        Card(i18n.t("matrix-title"))(
           status match
             case PriceMatrixStatus.Loading =>
               loadingSkeleton(i18n, speedOptions)
@@ -57,7 +46,11 @@ object PriceMatrixView:
               UI.empty
             case PriceMatrixStatus.Ready(matrix) =>
               renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
-        )
+        ).icon(Icon.Percent)
+          .subtitle(subtitle)
+          .actions(span(i18n.t("matrix-unit-note")).style(smallText))
+          .layout("mp-price-matrix")
+          .ui
 
   /** Renders the price matrix inside a dismissible modal dialog (used by the Configurator). */
   def renderModal(
@@ -159,8 +152,8 @@ object PriceMatrixView:
                 matrix.speeds.map { speed =>
                   val pctBadge =
                     optBySpeed.get(speed).map(_.surchargePercent.setScale(0, BigDecimal.RoundingMode.HALF_UP)) match
-                      case Some(pct) if pct < 0 => badge(s"$pct%", BadgeTone.Emerald)
-                      case Some(pct) if pct > 0 => badge(s"+$pct%", BadgeTone.Amber)
+                      case Some(pct) if pct < 0 => Badge(s"$pct%", Tone.Success)
+                      case Some(pct) if pct > 0 => Badge(s"+$pct%", Tone.Warning)
                       case _                    => UI.empty
                   div
                     .cssClass("mp-matrix-speed-col")
@@ -195,7 +188,7 @@ object PriceMatrixView:
                         ),
                       row.savingsVsSmallestPercent match
                         case Some(pct) if pct > BigDecimal(0) =>
-                          reactiveBadge(i18n.t("matrix-save-badge", Dict("pct" -> pct.toString)), BadgeTone.Emerald)
+                          Badge(i18n.t("matrix-save-badge", Dict("pct" -> pct.toString)), Tone.Success)
                         case _ =>
                           UI.empty
                     ),

@@ -4,7 +4,7 @@ import kyo.*
 import mpbuilder.admin.form.AdminRules
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{FormLayout, Prop, TextField}
+import mpbuilder.ui.kit.components.{FormLayout, TextField}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders

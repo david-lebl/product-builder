@@ -7,8 +7,7 @@ import mpbuilder.artwork.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Alert, Button, Dialog, Icons, QrCodeVisual}
+import mpbuilder.ui.kit.components.{Alert, Badge, Button, Dialog, KeyValue, KeyValues, QrCodeVisual, Tone}
 import mpbuilder.ui.shared.components.LineSpecFormat
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -36,9 +35,9 @@ object OrderCard:
       div.style(rowBetween.flexWrap(FlexWrap.wrap))(
         div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
           span(order.orderNumber.value).style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-          badge(orderStatusLabel(order.status, lang), statusTone),
+          Badge(orderStatusLabel(order.status, lang), statusTone),
           paymentStatusBadge(order.payment.status, lang),
-          badge(paymentMethodLabel(order.payment.method, lang), BadgeTone.Neutral)
+          Badge(paymentMethodLabel(order.payment.method, lang), Tone.Neutral)
         ),
         div.style(Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap))(
           if !order.isPaid && !order.status.isTerminal then
@@ -68,9 +67,9 @@ object OrderCard:
         div.style(rowBetween.flexWrap(FlexWrap.wrap))(
           span(state.i18n.t("account-artwork-title")).style(smallText.fontWeight(FontWeight.w800)),
           if !order.status.allowsCustomerArtworkUpload then
-            badge(
+            Badge(
               s"🔒 ${if isCs then "Objednávka přijata — nahrávání uzamčeno" else "Order accepted — uploads locked"}",
-              BadgeTone.Neutral
+              Tone.Neutral
             )
           else UI.empty
         ),
@@ -154,8 +153,8 @@ object OrderCard:
                                     .formatFileSize(rev.file.original.size)
                                 )
                                   .style(smallText),
-                                badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                                badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
+                                Badge(s"${rev.extractedSpecs.resolutionDpi} DPI", Tone.Neutral),
+                                Badge(rev.extractedSpecs.colorSpace.toString, Tone.Brand),
                                 span(formatInstant(rev.uploadedAt)).style(smallText)
                               )
                             )
@@ -258,12 +257,21 @@ object OrderCard:
           div.style(stackMd)(
             div.style(Style.row.flexWrap(FlexWrap.wrap).gap(16.px).align(Alignment.center))(
               QrCodeVisual(qrPayload, 148),
-              div.style(stackXs.flexGrow(1.0))(
-                profileField(if lang == Language.Cs then "IBAN" else "IBAN", iban.value),
-                bicOpt.fold(UI.empty: UI)(b => profileField("BIC / SWIFT", b.value)),
-                profileField(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value),
-                profileField(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value),
-                profileField(if lang == Language.Cs then "Částka" else "Amount Due", formatMoney(amount, cur, lang))
+              div.style(stackXs.flexGrow(1.0).flexBasis(260.px))(
+                KeyValues(
+                  List(
+                    Some(KeyValue("IBAN", iban.value)),
+                    bicOpt.map(b => KeyValue("BIC / SWIFT", b.value)),
+                    Some(KeyValue(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value)),
+                    Some(KeyValue(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value)),
+                    Some(
+                      KeyValue(
+                        if lang == Language.Cs then "Částka" else "Amount Due",
+                        formatMoney(amount, cur, lang)
+                      ).strong
+                    )
+                  ).flatten*
+                ).ui
               )
             ),
             div.style(Style.padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).fontSize(11.px).color(inkSecondary))(
@@ -288,9 +296,3 @@ object OrderCard:
 
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
-
-  def profileField(title: String, value: String): UI =
-    div.cssClass("mp-field")(
-      span(title).style(smallText.fontWeight(FontWeight.w700)),
-      span(value).style(Style.fontSize(14.px).fontWeight(FontWeight.w600).color(ink))
-    )

@@ -28,6 +28,8 @@ trait Tab:
   def typeText(text: String): Unit
   def press(key: String): Unit
   def clickAt(x: Double, y: Double): Unit
+  /** Moves the pressed mouse from one point to another. */
+  def drag(x1: Double, y1: Double, x2: Double, y2: Double): Unit
   /** Composes `steps` and commits `result`, as a dead key or an input method does. False when not supported. */
   def compose(steps: Seq[String], result: String): Boolean
   def sendsFocusEvents: Boolean
@@ -95,6 +97,7 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
       case "ArrowUp"   => (38, "")
       case "ArrowDown" => (40, "")
       case "ArrowRight" => (39, "")
+      case "ArrowLeft"  => (37, "")
       case "Space"      => (32, " ")
     val shift = if name.startsWith("Shift+") then 8 else 0
     val real  = if name == "Space" then " " else name.stripPrefix("Shift+")
@@ -106,6 +109,14 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
       ujson.Obj("type" -> kind, "x" -> x, "y" -> y, "button" -> "left", "clickCount" -> 1)
     )
   }
+  def drag(x1: Double, y1: Double, x2: Double, y2: Double): Unit =
+    List(("mousePressed", x1, y1), ("mouseMoved", (x1 + x2) / 2, (y1 + y2) / 2), ("mouseMoved", x2, y2),
+      ("mouseReleased", x2, y2)).foreach { (kind, x, y) =>
+      ws.call(
+        "Input.dispatchMouseEvent",
+        ujson.Obj("type" -> kind, "x" -> x, "y" -> y, "button" -> "left", "buttons" -> 1, "clickCount" -> 1)
+      )
+    }
   def sendsFocusEvents: Boolean = true
   def compose(steps: Seq[String], result: String): Boolean =
     steps.foreach(s =>
@@ -159,6 +170,7 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     case "ArrowUp"   => "\uE013"
     case "ArrowDown" => "\uE015"
     case "ArrowRight" => "\uE014"
+    case "ArrowLeft"  => "\uE012"
     case "End"       => "\uE010"
     case "Home"      => "\uE011"
     case "Shift+Tab" => "\uE004"
@@ -175,6 +187,21 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
       )
     )
   )
+  def drag(x1: Double, y1: Double, x2: Double, y2: Double): Unit =
+    def move(x: Double, y: Double) = ujson.Obj("type" -> "pointerMove", "x" -> x.toInt, "y" -> y.toInt)
+    perform(
+      ujson.Obj(
+        "type"    -> "pointer",
+        "id"      -> "mouse",
+        "actions" -> ujson.Arr(
+          move(x1, y1),
+          ujson.Obj("type" -> "pointerDown", "button" -> 0),
+          move((x1 + x2) / 2, (y1 + y2) / 2),
+          move(x2, y2),
+          ujson.Obj("type" -> "pointerUp", "button" -> 0)
+        )
+      )
+    )
   def compose(steps: Seq[String], result: String): Boolean = false
   def sendsFocusEvents: Boolean = eval("document.hasFocus()").bool
 
@@ -260,8 +287,10 @@ final class Checks(tab: Tab, base: String):
     forms()
     composition()
     fields()
+    dates()
     choices()
     buttons()
+    layout()
     dialogs()
     menus()
     toasts()
@@ -671,6 +700,113 @@ final class Checks(tab: Tab, base: String):
     checkFocus("the button closes it and returns the focus", "document.querySelector('.mp-ms-options') === null && document.activeElement.id === 'multi-main'")
     click(".mp-tag-remove")
     check("a tag removes its value", "el('multi-result').textContent === 'Křída lesk'", "el('multi-result').textContent")
+
+  private def dates(): Unit =
+    println("Dates")
+    page("date-field")
+    val raw = "el('date-raw').textContent"
+    check("a date input with its limits", "el('date-december').min === '2026-12-01' && el('date-december').max === '2026-12-31'")
+    check("read-only shows the date without a calendar", "el('date-readonly').type === 'text' && el('date-readonly').readOnly")
+    tab.eval("(() => { window.node = el('date-plain'); window.node.focus(); return 1 })()")
+    tab.typeText("03032026") // the same with the month or the day first
+    checkFocus("a typed date", s"$raw === '2026-03-03'")
+    stays("the input is never replaced", "window.node === el('date-plain') && blurs.length === 0", "blurs")
+    set("date-december", "2027-01-05")
+    tab.eval("(() => { el('date-december').focus(); el('date-december').blur(); return 1 })()")
+    checkFocus("a date after the last one is refused", s"${invalid("date-december")} === 'true'")
+    set("date-period-from", "2026-12-10")
+    check("the end's calendar starts at the start", "el('date-period-to').min === '2026-12-10'", "el('date-period-to').min")
+    set("date-period-to", "2026-12-09")
+    click("#period-submit")
+    check("an end before the start stops the submit", s"${invalid("date-period-to")} === 'true' && el('period-result').textContent === '–'")
+    set("date-period-to", "2026-12-12")
+    click("#period-submit")
+    check("a period is submitted", "el('period-result').textContent === '2026-12-10 – 2026-12-12'", "el('period-result').textContent")
+
+  /** Sets a date as the browser's calendar does, which is outside the page. */
+  private def set(id: String, date: String): Unit =
+    tab.eval(
+      s"(() => { const e = el('$id'); e.value = '$date'; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); return 1 })()"
+    )
+
+  private def layout(): Unit =
+    println("Layout")
+    val content = "el('tabs-content').textContent"
+    page("tabs")
+    click("#demo-tabs-tab-1")
+    check("a click opens a tab", s"$content === 'Content of finishes'", content)
+    check("only the open tab is in the Tab order", "document.querySelectorAll('#demo-tabs-tab-0,#demo-tabs-tab-1,#demo-tabs-tab-2').length === 3 && el('demo-tabs-tab-1').tabIndex === 0 && el('demo-tabs-tab-0').tabIndex === -1")
+    tab.eval("el('demo-tabs-tab-1').focus()")
+    tab.press("ArrowRight")
+    check("an arrow key opens the next one", s"$content === 'Content of rules'", content)
+    checkFocus("and moves the focus", s"$focused === 'demo-tabs-tab-2'")
+    tab.press("ArrowRight")
+    check("after the last comes the first", s"$content === 'Content of materials'", content)
+    tab.press("End")
+    check("End opens the last", s"$content === 'Content of rules'", content)
+    tab.press("Home")
+    check("Home the first", s"$content === 'Content of materials'", content)
+    checkFocus("which has the focus", s"$focused === 'demo-tabs-tab-0'")
+
+    page("disclosure")
+    check("closed at first", "el('price-parts').ariaExpanded === 'false' && el('price-parts-content') === null")
+    click("#price-parts")
+    check("a click opens it", "el('price-parts').ariaExpanded === 'true' && el('price-parts-content') !== null")
+    checkFocus("and keeps the focus", s"$focused === 'price-parts'")
+    click("#faq-time")
+    check("parts of an accordion open on their own", "el('faq-time-content') !== null && el('faq-files-content') !== null")
+
+    page("data-table")
+    tab.eval("localStorage.removeItem('mpbuilder.split.kit.papers')")
+    val rows = "document.querySelectorAll('.mp-dt-row')"
+    check("one page of rows", s"$rows.length > 0 && $rows.length < 27", s"$rows.length")
+    tab.eval(s"$rows[1].focus()")
+    val top = tab.eval("scrollY").num
+    space()
+    check("Space opens the focused row", "el('table-detail')?.textContent.includes('g/m²')")
+    stays("without scrolling the page", s"Math.abs(scrollY - $top) < 2", "scrollY")
+    checkFocus("the focus stays on the row", "document.activeElement.classList.contains('mp-dt-row')")
+    tab.press("Enter")
+    check("Enter closes it", "el('table-detail') === null")
+    tab.press("Enter")
+    check("and opens it again", "el('table-detail') !== null")
+    val width  = "Number(document.querySelector('.mp-split-handle').getAttribute('aria-valuenow'))"
+    val before = tab.eval(width).num
+    tab.eval("document.querySelector('.mp-split-handle').focus()")
+    tab.press("ArrowLeft")
+    check("an arrow key moves the border", s"$width < $before", width)
+    checkFocus("which keeps the focus", "document.activeElement.className === 'mp-split-handle'")
+    Thread.sleep(200) // the list gets its new width a moment after the border
+    val spot = tab.eval(
+      "(() => { const h = document.querySelector('.mp-split-handle'); h.scrollIntoView({block: 'center', behavior: 'instant'}); const r = h.getBoundingClientRect(); const p = h.closest('.mp-split').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, p.x + p.width * 0.65] })()"
+    )
+    tab.drag(spot(0).num, spot(1).num, spot(2).num, spot(1).num)
+    check("the mouse drags it", s"$width >= 63 && $width <= 67", width)
+    check("the width is stored", "Number(localStorage.getItem('mpbuilder.split.kit.papers')) >= 63", "localStorage.getItem('mpbuilder.split.kit.papers')")
+    page("data-table")
+    tab.eval(s"$rows[0].click()")
+    check("and used the next time", s"document.querySelector('.mp-split-handle') && $width >= 63", width)
+    tab.eval("document.querySelector('.mp-split-handle').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
+    check("a double click resets it", s"$width === 52", width)
+    tab.eval("[...document.querySelectorAll('.mp-dt-th')][1].querySelector('button')?.click()")
+    check("sorting is told to screen readers", "document.querySelector('[aria-sort=ascending], [aria-sort=descending]') !== null")
+    val pager = "document.querySelector('#pager .mp-pager-text').textContent"
+    tab.eval("[...document.querySelectorAll('#pager button')].at(-1).click()")
+    check("the next page", s"$pager.includes('11') && $pager.includes('20')", pager)
+
+    page("facts")
+    click("#stat-new button")
+    check("a number can lead to its details", "el('stat-result').textContent === 'new'")
+    page("stepper")
+    click(".mp-crumb-btn")
+    check("a level of the path is a button", "el('crumb-result').textContent === 'catalog'")
+
+    page("drop-zone")
+    tab.eval("""(() => { window.zone = document.querySelector('[data-mp-dropzone=zone-main]'); window.opened = 0;
+      zone.addEventListener('click', () => window.opened++); zone.focus(); return 1 })()""")
+    tab.press("Enter")
+    space()
+    check("Enter and Space click a drop zone", "window.opened === 2", "window.opened")
 
   private def buttons(): Unit =
     println("Buttons")

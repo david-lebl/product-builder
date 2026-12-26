@@ -10,9 +10,18 @@ import mpbuilder.catalog.ProductCatalog
 import mpbuilder.customers.CustomerView
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ChoiceGroup, FormLayout, IconButton, NumberField, SelectField, TextArea}
+import mpbuilder.ui.kit.components.{
+  Badge,
+  Button,
+  ChoiceGroup,
+  FormLayout,
+  IconButton,
+  NumberField,
+  SelectField,
+  TextArea,
+  Tone
+}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -348,7 +357,7 @@ object AgreementEditorView:
       span(s"$scope ($basis):").style(smallText.fontWeight(FontWeight.w700)),
       UI.fragment(c.tiers.toList.map { t =>
         val range = s"${t.minThreshold}${t.maxThreshold.map(x => s"–$x").getOrElse("+")}"
-        badge(s"$range × ${t.multiplier}", BadgeTone.Neutral)
+        Badge(s"$range × ${t.multiplier}", Tone.Neutral)
       }*)
     )
 
@@ -379,25 +388,25 @@ object AgreementEditorView:
         if isCs then "Kategorie" else "Categories",
         a.categoryDiscounts.toList
           .sortBy((k, _) => catName(k))
-          .map((k, p) => badge(s"${catName(k)}: −${p.value}%", BadgeTone.Brand))
+          .map((k, p) => Badge(s"${catName(k)}: −${p.value}%", Tone.Brand))
       ),
       group(
         if isCs then "Materiály" else "Materials",
         a.materialDiscounts.toList
           .sortBy((k, _) => matName(k))
-          .map((k, p) => badge(s"${matName(k)}: −${p.value}%", BadgeTone.Emerald))
+          .map((k, p) => Badge(s"${matName(k)}: −${p.value}%", Tone.Success))
       ),
       group(
         if isCs then "Zušlechtění" else "Finishes",
         a.finishDiscounts.toList
           .sortBy((k, _) => finName(k))
-          .map((k, p) => badge(s"${finName(k)}: −${p.value}%", BadgeTone.Amber))
+          .map((k, p) => Badge(s"${finName(k)}: −${p.value}%", Tone.Warning))
       ),
       group(
         if isCs then "Fixní sazby materiálů" else "Fixed material rates",
         a.fixedMaterialRates.toList
           .sortBy((k, _) => matName(k))
-          .map((k, rm) => badge(s"${matName(k)}: ${describeRate(rm, a.currency, lang)}", BadgeTone.Neutral))
+          .map((k, rm) => Badge(s"${matName(k)}: ${describeRate(rm, a.currency, lang)}", Tone.Neutral))
       ),
       a.customVolumeCurves match
         case Some(curves) =>

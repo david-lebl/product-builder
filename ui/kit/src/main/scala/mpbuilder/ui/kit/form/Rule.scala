@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.form
 
+import java.time.LocalDate
 import kyo.*
 
 /** Parses the raw value of a field, or says why it is not accepted. Validation and parsing are one step, so what a form
@@ -77,6 +78,19 @@ object Rule:
     decimal(min.map(BigDecimal(_)), max.map(BigDecimal(_))).to { n =>
       if n.isValidInt then Result.succeed(n.toInt) else Result.fail(FieldIssue.NotAWholeNumber)
     }
+
+  /** Required date, as a `DateField` holds it: `2026-12-31`. */
+  def date(min: Option[LocalDate] = None, max: Option[LocalDate] = None): Rule[String, LocalDate] =
+    required.to { s =>
+      parseDate(s) match
+        case None                                 => Result.fail(FieldIssue.InvalidDate)
+        case Some(d) if min.exists(d.isBefore(_)) => Result.fail(FieldIssue.TooEarly(min.get))
+        case Some(d) if max.exists(d.isAfter(_))  => Result.fail(FieldIssue.TooLate(max.get))
+        case Some(d)                              => Result.succeed(d)
+    }
+
+  /** Parses what [[date]] accepts. */
+  def parseDate(raw: String): Option[LocalDate] = scala.util.Try(LocalDate.parse(raw.trim)).toOption
 
   private def inRange(min: Option[BigDecimal], max: Option[BigDecimal]): Rule[BigDecimal, BigDecimal] =
     n =>

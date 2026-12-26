@@ -187,7 +187,7 @@ Steps 4–6 depend on 1–3 but not on each other.
 
 ### 4.6 Keeping it that way
 
-`scripts/check-ui-kit-use.sh` (run by CI) fails when a kit class such as `mp-input`, `mp-btn`, `mp-choice` or `mp-dialog`, or a raw `checkbox` or `radio`, appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
+`scripts/check-ui-kit-use.sh` (run by CI) fails when a kit class such as `mp-input`, `mp-btn`, `mp-dialog`, `mp-card` or `mp-tab`, or a raw `checkbox` or `radio`, appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
 
 ### 4.7 Tests
 
@@ -243,9 +243,37 @@ They replace seven hand-written dialog shells, `Badges.alertBanner`, `Controls.t
 
 `Meter` was planned but nothing needs one yet; `Progress` with a tone covers the known cases.
 
-## 7. Full catalog
+## 7. Wave 4 — layout, data and dates
 
-"Extend" means a kit component exists today.
+| Component | Notes |
+|---|---|
+| `Card` | Title, subtitle, icon, badges, buttons; `small`, `active` while it is edited, `centered` for a message instead of a page |
+| `Tabs` | Now real tabs: `role="tablist"`, arrow keys, Home, End. `.panel(content)` names the content after its tab |
+| `Disclosure`, `Accordion` | A title that opens its content; the content is built only when it is open |
+| `Stepper` | Read-only progress; the tone shows an order on hold |
+| `Breadcrumbs` | Levels marked with `hideOnPhone` are left out on small screens |
+| `KeyValues` | Labels with values: as a bill, `lined`, `stacked` or in `columns`; `strong` for a total |
+| `StatCard` | A number with its label; with `onClick` it is a button |
+| `EmptyState`, `Badge`, `Avatar` | Moved out of `Controls` and `Badges`. `Badge` takes a `Tone` and an icon, and replaces `mp-chip` |
+| `DataTable` | Made of `Pagination` and `SplitLayout`, which also work alone. Rows open with Enter or Space, and `aria-sort` tells the sorting |
+| `DateField`, `DateRangeField` | The browser's date input as a field, with `Rule.date` and `DateRange` |
+| `DropZone` | The visual part of the artwork upload, now also for the keyboard |
+
+**Which one:** parts of a page are cards, not cards inside cards. Of several equal parts only one shows: tabs. Something few users need: a disclosure. A choice that is a value of a form is a `ChoiceGroup(..).segmented`, not tabs.
+
+They replace 54 `mp-card` blocks, `TabBar`, `CustomerUi.sectionCard`, the helpers `kvRow`, `infoRow`, `totalRow`, `profileField`, `kpiCard`, `statTile`, `statBox`, and two hand-made breadcrumbs and one stepper.
+
+**Why the browser's own calendar.** It works with the keyboard, with screen readers and on phones, knows the user's date format, and costs no code. The price: its look differs between browsers, and it follows the language of the system, not the one chosen on the page. A calendar of our own is worth its effort only when days need marks, such as a delivery calendar with full days.
+
+**Keyboard and mouse in the browser.** As with overlays, components only mark their elements. `Keys` and `Splits` in `ui/kit/src/main/scala-js` do the rest, once per page:
+
+- `role="tablist"`: arrow keys, Home and End open a tab and keep the focus on it, although the tabs are rendered again.
+- `data-mp-activate="true"`: Enter and Space click an element that is not a button, such as a table row, without scrolling the page.
+- `data-mp-split-handle="<id>"`: drags the border of a `SplitLayout` and keeps its width in `localStorage`. This was part of `ui/browser` before.
+
+## 8. Full catalog
+
+All four waves are done. "Today" describes the state before them; "extend" means a kit component existed.
 
 | Component | Today | Wave |
 |---|---|---|
@@ -264,18 +292,16 @@ They replace seven hand-written dialog shells, `Badges.alertBanner`, `Controls.t
 | Toasts | Extend `ToastState`: tones, stacking, undo action | **3** |
 | Alert | Extend `Badges.alertBanner` (25 uses) | **3** |
 | Progress bar, spinner, skeleton | Extend `LoadingIndicators` | **3** |
-| Card, section card | 54 `mp-card` uses, `CustomerUi.sectionCard` | 4 |
-| Tabs, accordion, stepper, breadcrumbs | Extend `TabBar`; the stepper is in `CommonComponents` | 4 |
-| Key–value list, KPI card, empty state, badge, avatar | `infoRow`, `kvRow`, `profileField`, `kpiCard`; extend the rest | 4 |
-| Data table, pagination, split layout | Extend `DataTable`; split it into parts | 4 |
-| Date and date-range picker | Text input for the promo expiry | 4 |
-| File drop zone | In `ui/shared`; the visual part moves to the kit | 4 |
-
-Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of overlays, wave 4 is mostly consolidation. Each wave gets its own detailed plan when it starts. Move a component up if a feature needs it.
+| Card, section card | 54 `mp-card` uses, `CustomerUi.sectionCard` | **4** |
+| Tabs, accordion, stepper, breadcrumbs | Extend `TabBar`; the stepper is in `CommonComponents` | **4** |
+| Key–value list, KPI card, empty state, badge, avatar | `infoRow`, `kvRow`, `profileField`, `kpiCard`; extend the rest | **4** |
+| Data table, pagination, split layout | Extend `DataTable`; split it into parts | **4** |
+| Date and date-range picker | Text input for the promo expiry | **4** |
+| File drop zone | In `ui/shared`; the visual part moves to the kit | **4** |
 
 **Not planned** until something needs them: rich text editor, tree, carousel, colour picker, time picker, charts (kyo-ui has its own).
 
-## 8. Decisions (confirmed 2026-12-25)
+## 9. Decisions (confirmed 2026-12-25)
 
 1. **`private[kyo]` `jsProp` is used through one file.** Without it there is no `autocomplete`, and `<form>` cannot be used with clearable fields.
 2. **The catalog is published on GitHub Pages at `/kit/`**, as in the ZIO branch.

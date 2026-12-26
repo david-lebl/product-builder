@@ -7,7 +7,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, NetworkBar}
+import mpbuilder.ui.kit.components.{Avatar, AvatarSize, Button, Controls, IconButton, Icons, NetworkBar}
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
@@ -206,7 +206,7 @@ object StorefrontApp:
               sessOpt match
                 case Some(sess) =>
                   Button(sess.displayName).extraSmall
-                    .leading(Controls.avatar(sess.displayName, "sm"))
+                    .leading(Avatar(sess.displayName, AvatarSize.Sm))
                     .trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true)))
                     .iconOnCompact
                     .onClick(state.openAccount)
@@ -260,7 +260,7 @@ object StorefrontApp:
             sessOpt match
               case Some(sess) =>
                 div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
-                  Controls.avatar(sess.displayName, "lg"),
+                  Avatar(sess.displayName, AvatarSize.Lg),
                   div.style(stackXs)(
                     span(sess.displayName).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
                     custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true))

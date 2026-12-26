@@ -60,6 +60,12 @@ object KitDom:
   /** Focus, Tab, Escape and arrow keys of dialogs, popovers and menus, see [[Overlays]]. */
   def keepOverlays(): Unit = Overlays.installed
 
+  /** Keys of tabs, table rows and drop zones, see [[Keys]]. */
+  def keepKeys(): Unit = Keys.installed
+
+  /** Dragging of the border in a `SplitLayout`, see [[Splits]]. */
+  def keepSplits(): Unit = Splits.installed
+
   /** Whether a dialog covers the page, so that shortcuts of the page must wait. */
   def dialogOpen: Boolean = dom.document.querySelector("[data-mp-overlay=modal]") != null
 

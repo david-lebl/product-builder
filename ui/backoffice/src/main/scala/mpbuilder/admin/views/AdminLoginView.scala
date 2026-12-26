@@ -7,9 +7,20 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.identity.IdentityError
 import mpbuilder.shared.{EmailAddress, Language, NonEmptyString}
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Alert, Button, CardButton, Controls, FormLayout, Icons, PasswordField, TextField}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  CardButton,
+  Controls,
+  FormLayout,
+  Icons,
+  PasswordField,
+  TextField,
+  Tone
+}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.form.DomainRules
@@ -26,7 +37,7 @@ object AdminLoginView:
       email: String,
       roles: List[String],
       roleKey: String,
-      tone: BadgeTone
+      tone: Tone
   )
 
   private val demoStaff: List[DemoStaff] = List(
@@ -35,21 +46,21 @@ object AdminLoginView:
       "admin@printshop.cz",
       List("Admin", "Manager", "Operator"),
       "adm-login-role-admin",
-      BadgeTone.Brand
+      Tone.Brand
     ),
     DemoStaff(
       "Operations Manager",
       "manager@printshop.cz",
       List("Manager", "Operator"),
       "adm-login-role-manager",
-      BadgeTone.Emerald
+      Tone.Success
     ),
     DemoStaff(
       "Prepress Specialist",
       "prepress@printshop.cz",
       List("Prepress"),
       "adm-login-role-prepress",
-      BadgeTone.Amber
+      Tone.Warning
     )
   )
 
@@ -152,12 +163,12 @@ object AdminLoginView:
             demoStaff.map { staff =>
               CardButton(
                 div.style(Style.row.align(Alignment.start).gap(12.px).width(100.pct))(
-                  Controls.avatar(staff.label),
+                  Avatar(staff.label),
                   div.style(Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))(
                     div.style(rowBetween.width(100.pct).flexWrap(FlexWrap.wrap).gap(6.px))(
                       span(staff.label).style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
                       div.style(Style.row.gap(4.px).flexWrap(FlexWrap.wrap))(
-                        staff.roles.map(r => badge(r, staff.tone))*
+                        staff.roles.map(r => Badge(r, staff.tone))*
                       )
                     ),
                     span(staff.email).style(smallText),

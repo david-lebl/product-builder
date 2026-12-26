@@ -6,7 +6,6 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.customers.CustomerView
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.form.*
@@ -82,35 +81,29 @@ final class AddressEditor private (
   def render(customer: CustomerView)(using i18n: AppI18n[Language]): UI =
     editing.combineLatest(i18n.language).prompt.render { (current, lang) =>
       val isCs = lang == Language.Cs
-      div.cssClass("mp-card")(
-        current.filter(_.customerId == customer.id) match
-          case Some(edit) =>
-            UI.fragment(
-              header(
-                div.style(rowXs)(
-                  Button(i18n.t("account-cancel-edit")).small.onClick(cancel).ui,
-                  Button(i18n.t("account-save-addresses")).primary.small.busy(edit.form.busy).onClick(save(edit)).ui
-                )
-              ),
-              editor(edit, isCs)
+      current.filter(_.customerId == customer.id) match
+        case Some(edit) =>
+          Card(i18n.t("account-addresses-title"))(editor(edit, isCs))
+            .actions(
+              Button(i18n.t("account-cancel-edit")).small.onClick(cancel).ui,
+              Button(i18n.t("account-save-addresses")).primary.small.busy(edit.form.busy).onClick(save(edit)).ui
             )
-          case None =>
-            UI.fragment(
-              header(Button(i18n.t("account-edit-addresses")).small.icon(Icon.Pencil).onClick(start(customer)).ui),
-              saved(customer, isCs)
-            )
-      )
+            .active(true)
+            .ui: UI
+        case None =>
+          Card(i18n.t("account-addresses-title"))(saved(customer, isCs))
+            .actions(Button(i18n.t("account-edit-addresses")).small.icon(Icon.Pencil).onClick(start(customer)).ui)
+            .ui: UI
     }
-
-  private def header(actions: UI)(using i18n: AppI18n[Language]): UI =
-    div.style(rowBetween)(h2(i18n.t("account-addresses-title")).style(sectionTitle.margin(0.px)), actions)
 
   private def saved(customer: CustomerView, isCs: Boolean)(using i18n: AppI18n[Language]): UI =
     div.style(stackMd)(
-      OrderCard.profileField(
-        if isCs then "Fakturační adresa" else "Billing Address",
-        OrderCard.formatAddress(customer.billingAddress)
-      ),
+      KeyValues(
+        KeyValue(
+          if isCs then "Fakturační adresa" else "Billing Address",
+          OrderCard.formatAddress(customer.billingAddress)
+        )
+      ).stacked.ui,
       div.style(stackSm)(
         span(i18n.t("account-delivery-addresses")).style(smallText.fontWeight(FontWeight.w700)),
         if customer.shippingAddresses.isEmpty then
@@ -132,7 +125,7 @@ final class AddressEditor private (
               )(
                 span(OrderCard.formatAddress(address))
                   .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink)),
-                if isDefault then reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Brand) else UI.empty
+                if isDefault then Badge(i18n.t("account-default-badge"), Tone.Brand) else UI.empty
               )
             }*
           )
@@ -173,7 +166,7 @@ final class AddressEditor private (
       div.style(rowBetween)(
         div.style(rowXs)(
           span(s"#${index + 1}").style(Style.fontWeight(FontWeight.w700).fontSize(13.px)),
-          if isDefault then reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Brand)
+          if isDefault then Badge(i18n.t("account-default-badge"), Tone.Brand)
           else Button(i18n.t("account-set-default")).ghost.small.onClick(makeDefault(edit, index)).ui
         ),
         Button(i18n.t("account-remove-address")).danger.small

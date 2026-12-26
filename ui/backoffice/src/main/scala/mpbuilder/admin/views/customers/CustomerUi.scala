@@ -6,8 +6,7 @@ import kyo.Style.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.Tone
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -23,11 +22,11 @@ private[views] object CustomerUi:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-  def statusTone(s: CustomerStatus): BadgeTone = s match
-    case CustomerStatus.Active          => BadgeTone.Emerald
-    case CustomerStatus.PendingApproval => BadgeTone.Amber
-    case CustomerStatus.Suspended       => BadgeTone.Rose
-    case CustomerStatus.Deactivated     => BadgeTone.Neutral
+  def statusTone(s: CustomerStatus): Tone = s match
+    case CustomerStatus.Active          => Tone.Success
+    case CustomerStatus.PendingApproval => Tone.Warning
+    case CustomerStatus.Suspended       => Tone.Danger
+    case CustomerStatus.Deactivated     => Tone.Neutral
 
   def statusLabel(s: CustomerStatus, lang: Language): String = (s, lang) match
     case (CustomerStatus.Active, Language.Cs)          => "Aktivní"
@@ -97,19 +96,6 @@ private[views] object CustomerUi:
 
   // ── Cards ──────────────────────────────────────────────────────────────────
 
-  /** Titled section card with an icon and a right-aligned slot for dedicated action buttons. */
-  def sectionCard(icon: Icon, title: UI, actions: UI = UI.empty, editing: Boolean = false)(body: UI*): UI =
-    div.cssClass(if editing then "mp-cust-card mp-cust-card-editing" else "mp-cust-card")(
-      div.cssClass("mp-cust-card-head")(
-        div.style(rowSm.minWidth(0.px))(
-          span(Icons(icon, 15)).cssClass("mp-cust-card-icon"),
-          h3(title).style(Style.margin(0.px).fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
-        ),
-        div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions)
-      ),
-      UI.fragment(body*)
-    )
-
-  def emptyHint(text: String): UI = span(text).cssClass("mp-cust-empty")
+  def emptyHint(text: String): UI = span(text).style(Style.fontSize(13.px).color(inkMuted))
 
 end CustomerUi

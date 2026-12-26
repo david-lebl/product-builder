@@ -54,6 +54,7 @@ object SharedTheme:
         Style.row
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
+          .flexWrap(FlexWrap.wrap)
           .gap(12.px)
           .width(100.pct)
       )
@@ -66,52 +67,7 @@ object SharedTheme:
           .width(100.pct)
       )
       // Order Progress Stepper
-      .rule(
-        "mp-stepper",
-        Style.row
-          .align(Alignment.start)
-          .justify(Justification.spaceBetween)
-          .width(100.pct)
-          .gap(4.px)
-          .padding(10.px, 4.px, 6.px, 4.px)
-      )
-      .rule(
-        "mp-stepper-step",
-        Style.column
-          .align(Alignment.center)
-          .gap(6.px)
-          .flexGrow(1.0)
-          .flexBasis(0.px)
-          .textAlign(TextAlign.center)
-      )
       // Artwork Drag & Drop Upload Zones, Thumbnails & Lightbox Preview
-      .rule(
-        "mp-dropzone",
-        Style.column
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(100.pct)
-          .padding(18.px, 16.px)
-          .rounded(12.px)
-          .bg(surfaceAlt)
-          .border(2.px, BorderStyle.dashed, borderStrong)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brand).bg(brandSoft))
-      )
-      .rule(
-        "mp-dropzone-compact",
-        Style
-          .padding(11.px, 12.px)
-          .rounded(10.px)
-      )
-      .rule(
-        "mp-dropzone-active",
-        Style
-          .borderColor(brand)
-          .bg(brandSoft)
-          .shadow(0.px, 0.px, 0.px, 3.px, brandBorder)
-      )
       .rule(
         "mp-art-thumb",
         Style

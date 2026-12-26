@@ -6,15 +6,14 @@ import kyo.Style.*
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Alert, Badge, Button, ButtonTone, Card, DataTable, TabItem, Tabs, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Tabbed Catalog & Capabilities Manager:
-  *   - Underline `TabBar` across all 6 catalog facets
+  *   - `Tabs` across all 6 catalog facets
   *   - Universal `DataTable` on every tab with search, quick filters, sorting, pagination,
   *     and full expandable row detail with Manager/Admin availability toggles
   */
@@ -24,11 +23,11 @@ object CatalogManagerView:
     case Categories, Materials, Finishes, Methods, Rules, Showcases
 
   private def availabilityBadge(enabled: Boolean, isCs: Boolean): UI =
-    badge(
+    Badge(
       if enabled then (if isCs then "Aktivní" else "Enabled")
       else (if isCs then "Neaktivní"
             else "Disabled"),
-      if enabled then BadgeTone.Emerald else BadgeTone.Rose
+      if enabled then Tone.Success else Tone.Danger
     )
 
   private def availabilityColumn[T](enabledOf: T => Boolean, isCs: Boolean): DataTable.Column[T] =
@@ -90,16 +89,16 @@ object CatalogManagerView:
         val canManage = state.canManage(authOpt)
 
         val tabs = List(
-          TabBar.TabItem(Tab.Categories, if isCs then "Kategorie" else "Categories", catOpt.map(_.categories.size)),
-          TabBar.TabItem(Tab.Materials, if isCs then "Materiály" else "Materials", catOpt.map(_.materials.size)),
-          TabBar.TabItem(Tab.Finishes, if isCs then "Zušlechtění" else "Finishes", catOpt.map(_.finishes.size)),
-          TabBar.TabItem(
+          TabItem(Tab.Categories, if isCs then "Kategorie" else "Categories", catOpt.map(_.categories.size)),
+          TabItem(Tab.Materials, if isCs then "Materiály" else "Materials", catOpt.map(_.materials.size)),
+          TabItem(Tab.Finishes, if isCs then "Zušlechtění" else "Finishes", catOpt.map(_.finishes.size)),
+          TabItem(
             Tab.Methods,
             if isCs then "Tiskové metody" else "Print Methods",
             catOpt.map(_.printingMethods.size)
           ),
-          TabBar.TabItem(Tab.Rules, if isCs then "Pravidla" else "Rules", rulesOpt.map(_.rules.size)),
-          TabBar.TabItem(Tab.Showcases, if isCs then "Výloha e-shopu" else "Showcase", catOpt.map(_.showcases.size))
+          TabItem(Tab.Rules, if isCs then "Pravidla" else "Rules", rulesOpt.map(_.rules.size)),
+          TabItem(Tab.Showcases, if isCs then "Výloha e-shopu" else "Showcase", catOpt.map(_.showcases.size))
         )
 
         div.style(stackMd.width(100.pct))(
@@ -111,8 +110,8 @@ object CatalogManagerView:
               p(state.i18n.t("adm-cat-subtitle")).style(mutedText.margin(0.px))
             ),
             div.style(rowSm)(
-              catOpt.map(c => badge(s"Catalog v${c.version.value}", BadgeTone.Brand)).getOrElse(UI.empty),
-              rulesOpt.map(r => badge(s"Ruleset v${r.version.value}", BadgeTone.Neutral)).getOrElse(UI.empty)
+              catOpt.map(c => Badge(s"Catalog v${c.version.value}", Tone.Brand)).getOrElse(UI.empty),
+              rulesOpt.map(r => Badge(s"Ruleset v${r.version.value}", Tone.Neutral)).getOrElse(UI.empty)
             )
           ),
 
@@ -128,36 +127,34 @@ object CatalogManagerView:
             state.i18n.t("adm-cat-inspect-note")
           ),
 
-          // Underline TabBar
-          TabBar.render[Tab](
-            items = tabs,
-            active = activeTab,
-            onSelect = t => tabRef.set(t)
-          ),
+          Tabs("adm-catalog-tabs", state.i18n.t("adm-cat-title"), activeTab, tabRef.set)(tabs)
+            .panel(
+              (catOpt, activeTab) match
+                case (None, _) =>
+                  Card
+                    .plain(span(if isCs then "Načítání katalogu..."
+                    else "Loading catalog...").style(mutedText))
+                    .ui
 
-          // Tab Content
-          (catOpt, activeTab) match
-            case (None, _) =>
-              div.cssClass("mp-card")(span(if isCs then "Načítání katalogu..."
-              else "Loading catalog...").style(mutedText))
+                case (Some(cat), Tab.Categories) =>
+                  renderCategoriesTable(state, cat, catTable, canManage, lang)
 
-            case (Some(cat), Tab.Categories) =>
-              renderCategoriesTable(state, cat, catTable, canManage, lang)
+                case (Some(cat), Tab.Materials) =>
+                  renderMaterialsTable(state, cat, matTable, canManage, lang)
 
-            case (Some(cat), Tab.Materials) =>
-              renderMaterialsTable(state, cat, matTable, canManage, lang)
+                case (Some(cat), Tab.Finishes) =>
+                  renderFinishesTable(state, cat, finTable, canManage, lang)
 
-            case (Some(cat), Tab.Finishes) =>
-              renderFinishesTable(state, cat, finTable, canManage, lang)
+                case (Some(cat), Tab.Methods) =>
+                  renderMethodsTable(state, cat, pmTable, canManage, lang)
 
-            case (Some(cat), Tab.Methods) =>
-              renderMethodsTable(state, cat, pmTable, canManage, lang)
+                case (Some(_), Tab.Rules) =>
+                  renderRulesTable(state, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
 
-            case (Some(_), Tab.Rules) =>
-              renderRulesTable(state, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
-
-            case (Some(cat), Tab.Showcases) =>
-              renderShowcasesTable(state, cat, scTable, canManage, lang)
+                case (Some(cat), Tab.Showcases) =>
+                  renderShowcasesTable(state, cat, scTable, canManage, lang)
+            )
+            .ui
         )
       }
 
@@ -188,14 +185,14 @@ object CatalogManagerView:
         header = if isCs then "Komponenty" else "Components",
         numericSortKey = Some(pc => BigDecimal(pc.components.size)),
         alignRight = true,
-        cell = pc => badge(s"${pc.components.size}", BadgeTone.Neutral)
+        cell = pc => Badge(s"${pc.components.size}", Tone.Neutral)
       ),
       DataTable.Column[ProductCategory](
         id = "presets",
         header = if isCs then "Šablony" else "Presets",
         numericSortKey = Some(pc => BigDecimal(pc.presets.size)),
         alignRight = true,
-        cell = pc => badge(s"${pc.presets.size}", BadgeTone.Brand)
+        cell = pc => Badge(s"${pc.presets.size}", Tone.Brand)
       ),
       DataTable.Column[ProductCategory](
         id = "methods",
@@ -250,9 +247,9 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(pc.enabled, isCs),
-              badge(pc.id.value, BadgeTone.Neutral),
-              badge(s"${pc.components.size} ${if isCs then "komp." else "comp."}", BadgeTone.Brand),
-              badge(s"${pc.presets.size} ${if isCs then "šablon" else "presets"}", BadgeTone.Emerald)
+              Badge(pc.id.value, Tone.Neutral),
+              Badge(s"${pc.components.size} ${if isCs then "komp." else "comp."}", Tone.Brand),
+              Badge(s"${pc.presets.size} ${if isCs then "šablon" else "presets"}", Tone.Success)
             ),
             span(s"EN: ${pc.name(Language.En)} · CS: ${pc.name(Language.Cs)}").style(smallText)
           ),
@@ -264,9 +261,9 @@ object CatalogManagerView:
                   div.style(rowWrap)(
                     span(s"${comp.key.value} (${comp.label(lang)})")
                       .style(Style.fontWeight(FontWeight.w700).color(ink)),
-                    if comp.required then badge(if isCs then "Povinná" else "Required", BadgeTone.Brand)
-                    else badge(if isCs then "Volitelná" else "Optional", BadgeTone.Neutral),
-                    if comp.printable then badge(if isCs then "Tisknutelná" else "Printable", BadgeTone.Emerald)
+                    if comp.required then Badge(if isCs then "Povinná" else "Required", Tone.Brand)
+                    else Badge(if isCs then "Volitelná" else "Optional", Tone.Neutral),
+                    if comp.printable then Badge(if isCs then "Tisknutelná" else "Printable", Tone.Success)
                     else UI.empty
                   ),
                   span(
@@ -284,7 +281,7 @@ object CatalogManagerView:
               span(if isCs then "Přednastavené šablony (Presets)" else "Product Presets").style(labelStyle),
               div.style(rowWrap)(
                 pc.presets.map { pr =>
-                  badge(s"${pr.name(lang)} (${pr.id.value})", BadgeTone.Brand)
+                  Badge(s"${pr.name(lang)} (${pr.id.value})", Tone.Brand)
                 }*
               )
             )
@@ -293,7 +290,7 @@ object CatalogManagerView:
             span(if isCs then "Povolené tiskové metody:" else "Allowed Print Methods:")
               .style(smallText.fontWeight(FontWeight.w700)),
             UI.fragment(
-              pc.allowedPrintingMethodIds.toList.sortBy(_.value).map(id => badge(id.value, BadgeTone.Neutral))*
+              pc.allowedPrintingMethodIds.toList.sortBy(_.value).map(id => Badge(id.value, Tone.Neutral))*
             )
           )
         )
@@ -327,13 +324,13 @@ object CatalogManagerView:
         id = "family",
         header = if isCs then "Skupina" else "Family",
         sortKey = Some(_.family.toString),
-        cell = m => badge(m.family.toString, BadgeTone.Brand)
+        cell = m => Badge(m.family.toString, Tone.Brand)
       ),
       DataTable.Column[Material](
         id = "weight",
         header = if isCs then "Gramáž / Tloušťka" else "Weight / Thickness",
         numericSortKey = Some(m => BigDecimal(m.weight.grammageGsm.getOrElse(0))),
-        cell = m => badge(formatMaterialWeight(m.weight), BadgeTone.Emerald)
+        cell = m => Badge(formatMaterialWeight(m.weight), Tone.Success)
       ),
       DataTable.Column[Material](
         id = "coating",
@@ -390,16 +387,16 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(m.enabled, isCs),
-              badge(m.id.value, BadgeTone.Neutral),
-              badge(m.family.toString, BadgeTone.Brand),
-              badge(formatMaterialWeight(m.weight), BadgeTone.Emerald),
-              badge(m.surfaceCoating.toString, BadgeTone.Neutral)
+              Badge(m.id.value, Tone.Neutral),
+              Badge(m.family.toString, Tone.Brand),
+              Badge(formatMaterialWeight(m.weight), Tone.Success),
+              Badge(m.surfaceCoating.toString, Tone.Neutral)
             ),
             span(s"EN: ${m.name(Language.En)} · CS: ${m.name(Language.Cs)}").style(smallText)
           ),
           div.style(rowWrap)(
             span(if isCs then "Vlastnosti:" else "Properties:").style(smallText.fontWeight(FontWeight.w700)),
-            UI.fragment(m.properties.toList.sortBy(_.toString).map(p => badge(p.toString, BadgeTone.Neutral))*)
+            UI.fragment(m.properties.toList.sortBy(_.toString).map(p => Badge(p.toString, Tone.Neutral))*)
           ),
           div.style(stackXs)(
             span(if isCs then "Dostupné formáty archů / rolí" else "Available Stock Formats").style(labelStyle),
@@ -450,13 +447,13 @@ object CatalogManagerView:
         id = "type",
         header = if isCs then "Typ" else "Finish Type",
         sortKey = Some(_.finishType.toString),
-        cell = f => badge(f.finishType.toString, BadgeTone.Brand)
+        cell = f => Badge(f.finishType.toString, Tone.Brand)
       ),
       DataTable.Column[Finish](
         id = "category",
         header = if isCs then "Kategorie" else "Category",
         sortKey = Some(_.finishType.category.toString),
-        cell = f => badge(finishCategoryLabel(f.finishType.category, lang), BadgeTone.Neutral)
+        cell = f => Badge(finishCategoryLabel(f.finishType.category, lang), Tone.Neutral)
       ),
       DataTable.Column[Finish](
         id = "sidePolicy",
@@ -506,9 +503,9 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(f.enabled, isCs),
-              badge(f.id.value, BadgeTone.Neutral),
-              badge(f.finishType.toString, BadgeTone.Brand),
-              badge(finishCategoryLabel(f.finishType.category, lang), BadgeTone.Neutral)
+              Badge(f.id.value, Tone.Neutral),
+              Badge(f.finishType.toString, Tone.Brand),
+              Badge(finishCategoryLabel(f.finishType.category, lang), Tone.Neutral)
             ),
             span(s"EN: ${f.name(Language.En)} · CS: ${f.name(Language.Cs)}").style(smallText)
           ),
@@ -547,15 +544,15 @@ object CatalogManagerView:
         id = "process",
         header = if isCs then "Technologie" else "Process Type",
         sortKey = Some(_.processType.toString),
-        cell = pm => badge(pm.processType.toString, BadgeTone.Brand)
+        cell = pm => Badge(pm.processType.toString, Tone.Brand)
       ),
       DataTable.Column[PrintingMethod](
         id = "duplex",
         header = if isCs then "Oboustranný tisk" else "Duplex",
         sortKey = Some(pm => if pm.supportsDoubleSided then "Duplex" else "Simplex"),
         cell = pm =>
-          if pm.supportsDoubleSided then badge("Duplex", BadgeTone.Emerald)
-          else badge("Simplex", BadgeTone.Amber)
+          if pm.supportsDoubleSided then Badge("Duplex", Tone.Success)
+          else Badge("Simplex", Tone.Warning)
       ),
       DataTable.Column[PrintingMethod](
         id = "colors",
@@ -615,11 +612,11 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(pm.enabled, isCs),
-              badge(pm.id.value, BadgeTone.Neutral),
-              badge(pm.processType.toString, BadgeTone.Brand),
-              if pm.supportsDoubleSided then badge("Duplex Supported", BadgeTone.Emerald)
-              else badge("Single-Sided Only", BadgeTone.Amber),
-              pm.maxColorsPerSide.map(c => badge(s"Max $c colors/side", BadgeTone.Neutral)).getOrElse(UI.empty)
+              Badge(pm.id.value, Tone.Neutral),
+              Badge(pm.processType.toString, Tone.Brand),
+              if pm.supportsDoubleSided then Badge("Duplex Supported", Tone.Success)
+              else Badge("Single-Sided Only", Tone.Warning),
+              pm.maxColorsPerSide.map(c => Badge(s"Max $c colors/side", Tone.Neutral)).getOrElse(UI.empty)
             ),
             span(s"EN: ${pm.name(Language.En)} · CS: ${pm.name(Language.Cs)}").style(smallText)
           )
@@ -650,14 +647,13 @@ object CatalogManagerView:
         id = "severity",
         header = if isCs then "Závažnost" else "Severity",
         sortKey = Some(_.severity.toString),
-        cell =
-          r => badge(r.severity.toString, if r.severity == RuleSeverity.Error then BadgeTone.Rose else BadgeTone.Amber)
+        cell = r => Badge(r.severity.toString, if r.severity == RuleSeverity.Error then Tone.Danger else Tone.Warning)
       ),
       DataTable.Column[CompatibilityRule](
         id = "scope",
         header = if isCs then "Rozsah" else "Scope",
         sortKey = Some(_.scope.toString),
-        cell = r => badge(r.scope.toString, BadgeTone.Neutral)
+        cell = r => Badge(r.scope.toString, Tone.Neutral)
       ),
       DataTable.Column[CompatibilityRule](
         id = "reason",
@@ -705,8 +701,8 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(r.enabled, isCs),
-              badge(r.severity.toString, if r.severity == RuleSeverity.Error then BadgeTone.Rose else BadgeTone.Amber),
-              badge(r.scope.toString, BadgeTone.Neutral)
+              Badge(r.severity.toString, if r.severity == RuleSeverity.Error then Tone.Danger else Tone.Warning),
+              Badge(r.scope.toString, Tone.Neutral)
             )
           ),
           if !r.enabled then Alert(state.i18n.t("adm-cat-rule-disabled-hint")).warning.small.ui
@@ -750,7 +746,7 @@ object CatalogManagerView:
         id = "sortOrder",
         header = "#",
         numericSortKey = Some(sc => BigDecimal(sc.sortOrder)),
-        cell = sc => badge(s"#${sc.sortOrder}", BadgeTone.Neutral)
+        cell = sc => Badge(s"#${sc.sortOrder}", Tone.Neutral)
       ),
       DataTable.Column[ShowcaseListing](
         id = "category",
@@ -767,7 +763,7 @@ object CatalogManagerView:
         id = "group",
         header = if isCs then "Sekce" else "Group",
         sortKey = Some(sc => catalogGroupLabel(sc.group, lang)),
-        cell = sc => badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand)
+        cell = sc => Badge(catalogGroupLabel(sc.group, lang), Tone.Brand)
       ),
       DataTable.Column[ShowcaseListing](
         id = "tagline",
@@ -819,9 +815,9 @@ object CatalogManagerView:
             ),
             div.cssClass("mp-detail-tags-row")(
               availabilityBadge(sc.enabled, isCs),
-              badge(s"#${sc.sortOrder}", BadgeTone.Neutral),
-              badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand),
-              badge(sc.categoryId.value, BadgeTone.Neutral)
+              Badge(s"#${sc.sortOrder}", Tone.Neutral),
+              Badge(catalogGroupLabel(sc.group, lang), Tone.Brand),
+              Badge(sc.categoryId.value, Tone.Neutral)
             )
           ),
           if parentDisabled then Alert(state.i18n.t("adm-cat-category-disabled-hint")).warning.small.ui

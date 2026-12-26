@@ -11,7 +11,7 @@ import mpbuilder.ui.kit.i18n.AppI18n
 /** One option of a [[ChoiceGroup]].
   *
   * {{{
-  * ChoiceItem(speed, t("express")).badge(Badges.badge("+35%", BadgeTone.Amber)).details(p(t("express-note")))
+  * ChoiceItem(speed, t("express")).badge(Badge("+35%", Tone.Warning)).details(p(t("express-note")))
   * }}}
   */
 final case class ChoiceItem[+A] private (

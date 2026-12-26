@@ -9,7 +9,18 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Alert, Button, Controls, IconButton, Icons, NetworkBar}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  AvatarSize,
+  Breadcrumbs,
+  Button,
+  Controls,
+  Crumb,
+  IconButton,
+  Icons,
+  NetworkBar
+}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -142,7 +153,7 @@ object BackofficeApp:
       // Staff Profile Card
       div.cssClass("mp-admin-profile")(
         div.style(Style.row.align(Alignment.center).gap(10.px))(
-          Controls.avatar(staffAuth.employee.displayName.value),
+          Avatar(staffAuth.employee.displayName.value),
           div.style(Style.column.gap(1.px).minWidth(0.px).flexGrow(1.0))(
             span(staffAuth.employee.displayName.value)
               .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(Color.white)),
@@ -201,20 +212,12 @@ object BackofficeApp:
               .ui: UI
           }
         ),
-        // Breadcrumb: Backoffice / <Section>
         state.route.render { r =>
           val item = navItems.find(i => isActive(i, r)).getOrElse(navItems.head)
-          div
-            .style(rowSm.minWidth(0.px))
-            .aria("label", "Breadcrumb")(
-              span(state.i18n.t("adm-brand-subtitle"))
-                .cssClass("mp-hide-sm")
-                .style(Style.fontSize(14.px).fontWeight(FontWeight.w600).color(inkMuted)),
-              span.cssClass("mp-hide-sm").style(Style.color(borderStrong).row)(Icons(Icon.ChevronRight, 15)),
-              span.style(Style.color(brand).row)(Icons(item.icon, 17)),
-              span(state.i18n.t(item.labelKey))
-                .style(Style.fontSize(15.px).fontWeight(FontWeight.w700).color(ink).whiteSpace(WhiteSpace.noWrap))
-            )
+          Breadcrumbs(
+            Crumb(state.i18n.t("adm-brand-subtitle")).hideOnPhone,
+            Crumb(state.i18n.t(item.labelKey)).icon(item.icon)
+          )(using state.i18n)
         }
       ),
       div.style(rowSm)(
@@ -237,7 +240,7 @@ object BackofficeApp:
           .onClick(state.refreshCurrentRoute)
           .ui,
         div.style(Style.width(1.px).height(24.px).bg(Palette.border).margin(0.px, 4.px)).cssClass("mp-hide-sm"),
-        Controls.avatar(staffAuth.employee.displayName.value, "sm"),
+        Avatar(staffAuth.employee.displayName.value, AvatarSize.Sm),
         Button(state.i18n.t("adm-sign-out")).ghost.small.icon(Icon.LogOut).iconOnPhone.onClick(state.logout).ui
       )
     )

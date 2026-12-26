@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.i18n
 
+import java.time.LocalDate
 import kyo.Locale
 import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.theme.ThemeMode
@@ -30,6 +31,8 @@ final case class KitLabels(
     prev: String,
     next: String,
     resizePanes: String,
+    pages: String,
+    breadcrumbs: String,
     back: String,
     close: String,
     detail: String,
@@ -59,6 +62,12 @@ object KitLabels:
   /** Czech numbers use a decimal comma. */
   private def czech(n: BigDecimal): String = n.toString.replace('.', ',')
 
+  private val months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(' ')
+
+  /** "31 Dec 2026", clear in both British and American English. */
+  private def englishDate(d: LocalDate): String = s"${d.getDayOfMonth} ${months(d.getMonthValue - 1)} ${d.getYear}"
+  private def czechDate(d: LocalDate): String   = s"${d.getDayOfMonth}. ${d.getMonthValue}. ${d.getYear}"
+
   val en: KitLabels = KitLabels(
     language = "Language",
     theme = "Theme",
@@ -78,11 +87,13 @@ object KitLabels:
     perPage = "Per page:",
     prev = "← Prev",
     next = "Next →",
-    resizePanes = "Resize master and detail panes",
+    resizePanes = "Resize the list and the detail",
+    pages = "Pages",
+    breadcrumbs = "You are here",
     back = "Back",
     close = "Close",
     detail = "Detail",
-    fullView = "⤢ Full View",
+    fullView = "Full View",
     clearField = label => s"Clear: $label",
     help = "Help",
     showPassword = "Show password",
@@ -102,6 +113,9 @@ object KitLabels:
       case FieldIssue.InvalidPhone                     => "Enter a phone number, e.g. +420 601 234 567"
       case FieldIssue.NotANumber                       => "Enter a number"
       case FieldIssue.NotAWholeNumber                  => "Enter a whole number"
+      case FieldIssue.InvalidDate                      => "Enter a date"
+      case FieldIssue.TooEarly(min)                    => s"Choose ${englishDate(min)} or later"
+      case FieldIssue.TooLate(max)                     => s"Choose ${englishDate(max)} or earlier"
       case FieldIssue.TooShort(min)                    => s"Enter at least $min characters"
       case FieldIssue.TooLong(max)                     => s"Enter at most $max characters"
       case FieldIssue.OutOfRange(Some(min), Some(max)) => s"Enter a number from $min to $max"
@@ -133,10 +147,12 @@ object KitLabels:
     prev = "← Předchozí",
     next = "Další →",
     resizePanes = "Změnit šířku panelů",
+    pages = "Stránky",
+    breadcrumbs = "Zde se nacházíte",
     back = "Zpět",
     close = "Zavřít",
     detail = "Detail",
-    fullView = "⤢ Celá stránka",
+    fullView = "Celá stránka",
     clearField = label => s"Vymazat: $label",
     help = "Nápověda",
     showPassword = "Zobrazit heslo",
@@ -156,6 +172,9 @@ object KitLabels:
       case FieldIssue.InvalidPhone                     => "Zadejte telefonní číslo, např. +420 601 234 567"
       case FieldIssue.NotANumber                       => "Zadejte číslo"
       case FieldIssue.NotAWholeNumber                  => "Zadejte celé číslo"
+      case FieldIssue.InvalidDate                      => "Zadejte datum"
+      case FieldIssue.TooEarly(min)                    => s"Zvolte ${czechDate(min)} nebo později"
+      case FieldIssue.TooLate(max)                     => s"Zvolte ${czechDate(max)} nebo dříve"
       case FieldIssue.TooShort(min)                    => s"Minimální počet znaků: $min"
       case FieldIssue.TooLong(max)                     => s"Maximální počet znaků: $max"
       case FieldIssue.OutOfRange(Some(min), Some(max)) => s"Zadejte číslo od ${czech(min)} do ${czech(max)}"
