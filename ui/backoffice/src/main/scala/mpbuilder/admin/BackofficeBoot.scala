@@ -1,5 +1,6 @@
 package mpbuilder.admin
 
+import com.raquo.laminar.api.L.{div, display}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
 
@@ -65,10 +66,13 @@ object BackofficeBoot:
         }
         _ <- mount(
           "#app-root",
-          BackofficeApp.render(
-            boState,
-            onBackToStorefront = storefrontHref.map(href => () => ZIO.succeed(dom.window.location.assign(href))),
-            networkActivity = ports.networkActivity
+          div(
+            display.contents,
+            BackofficeApp.render(
+              boState,
+              onBackToStorefront = storefrontHref.map(href => () => ZIO.succeed(dom.window.location.assign(href))),
+              networkActivity = ports.networkActivity
+            )
           )
         )
       yield ()

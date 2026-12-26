@@ -18,17 +18,31 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 
 ## Components
 
+The [component catalog](ui-component-catalog.md) shows every component live: `./scripts/dev.scala frontend --app kit`, or `/kit/` on GitHub Pages. Views use these components, never their CSS classes or a hand-written `<input>`; an option that is missing is added to the kit.
+
 | Component | API / class | Use |
 |---|---|---|
+| Text field | `TextField(port, label)(options)` | Label, icon, clear button, help, inline error, counter, read-only, loading |
+| Form | `FormField`, `Rule`, `Form` | Typed ZIO validation (`IO[FormInvalid, A]`) and submit; errors show after leaving a field |
+| Tooltip | `Tooltip.hint(id, text)` | `(?)` with an explanation; hover, focus and tap |
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
-| Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
-| Button group | `mp-btn-group` | Joined `mp-btn` buttons |
-| Icon button | `Controls.iconButton` (`mp-icon-btn`) | Icon-only actions with optional count badge |
-| Avatar | `Controls.avatar` | Initials avatar for staff/customers |
-| Toast | `Controls.toast` | Status messages with dismiss |
-| Empty state | `Controls.emptyState` | No-results / empty lists |
-| Tooltip | `data-tooltip="…"` | Hover/focus hint |
-| Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
+| One of a few | `RadioGroup` | `_.segmented`, `_.pills`, `_.cards(n)` or plain radios; `Controls.languageSwitch` and `themeSwitch` are built on it |
+| Several of a few, on/off | `CheckboxGroup`, `FilterPills`, `Checkbox`, `Switch` | A `Switch` applies at once, a `Checkbox` with the form |
+| One or several of many | `ComboBox`, `MultiSelect` | Search, groups, match highlighting |
+| Dialog, drawer, popover, menu | `Dialog`, `ConfirmDialog`, `Drawer`, `Popover`, `Menu` | Focus goes in and comes back; Escape closes |
+| Button, link button | `Button` | `Primary`, `Secondary`, `Ghost`, `Success`, `Warning`, `Danger`; `Xs`–`Lg`; icon, count, busy, pressed |
+| Icon button | `IconButton` | Icon only, so its label is required; `_.tooltip` shows it |
+| Button group | `ButtonGroup` | Buttons joined into one bar |
+| Card, tabs, folds | `Card`, `Tabs`, `Accordion` | `_.section` for a card in a card |
+| Facts, figures | `Facts`, `Kpi` | Name–value lists; headline numbers |
+| Badge, avatar | `Badge`, `CountBadge`, `Avatar` | Status with a `Tone`; counts; initials |
+| Steps, breadcrumbs | `Stepper`, `Breadcrumbs` | Progress of an order; way back |
+| Data table | `DataTable`, `TableState`, `Pagination`, `SplitLayout` | Search, filters, sort, detail pane |
+| Dates, files | `DateField`, `DateRangeField`, `FileDrop` | Calendar or typed; drop or browse |
+| Alert, toast | `Alert`, `ToastState` + `ToastStack` | Message in the page; message about what just happened |
+| Progress | `ProgressBar`, `Meter`, `Spinner`, `Skeleton` | Work done; a level such as credit used; short wait; content to come |
+| Empty state | `EmptyState` | No results, empty lists |
+| CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
 
 ## Responsive Behavior
 

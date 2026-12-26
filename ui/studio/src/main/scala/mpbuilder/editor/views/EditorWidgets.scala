@@ -1,13 +1,17 @@
 package mpbuilder.editor.views
 
 import com.raquo.laminar.api.L
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.shared.Language
+import mpbuilder.ui.kit.components.{IconButton, Icons, KitMod, NumberField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.{NumberBinding, Rule}
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import scala.math.BigDecimal.RoundingMode
 
 /** Small form controls used by the editor panels (all styled by `EditorTheme.css`). */
 object EditorWidgets:
@@ -17,68 +21,83 @@ object EditorWidgets:
     val r = math.round(v * p) / p
     if r == r.toLong.toDouble then r.toLong.toString else r.toString
 
-  def panelSection(title: Signal[String], children: Mod[HtmlElement]*): Node =
-    div(cls := "ve-section", h4(cls := "ve-section-title", child.text <-- title), children)
+  def panelSection(title: Signal[String], children: UI*): UI =
+    div(cls := "ve-section", h4(cls := "ve-section-title", title), UI.fragment(children*))
 
-  def field(caption: Signal[String], control: Node): Node =
-    label(cls := "ve-field", span(cls := "ve-field-label", child.text <-- caption), control)
-
-  /** Numeric input that commits on change (blur / Enter). */
-  def number(
-      current: Double,
-      onCommit: Double => UIO[Unit],
+  /** A number of the design, shown with `decimals` places. The up and down arrow keys change it by `step`. Accepted
+    * numbers go to `onChange` while the user types.
+    */
+  def numberField(
+      id: String,
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
       step: Double = 0.5,
-      min: Double = -10000,
-      max: Double = 10000,
       decimals: Int = 1
-  ): Node =
-    input(
-      typ      := "number",
-      cls      := "mp-input ve-num",
-      value    := fmt(current, decimals),
-      stepAttr := (step).toString,
-      minAttr  := (min).toString,
-      maxAttr  := (max).toString,
-      onChange.mapToValue.runWith(raw =>
-        raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
-          case Some(v) => onCommit(v)
-          case None    => ZIO.unit
-      )
+  )(onChange: Double => UIO[Unit])(options: KitMod[NumberField.Options]*)(using AppI18n[?]): UI =
+    val shown = value.mapDistinct(v => BigDecimal(v).setScale(decimals, RoundingMode.HALF_UP))
+    val rule  = Rule.decimal(Some(BigDecimal(min)), Some(BigDecimal(max)))
+    val sign  = if min < 0 then Seq[KitMod[NumberField.Options]](_.negative) else Nil
+    NumberField(NumberBinding(id, shown, rule)(v => onChange(v.toDouble)), label)(
+      (Seq[KitMod[NumberField.Options]](
+        _.small,
+        _.arrowStep(BigDecimal(step), BigDecimal(min), BigDecimal(max))
+      ) ++ sign ++ options)*
     )
 
-  def slider(current: Double, min: Double, max: Double, step: Double, onSlide: Double => UIO[Unit]): Node =
-    input(
-      typ      := "range",
+  /** A labelled slider; `text` writes its value next to it. */
+  def slider(
+      label: Signal[String],
+      value: Signal[Double],
+      min: Double,
+      max: Double,
+      step: Double,
+      text: Option[Double => String] = None
+  )(onInput: Double => UIO[Unit]): UI =
+    val range = input(
+      tpe      := "range",
       cls      := "ve-range",
       minAttr  := min.toString,
       maxAttr  := max.toString,
       stepAttr := step.toString,
-      value    := current.toString,
-      onChange.mapToValue.map(_.toDoubleOption).collect { case Some(v) => v }.runWith(onSlide)
+      L.value <-- value.map(_.toString),
+      onChange.mapToValue.runWith(raw => raw.toDoubleOption.fold(ZIO.unit)(onInput))
+    )
+    L.label(
+      cls := "ve-field",
+      span(cls := "ve-field-label", label),
+      text.fold[UI](range)(t =>
+        div(cls := "ve-row ve-row-tight", range, span(cls := "ve-range-val", child.text <-- value.map(t)))
+      )
     )
 
-  def iconToggle(icon: Icon, label: String, active: Boolean, onClick: => UIO[Unit]): Node =
+  def closeButton(i18n: AppI18n[Language], onClose: => UIO[Unit])(place: UI*): UI =
+    IconButton(Icon.Close, i18n.locale.map(KitLabels.of(_).close))(_.small, onClick.run(onClose), UI.fragment(place*))
+
+  def iconToggle(icon: Icon, label: String, active: Signal[Boolean], onClick: => UIO[Unit]): UI =
+    toggle(label, active, onClick)(Icons(icon, 16))
+
+  def textToggle(
+      text: String,
+      label: String,
+      active: Signal[Boolean],
+      onClick: => UIO[Unit],
+      extraClass: String = ""
+  ): UI = toggle(label, active, onClick)(cls := extraClass, text)
+
+  private def toggle(label: String, active: Signal[Boolean], onClick: => UIO[Unit])(content: UI*): UI =
     button(
-      cls                 := (if active then "ve-tool ve-tool-active" else "ve-tool"),
-      aria.label          := label,
-      aria.pressed        := active.toString,
+      cls := "ve-tool",
+      cls("ve-tool-active") <-- active,
+      aria.label := label,
+      aria.pressed <-- active.map(_.toString),
       dataAttr("tooltip") := label,
       L.onClick.run(onClick),
-      Icons(icon, 16)
+      content
     )
 
-  def textToggle(text: String, label: String, active: Boolean, onClick: => UIO[Unit], extraClass: String = ""): Node =
-    button(
-      cls := ((if active then "ve-tool ve-tool-active" else "ve-tool") + (if extraClass.nonEmpty then s" $extraClass"
-                                                                          else "")),
-      aria.label          := label,
-      aria.pressed        := active.toString,
-      dataAttr("tooltip") := label,
-      L.onClick.run(onClick),
-      text
-    )
-
-  def toolButton(icon: Icon, label: String, onClick: => UIO[Unit], disabled: Boolean = false): Node =
+  def toolButton(icon: Icon, label: String, onClick: => UIO[Unit], disabled: Boolean = false): UI =
     button(
       cls                 := "ve-tool",
       aria.label          := label,
@@ -110,15 +129,15 @@ object EditorWidgets:
   )
 
   /** Colour picker: swatch grid + native colour input. */
-  def colorPicker(current: Option[DesignColor], onPick: DesignColor => UIO[Unit]): Node =
+  def colorPicker(current: Signal[Option[DesignColor]], onPick: DesignColor => UIO[Unit]): UI =
     div(
       cls := "ve-colors",
       div(
         cls := "ve-swatches",
         Swatches.map { hex =>
-          val active = current.exists(_.hex == hex)
           button(
-            cls             := (if active then "ve-swatch ve-swatch-active" else "ve-swatch"),
+            cls := "ve-swatch",
+            cls("ve-swatch-active") <-- current.map(_.exists(_.hex == hex)),
             aria.label      := hex,
             backgroundColor := hex,
             L.onClick.run(onPick(DesignColor.unsafe(hex)))
@@ -126,24 +145,13 @@ object EditorWidgets:
         }
       ),
       input(
-        typ   := "color",
-        cls   := "ve-color-input",
-        value := current.map(_.hex).getOrElse("#000000"),
-        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold(ZIO.unit: UIO[Unit])(onPick))
+        tpe := "color",
+        cls := "ve-color-input",
+        value <-- current.map(_.fold("#000000")(_.hex)),
+        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold(ZIO.unit)(onPick))
       )
     )
 
-  def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => UIO[Unit])(using CanEqual[A, A]): Node =
-    val indexed = options.zipWithIndex
-    select(
-      cls   := "mp-input ve-select",
-      value := indexed.find(_._1._1 == current).map(_._2.toString).getOrElse("0"),
-      onChange.mapToValue.runWith(raw =>
-        raw.toIntOption.flatMap(i => options.lift(i)).fold(ZIO.unit: UIO[Unit])(o => onSelect(o._1))
-      ),
-      indexed.map { case ((a, label), i) => option(value := i.toString, selected := (a == current), label) }
-    )
-
   /** Live SVG render of a page (thumbnails, template cards, review). */
-  def pageArt(svg: String, extraClass: String = ""): Node =
-    div(cls := (if extraClass.isEmpty then "ve-art" else s"ve-art $extraClass"), innerHtml := svg)
+  def pageArt(svg: String, extraClass: String = ""): UI =
+    div(cls := (if extraClass.isEmpty then "ve-art" else s"ve-art $extraClass"), rawHtml(svg))

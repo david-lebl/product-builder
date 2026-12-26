@@ -1,16 +1,23 @@
 package mpbuilder.ui.configurator
 
-/** CSS of the product configurator: split layout, option grid, material swatches, sticky price dock, re-opened cart
-  * line banner.
+/** CSS section of the product configurator: split layout, option grid, material swatches, sticky price dock,
+  * re-opened cart line banner.
   */
 object ConfiguratorTheme:
 
+  /** CSS of the product configurator. */
   val css: String =
     """.mp-skel-btn { border-radius: 12px; }
+      |.mp-finish { flex: 1 1 200px; border: 1px solid var(--mp-border-strong); border-radius: 12px; background-color: var(--mp-surface); transition: border-color 120ms ease-out, background-color 120ms ease-out; }
+      |.mp-finish:hover { border-color: var(--mp-ink-muted); }
+      |.mp-finish:has(> .mp-check-field input:checked) { border-color: var(--mp-brand); background-color: var(--mp-brand-soft); box-shadow: 0 0 0 1px var(--mp-brand); }
+      |.mp-finish > .mp-check-field .mp-check { padding: 11px 13px; font-weight: 600; }
+      |.mp-finish > .mp-check-field .mp-check { flex-grow: 1; }
+      |.mp-finish > .mp-check-field .mp-field-help { font-weight: 400; }
+      |.mp-finish-options { gap: 10px; margin: 0 13px; padding: 10px 0 12px; border-top: 1px solid var(--mp-border); }
       |.mp-option-grid { flex-direction: row; flex-wrap: wrap; gap: 10px; align-items: stretch; }
-      |.mp-option-card-active { flex-direction: column; background-color: var(--mp-brand-soft); border-width: 2px; border-style: solid; border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); border-radius: 12px; padding: 11px 13px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
-      |.mp-combo-weight { padding: 3px 8px; border-radius: 999px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); font-size: 12px; font-weight: 700; color: var(--mp-ink-secondary); white-space: nowrap; }
-      |.mp-combo-swatch { width: 30px; height: 30px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); flex-shrink: 0; }
+      |.mp-combo-weight { padding: 3px 8px; border-radius: 999px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); font-size: 12px; font-weight: 700; color: var(--mp-ink-secondary); white-space: nowrap; }
+      |.mp-combo-swatch { width: 30px; height: 30px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); flex-shrink: 0; }
       |.mp-swatch-uncoated { background: linear-gradient(to bottom right, #FAFAF7 0%, #E7E5DE 100%); }
       |.mp-swatch-coatedgloss { background: linear-gradient(to bottom right, #FFFFFF 0%, #C7D2FE 100%); }
       |.mp-swatch-coatedsilk { background: linear-gradient(to bottom right, #F8FAFC 0%, #DDE3EC 100%); }
@@ -32,24 +39,23 @@ object ConfiguratorTheme:
       |.mp-dock-label { font-size: 11px; font-weight: 600; color: var(--mp-ink-muted); letter-spacing: 0.3px; line-height: 1.2; }
       |.mp-dock-price { font-size: 20px; font-weight: 800; color: var(--mp-ink); line-height: 1.2; letter-spacing: -0.3px; }
       |.mp-dock-sub { font-size: 12px; font-weight: 600; color: var(--mp-brand); line-height: 1.2; }
-      |.mp-dock-cta { flex-shrink: 0; min-height: 48px; padding: 10px 18px; border-radius: 12px; font-size: 15px; }
-      |.mp-dock-sheet { flex-direction: column; gap: 14px; padding: 6px 16px 16px; max-height: 62vh; overflow-y: auto; background-color: var(--mp-surface); border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; animation: mp-rise-in 200ms ease-out both; }
-      |.mp-dock-grabber { width: 40px; height: 4px; border-radius: 999px; background-color: var(--mp-border-strong); margin: 4px auto 0; flex-shrink: 0; }
-      |.mp-cfg-line-banner { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); border-width: 1px; border-style: solid; border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); }
+      |.mp-dock-cta { flex-shrink: 0; min-height: 48px; }
+      |.mp-dock-sheet { flex-direction: column; gap: 14px; padding: 6px 16px 16px 16px; max-height: 62vh; overflow-y: auto; background-color: var(--mp-surface); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; animation: mp-rise-in 200ms ease-out both; }
+      |.mp-dock-grabber { width: 40px; height: 4px; border-radius: 999px; background-color: var(--mp-border-strong); margin: 4px auto 0 auto; flex-shrink: 0; }
+      |.mp-cfg-line-banner { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); border-width: 1px; border-style: solid; border-color: var(--mp-brand-border); }
       |.mp-cfg-line-banner-icon { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 999px; background-color: var(--mp-surface); color: var(--mp-brand); }
       |@media (max-width: 960px) {
-      |.mp-split-layout { flex-direction: column; gap: 20px; }
-      |.mp-split-aside { width: 100%; position: relative; top: 0; }
-      |.mp-dock-aside { display: none; }
-      |.mp-dock { display: flex; flex-direction: column; position: sticky; bottom: 12px; z-index: 46; width: 100%; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 18px; overflow: hidden; box-shadow: 0 18px 48px -12px var(--mp-shadow-lg); }
-      |.mp-dock-open { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); }
-      |.mp-dock-backdrop { display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 45; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; }
+      |  .mp-split-layout { flex-direction: column; gap: 20px; }
+      |  .mp-split-aside { width: 100%; position: relative; top: 0; }
+      |  .mp-dock-aside { display: none; }
+      |  .mp-dock { display: flex; flex-direction: column; position: sticky; bottom: 12px; z-index: 46; width: 100%; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 18px; overflow: hidden; box-shadow: 0 18px 48px -12px var(--mp-shadow-lg); }
+      |  .mp-dock-open { border-color: var(--mp-brand-border); }
+      |  .mp-dock-backdrop { display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 45; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; }
       |}
       |@media (max-width: 640px) {
-      |.mp-dock { bottom: 8px; border-radius: 16px; }
-      |.mp-dock-price { font-size: 19px; }
-      |.mp-dock-cta { padding: 10px 14px; }
-      |.mp-option-card-active { flex-basis: 140px; }
+      |  .mp-dock { bottom: 8px; border-radius: 16px; }
+      |  .mp-dock-price { font-size: 19px; }
+      |  .mp-dock-cta { padding: 10px 14px; }
       |}
       |""".stripMargin
 

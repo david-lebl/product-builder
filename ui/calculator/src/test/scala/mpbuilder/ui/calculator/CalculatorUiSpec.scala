@@ -1,10 +1,10 @@
 package mpbuilder.ui.calculator
 
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.testkit.Dom
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.identity.SessionToken
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
@@ -13,18 +13,26 @@ import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme
+import mpbuilder.testkit.ZSpec
+import org.scalajs.dom
 
 object CalculatorUiSpec extends ZSpec:
 
   private def withClient[A](f: StorefrontFacade => ZIO[Scope, Any, A]): ZIO[Scope, Any, A] =
     SampleShowcaseRuntime.make().flatMap(rt => f(rt.storefront))
 
-  "Laminar UI Calculator Spec" - {
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): UIO[String] = {
+    HtmlSnapshot.html(ui)
+  }
+
+  "Calculator Spec" - {
     "Widget stylesheet emits responsive tablet (960px) and mobile (640px) media queries and the calculator card" in {
       val calcCss = CalculatorTheme.widgetCss
       assert(calcCss.contains("@media (max-width: 960px)"))
       assert(calcCss.contains("@media (max-width: 640px)"))
       assert(calcCss.contains(".mp-calc-root"))
+      // The host page has no kit styles of its own.
+      assert(calcCss.contains(".mp-input-box") && calcCss.contains(".mp-form-row") && calcCss.contains(".mp-btn"))
       assert(!calcCss.contains(KitTheme.bodyCss.trim)) // embeds never reset the host page
     }
 
@@ -37,9 +45,9 @@ object CalculatorUiSpec extends ZSpec:
             i18n = appI18n,
             config = CalculatorConfig(initialLanguage = Language.En, initialCurrency = Currency.CZK)
           )
-          enHtml  <- Dom.renderHtml(calcUi)
+          enHtml  <- renderHtml(calcUi, appI18n)
           _       <- appI18n.setLanguage(Language.Cs)
-          csHtml  <- Dom.renderHtml(calcUi)
+          csHtml  <- renderHtml(calcUi, appI18n)
           catalog <- client.getCatalog
           cat   = catalog.categories.values.head
           draft = ConfiguratorController.initialDraftForCategory(cat, catalog)
@@ -63,4 +71,57 @@ object CalculatorUiSpec extends ZSpec:
         }
       }
     }
+
+    "The e-mail request marks an invalid address and opens the e-mail client only with a valid one" in {
+      withClient { client =>
+        for
+          i18n   <- CalculatorTranslations.init(Language.En)
+          mailed <- VarRef.make(List.empty[(String, String, String)])
+          calcUi <- CalculatorView
+            .render(client, i18n, onOpenMailto = (to, subject, body) => mailed.update(_ :+ ((to, subject, body))))
+          root = dom.document.createElement("div")
+          _ <- ZIO.acquireRelease(
+            ZIO.succeed { dom.document.body.appendChild(root); L.render(root, div(calcUi)) }
+          )(view => ZIO.succeed { view.unmount(); dom.document.body.removeChild(root); () })
+          _ <- (ZIO
+            .sleep(50.millis)
+            .when(emailButton(root).isEmpty))
+            .repeatWhile(_ => emailButton(root).isEmpty)
+            .timeout(10.seconds)
+          _ <- ZIO.succeed {
+            emailButton(root).foreach(_.click())
+            type_(root, "mp-calc-name", " Eva ")
+            type_(root, "mp-calc-email", "not-an-address")
+            submit(root)
+          }
+          refused   <- mailed.get
+          isInvalid <- ZIO.succeed(root.querySelector("#mp-calc-email").getAttribute("aria-invalid"))
+          _         <- ZIO.succeed {
+            type_(root, "mp-calc-email", "eva@example.com")
+            submit(root)
+          }
+          sent <- mailed.get
+        yield {
+          assert(refused.isEmpty && isInvalid == "true")
+          assert(root.querySelector("#mp-calc-email").getAttribute("aria-invalid") != "true")
+          assert(sent.map(_._1) == List("orders@printcraft.studio"))
+          assert(sent.head._3.startsWith("From: Eva\nReply-To: eva@example.com\n\nProduct: "))
+        }
+      }
+    }
   }
+
+  private def emailButton(root: dom.Element): Option[dom.HTMLButtonElement] =
+    root.querySelectorAll("button").toList.collectFirst {
+      case b: dom.HTMLButtonElement if b.textContent.contains("Email") && !b.disabled => b
+    }
+
+  private def type_(root: dom.Element, id: String, text: String): Unit =
+    val in = root.querySelector(s"#$id").asInstanceOf[dom.HTMLInputElement]
+    in.value = text
+    val _ = in.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+
+  private def submit(root: dom.Element): Unit =
+    val _ = root
+      .querySelector("form")
+      .dispatchEvent(new dom.Event("submit", new dom.EventInit { bubbles = true; cancelable = true }))

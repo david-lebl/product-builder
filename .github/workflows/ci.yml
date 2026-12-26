@@ -100,6 +100,9 @@ jobs:
       - name: Verify module dependency rules
         run: ./mill verifyDeps
 
+      - name: No hand-written kit inputs or buttons
+        run: ./scripts/check-ui-kit-use.sh
+
       - name: Compile (JVM + Scala.js, incl. test sources)
         run: ./mill __.compile
 
@@ -107,9 +110,16 @@ jobs:
       - name: Test
         run: ./mill __.test
 
-      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio.
+      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio · kit-catalog.
       - name: Link Scala.js bundles
         run: ./mill 'apps.web._.fastLinkJS'
+
+      - name: Set up Scala CLI
+        uses: VirtusLab/scala-cli-setup@v1
+
+      # Typing, focus and forms of the kit's fields in a real browser: jsdom has no layout, undo or text composition.
+      - name: Check the UI kit in Chrome
+        run: ./scripts/kit-browser-check.scala chrome
 
       - name: Upload test reports
         if: failure()

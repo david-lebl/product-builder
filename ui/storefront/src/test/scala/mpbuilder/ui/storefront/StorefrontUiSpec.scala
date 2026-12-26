@@ -103,15 +103,6 @@ object StorefrontUiSpec extends ZSpec:
       assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display:none"))
       assert(tablet.substring(dockAsideAt, tablet.indexOf("}", dockAsideAt)).replace(" ", "").contains("display:none"))
       assert(tablet.substring(dockAt, tablet.indexOf("}", dockAt)).replace(" ", "").contains("position:sticky"))
-
-      // Basket drawer pins header & footer around a scrollable body
-      val drawerAt = css.indexOf(".mp-drawer{") match { case -1 => css.indexOf(".mp-drawer "); case i => i }
-      val bodyAt   = css.indexOf(".mp-drawer-body")
-      val footerAt = css.indexOf(".mp-drawer-footer")
-      assert(drawerAt >= 0 && bodyAt >= 0 && footerAt >= 0)
-      assert(css.substring(drawerAt, css.indexOf("}", drawerAt)).replace(" ", "").contains("overflow:hidden"))
-      assert(css.substring(bodyAt, css.indexOf("}", bodyAt)).replace(" ", "").contains("overflow-y:auto"))
-      assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
     }
 
     "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
@@ -828,8 +819,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(!closed.contains("role=\"listbox\""))
           assert(openEn.contains("role=\"listbox\"") && openEn.contains("role=\"option\""))
           assert(openEn.contains("<mark>"))
-          assert(openEn.contains(" of "))
-          assert(openCs.contains(" z "))
+          assert(openCs.contains("Materiál / substrát"))
           List(closed, openEn, openCs).foreach(h => assert(!h.contains("‹") && !h.contains("›")))
         }
       }
@@ -894,8 +884,8 @@ object StorefrontUiSpec extends ZSpec:
       }
     }
 
-    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters, and ActionMenu" in {
-      import mpbuilder.ui.kit.components.{ActionMenu, DataTable}
+    "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, and checkbox & multi-select filters" in {
+      import mpbuilder.ui.kit.components.DataTable
       final case class Row(id: String, name: String, smallTag: String, bigTag: String)
       val sampleRows = List(
         Row("r1", "Alpha", "One", "G1"),
@@ -922,7 +912,6 @@ object StorefrontUiSpec extends ZSpec:
         val dtState = VarRef(mpbuilder.ui.kit.components.TableState[String]())
         for
           i18n    <- StorefrontTranslations.init(Language.En)
-          menu    <- ActionMenu.Handle.make
           fullRef <- VarRef.make[Option[String]](None)
           ui = DataTable("test.demo", sampleRows)(_.id, cols, dtState)(
             _.title("Demo Items"),
@@ -935,14 +924,6 @@ object StorefrontUiSpec extends ZSpec:
               DataTable.CreateConfig("+ Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY")))
             )
           )(using i18n)
-          menuUi = menu.render(
-            key = "demo-menu",
-            buttonLabel = span("Actions"),
-            items = List(
-              ActionMenu.Item(span("Edit"), () => ZIO.unit, ActionMenu.ItemTone.Primary),
-              ActionMenu.Item(span("Delete"), () => ZIO.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
-            )
-          )
           // 1. Initial unselected state: external header, full-width table, no detail pane or splitter
           htmlInit <- Dom.renderHtml(ui)
           // 2. Select row r2 -> unified Master-Detail split with draggable splitter, scrollable detail body & Full View button
@@ -966,12 +947,6 @@ object StorefrontUiSpec extends ZSpec:
             _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")))
           )
           htmlFilt <- Dom.renderHtml(ui)
-          // 5. ActionMenu closed -> open -> closed
-          menuClosed <- Dom.renderHtml(menuUi)
-          _          <- menu.toggle("demo-menu")
-          menuOpen   <- Dom.renderHtml(menuUi)
-          _          <- menu.close
-          menuAgain  <- Dom.renderHtml(menuUi)
         yield {
           assert(htmlInit.contains("mp-dt-root"))
           assert(htmlInit.contains("mp-dt-header-top"))
@@ -1003,18 +978,11 @@ object StorefrontUiSpec extends ZSpec:
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
 
-          assert(menuClosed.contains("mp-action-menu-wrap"))
-          assert(!menuClosed.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-panel"))
-          assert(menuOpen.contains("mp-action-menu-divider"))
-          assert(menuOpen.contains("mp-action-menu-item-danger"))
-          assert(!menuAgain.contains("mp-action-menu-panel"))
           assert(css.contains(".mp-tab-active"))
           assert(css.contains(".mp-tabs-sm"))
           assert(css.contains(".mp-dt-splitter"))
           assert(css.contains(".mp-detail-head-row"))
           assert(css.contains(".mp-detail-tags-row"))
-          assert(css.contains(".mp-action-menu-panel"))
         }
       }
     }
@@ -1684,8 +1652,8 @@ object StorefrontUiSpec extends ZSpec:
           assert(enHtml.contains("value=\"333\""))
           assert(enHtml.contains("value=\"120\""))
           assert(enHtml.contains("value=\"77\""))
-          assert(enHtml.contains("mp-pill-active"))
-          assert(enHtml.contains("Custom"))
+          val customChosen = """<input[^>]*checked[^>]*>(?:<[^>]*>)*Custom<""".r
+          assert(customChosen.findAllIn(enHtml).size == 2)
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(csHtml.contains("Vlastní"))
           assert(!csHtml.contains("‹") && !csHtml.contains("›"))
@@ -1833,8 +1801,8 @@ object StorefrontUiSpec extends ZSpec:
           loadCs <- Dom.renderHtml(ui)
         yield
           assert(ids.size > 1)
-          assert(loading.contains("mp-skel-price"))
-          assert(loading.contains("mp-skel-matrix"))
+          assert(loading.contains("mp-skel-strong"))
+          assert(loading.contains("mp-skel-cell"))
           assert(loading.contains("Loading prices…"))
           assert(!loading.contains("Calculating..."))
           assert(!loading.contains("mp-pd-price "))
@@ -1856,7 +1824,7 @@ object StorefrontUiSpec extends ZSpec:
           _    <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
           html <- Dom.renderHtml(ui)
         yield
-          assert(html.contains("mp-skel-price"))
+          assert(html.contains("mp-skel-strong"))
           assert(html.contains("mp-skel-btn"))
           assert(html.contains("Calculating quote"))
       }

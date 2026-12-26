@@ -1,62 +1,80 @@
 package mpbuilder.editor.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, Icons, Live, SelectField, TextArea}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.AppI18n
 
-/** Right-hand property inspector: the selected element(s), or the page & design when nothing is selected. */
+/** Right-hand property inspector: the selected element(s), or the page & design when nothing is selected.
+  *
+  * Every accepted keystroke changes the document, so nothing with a field inside renders on the document: the controls
+  * depend on WHICH elements are selected, and their values are bound.
+  */
 object InspectorView:
 
-  def render(ctrl: EditorController): Node =
-    div(
-      display.contents,
-      child <-- ctrl.selectedElements
-        .combineLatest(ctrl.language)
-        .map({ case (selected, lang) =>
-          sectionTag(
-            cls := (if selected.isEmpty then "ve-inspector" else "ve-inspector ve-inspector-has-selection"),
-            selected match
-              case Nil       => pageInspector(ctrl, lang)
-              case el :: Nil => elementInspector(ctrl, el, lang)
-              case many      => multiInspector(ctrl, many)
-          )
-        })
-    )
+  def render(ctrl: EditorController): UI =
+    ctrl.selectedElements
+      .combineLatest(ctrl.language)
+      .distinctBy((selected, lang) => (selected.map(e => (e.id, e.content.ordinal, e.locked)), lang))
+      .render { (selected, lang) =>
+        L.sectionTag(
+          cls := (if selected.isEmpty then "ve-inspector" else "ve-inspector ve-inspector-has-selection"),
+          selected match
+            case Nil       => pageInspector(ctrl, lang)
+            case el :: Nil => elementInspector(ctrl, el, lang)
+            case many      => multiInspector(ctrl, many.size)
+        )
+      }
+
+  /** The selected element as the inspector shows it: its content `C`, or the element itself. */
+  final private class Selected[C](
+      ctrl: EditorController,
+      val id: ElementId,
+      initial: C,
+      read: DesignElement => Option[C]
+  ):
+    /** Once the element is no longer selected there is nothing to read, and this view is about to be replaced. */
+    private val content: Signal[C] =
+      ctrl.selectedElements.map(_.find(_.id == id).flatMap(read).getOrElse(initial))
+
+    def apply[A](property: C => A): Signal[A] = content.mapDistinct(property)
 
   private def t(ctrl: EditorController, key: String): Signal[String] = ctrl.i18n.t(key)
 
   // ── Common ───────────────────────────────────────────────────────────────
 
-  private def header(ctrl: EditorController, titleKey: String, el: Option[DesignElement]): Node =
+  private def header(ctrl: EditorController, titleKey: String, locked: Option[Boolean]): UI =
     div(
       cls := "ve-inspector-head",
-      h3(cls := "ve-panel-title", child.text <-- t(ctrl, titleKey)),
+      h3(cls := "ve-panel-title", t(ctrl, titleKey)),
       div(
         cls := "ve-row ve-row-tight",
-        el match
-          case Some(e) =>
+        locked match
+          case Some(on) =>
             iconToggle(
-              if e.locked then Icon.Lock else Icon.Shield,
-              if e.locked then "Unlock" else "Lock",
-              e.locked,
+              if on then Icon.Lock else Icon.Shield,
+              if on then "Unlock" else "Lock",
+              Val(on),
               ctrl.updateSelected(x => x.copy(locked = !x.locked))
             )
-          case None => emptyNode,
+          case None => UI.empty
+        ,
         toolButton(Icon.Copy, "Duplicate", ctrl.duplicateSelected),
         toolButton(Icon.Trash, "Delete", ctrl.deleteSelected),
         toolButton(Icon.Close, "Deselect", ctrl.clearSelection)
       )
     )
 
-  private def arrange(ctrl: EditorController): Node =
+  private def arrange(ctrl: EditorController): UI =
     panelSection(
       t(ctrl, "ve-insp-arrange"),
       div(
@@ -70,180 +88,190 @@ object InspectorView:
       ),
       div(
         cls := "ve-row ve-row-wrap",
-        button(
-          cls := "mp-btn mp-btn-secondary mp-btn-sm",
-          onClick.run(ctrl.reorderSelected(LayerMove.ToFront)),
-          child.text <-- t(ctrl, "ve-insp-to-front")
-        ),
-        button(
-          cls := "mp-btn mp-btn-secondary mp-btn-sm",
-          onClick.run(ctrl.reorderSelected(LayerMove.Forward)),
-          child.text <-- t(ctrl, "ve-insp-forward")
-        ),
-        button(
-          cls := "mp-btn mp-btn-secondary mp-btn-sm",
-          onClick.run(ctrl.reorderSelected(LayerMove.Backward)),
-          child.text <-- t(ctrl, "ve-insp-backward")
-        ),
-        button(
-          cls := "mp-btn mp-btn-secondary mp-btn-sm",
-          onClick.run(ctrl.reorderSelected(LayerMove.ToBack)),
-          child.text <-- t(ctrl, "ve-insp-to-back")
-        )
+        List(
+          LayerMove.ToFront  -> "ve-insp-to-front",
+          LayerMove.Forward  -> "ve-insp-forward",
+          LayerMove.Backward -> "ve-insp-backward",
+          LayerMove.ToBack   -> "ve-insp-to-back"
+        ).map((move, key) => Button(t(ctrl, key))(_.small, onClick.run(ctrl.reorderSelected(move))))
       )
     )
 
-  private def geometry(ctrl: EditorController, el: DesignElement): Node =
-    val fr = el.frame
+  private def geometry(ctrl: EditorController, el: Selected[DesignElement], locked: Boolean): UI =
+    given AppI18n[?] = ctrl.i18n
+    def mm(id: String, labelKey: String, read: Placement => Double, min: Double = -10000)(
+        set: (Placement, Double) => Placement
+    ): UI =
+      numberField(id, t(ctrl, labelKey), el(e => read(e.frame)), min, 10000)(v => ctrl.setSelectedPlacement(set(_, v)))(
+        _.suffix   := "mm",
+        _.readOnly := locked
+      )
     panelSection(
       t(ctrl, "ve-insp-position"),
       div(
         cls := "ve-grid2",
-        field(t(ctrl, "ve-insp-x"), number(fr.x, v => ctrl.setSelectedPlacement(_.copy(x = v)))),
-        field(t(ctrl, "ve-insp-y"), number(fr.y, v => ctrl.setSelectedPlacement(_.copy(y = v)))),
-        field(t(ctrl, "ve-insp-w"), number(fr.width, v => ctrl.setSelectedPlacement(_.copy(width = v)), min = 0.5)),
-        field(t(ctrl, "ve-insp-h"), number(fr.height, v => ctrl.setSelectedPlacement(_.copy(height = v)), min = 0.2)),
-        field(
-          t(ctrl, "ve-insp-rotation"),
-          number(
-            fr.rotation,
-            v => ctrl.setSelectedPlacement(_.copy(rotation = DesignGeometry.normalizeAngle(v))),
-            step = 1,
-            min = -360,
-            max = 360
-          )
-        ),
-        field(
-          t(ctrl, "ve-insp-opacity"),
-          slider(el.opacity * 100, 0, 100, 1, v => ctrl.updateSelected(_.copy(opacity = v / 100.0), Some("opacity")))
+        mm("ve-x", "ve-insp-x", _.x)((p, v) => p.copy(x = v)),
+        mm("ve-y", "ve-insp-y", _.y)((p, v) => p.copy(y = v)),
+        mm("ve-width", "ve-insp-w", _.width, min = 0.5)((p, v) => p.copy(width = v)),
+        mm("ve-height", "ve-insp-h", _.height, min = 0.2)((p, v) => p.copy(height = v)),
+        numberField("ve-rotation", t(ctrl, "ve-insp-rotation"), el(_.frame.rotation), -360, 360, step = 1)(v =>
+          ctrl.setSelectedPlacement(_.copy(rotation = DesignGeometry.normalizeAngle(v)))
+        )(_.suffix := "°", _.readOnly := locked),
+        slider(t(ctrl, "ve-insp-opacity"), el(_.opacity * 100), 0, 100, 1)(v =>
+          ctrl.updateSelected(_.copy(opacity = v / 100.0), Some("opacity"))
         )
       )
     )
 
+  /** Width and colour of a border, while there is one. */
+  private def strokeSettings(ctrl: EditorController, stroke: Signal[Option[Stroke]], minMm: Double, maxMm: Double)(
+      set: (Stroke => Stroke, String) => UIO[Unit]
+  ): UI =
+    UI.when(stroke.map(_.isDefined)) {
+      div(
+        cls := "ve-stack",
+        slider(t(ctrl, "ve-insp-border-width"), stroke.map(_.fold(minMm)(_.widthMm)), minMm, maxMm, 0.1)(v =>
+          set(_.copy(widthMm = v), "border-width")
+        ),
+        colorPicker(stroke.map(_.map(_.color)), c => set(_.copy(color = c), "border-color"))
+      )
+    }
+
   // ── Element inspectors ───────────────────────────────────────────────────
 
-  private def elementInspector(ctrl: EditorController, el: DesignElement, lang: Language): Node =
+  /** `el` is the element as it was when this view was built; its properties come from signals. */
+  private def elementInspector(ctrl: EditorController, el: DesignElement, lang: Language): UI =
+    def content[C](initial: C)(read: PartialFunction[ElementContent, C]): Selected[C] =
+      Selected(ctrl, el.id, initial, e => read.lift(e.content))
     val (titleKey, specific) = el.content match
-      case c: ElementContent.Text     => ("ve-insp-text", textInspector(ctrl, el, c))
-      case c: ElementContent.Image    => ("ve-insp-image", imageInspector(ctrl, el, c))
-      case c: ElementContent.Shape    => ("ve-insp-shape", shapeInspector(ctrl, c))
-      case c: ElementContent.Clipart  => ("ve-insp-clipart", clipartInspector(ctrl, c))
-      case c: ElementContent.Calendar => ("ve-insp-calendar", calendarInspector(ctrl, c.spec, lang, document = false))
+      case c: ElementContent.Text =>
+        ("ve-insp-text", textInspector(ctrl, content(c) { case x: ElementContent.Text => x }, el.locked))
+      case c: ElementContent.Image =>
+        ("ve-insp-image", imageInspector(ctrl, content(c) { case x: ElementContent.Image => x }, el.locked))
+      case c: ElementContent.Shape =>
+        ("ve-insp-shape", shapeInspector(ctrl, content(c) { case x: ElementContent.Shape => x }))
+      case c: ElementContent.Clipart =>
+        ("ve-insp-clipart", clipartInspector(ctrl, content(c) { case x: ElementContent.Clipart => x }))
+      case c: ElementContent.Calendar =>
+        val spec = content(c.spec) { case ElementContent.Calendar(s) => s }
+        ("ve-insp-calendar", calendarInspector(ctrl, spec(identity), lang, document = false, el.locked))
     div(
       cls := "ve-stack",
-      header(ctrl, titleKey, Some(el)),
-      if el.locked then p(cls := "ve-hint", child.text <-- t(ctrl, "ve-insp-locked-hint")) else emptyNode,
+      header(ctrl, titleKey, Some(el.locked)),
+      if el.locked then p(cls := "ve-hint", t(ctrl, "ve-insp-locked-hint")) else UI.empty,
       specific,
-      geometry(ctrl, el),
+      geometry(ctrl, Selected(ctrl, el.id, el, Some(_)), el.locked),
       arrange(ctrl)
     )
 
-  private def multiInspector(ctrl: EditorController, many: List[DesignElement]): Node =
+  private def multiInspector(ctrl: EditorController, count: Int): UI =
     div(
       cls := "ve-stack",
       header(ctrl, "ve-insp-multi", None),
-      p(cls := "ve-hint", child.text <-- ctrl.i18n.t("ve-insp-multi-count", Map("count" -> many.size.toString))),
+      p(cls := "ve-hint", ctrl.i18n.t("ve-insp-multi-count", Map("count" -> count.toString))),
       arrange(ctrl)
     )
 
-  private def textInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Text): Node =
-    val st                                                          = c.style
-    def setStyle(f: TextStyle => TextStyle, key: String): UIO[Unit] =
+  private def textInspector(ctrl: EditorController, text: Selected[ElementContent.Text], locked: Boolean): UI =
+    given AppI18n[?]                                                                  = ctrl.i18n
+    def update(f: ElementContent.Text => ElementContent.Text, key: String): UIO[Unit] =
       ctrl.updateSelectedContent(
         {
-          case tx: ElementContent.Text => tx.copy(style = f(tx.style))
+          case tx: ElementContent.Text => f(tx)
           case other                   => other
         },
         Some(key)
       )
-    val face = FontCatalog.get(st.fontKey)
+    def setStyle(f: TextStyle => TextStyle, key: String): UIO[Unit] = update(tx => tx.copy(style = f(tx.style)), key)
+    def align(glyph: String, label: String, to: TextHAlign): UI     =
+      textToggle(glyph, label, text(_.style.align == to), setStyle(_.copy(align = to), "align"))
     div(
       cls := "ve-stack",
-      textArea(
-        cls                                  := "mp-input ve-textarea",
-        dataAttr(EditorBridge.TextInputAttr) := el.id.value,
-        value                                := c.text,
-        onInput.mapToValue.runWith(v =>
-          ctrl.updateSelectedContent(
-            {
-              case tx: ElementContent.Text => tx.copy(text = v)
-              case other                   => other
-            },
-            Some(s"text-${el.id.value}")
-          )
-        )
-      ),
-      field(
-        t(ctrl, "ve-insp-font"),
-        selectBox[String](
-          FontCatalog.all.map(f => f.key -> f.family),
-          st.fontKey,
-          k => setStyle(s => s.copy(fontKey = k, weight = FontCatalog.get(k).nearestWeight(s.weight)), "font")
-        )
-      ),
+      TextArea(
+        FieldPort.of(EditorBridge.TextInputId, text(_.text))(v => update(_.copy(text = v), s"text-${text.id.value}")),
+        t(ctrl, "ve-insp-text")
+      )(_.hideLabel, _.small, _.readOnly := locked),
+      SelectField(
+        FieldPort.of("ve-font", text(_.style.fontKey))(k =>
+          setStyle(s => s.copy(fontKey = k, weight = FontCatalog.get(k).nearestWeight(s.weight)), "font")
+        ),
+        t(ctrl, "ve-insp-font")
+      )(FontCatalog.all.map(_.key), FontCatalog.get(_).family)(_.small, _.readOnly := locked),
       div(
         cls := "ve-grid2",
-        field(
-          t(ctrl, "ve-insp-size"),
-          number(st.sizePt, v => setStyle(_.copy(sizePt = v), "size"), step = 1, min = 3, max = 400)
-        ),
-        field(
+        numberField("ve-font-size", t(ctrl, "ve-insp-size"), text(_.style.sizePt), 3, 400, step = 1)(v =>
+          setStyle(_.copy(sizePt = v), "size")
+        )(_.suffix := "pt", _.readOnly := locked),
+        numberField(
+          "ve-line-height",
           t(ctrl, "ve-insp-line-height"),
-          number(
-            st.lineHeight,
-            v => setStyle(_.copy(lineHeight = v), "lh"),
-            step = 0.05,
-            min = 0.6,
-            max = 4,
-            decimals = 2
-          )
-        )
+          text(_.style.lineHeight),
+          0.6,
+          4,
+          step = 0.05,
+          decimals = 2
+        )(v => setStyle(_.copy(lineHeight = v), "lh"))(_.readOnly := locked)
       ),
       div(
         cls := "ve-row ve-row-wrap",
         textToggle(
           "B",
           "Bold",
-          st.bold,
-          setStyle(s => s.copy(weight = if s.bold then 400 else face.nearestWeight(700)), "bold"),
+          text(_.style.bold),
+          setStyle(
+            s => s.copy(weight = if s.bold then 400 else FontCatalog.get(s.fontKey).nearestWeight(700)),
+            "bold"
+          ),
           "ve-tool-bold"
         ),
-        textToggle("I", "Italic", st.italic, setStyle(s => s.copy(italic = !s.italic), "italic"), "ve-tool-italic"),
+        textToggle(
+          "I",
+          "Italic",
+          text(_.style.italic),
+          setStyle(s => s.copy(italic = !s.italic), "italic"),
+          "ve-tool-italic"
+        ),
         textToggle(
           "U",
           "Underline",
-          st.underline,
+          text(_.style.underline),
           setStyle(s => s.copy(underline = !s.underline), "underline"),
           "ve-tool-underline"
         ),
-        textToggle("Aa", "Uppercase", st.uppercase, setStyle(s => s.copy(uppercase = !s.uppercase), "upper")),
-        span(cls := "ve-divider"),
-        textToggle("⇤", "Left", st.align == TextHAlign.Left, setStyle(_.copy(align = TextHAlign.Left), "align")),
-        textToggle("↔", "Centre", st.align == TextHAlign.Center, setStyle(_.copy(align = TextHAlign.Center), "align")),
-        textToggle("⇥", "Right", st.align == TextHAlign.Right, setStyle(_.copy(align = TextHAlign.Right), "align")),
         textToggle(
-          "☰",
-          "Justify",
-          st.align == TextHAlign.Justify,
-          setStyle(_.copy(align = TextHAlign.Justify), "align")
-        )
+          "Aa",
+          "Uppercase",
+          text(_.style.uppercase),
+          setStyle(s => s.copy(uppercase = !s.uppercase), "upper")
+        ),
+        span(cls := "ve-divider"),
+        align("⇤", "Left", TextHAlign.Left),
+        align("↔", "Centre", TextHAlign.Center),
+        align("⇥", "Right", TextHAlign.Right),
+        align("☰", "Justify", TextHAlign.Justify)
       ),
-      field(
-        t(ctrl, "ve-insp-valign"),
-        selectBox[TextVAlign](
-          List(TextVAlign.Top -> "↑", TextVAlign.Middle -> "↕", TextVAlign.Bottom -> "↓"),
-          st.verticalAlign,
-          v => setStyle(_.copy(verticalAlign = v), "valign")
-        )
+      SelectField(
+        FieldPort.of("ve-valign", text(_.style.verticalAlign))(v => setStyle(_.copy(verticalAlign = v), "valign")),
+        t(ctrl, "ve-insp-valign")
+      )(
+        List(TextVAlign.Top, TextVAlign.Middle, TextVAlign.Bottom),
+        {
+          case TextVAlign.Top    => "↑"
+          case TextVAlign.Middle => "↕"
+          case TextVAlign.Bottom => "↓"
+        }
+      )(_.small, _.readOnly := locked),
+      slider(t(ctrl, "ve-insp-letter-spacing"), text(_.style.letterSpacingEm * 100), -10, 50, 1)(v =>
+        setStyle(_.copy(letterSpacingEm = v / 100.0), "ls")
       ),
-      field(
-        t(ctrl, "ve-insp-letter-spacing"),
-        slider(st.letterSpacingEm * 100, -10, 50, 1, v => setStyle(_.copy(letterSpacingEm = v / 100.0), "ls"))
-      ),
-      panelSection(t(ctrl, "ve-insp-color"), colorPicker(Some(st.color), col => setStyle(_.copy(color = col), "color")))
+      panelSection(
+        t(ctrl, "ve-insp-color"),
+        colorPicker(text(s => Some(s.style.color)), c => setStyle(_.copy(color = c), "color"))
+      )
     )
 
-  private def imageInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Image): Node =
+  private def imageInspector(ctrl: EditorController, image: Selected[ElementContent.Image], locked: Boolean): UI =
+    given AppI18n[?]                                                                      = ctrl.i18n
     def setImage(f: ElementContent.Image => ElementContent.Image, key: String): UIO[Unit] =
       ctrl.updateSelectedContent(
         {
@@ -252,147 +280,107 @@ object InspectorView:
         },
         Some(key)
       )
+    def setCrop(f: ImageCrop => ImageCrop, key: String): UIO[Unit] = setImage(i => i.copy(crop = f(i.crop)), key)
+    def cropSlider(labelKey: String, read: ImageCrop => Double, min: Double, max: Double, step: Double, key: String)(
+        set: (ImageCrop, Double) => ImageCrop
+    ): UI =
+      slider(t(ctrl, labelKey), image(i => read(i.crop) * 100), min, max, step)(v => setCrop(set(_, v / 100.0), key))
+
+    /** The photo in the frame with its effective resolution. */
+    val photo: Signal[Option[(String, Int)]] =
+      ctrl.selectedElements.combineLatest(ctrl.doc).mapDistinct { (selected, d) =>
+        for
+          el    <- selected.find(_.id == image.id)
+          img   <- Option(el.content).collect { case c: ElementContent.Image => c }
+          asset <- img.asset.flatMap(d.asset)
+        yield asset.fileName -> DesignGeometry.effectiveDpi(el.frame, img.crop, asset.pixelWidth, asset.pixelHeight)
+      }
+
     div(
-      display.contents,
-      child <-- ctrl.doc.map({ d =>
-        val asset = c.asset.flatMap(d.asset)
-        val dpi   = asset.map(a => DesignGeometry.effectiveDpi(el.frame, c.crop, a.pixelWidth, a.pixelHeight))
+      cls := "ve-stack",
+      photo.render {
+        case None =>
+          div(
+            cls := "ve-callout",
+            p(t(ctrl, "ve-insp-image-empty")),
+            Button(t(ctrl, "ve-photos-upload"))(
+              _.primary,
+              _.small,
+              _.icon := Icon.Upload,
+              dataAttr(EditorBridge.UploadAttr) := "true"
+            )
+          )
+        case Some((fileName, dpi)) =>
+          div(
+            cls := "ve-row ve-row-between",
+            span(cls := "ve-file-name", fileName),
+            span(
+              cls := (if dpi < DesignPreflight.MinDpi then "ve-pill ve-pill-bad"
+                      else if dpi < DesignPreflight.RecommendedDpi then "ve-pill ve-pill-warn"
+                      else "ve-pill ve-pill-good"),
+              s"$dpi DPI"
+            )
+          )
+      },
+      UI.when(photo.map(_.isDefined)) {
         div(
           cls := "ve-stack",
-          asset match
-            case None =>
-              div(
-                cls := "ve-callout",
-                p(child.text <-- t(ctrl, "ve-insp-image-empty")),
-                button(
-                  cls                               := "mp-btn mp-btn-primary mp-btn-sm",
-                  dataAttr(EditorBridge.UploadAttr) := "true",
-                  Icons(Icon.Upload, 14),
-                  span(child.text <-- t(ctrl, "ve-photos-upload"))
-                )
-              )
-            case Some(a) =>
-              div(
-                cls := "ve-row ve-row-between",
-                span(cls := "ve-file-name", a.fileName),
-                dpi match
-                  case Some(v) if v < DesignPreflight.MinDpi         => span(cls := "ve-pill ve-pill-bad", s"$v DPI")
-                  case Some(v) if v < DesignPreflight.RecommendedDpi => span(cls := "ve-pill ve-pill-warn", s"$v DPI")
-                  case Some(v)                                       => span(cls := "ve-pill ve-pill-good", s"$v DPI")
-                  case None                                          => emptyNode
-              ),
-          if asset.isDefined then
-            div(
-              cls := "ve-stack",
-              div(
-                cls := "ve-row",
-                textToggle(
-                  ctrl_t(ctrl, "Fill"),
-                  "Fill",
-                  c.crop.fit == ImageFit.Cover,
-                  setImage(i => i.copy(crop = i.crop.copy(fit = ImageFit.Cover)), "fit")
-                ),
-                textToggle(
-                  ctrl_t(ctrl, "Fit"),
-                  "Fit",
-                  c.crop.fit == ImageFit.Contain,
-                  setImage(i => i.copy(crop = i.crop.copy(fit = ImageFit.Contain)), "fit")
-                ),
-                button(
-                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                  onClick.run(setImage(i => i.copy(asset = None), "clear")),
-                  child.text <-- t(ctrl, "ve-insp-image-remove")
-                )
-              ),
-              field(
-                t(ctrl, "ve-insp-zoom"),
-                slider(
-                  c.crop.zoom * 100,
-                  100,
-                  400,
-                  5,
-                  v => setImage(i => i.copy(crop = i.crop.copy(zoom = v / 100.0)), "zoom")
-                )
-              ),
-              field(
-                t(ctrl, "ve-insp-focus-x"),
-                slider(
-                  c.crop.focusX * 100,
-                  0,
-                  100,
-                  1,
-                  v => setImage(i => i.copy(crop = i.crop.copy(focusX = v / 100.0)), "fx")
-                )
-              ),
-              field(
-                t(ctrl, "ve-insp-focus-y"),
-                slider(
-                  c.crop.focusY * 100,
-                  0,
-                  100,
-                  1,
-                  v => setImage(i => i.copy(crop = i.crop.copy(focusY = v / 100.0)), "fy")
-                )
-              ),
-              field(
-                t(ctrl, "ve-insp-filter"),
-                selectBox[ImageFilter](
-                  List(
-                    ImageFilter.Original  -> "Original",
-                    ImageFilter.Grayscale -> "B&W",
-                    ImageFilter.Sepia     -> "Sepia"
-                  ),
-                  c.filter,
-                  f => setImage(_.copy(filter = f), "filter")
-                )
-              )
-            )
-          else emptyNode,
-          field(
-            t(ctrl, "ve-insp-radius"),
-            slider(c.cornerRadiusMm, 0, 30, 0.5, v => setImage(_.copy(cornerRadiusMm = v), "radius"))
-          ),
-          panelSection(
-            t(ctrl, "ve-insp-border"),
-            div(
-              cls := "ve-row",
-              textToggle("—", "No border", c.stroke.isEmpty, setImage(_.copy(stroke = None), "border")),
-              textToggle(
-                "▢",
-                "Border",
-                c.stroke.isDefined,
-                setImage(i => i.copy(stroke = Some(i.stroke.getOrElse(Stroke(DesignColor.White, 1.5)))), "border")
-              )
+          div(
+            cls := "ve-row",
+            textToggle(
+              "Fill",
+              "Fill",
+              image(_.crop.fit == ImageFit.Cover),
+              setCrop(_.copy(fit = ImageFit.Cover), "fit")
             ),
-            c.stroke match
-              case Some(s) =>
-                div(
-                  cls := "ve-stack",
-                  field(
-                    t(ctrl, "ve-insp-border-width"),
-                    slider(
-                      s.widthMm,
-                      0.2,
-                      8,
-                      0.1,
-                      v => setImage(i => i.copy(stroke = i.stroke.map(_.copy(widthMm = v))), "bw")
-                    )
-                  ),
-                  colorPicker(
-                    Some(s.color),
-                    col => setImage(i => i.copy(stroke = i.stroke.map(_.copy(color = col))), "bc")
-                  )
-                )
-              case None => emptyNode
-          )
+            textToggle(
+              "Fit",
+              "Fit",
+              image(_.crop.fit == ImageFit.Contain),
+              setCrop(_.copy(fit = ImageFit.Contain), "fit")
+            ),
+            Button(t(ctrl, "ve-insp-image-remove"))(
+              _.ghost,
+              _.small,
+              onClick.run(setImage(_.copy(asset = None), "clear"))
+            )
+          ),
+          cropSlider("ve-insp-zoom", _.zoom, 100, 400, 5, "zoom")((c, v) => c.copy(zoom = v)),
+          cropSlider("ve-insp-focus-x", _.focusX, 0, 100, 1, "fx")((c, v) => c.copy(focusX = v)),
+          cropSlider("ve-insp-focus-y", _.focusY, 0, 100, 1, "fy")((c, v) => c.copy(focusY = v)),
+          SelectField(
+            FieldPort.of("ve-filter", image(_.filter))(v => setImage(_.copy(filter = v), "filter")),
+            t(ctrl, "ve-insp-filter")
+          )(
+            List(ImageFilter.Original, ImageFilter.Grayscale, ImageFilter.Sepia),
+            {
+              case ImageFilter.Original  => "Original"
+              case ImageFilter.Grayscale => "B&W"
+              case ImageFilter.Sepia     => "Sepia"
+            }
+          )(_.small, _.readOnly := locked)
         )
-      })
+      },
+      slider(t(ctrl, "ve-insp-radius"), image(_.cornerRadiusMm), 0, 30, 0.5)(v =>
+        setImage(_.copy(cornerRadiusMm = v), "radius")
+      ),
+      panelSection(
+        t(ctrl, "ve-insp-border"),
+        div(
+          cls := "ve-row",
+          textToggle("—", "No border", image(_.stroke.isEmpty), setImage(_.copy(stroke = None), "border")),
+          textToggle(
+            "▢",
+            "Border",
+            image(_.stroke.isDefined),
+            setImage(i => i.copy(stroke = Some(i.stroke.getOrElse(Stroke(DesignColor.White, 1.5)))), "border")
+          )
+        ),
+        strokeSettings(ctrl, image(_.stroke), 0.2, 8)((f, key) => setImage(i => i.copy(stroke = i.stroke.map(f)), key))
+      )
     )
 
-  /** Static (non-reactive) label for compact toggle buttons. */
-  private def ctrl_t(ctrl: EditorController, en: String): String = en
-
-  private def shapeInspector(ctrl: EditorController, c: ElementContent.Shape): Node =
+  private def shapeInspector(ctrl: EditorController, shape: Selected[ElementContent.Shape]): UI =
     def setShape(f: ElementContent.Shape => ElementContent.Shape, key: String): UIO[Unit] =
       ctrl.updateSelectedContent(
         {
@@ -401,17 +389,19 @@ object InspectorView:
         },
         Some(key)
       )
-    val fillColor = c.fill match
+    def withStroke(f: Stroke => Stroke): UIO[Unit] =
+      setShape(s => s.copy(stroke = Some(f(s.stroke.getOrElse(Stroke(DesignColor.Ink, 0.5))))), "stroke")
+    val fillColor = shape(_.fill match
       case Fill.Solid(col)          => Some(col)
       case Fill.Gradient(col, _, _) => Some(col)
-      case Fill.NoFill              => None
+      case Fill.NoFill              => None)
     div(
       cls := "ve-stack",
       panelSection(
         t(ctrl, "ve-insp-fill"),
         div(
           cls := "ve-row",
-          textToggle("∅", "No fill", c.fill == Fill.NoFill, setShape(_.copy(fill = Fill.NoFill), "fill"))
+          textToggle("∅", "No fill", shape(_.fill == Fill.NoFill), setShape(_.copy(fill = Fill.NoFill), "fill"))
         ),
         colorPicker(fillColor, col => setShape(_.copy(fill = Fill.Solid(col)), "fill"))
       ),
@@ -419,55 +409,29 @@ object InspectorView:
         t(ctrl, "ve-insp-border"),
         div(
           cls := "ve-row",
-          textToggle("—", "No border", c.stroke.isEmpty, setShape(_.copy(stroke = None), "stroke")),
-          textToggle(
-            "▢",
-            "Border",
-            c.stroke.isDefined,
-            setShape(s => s.copy(stroke = Some(s.stroke.getOrElse(Stroke(DesignColor.Ink, 0.5)))), "stroke")
-          ),
+          textToggle("—", "No border", shape(_.stroke.isEmpty), setShape(_.copy(stroke = None), "stroke")),
+          textToggle("▢", "Border", shape(_.stroke.isDefined), withStroke(identity)),
           textToggle(
             "┄",
             "Dashed",
-            c.stroke.exists(_.dash == StrokeDash.Dashed),
-            setShape(
-              s =>
-                s.copy(stroke = Some(s.stroke.getOrElse(Stroke(DesignColor.Ink, 0.5)).copy(dash = StrokeDash.Dashed))),
-              "stroke"
-            )
+            shape(_.stroke.exists(_.dash == StrokeDash.Dashed)),
+            withStroke(_.copy(dash = StrokeDash.Dashed))
           )
         ),
-        c.stroke match
-          case Some(s) =>
-            div(
-              cls := "ve-stack",
-              field(
-                t(ctrl, "ve-insp-border-width"),
-                slider(
-                  s.widthMm,
-                  0.1,
-                  6,
-                  0.1,
-                  v => setShape(x => x.copy(stroke = x.stroke.map(_.copy(widthMm = v))), "sw")
-                )
-              ),
-              colorPicker(Some(s.color), col => setShape(x => x.copy(stroke = x.stroke.map(_.copy(color = col))), "sc"))
-            )
-          case None => emptyNode
+        strokeSettings(ctrl, shape(_.stroke), 0.1, 6)((f, key) => setShape(s => s.copy(stroke = s.stroke.map(f)), key))
       ),
-      if c.kind == ShapeKind.Rectangle then
-        field(
-          t(ctrl, "ve-insp-radius"),
-          slider(c.cornerRadiusMm, 0, 40, 0.5, v => setShape(_.copy(cornerRadiusMm = v), "radius"))
+      UI.when(shape(_.kind == ShapeKind.Rectangle)) {
+        slider(t(ctrl, "ve-insp-radius"), shape(_.cornerRadiusMm), 0, 40, 0.5)(v =>
+          setShape(_.copy(cornerRadiusMm = v), "radius")
         )
-      else emptyNode
+      }
     )
 
-  private def clipartInspector(ctrl: EditorController, c: ElementContent.Clipart): Node =
+  private def clipartInspector(ctrl: EditorController, clipart: Selected[ElementContent.Clipart]): UI =
     panelSection(
       t(ctrl, "ve-insp-color"),
       colorPicker(
-        Some(c.color),
+        clipart(c => Some(c.color)),
         col =>
           ctrl.updateSelectedContent(
             {
@@ -480,7 +444,14 @@ object InspectorView:
     )
 
   /** Calendar settings; `document = true` applies to every calendar in the design (page inspector). */
-  private def calendarInspector(ctrl: EditorController, spec: CalendarSpec, lang: Language, document: Boolean): Node =
+  private def calendarInspector(
+      ctrl: EditorController,
+      spec: Signal[CalendarSpec],
+      lang: Language,
+      document: Boolean,
+      locked: Boolean
+  ): UI =
+    given AppI18n[?]                                       = ctrl.i18n
     def update(f: CalendarSpec => CalendarSpec): UIO[Unit] =
       if document then ctrl.updateCalendars(f)
       else
@@ -491,146 +462,125 @@ object InspectorView:
           },
           Some("calendar")
         )
-    val months = (1 to 12).toList.map(m => m -> CalendarMath.monthName(m, lang))
-    val years  = (spec.year - 2 to spec.year + 3).toList.map(y => y -> y.toString)
+
+    /** The month a calendar shows; for the whole design, the one it starts with. */
+    def setMonth(f: CalendarSpec => CalendarSpec): UIO[Unit] =
+      if document then spec.current.map(f).flatMap(s => ctrl.setCalendarStart(s.year, s.month)) else update(f)
+    def choice[A](id: String, labelKey: String, read: CalendarSpec => A, options: Live[Seq[A]])(text: A => String)(
+        set: A => UIO[Unit]
+    ): UI =
+      SelectField(FieldPort.of(id, spec.mapDistinct(read))(set), t(ctrl, labelKey))(options, text(_))(
+        _.small,
+        _.readOnly := locked
+      )
+    def toggle(glyph: String, label: String, read: CalendarSpec => Boolean)(
+        set: (CalendarSpec, Boolean) => CalendarSpec
+    ): UI =
+      textToggle(glyph, label, spec.mapDistinct(read), update(s => set(s, !read(s))))
+    def color(labelKey: String, read: CalendarSpec => DesignColor)(
+        set: (CalendarSpec, DesignColor) => CalendarSpec
+    ): UI =
+      panelSection(
+        t(ctrl, labelKey),
+        colorPicker(spec.mapDistinct(s => Some(read(s))), c => update(set(_, c)))
+      )
+
     div(
       cls := "ve-stack",
       div(
         cls := "ve-grid2",
-        field(
-          t(ctrl, if document then "ve-cal-start-month" else "ve-cal-month"),
-          selectBox[Int](
-            months,
-            spec.month,
-            m => if document then ctrl.setCalendarStart(spec.year, m) else update(_.copy(month = m))
-          )
-        ),
-        field(
-          t(ctrl, "ve-cal-year"),
-          selectBox[Int](
-            years,
-            spec.year,
-            y => if document then ctrl.setCalendarStart(y, spec.month) else update(_.copy(year = y))
-          )
-        )
+        choice[Int]("ve-cal-month", if document then "ve-cal-start-month" else "ve-cal-month", _.month, 1 to 12)(
+          CalendarMath.monthName(_, lang)
+        )(m => setMonth(_.copy(month = m))),
+        choice[Int]("ve-cal-year", "ve-cal-year", _.year, spec.mapDistinct(_.year).map(y => y - 2 to y + 3))(
+          _.toString
+        )(y => setMonth(_.copy(year = y)))
       ),
       div(
         cls := "ve-grid2",
-        field(
-          t(ctrl, "ve-cal-language"),
-          selectBox[Language](
-            List(Language.Cs -> "Čeština", Language.En -> "English"),
-            spec.language,
-            l => update(_.copy(language = l))
-          )
-        ),
-        field(
-          t(ctrl, "ve-cal-week-start"),
-          selectBox[WeekStart](
-            List(
-              WeekStart.Monday -> (if lang == Language.Cs then "Pondělí" else "Monday"),
-              WeekStart.Sunday -> (if lang == Language.Cs then "Neděle" else "Sunday")
-            ),
-            spec.weekStart,
-            w => update(_.copy(weekStart = w))
-          )
-        )
+        choice("ve-cal-language", "ve-cal-language", _.language, List(Language.Cs, Language.En))(l =>
+          if l == Language.Cs then "Čeština" else "English"
+        )(l => update(_.copy(language = l))),
+        choice("ve-cal-week-start", "ve-cal-week-start", _.weekStart, List(WeekStart.Monday, WeekStart.Sunday)) {
+          case WeekStart.Monday => if lang == Language.Cs then "Pondělí" else "Monday"
+          case WeekStart.Sunday => if lang == Language.Cs then "Neděle" else "Sunday"
+        }(w => update(_.copy(weekStart = w)))
       ),
       div(
         cls := "ve-row ve-row-wrap",
-        textToggle(
-          "CZ",
-          "Czech holidays",
-          spec.holidays == HolidaySet.Czech,
-          update(s =>
-            s.copy(holidays = if s.holidays == HolidaySet.Czech then HolidaySet.NoHolidays else HolidaySet.Czech)
-          )
+        toggle("CZ", "Czech holidays", _.holidays == HolidaySet.Czech)((s, on) =>
+          s.copy(holidays = if on then HolidaySet.Czech else HolidaySet.NoHolidays)
         ),
-        textToggle(
-          "#",
-          "Week numbers",
-          spec.showWeekNumbers,
-          update(s => s.copy(showWeekNumbers = !s.showWeekNumbers))
-        ),
-        textToggle("▦", "Grid", spec.showGrid, update(s => s.copy(showGrid = !s.showGrid))),
-        textToggle("Aa", "Header", spec.showHeader, update(s => s.copy(showHeader = !s.showHeader)))
+        toggle("#", "Week numbers", _.showWeekNumbers)((s, on) => s.copy(showWeekNumbers = on)),
+        toggle("▦", "Grid", _.showGrid)((s, on) => s.copy(showGrid = on)),
+        toggle("Aa", "Header", _.showHeader)((s, on) => s.copy(showHeader = on))
       ),
-      field(
-        t(ctrl, "ve-insp-font"),
-        selectBox[String](FontCatalog.all.map(f => f.key -> f.family), spec.fontKey, k => update(_.copy(fontKey = k)))
+      choice("ve-cal-font", "ve-insp-font", _.fontKey, FontCatalog.all.map(_.key))(FontCatalog.get(_).family)(k =>
+        update(_.copy(fontKey = k))
       ),
-      panelSection(
-        t(ctrl, "ve-cal-accent"),
-        colorPicker(Some(spec.headerColor), col => update(_.copy(headerColor = col)))
-      ),
-      panelSection(
-        t(ctrl, "ve-cal-weekend"),
-        colorPicker(Some(spec.weekendColor), col => update(_.copy(weekendColor = col)))
-      )
+      color("ve-cal-accent", _.headerColor)((s, c) => s.copy(headerColor = c)),
+      color("ve-cal-weekend", _.weekendColor)((s, c) => s.copy(weekendColor = c))
     )
 
   // ── Page & design inspector ──────────────────────────────────────────────
 
-  private def pageInspector(ctrl: EditorController, lang: Language): Node =
+  private def pageInspector(ctrl: EditorController, lang: Language): UI =
     div(
-      display.contents,
-      child <-- ctrl.doc
+      cls := "ve-stack",
+      ctrl.doc
         .combineLatest(ctrl.pageId)
-        .map({ case (d, pid) =>
-          val page     = d.page(pid).getOrElse(d.pages.head)
-          val f        = d.format
-          val calendar =
-            d.allElements.collectFirst { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => s }
+        .mapDistinct { (d, pid) =>
+          (DesignSvg.pageLabel(d, d.page(pid).getOrElse(d.pages.head), lang), d.format, d.pages.size)
+        }
+        .render((label, format, pages) => pageFacts(ctrl, label, format, pages, lang)),
+      // The settings stay while the calendar changes, and go with the last one.
+      UI.when(ctrl.doc.mapDistinct(firstCalendar(_).isDefined)) {
+        val spec = ctrl.doc.mapDistinct(firstCalendar(_).getOrElse(CalendarSpec(2027, 1)))
+        panelSection(t(ctrl, "ve-cal-settings"), calendarInspector(ctrl, spec, lang, document = true, locked = false))
+      },
+      ctrl.doc.render(checksPanel(ctrl, _, lang))
+    )
+
+  private def firstCalendar(d: DesignDocument): Option[CalendarSpec] =
+    d.allElements.collectFirst { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => s }
+
+  private def pageFacts(ctrl: EditorController, label: String, f: DesignFormat, pages: Int, lang: Language): UI =
+    UI.fragment(
+      div(cls := "ve-inspector-head", h3(cls := "ve-panel-title", label)),
+      div(
+        cls := "ve-facts",
+        fact(t(ctrl, "ve-fact-format"), s"${fmt(f.trimWidthMm)} × ${fmt(f.trimHeightMm)} mm"),
+        fact(t(ctrl, "ve-fact-bleed"), s"${fmt(f.bleedMm)} mm"),
+        fact(t(ctrl, "ve-fact-safe"), s"${fmt(f.safeMarginMm)} mm"),
+        f.cut match
+          case Some(spec) =>
+            button(
+              cls := "ve-fact ve-fact-btn",
+              onClick.run(ctrl.panel.set(Some(LeftPanel.Cut))),
+              span(cls := "ve-fact-label", t(ctrl, "ve-fact-cut")),
+              span(cls := "ve-fact-value", cutSummary(spec, lang))
+            )
+          case None => fact(t(ctrl, "ve-fact-pages"), pages.toString)
+      ),
+      f.cut match
+        case Some(spec) =>
           div(
-            cls := "ve-stack",
-            div(cls := "ve-inspector-head", h3(cls := "ve-panel-title", DesignSvg.pageLabel(d, page, lang))),
-            div(
-              cls := "ve-facts",
-              fact(t(ctrl, "ve-fact-format"), s"${fmt(f.trimWidthMm)} × ${fmt(f.trimHeightMm)} mm"),
-              fact(t(ctrl, "ve-fact-bleed"), s"${fmt(f.bleedMm)} mm"),
-              fact(t(ctrl, "ve-fact-safe"), s"${fmt(f.safeMarginMm)} mm"),
-              f.cut match
-                case Some(spec) =>
-                  button(
-                    cls := "ve-fact ve-fact-btn",
-                    onClick.run(ctrl.panel.set(Some(LeftPanel.Cut))),
-                    span(cls := "ve-fact-label", child.text <-- t(ctrl, "ve-fact-cut")),
-                    span(cls := "ve-fact-value", cutSummary(spec, lang))
-                  )
-                case None => fact(t(ctrl, "ve-fact-pages"), d.pages.size.toString)
-            ),
-            f.cut match
-              case Some(spec) =>
-                div(
-                  cls := "ve-legend",
-                  span(cls := (if spec.kind == CutKind.KissCut then "ve-legend-swatch ve-legend-kiss"
-                               else "ve-legend-swatch ve-legend-bleed")),
-                  span(
-                    child.text <-- t(ctrl, if spec.kind == CutKind.KissCut then "ve-legend-kiss" else "ve-legend-cut")
-                  ),
-                  if spec.kind == CutKind.KissCut then
-                    div(
-                      display.contents,
-                      span(cls := "ve-legend-swatch ve-legend-backing"),
-                      span(child.text <-- t(ctrl, "ve-legend-backing"))
-                    )
-                  else emptyNode
-                )
-              case None =>
-                div(
-                  cls := "ve-legend",
-                  span(cls := "ve-legend-swatch ve-legend-bleed"),
-                  span(child.text <-- t(ctrl, "ve-legend-bleed")),
-                  span(cls := "ve-legend-swatch ve-legend-safe"),
-                  span(child.text <-- t(ctrl, "ve-legend-safe"))
-                ),
-            calendar match
-              case Some(spec) =>
-                panelSection(t(ctrl, "ve-cal-settings"), calendarInspector(ctrl, spec, lang, document = true))
-              case None => emptyNode,
-            checksPanel(ctrl, d, lang)
+            cls := "ve-legend",
+            span(cls := (if spec.kind == CutKind.KissCut then "ve-legend-swatch ve-legend-kiss"
+                         else "ve-legend-swatch ve-legend-bleed")),
+            span(t(ctrl, if spec.kind == CutKind.KissCut then "ve-legend-kiss" else "ve-legend-cut")),
+            if spec.kind == CutKind.KissCut then
+              UI.fragment(span(cls := "ve-legend-swatch ve-legend-backing"), span(t(ctrl, "ve-legend-backing")))
+            else UI.empty
           )
-        })
+        case None =>
+          div(
+            cls := "ve-legend",
+            span(cls := "ve-legend-swatch ve-legend-bleed"),
+            span(t(ctrl, "ve-legend-bleed")),
+            span(cls := "ve-legend-swatch ve-legend-safe"),
+            span(t(ctrl, "ve-legend-safe"))
+          )
     )
 
   private def cutSummary(spec: CutSpec, lang: Language): String =
@@ -651,15 +601,15 @@ object InspectorView:
       case CutKind.KissCut => if cs then "Nářez" else "Kiss-cut"
     s"$kind · $shape"
 
-  private def fact(label: Signal[String], value: String): Node =
-    div(cls := "ve-fact", span(cls := "ve-fact-label", child.text <-- label), span(cls := "ve-fact-value", value))
+  private def fact(label: Signal[String], value: String): UI =
+    div(cls := "ve-fact", span(cls := "ve-fact-label", label), span(cls := "ve-fact-value", value))
 
-  def checksPanel(ctrl: EditorController, d: DesignDocument, lang: Language): Node =
+  def checksPanel(ctrl: EditorController, d: DesignDocument, lang: Language): UI =
     val issues = DesignPreflight.check(d)
     panelSection(
       t(ctrl, "ve-checks-title"),
       if issues.isEmpty then
-        div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 16), span(child.text <-- t(ctrl, "ve-checks-ok")))
+        div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 16), span(t(ctrl, "ve-checks-ok")))
       else
         div(
           cls := "ve-stack ve-stack-tight",
@@ -671,15 +621,16 @@ object InspectorView:
               case IssueSeverity.Warning => "ve-check ve-check-warn"
               case IssueSeverity.Info    => "ve-check ve-check-info"
             val onFix: UIO[Unit] =
-              if issue.elementId.isDefined then ctrl.selectPage(issue.pageId) *> ctrl.select(issue.elementId.toList)
-              else ctrl.selectPage(issue.pageId) *> ctrl.panel.set(Some(LeftPanel.Cut))
+              if issue.elementId.isDefined then
+                ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.select(issue.elementId.toList))
+              else ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.panel.set(Some(LeftPanel.Cut)))
             button(
               cls := tone,
               onClick.run(onFix),
               Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
               span(
                 cls := "ve-check-text",
-                span(child.text <-- issueText(ctrl, issue.kind)),
+                span(issueText(ctrl, issue.kind)),
                 span(cls := "ve-check-page", s" · $label")
               )
             )
