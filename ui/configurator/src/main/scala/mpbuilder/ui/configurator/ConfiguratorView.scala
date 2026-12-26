@@ -305,7 +305,7 @@ object ConfiguratorView:
       flexDirection.column,
       gap := "18px",
       // Material selector: searchable rich combo box + one-click weight variants
-      forComponent(renderMaterialPicker(ctrl, allowedMaterials, _, lang)),
+      renderMaterialPicker(ctrl, allowedMaterials, key, lang),
       // Printing method & Ink configuration
       if !isPrintable then
         div(
@@ -384,74 +384,66 @@ object ConfiguratorView:
       )
     )
 
-  private def materialItem(mat: Material, lang: Language): ComboBox.Item[MaterialId] =
-    val facets =
-      surfaceCoatingLabel(mat.surfaceCoating, lang) ::
-        mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))
-    ComboBox.Item(
-      key = mat.id,
-      label = mat.name(lang),
-      group = Some(materialFamilyLabel(mat.family, lang)),
-      leading = Some(span(cls := s"mp-combo-swatch mp-swatch-${mat.surfaceCoating.toString.toLowerCase}")),
-      meta = Some(span(facets.mkString(" · "))),
-      trailing = Some(span(cls := "mp-combo-weight", formatMaterialWeight(mat.weight)))
-    )
-
+  /** The searchable material field, with the other weights of the chosen paper one click away. */
   private def renderMaterialPicker(
       ctrl: ConfiguratorController,
       allowedMaterials: List[Material],
-      comp: DraftComponent,
+      key: ComponentKey,
       lang: Language
   ): UI =
-    val selectedMat = allowedMaterials.find(_.id == comp.materialId)
-    val variants    = selectedMat.map(MaterialSearch.weightVariants(_, allowedMaterials)).getOrElse(Nil)
-    val i18n        = ctrl.i18n
+    given AppI18n[?] = ctrl.i18n
+    val byId         = allowedMaterials.map(m => m.id -> m).toMap
+
+    def ofMaterial(id: MaterialId)(text: Material => String): String = byId.get(id).fold("")(text)
+
+    def facets(mat: Material): String =
+      (surfaceCoatingLabel(mat.surfaceCoating, lang) ::
+        mat.properties.toList.sortBy(_.ordinal).take(3).map(materialPropertyLabel(_, lang))).mkString(" · ")
+
+    def weights(id: Option[MaterialId]): UI =
+      val variants = id.flatMap(byId.get).map(MaterialSearch.weightVariants(_, allowedMaterials)).getOrElse(Nil)
+      if variants.size < 2 then UI.empty
+      else
+        div(
+          cls := "mp-weight-variants",
+          span(
+            fontSize   := "12px",
+            fontWeight := "700",
+            color      := inkMuted,
+            ctrl.i18n.t("cfg-material-weight-variants")
+          ),
+          FilterPills(
+            FieldPort.of(s"cfg-weight-${key.value}", ctrl.draft.mapDistinct(_.component(key).map(_.materialId)))(
+              _.fold(IO.unit)(ctrl.updateMaterial(key, _))
+            ),
+            ctrl.i18n.t("cfg-material-weight-variants")
+          )(variants.map(v => Some(v.id)), _.fold("")(ofMaterial(_)(m => formatMaterialWeight(m.weight))))(_.small)
+        )
 
     div(
       flexDirection.column,
       gap := "8px",
-      label(cls := "mp-label", i18n.t("cfg-component-material")),
-      ComboBox.render[MaterialId](
-        handle = ctrl.materialPicker,
-        selected = selectedMat.map(materialItem(_, lang)),
-        search = q => MaterialSearch.search(allowedMaterials, q, lang).map(materialItem(_, lang)),
-        totalCount = allowedMaterials.size,
-        onSelect = id => ctrl.updateMaterial(comp.key, id),
-        labels = ComboBox.Labels(
-          searchPlaceholder = i18n.t("cfg-material-search-placeholder"),
-          emptyTrigger = i18n.t("cfg-material-choose"),
-          noResults = i18n.t("cfg-material-no-results"),
-          clearSearch = i18n.t("cfg-material-clear-search"),
-          close = i18n.locale.map(KitLabels.of(_).close),
-          keyboardHint = i18n.t("cfg-material-keyboard-hint"),
-          resultCount =
-            (shown, total) => i18n.t("cfg-material-count", Map("shown" -> shown.toString, "total" -> total.toString))
+      ComboBox(
+        FieldPort.of(
+          s"cfg-material-${key.value}",
+          ctrl.draft.signal.map(_.component(key).map(_.materialId)).map(_.getOrElse(MaterialId.unsafe("none")))
+        )(ctrl.updateMaterial(key, _)),
+        ctrl.i18n.t("cfg-component-material")
+      )(MaterialSearch.displayOrder(allowedMaterials, lang).map(_.id), ofMaterial(_)(_.name(lang)))(
+        _.groupBy(ofMaterial(_)(m => materialFamilyLabel(m.family, lang))),
+        _.meta(ofMaterial(_)(facets)),
+        _.leading(id =>
+          span(cls := s"mp-combo-swatch mp-swatch-${ofMaterial(id)(_.surfaceCoating.toString.toLowerCase)}")
         ),
-        highlightTerms = MaterialSearch.highlightTerms,
-        ariaLabel = if lang == Language.Cs then "Materiál" else "Material",
-        idKey = s"material-${comp.key.value}"
+        _.trailing(id => span(cls := "mp-combo-weight", ofMaterial(id)(m => formatMaterialWeight(m.weight)))),
+        _.search((ids, query) => MaterialSearch.search(ids.flatMap(byId.get).toList, query, lang).map(_.id)),
+        _.highlight(MaterialSearch.highlightTerms),
+        _.help <-- ctrl.i18n.t("cfg-material-search-hint"),
+        _.compact
       ),
-      if variants.size > 1 then
-        div(
-          cls := "mp-weight-variants",
-          span(fontSize := "12px", fontWeight := ("700"), color := inkMuted, i18n.t("cfg-material-weight-variants")),
-          div(
-            flexDirection.row,
-            flexWrap := "wrap",
-            gap      := "6px",
-            variants.map { v =>
-              val isSel = v.id == comp.materialId
-              button(
-                cls          := (if isSel then "mp-pill-active" else "mp-pill"),
-                aria.pressed := isSel.toString,
-                onClick.run(ctrl.updateMaterial(comp.key, v.id)),
-                formatMaterialWeight(v.weight)
-              )
-            }
-          )
-        )
-      else UI.empty
+      region(ctrl)(_.component(key).map(_.materialId))(weights)
     )
+  end renderMaterialPicker
 
   private def renderInkSelector(
       ctrl: ConfiguratorController,

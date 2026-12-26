@@ -190,30 +190,6 @@ object KitTheme:
       |.mp-net-bar-fill { height: 100%; width: 40%; background-color: var(--mp-brand); border-radius: 0 3px 3px 0; }
       |.mp-mobile-only { display: none; }
       |.mp-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 16px; padding: 20px; gap: 14px; box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); }
-      |.mp-combo { position: relative; width: 100%; }
-      |.mp-combo-trigger { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 12px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); background-color: var(--mp-surface); color: var(--mp-ink); cursor: pointer; text-align: left; transition: all 120ms ease-out; }
-      |.mp-combo-trigger:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
-      |.mp-combo-open { position: relative; z-index: 60; flex-direction: column; width: 100%; border-radius: 12px; border-width: 1px; border-style: solid; border-color: var(--mp-brand); background-color: var(--mp-surface); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
-      |.mp-combo-search { flex-direction: row; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; }
-      |.mp-combo-input { flex-grow: 1; min-width: 0; padding: 8px 0; border-width: 0; border-style: none; border-color: transparent; background-color: transparent; color: var(--mp-ink); font-size: 14px; }
-      |.mp-combo-panel { position: absolute; top: 100%; left: 0; right: 0; z-index: 60; margin: 6px 0 0 0; flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; overflow: hidden; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 18px 40px -8px var(--mp-shadow-lg); }
-      |.mp-combo-scroll { flex-direction: column; max-height: 360px; overflow-y: auto; padding: 4px; }
-      |.mp-combo-group { padding: 10px 10px 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--mp-ink-muted); }
-      |.mp-combo-option { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); cursor: pointer; text-align: left; }
-      |.mp-combo-option:hover { background-color: var(--mp-surface-alt); }
-      |.mp-combo-option-active { background-color: var(--mp-surface-hover); }
-      |.mp-combo-option-active:hover { background-color: var(--mp-surface-hover); }
-      |.mp-combo-option-selected .mp-combo-label { color: var(--mp-brand-ink); }
-      |.mp-combo-leading { flex-direction: row; flex-shrink: 0; }
-      |.mp-combo-text { flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0; }
-      |.mp-combo-label { font-size: 14px; font-weight: 700; color: var(--mp-ink); line-height: 1.3; }
-      |.mp-combo-meta { font-size: 12px; color: var(--mp-ink-muted); line-height: 1.35; }
-      |.mp-combo-trailing { flex-direction: row; flex-shrink: 0; }
-      |.mp-combo-check { flex-direction: row; width: 16px; flex-shrink: 0; color: var(--mp-brand); }
-      |.mp-combo-chevron { flex-direction: row; flex-shrink: 0; color: var(--mp-ink-muted); }
-      |.mp-combo-mark { background-color: var(--mp-amber-soft); color: var(--mp-amber-ink); border-radius: 3px; }
-      |.mp-combo-empty { flex-direction: column; align-items: center; gap: 10px; padding: 22px 16px; color: var(--mp-ink-muted); font-size: 13px; }
-      |.mp-combo-footer { flex-direction: row; justify-content: space-between; gap: 10px; padding: 7px 12px; border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; background-color: var(--mp-surface-alt); font-size: 11px; color: var(--mp-ink-muted); }
       |.mp-btn { flex-direction: row; align-items: center; justify-content: center; gap: 7px; padding: 9px 16px; border-radius: 10px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; white-space: nowrap; cursor: pointer; text-decoration: none; border-width: 1px; border-style: solid; border-color: transparent; transition: all 140ms ease-out; }
       |.mp-btn:active { transform: translate(0, 1px); }
       |.mp-btn-primary { background-color: var(--mp-brand); color: #ffffff; box-shadow: 0 1px 2px 0 var(--mp-shadow-md); }
@@ -360,7 +336,6 @@ object KitTheme:
       |.mp-pill:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-pill-active:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-tab:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-combo-trigger:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-action-menu-item:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-field-row > .mp-field { flex-grow: 1; flex-basis: 180px; }
       |@media (max-width: 1200px) {

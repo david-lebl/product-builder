@@ -16,7 +16,7 @@ object KitCatalogMain extends IOApp.Simple:
 
   /** In navigation order; the first page is the default one. */
   private val pages: Seq[CatalogPage] =
-    Seq(FormPage.page, TextFieldPage.page) ++ FieldPages.all ++ ChoicePages.all :+ ButtonPage.page
+    Seq(FormPage.page, TextFieldPage.page) ++ FieldPages.all ++ ChoicePages.all :+ ComboBoxPage.page :+ ButtonPage.page
 
   private def stored(key: String): Option[String] =
     try Option(dom.window.localStorage.getItem(key))

@@ -872,7 +872,7 @@ class StorefrontUiSpec extends CESpec:
           assert(variants.flatMap(_.weight.grammageGsm) == variants.flatMap(_.weight.grammageGsm).sorted)
           assert(variants.forall(_.surfaceCoating == SurfaceCoating.CoatedGloss))
           // Highlight segments are diacritic-insensitive and preserve original text
-          val segs = mpbuilder.ui.kit.components.ComboBox.highlightSegments("Křídový papír matný", List("matny"))
+          val segs = mpbuilder.ui.kit.components.TextMatch.highlightSegments("Křídový papír matný", List("matny"))
           assert(segs.map(_._1).mkString == "Křídový papír matný")
           assert(segs.contains("matný" -> true))
         }
@@ -889,23 +889,22 @@ class StorefrontUiSpec extends CESpec:
           ctrl    <- (ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None).scoped)
           host = ConfiguratorHost.Calculator(None, (_, _) => IO.unit)
           ui   = ConfiguratorView.render(ctrl, host)
-          closed   <- renderHtml(ui, appI18n)
-          _        <- ctrl.materialPicker.openAt(0)
-          _        <- ctrl.materialPicker.query.set("gloss")
-          openEn   <- renderHtml(ui, appI18n)
-          _        <- appI18n.setLanguage(Language.Cs)
-          openCs   <- renderHtml(ui, appI18n)
-          _        <- ctrl.materialPicker.close
-          reClosed <- renderHtml(ui, appI18n)
+          (closed, open) <- IO {
+            HtmlSnapshot.mounted(ui) { root =>
+              val closed = root.innerHTML
+              val field  = root.querySelector("input[role='combobox']").asInstanceOf[dom.HTMLInputElement]
+              field.value = "gloss"
+              val _ = field.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+              (closed, root.querySelector(".mp-options").innerHTML)
+            }
+          }
+          _       <- appI18n.setLanguage(Language.Cs)
+          inCzech <- renderHtml(ui, appI18n)
         yield {
-          assert(closed.contains("mp-combo-trigger"))
-          assert(!closed.contains("mp-combo-panel"))
-          assert(openEn.contains("mp-combo-panel") && openEn.contains("mp-combo-option"))
-          assert(openEn.contains("mp-combo-mark"))
-          assert(openEn.contains("materials"))
-          assert(openCs.contains("materiálů"))
-          assert(reClosed.contains("mp-combo-trigger") && !reClosed.contains("mp-combo-panel"))
-          List(closed, openEn, openCs).foreach(h => assert(!h.contains("‹") && !h.contains("›")))
+          assert(closed.contains("Substrate / Material") && !closed.contains("mp-options"))
+          assert(open.contains("mp-option-active") && open.toLowerCase.contains("<mark>gloss</mark>"))
+          assert(inCzech.contains("Materiál / substrát"))
+          List(closed, open, inCzech).foreach(h => assert(!h.contains("‹") && !h.contains("›")))
         }
       }
     }

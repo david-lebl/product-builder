@@ -2,7 +2,7 @@ package mpbuilder.ui.configurator
 
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ComboBox
+import mpbuilder.ui.kit.components.TextMatch
 import mpbuilder.ui.shared.components.CommonComponents.*
 
 /** Pure, cross-platform material search used by the configurator's material combo box.
@@ -26,7 +26,8 @@ object MaterialSearch:
 
   def parse(query: String): List[Term] =
     // Join "200 - 300" style ranges before tokenizing
-    val normalized = ComboBox.fold(query).replaceAll("""\s*[-–]\s*(?=\d)""", "-").replaceAll("""(>=|<=|>|<)\s+""", "$1")
+    val normalized =
+      TextMatch.fold(query).replaceAll("""\s*[-–]\s*(?=\d)""", "-").replaceAll("""(>=|<=|>|<)\s+""", "$1")
     normalized.trim.split("\\s+").toList.filter(_.nonEmpty).map {
       case RangeRe(a, b) =>
         val (lo, hi) = (a.toInt, b.toInt)
@@ -78,7 +79,7 @@ object MaterialSearch:
         m.properties.toList.flatMap(p => langs.map(materialPropertyLabel(p, _))) ++
         weightTokens(m.weight) ++
         List(formatMaterialWeight(m.weight), m.id.value)
-    ComboBox.fold(parts.mkString(" "))
+    TextMatch.fold(parts.mkString(" "))
 
   def matches(m: Material, terms: List[Term]): Boolean =
     lazy val hay = haystack(m)
@@ -105,7 +106,7 @@ object MaterialSearch:
     */
   def weightVariants(m: Material, pool: List[Material]): List[Material] =
     def stem(x: Material): String =
-      ComboBox.fold(x.name(Language.En)).replaceAll("""\d+\s*(gsm|g/m2|g)?""", "").replaceAll("\\s+", " ").trim
+      TextMatch.fold(x.name(Language.En)).replaceAll("""\d+\s*(gsm|g/m2|g)?""", "").replaceAll("\\s+", " ").trim
     m.weight match
       case MaterialWeight.Grammage(_) =>
         val s = stem(m)
