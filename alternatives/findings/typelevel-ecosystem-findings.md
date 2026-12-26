@@ -1,11 +1,8 @@
 # Typelevel Ecosystem Findings: Bugs, Gaps & Upstream Suggestions
 
-> Gathered while building the full platform (9 bounded contexts, 2 BFFs, 137 HTTP operations, PostgreSQL
-> persistence, browser SPAs and Design Studio) on **cats-effect 3 + Tapir + Laminar 17** — cats-effect backend (#314),
-> Laminar + cats-effect UI (#319, entries #17–#20), and shared cross-compiled Tapir endpoints between backend routes
-> and frontend HTTP clients (#321, entries #21–#22). The full-stack result lives on the [`cats`](../cats.md) branch.
-> Counterpart of [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [zio-ecosystem-findings.md](zio-ecosystem-findings.md) and
-> [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
+> Gathered while building the platform on cats-effect 3 + Tapir + Laminar ([cats.md](../cats.md)). Purpose: material for
+> upstream issues and PRs. UI findings are in [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md), Scala Native
+> ones in [cats-native-ecosystem-findings.md](cats-native-ecosystem-findings.md).
 
 **Environment:** cats-effect 3.7.1 (+ cats-effect-testkit), cats-core 2.13.0, fs2 3.15.0, circe 0.14.17
 (`circe-generic` `ConfiguredCodec`), Doobie 1.0.0-RC12 (+ `doobie-hikari`, `doobie-postgres`), http4s 0.23.39
@@ -33,18 +30,17 @@ isolation, caught by a failing or hanging test, or read in the library sources.
 | 8 | circe | **DX** | `ConfiguredCodec.derived` does not derive nested types: every nested case class / enum needs its own `given` | Medium |
 | 9 | circe | **DX** | No `Codec[String]` (only `Encoder` + `Decoder`), so `using Codec[A]` helpers don't work for primitives | Low |
 | 10 | http4s Ember server | **DX** | The request body is single-use; draining "the rest" of a partly read body needs your own byte counter | Low |
-| 11 | Kyo ↔ cats-effect | **Gap** | No `kyo-cats` published for Kyo 1.0.0-RC7; the UI bridge is hand-written | Medium |
-| 12 | cats-effect (Scala.js) | **Gap** | `IO.realTimeInstant` is JVM-only; cross-compiled code uses `IO.realTime` | Low |
-| 13 | Testcontainers 2.x | **DX** | `PostgreSQLContainer` moved package and artifact; colima still needs `DOCKER_HOST` | Low |
-| 14 | cats-mtl | **DX** | `Raise`/`Handle` capabilities need context-function receivers, which extension methods can't take | Low |
-| 15 | munit | **DX** | Flat test names only; the nested `"group" - { "case" in … }` layout of the other stacks needs a wrapper | Low |
-| 16 | circe + Tapir | **Perf** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The 66 KB catalog runs at 56 % of kyo-schema's and 28 % of jsoniter-scala's throughput | Medium |
-| 17 | cats-effect (Scala.js) | **DX** | `unsafeRunAndForget` from a DOM event starts on the next macrotask; a handler that sets UI state needs `syncStep` to apply it inside the event | Medium |
-| 18 | Scala.js + `UUID` | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which requires `scalajs-java-securerandom` explicitly on Scala.js | Low |
-| 19 | cats-effect `Ref` | **Footgun** | `modify` returns `(newState, result)`; Kyo's `AtomicRef`-style code ported as `(result, newState)` still compiles when both have the same type | Medium |
-| 20 | `scala.concurrent.duration` + Laminar | **DX** | `import scala.concurrent.duration.*` brings a `span` value that makes Laminar's `span(…)` ambiguous | Low |
-| 21 | Tapir (Scala.js) | **DX** | `tapir-core_sjs1_3:1.14.2` requires Scala.js 1.23.0; cross-compiled endpoints still require `Schema[A]` in scope on JS even when only the client interpreter runs | Medium |
-| 22 | Tapir + sttp4 (Scala.js) | **Perf** | Interpreting shared endpoints with `tapir-sttp-client4` + `FetchCatsBackend` adds ~+70 KB gzip per HTTP browser bundle (+0.29 MB across four HTTP bundles) | Low |
+| 11 | cats-effect (Scala.js) | **Gap** | `IO.realTimeInstant` is JVM-only; cross-compiled code uses `IO.realTime` | Low |
+| 12 | Testcontainers 2.x | **DX** | `PostgreSQLContainer` moved package and artifact; colima still needs `DOCKER_HOST` | Low |
+| 13 | cats-mtl | **DX** | `Raise`/`Handle` capabilities need context-function receivers, which extension methods can't take | Low |
+| 14 | munit | **DX** | Flat test names only; the nested `"group" - { "case" in … }` layout of the other stacks needs a wrapper | Low |
+| 15 | circe + Tapir | **Perf** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The catalog runs at about a third of kyo-schema's and a sixth of jsoniter-scala's throughput | Medium |
+| 16 | cats-effect (Scala.js) | **DX** | `unsafeRunAndForget` from a DOM event starts on the next macrotask; a handler that sets UI state needs `syncStep` to apply it inside the event | Medium |
+| 17 | Scala.js + `UUID` | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which requires `scalajs-java-securerandom` explicitly on Scala.js | Low |
+| 18 | cats-effect `Ref` | **Footgun** | `modify` returns `(newState, result)`; Kyo's `AtomicRef`-style code ported as `(result, newState)` still compiles when both have the same type | Medium |
+| 19 | `scala.concurrent.duration` + Laminar | **DX** | `import scala.concurrent.duration.*` brings a `span` value that makes Laminar's `span(…)` ambiguous | Low |
+| 20 | Tapir (Scala.js) | **DX** | `tapir-core_sjs1_3:1.14.2` requires Scala.js 1.23.0; cross-compiled endpoints still require `Schema[A]` in scope on JS even when only the client interpreter runs | Medium |
+| 21 | Tapir + sttp4 (Scala.js) | **Perf** | Interpreting shared endpoints with `tapir-sttp-client4` + `FetchCatsBackend` adds ~70 KB gzip per HTTP browser bundle | Low |
 
 What worked well is listed at the end.
 
@@ -117,7 +113,7 @@ used. One case slipped through (`StorefrontFacadeLive.verifyDrafts`: the draft-o
 `StorefrontFacadeSpec`.
 
 **Workaround:** scan the typer output (`-Vprint:typer`) for `.map[IO[` / `.map[EitherT[`, and make `discarded non-Unit
-value` an error in backend modules. The UI port (#319) hit it again (three `onClick.run(save.map(ok => close))` handlers
+value` an error in backend modules. The UI port hit it again (three `onClick.run(save.map(ok => close))` handlers
 whose `close` never ran): the kit's `run` / `runWith` / `Run.fork` now take `IO[A]` with `NotGiven[A <:< IO[?]]`, so a
 nested effect in a handler doesn't compile, and `CESpec` fails a test whose body yields an effect. **Suggestion:** a
 cats-effect (or Scala) lint for `F[F[_]]` results of `map`, like WartRemover's, shipped as a scalac plugin.
@@ -163,49 +159,35 @@ the current position of the socket, so a byte counter is needed to know how much
 bytes consumed). Our first version re-ran the stream with `take(remaining)` and waited 60 s for bytes that never came.
 **Suggestion:** document the single-use semantics next to `Request.body`.
 
-## 11. No kyo-cats for Kyo 1.0.0-RC7 — **Gap**
-
-kyo-zio exists for RC7, kyo-cats does not (last published for an earlier Kyo). The Kyo UI needs to call `IO` /
-`EitherT` facades and the HTTP transport needs the other direction, so `mpbuilder.ui.shared.Cats` implements both
-(~50 lines): `get` runs the `IO` with `unsafeToFutureCancelable`, completes a Kyo promise and cancels the `IO` when
-the Kyo fiber is interrupted; `run` starts a Kyo fiber inside `IO.async` and interrupts it on cancellation. It has the
-same footgun as kyo-zio ([Kyo findings #22](kyo-ecosystem-findings.md)): an `IO` in a Kyo position compiles as a pure
-value and never runs. **Suggestion (Kyo):** publish kyo-cats with each release. *(Obsolete on `cats` since #319: the
-Laminar UI runs its workflows on `IO` directly and the bridge is deleted.)*
-
-## 12. `IO.realTimeInstant` is JVM-only — **Gap**
+## 11. `IO.realTimeInstant` is JVM-only — **Gap**
 
 Code shared by the JVM and the browser (the context cores) can't call `IO.realTimeInstant`; `Effects.now` uses
 `IO.realTime.map(d => Instant.ofEpochMilli(d.toMillis))` (Scala.js has `java.time.Instant` through the
 `scala-java-time` polyfill already on the classpath). **Suggestion:** a cross-platform `realTimeInstant`, or a doc note.
 
-## 13. Testcontainers 2.x package move — **DX**
+## 12. Testcontainers 2.x package move — **DX**
 
 `org.testcontainers.containers.PostgreSQLContainer` is now `org.testcontainers.postgresql.PostgreSQLContainer` in the
 `testcontainers-postgresql` artifact; old snippets don't compile. As in [ZIO findings #19](zio-ecosystem-findings.md),
 Testcontainers doesn't follow the active Docker context (colima), so the build sets `DOCKER_HOST` from it.
 
-## 14. cats-mtl capabilities and extension methods — **DX**
+## 13. cats-mtl capabilities and extension methods — **DX**
 
 We considered cats-mtl `Raise[F, E]` for typed errors over plain `IO`. Its Scala 3 style (`Raise[F, E] ?=> …`
 context functions, `Handle.allow`) doesn't fit helpers written as extension methods (`.someOrFail(e)`,
 `.orFail(e)`), because an extension can't take a context-function receiver. `EitherT[IO, E, A]` was chosen instead:
 more allocation, but explicit and composable with cats syntax.
 
-## 15. munit test layout — **DX**
+## 14. munit test layout — **DX**
 
 munit names tests flatly (`test("name")`). To keep the `"group" - { "case" in { … } }` layout of the Kyo and ZIO
 branches (and diff-able test names), `modules/testkit` has `CESpec`, which registers nested names, runs `IO`,
 `EitherT` (a `Left` fails the test) and `Resource` bodies, adds per-test timeouts and test-scoped finalizers.
 
+## 15. circe encoding dominates JSON-heavy responses — **Perf** (measured, JFR)
 
----
-
-## 16. circe encoding dominates JSON-heavy responses — **Perf** (measured, JFR)
-
-The storefront catalog (≈ 66 KB of JSON) answers 14.7 k requests/s on `cats`, against 26.1 k on Kyo
-(kyo-schema) and 52.6 k on ZIO + jsoniter-scala, in the same session
-([benchmarks](../benchmarks.md)).
+The storefront catalog (≈ 65 KB of JSON) answers 11.7 k requests/s on `cats`, against 34.0 k on Kyo (kyo-schema) and
+74.4 k on ZIO + jsoniter-scala ([benchmarks](../benchmarks.md#throughput-and-latency)).
 A JFR profile under that load puts about 70 % of CPU samples in circe:
 - `ConfiguredEncoder` builds an immutable `Json` tree (`JsonObject` maps, one allocation per field)
 - `Printer` prints that tree to a `String` (`PrintingFolder.onString`, `StringBuilder.append`)
@@ -220,7 +202,7 @@ omit `None` fields, so the catalog carries 259 `null`s (71 KB vs 66 KB) unless t
 `printToByteBuffer` to skip the `String` copy. Upstream: a streaming encoder that writes derived codecs straight to
 bytes, without the tree.
 
-## 17. Running a handler's state change inside the DOM event — **DX**
+## 16. Running a handler's state change inside the DOM event — **DX**
 
 On Scala.js `io.unsafeRunAndForget()` schedules the fiber on the macrotask executor, so a click or keystroke handler
 that only sets UI state applies it *after* the event: a controlled `<input>` re-renders with the old value first and
@@ -229,27 +211,27 @@ the caret jumps. The Kyo UI had the distinction in the types (`Sync` ran inside 
 from its first asynchronous boundary (a facade call over HTTP, a timer), so state changes are applied synchronously
 and nothing waits in the handler. **Suggestion:** document `syncStep` as the way to drive `IO` from UI callbacks.
 
-## 18. `SecureRandom` on Scala.js for `UUID.randomUUID` — **Gap** (linking error)
+## 17. `SecureRandom` on Scala.js for `UUID.randomUUID` — **Gap** (linking error)
 
 `UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
 which Scala.js only links with `org.scala-js::scalajs-java-securerandom`. cats-effect's Scala.js artifacts do not pull
-it in transitively (unlike Kyo), so the standalone cats-effect + Laminar JS bundles (#319) needed it explicitly.
+it in transitively (unlike Kyo), so the standalone cats-effect + Laminar JS bundles needed it explicitly.
 **Workaround:** the shim is in `backendJsExtraDeps` (published for Scala 2.13 only; Scala 3 uses the `_2.13` artifact).
 
-## 19. `Ref.modify` tuple order — **Footgun** (caught by a test)
+## 18. `Ref.modify` tuple order — **Footgun** (caught by a test)
 
 cats-effect `Ref.modify` takes `state => (newState, result)`; Kyo-style code (and some other libraries) return
 `(result, newState)`. When both have the same type — or, as in the Design Studio's fake sync server, `Left(cur)` vs a
 `Map` — the swapped tuple either compiles and corrupts the state or fails far from the cause. The studio spec caught
 it. **Suggestion:** a named-tuple (`(next = …, result = …)`) or two-function variant in the API.
 
-## 20. `span` from `scala.concurrent.duration.*` — **DX**
+## 19. `span` from `scala.concurrent.duration.*` — **DX**
 
 `scala.concurrent.duration` has a package-level `span` (for `5.seconds span`-style DSLs); a wildcard import of it next
 to `com.raquo.laminar.api.L.*` makes every `span(…)` element ambiguous. **Workaround:** import
 `scala.concurrent.duration.DurationInt` (and `FiniteDuration`) explicitly in UI code.
 
-## 21. Cross-compiled Tapir endpoints on Scala.js: Scala.js 1.23 and OpenAPI `Schema`s — **DX** (verified)
+## 20. Cross-compiled Tapir endpoints on Scala.js: Scala.js 1.23 and OpenAPI `Schema`s — **DX** (verified)
 
 Sharing all 133 BFF endpoints in `01-i-http-api` (#321) hit two Scala.js details:
 1. `tapir-core_sjs1_3:1.14.2` is compiled against **Scala.js 1.23.0** (upgrading from 1.22.0 was required).
@@ -262,12 +244,11 @@ zero OpenAPI schema metadata enters the browser bundles.
 **Suggestion:** document this platform-split `Schema.any` pattern in Tapir's Scala.js client guide, or provide a
 built-in `sttp.tapir.Schema.anyForClient` import.
 
-## 22. Shared Tapir + sttp4 client bundle overhead — **Perf** (measured)
+## 21. Shared Tapir + sttp4 client bundle overhead — **Perf** (measured)
 
 Replacing the hand-rolled `fetch` / Ember HTTP transport in `ui/http-client` with `tapir-sttp-client4`
-(`SttpClientInterpreter` + `FetchCatsBackend`, #321) adds about **+70 KB gzip per HTTP bundle** (`storefront`
-0.58 → 0.65 MB, `backoffice` 0.63 → 0.67 MB, `calculator` 0.43 → 0.54 MB, `studio` 0.51 → 0.61 MB; all six bundles
-3.44 → 3.73 MB gzip, while demo bundles actually shrank slightly thanks to the Scala.js 1.23.0 upgrade). In exchange,
+(`SttpClientInterpreter` + `FetchCatsBackend`, #321) adds about **70 KB gzip per HTTP bundle**, measured
+before and after #321. In exchange,
 `StorefrontRoutes` shrank 773 → 209 lines, `BackofficeRoutes` shrank 934 → 252 lines, and duplicated HTTP paths,
 methods, headers, and status codes in `ui/http-client` disappeared completely.
 
@@ -290,5 +271,4 @@ methods, headers, and status codes in `ui/http-client` disappeared completely.
 - **ciris** — `ConfigDecoder`s slotted under our error-accumulating `EnvReader` unchanged.
 - **cats-effect on Scala.js with Laminar** — Airstream subscriptions drive `IO` fibers cleanly: the kit's `Loaders`
   (one `Resource` scope per key value, cancelled before the next) is ~150 lines, `Resource` manages page and test
-  lifetimes, `munit` + `CESpec` run the same nested specs on Node/jsdom as on the JVM, and all six browser bundles
-  total 3.44 MB gzip (3.73 MB with shared Tapir, vs 7.29 MB on Kyo).
+  lifetimes and `munit` + `CESpec` run the same nested specs on Node/jsdom as on the JVM.

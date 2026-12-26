@@ -1,12 +1,8 @@
 # Kyo Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
-> Gathered while porting the whole backend (≈23k lines, 7 bounded contexts, 2 BFFs, ~100 HTTP routes,
-> PostgreSQL persistence, browser SPAs) from ZIO / Tapir / Magnum / jsoniter to Kyo (see
-> [docs/changelog/2026-11-24-kyo-backend-rewrite.md](../../docs/changelog/2026-11-24-kyo-backend-rewrite.md)), while building the
-> UI on Kyo UI, and while porting that UI to Laminar on the `laminar-ui` alternative (#23–#28).
-> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo). Counterparts:
-> [zio-ecosystem-findings.md](zio-ecosystem-findings.md), [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md);
-> all alternatives: [alternatives/](../README.md).
+> Gathered while building the platform on Kyo ([kyo.md](../kyo.md)) and while porting it from Kyo to other stacks.
+> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo). Findings specific to
+> Scala Native are in [kyo-native-ecosystem-findings.md](kyo-native-ecosystem-findings.md).
 
 **Environment:** Kyo `1.0.0-RC7` (`kyo-core`, `kyo-combinators`, `kyo-schema-json`, `kyo-sql-postgres`,
 `kyo-http`, `kyo-test-runner`, `kyo-pod`, `kyo-ui`, `kyo-i18n`), Scala 3.9.0, Scala.js 1.22.0, JDK 25.0.1 (Temurin),
@@ -26,7 +22,7 @@ Kyo sources.
 | 3 | kyo-http | **Bug?** | `HttpResponse.halt` drops the response body and sends a generic `{status, error}` JSON | Medium |
 | 4 | kyo-http | **Gap** | Scala.js client is Node-only (`node:net`); no browser `fetch` backend | High |
 | 5 | kyo-http | **Gap** | `.error[E]` needs a non-generic `ConcreteTag`; one error type ↔ one fixed status | Medium |
-| 6 | kyo-http | **Gap** | OpenAPI generator never emits `components` — every schema inlined (9 MB spec) | Medium |
+| 6 | kyo-http | **Gap** | OpenAPI generator never emits `components` — every schema inlined (32.8 MB spec) | Medium |
 | 7 | kyo-http | **Gap** | Server CORS takes a single origin; `HttpHandler.withFilter` is `private[kyo]` | Low |
 | 8 | kyo-http | **DX** | Many routes in one expression → `Method too large` (inline expansion) | Low |
 | 9 | kyo-http | **DX** | Conservative defaults: `maxContentLength` 64 KiB, host `127.0.0.1`, port `0` | Low |
@@ -151,8 +147,8 @@ derived from the case: 401/403/404/409/400) needs one concrete envelope case cla
 ## 6. kyo-http OpenAPI: no `components` / `$ref` — **Gap** (verified in source)
 
 `OpenApiGenerator.generate` always sets `components = None`; every request/response/error schema is inlined
-per operation. With ~100 routes over a rich domain (and our BFF error ADT on each of 5 statuses) the generated
-`/openapi.json` is **≈9 MB** — Swagger UI loads it, slowly. Recursive types also inline.
+per operation. With 137 operations over a rich domain (and our BFF error ADT on each of 5 statuses) the generated
+`/openapi.json` is **32.8 MB** (0.28–0.42 MB on the other stacks) — Swagger UI loads it, slowly. Recursive types also inline.
 
 **Suggestion:** emit named schemas into `components.schemas` (keyed by type name / tag) and reference them with
 `$ref`; recursion then becomes representable instead of expanded.
@@ -302,10 +298,9 @@ itself (`BackofficeUiSpec`).
 
 ---
 
-## 22. kyo-zio: a ZIO effect in a Kyo position is lifted, not run — **Footgun** (verified, found with the ZIO alternative)
+## 22. kyo-zio: a ZIO effect in a Kyo position is lifted, not run — **Footgun** (verified, found while mixing Kyo UI with a ZIO backend)
 
-Found on the intermediate `zio-backend` snapshot (before [#322](https://github.com/david-lebl/product-builder/pull/322)
-completed the full ZIO + Laminar stack; see [zio.md](../zio.md)), where Kyo UI called ZIO facades through kyo-zio. Any Scala value is an
+Found while Kyo UI called ZIO facades through kyo-zio. Any Scala value is an
 `A < Any`, so a `zio.ZIO` passed where `Unit < Async` is expected type-checks as a *pure value* of type `ZIO[…]` and
 is never executed:
 
@@ -317,7 +312,7 @@ def saveFixed(): Unit < (Async & Abort[StorefrontError]) =
 ```
 
 Two such calls in the storefront `AppState` silently did nothing. The same holds for a cats-effect `IO` / `EitherT`
-on `cats-backend` (#29). Like #2, `-Wvalue-discard` catches only the
+(#29). Like #2, `-Wvalue-discard` catches only the
 discarded case, not a lifted value that flows on.
 **Workaround:** wrap every ZIO call in `ZIOs.get`; scan `-Vprint:typer` output for `Kyo.lift[zio.ZIO` /
 `<.lift[zio.ZIO`. **Suggestion:** a compile-time error (or `NotGiven` guard) when lifting a `zio.ZIO` (and other
@@ -374,7 +369,7 @@ Passing `children: UI*`, or a `signal.render { … }` whose branches return diff
 
 `kyo.internal.FtlParser` is `private[kyo]`, and `I18n.t` returns a Kyo `Signal` bound to the handle installed with
 `I18n.let`. The translation bundles therefore can't be reused outside kyo-ui (from another UI library, or as plain
-`Locale => key => String` functions). The `laminar-ui` alternative wrote its own Fluent-subset parser (about 80
+`Locale => key => String` functions). The Laminar stacks carry their own Fluent-subset parser (about 80
 lines) to keep the same bundles.
 **Suggestion:** a public, pure `Ftl.parse` / `Bundle.format`, with the `Signal` API on top.
 
@@ -385,27 +380,24 @@ lines) to keep the same bundles.
 Our UI tests rendered views on the JVM (`ui.*.jvm.test`), which is fast and needs no Node, but runs the JVM's
 `java.util.regex`, collections and timers. A `\p{M}` regex that Scala.js rejects under its default ES2015 target
 froze the Backoffice's *New Customer* form in the browser while every JVM test passed; it was found by hand. The
-`laminar-ui` alternative runs its tests as Scala.js on Node + jsdom, with the bundles' `esVersion`, where this class
+Laminar stacks run their UI tests as Scala.js on Node + jsdom, with the bundles' `esVersion`, where this class
 of failure shows up.
 **Suggestion:** a documented way to run kyo-ui views under Scala.js in tests (jsdom), next to the JVM renderer.
 
 ---
 
-## 29. kyo-cats is not published for 1.0.0-RC7 — **Gap** (found with the cats-effect alternative)
+## 29. kyo-cats is not published for 1.0.0-RC7 — **Gap** (found while mixing Kyo UI with a cats-effect backend)
 
-Found on the intermediate `cats-backend` snapshot (before [#319](https://github.com/david-lebl/product-builder/pull/319)
-completed the full cats-effect + Laminar stack; see [cats.md](../cats.md)), where Kyo UI called cats-effect facades. kyo-zio ships with
-every Kyo release; kyo-cats' last release is for RC5 and doesn't link against RC7. The branch carries its own
-`mpbuilder.ui.shared.Cats` (~50 lines): `Cats.get(io)` runs the `IO` on the global cats-effect runtime, completes a
+kyo-zio ships with every Kyo release; kyo-cats' last release is for RC5 and doesn't link against RC7. We needed our own
+bridge (~50 lines): `Cats.get(io)` runs the `IO` on the global cats-effect runtime, completes a
 Kyo promise and cancels the `IO` when the Kyo fiber is interrupted; `Cats.get(eitherT)` turns `Left` into
 `Abort.fail`; `Cats.run(kyo)` goes the other way (a Kyo fiber inside `IO.async`, interrupted on cancellation).
 #22's footgun applies unchanged: an `IO` used where `A < S` is expected compiles and never runs.
 **Suggestion:** publish kyo-cats with each release, alongside kyo-zio, with the lifting guard suggested in #22.
-Details: [typelevel findings #11](typelevel-ecosystem-findings.md).
 
 ---
 
-## 30. Kyo syntax on every value clashes with cats syntax — **DX** (found with the cats-effect alternative)
+## 30. Kyo syntax on every value clashes with cats syntax — **DX** (found while mixing Kyo UI with a cats-effect backend)
 
 Since any value is an `A < Any`, Kyo's extension methods (`*>`, `map`, `orPanic`, …) apply to every type, including
 a cats `EitherT`. In UI test files that import both `kyo.*` and cats syntax, `eitherT *> next` picked Kyo's `*>`
@@ -440,6 +432,7 @@ cats helper and Kyo's. **Workaround:** `flatMap` / `valueOrF`, or exclude the cl
 - [ ] File a kyo-ui issue for `max-height: auto` + missing `Length.None` / inset shadow / `dvh` (#21).
 - [ ] File kyo-ui issues for the single event queue (#23) and `<select>` value (#24), and ask for a public Fluent
       parser in kyo-i18n (#27).
-- [ ] Measure the Scala.js footprint of derived kyo-schema codecs before reporting anything: after the rewrite the
-      production SPA grew +6.4% gzipped (3.05 → 3.25 MB) while the storefront-only calculator shrank −1.2%, which
-      points at codec size but is not yet attributed.
+- [ ] Attribute the Scala.js footprint before reporting it: Kyo's six bundles are about 2× the size of the Laminar
+      stacks' ([benchmarks](../benchmarks.md#browser-bundles)). An experiment with Laminar on top of the Kyo backend
+      ([#310](https://github.com/david-lebl/product-builder/pull/310)) removed about 22 % (gzip), so kyo-ui explains
+      less than half of the difference; the rest is `kyo-core`, `kyo-schema` codecs and `Frame` literals.

@@ -1,16 +1,13 @@
 # ZIO Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
-> Gathered while building the full platform (9 bounded contexts, 2 BFFs, ~133 HTTP operations, PostgreSQL
-> persistence, browser SPAs and Design Studio) on **ZIO 2 + Laminar 17** — ZIO backend (#306), jsoniter-scala JSON
-> (#307), and Laminar + ZIO UI (#322). The full-stack result lives on the [`zio`](../zio.md) branch. Counterpart of
-> [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [typelevel-ecosystem-findings.md](typelevel-ecosystem-findings.md)
-> and [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
+> Gathered while building the platform on ZIO 2 + Laminar ([zio.md](../zio.md)). Purpose: material for upstream issues and
+> PRs. UI findings are in [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md).
 
 **Environment:** ZIO 2.1.27 (+ `zio-streams`), zio-prelude 1.0.0-RC49, zio-schema 1.9.2 (+ `zio-schema-json`,
 `zio-schema-derivation`), zio-http 3.12.0 (Netty), Magnum 2.0.0 (`magnumzio`, `magnumpg`), HikariCP 7.1.0,
 PostgreSQL JDBC 42.7.15, Testcontainers 1.21.4, jsoniter-scala 2.43.0, Laminar 17.2.1 (UI, Node 24 + jsdom 26.1.0),
 `scalajs-dom` 2.8.1, `scalajs-java-securerandom` 1.0.0, Scala 3.9.0, Scala.js 1.22.0, JDK 25, Mill 1.1.3, macOS arm64
-with colima, PostgreSQL 17. (`kyo-zio` 1.0.0-RC7 was used only in the intermediate #306/#307 snapshot and removed in #322.)
+with colima, PostgreSQL 17.
 
 Tags as in the Kyo document: **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to get silently
 wrong), **Gap** (missing capability we worked around), **Perf**, **DX** (friction). "Verified" means reproduced in
@@ -30,7 +27,7 @@ isolation, caught by a failing test, or read in the library sources.
 | 8 | zio-schema-json | **Bug** | Singleton-case enum with constructor parameters encodes as an object but decodes as a string | Medium |
 | 9 | zio-schema | **DX** | Recursive ADT through `NonEmptyChunk[Self]`: given order matters, forward-reference error | Low |
 | 10 | zio-schema-json | **DX** | `None` written as `null`; empty collections omitted only for fields with a default | Low |
-| 11 | zio-schema-json | **Perf** | Encoding a 64 KB catalog per request: −28 % throughput vs kyo-schema, 2× slower than jsoniter | Medium |
+| 11 | zio-schema-json | **Perf** | Encoding a 64 KB catalog per request is about 2× slower than with jsoniter-scala | Medium |
 | 12 | jsoniter-scala | **Footgun** | A nested type without its own `given` is derived with the enclosing type's config | Medium |
 | 13 | jsoniter-scala | **Footgun** | Opaque types are dealiased by default: a missing `given` silently bypasses the smart constructor | Medium |
 | 14 | jsoniter-scala | **DX** | `make` configs are compile-time literals; no generic `List[A]` / `Map[K, V]` codecs | Low |
@@ -56,7 +53,7 @@ write per byte. A 16 MiB upload took ~37 s; a thread dump showed a `zio-default-
 
 **Workaround:** a custom `HttpContentCodec[Chunk[Byte]]` for `application/octet-stream` whose `streamDecoder` is
 `ZPipeline.identity[Byte].chunks`, declared as `.inStream[Chunk[Byte]](using octets, summon)` and flattened in the
-handler. Uploads then ran at ~205 MiB/s, 2.4× faster than kyo-http.
+handler. Uploads then ran at ~200 MiB/s.
 **Suggestion:** validate per chunk (or skip validation when the schema has none), and document `Byte` streams.
 
 ## 2. zio-http: case-sensitive CORS header matching — **Bug** (verified, E2E test)
@@ -134,9 +131,9 @@ field by field.
 
 ## 11. zio-schema-json throughput — **Perf** (measured, not profiled)
 
-On the same server, `GET /storefront/catalog` (64 KB JSON, encoded per request) served 23–27 k requests/s with
-zio-schema-json vs 26–32 k with kyo-schema and 53 k with jsoniter-scala (p99 4.0 ms → 1.4 ms). Quotes (5 KB) went from
-64 k to 75–77 k requests/s. See [benchmarks](../benchmarks.md).
+Measured when the branch switched JSON libraries (#307), on the same server and load: `GET /storefront/catalog` (64 KB
+JSON, encoded per request) went from 23–27 k requests/s with zio-schema-json to 53 k with jsoniter-scala, quotes (5 KB)
+from 64 k to 75–77 k. The branch has used jsoniter-scala since.
 
 ## 12. jsoniter-scala: nested types inherit the enclosing config — **Footgun** (verified by a contract test)
 
@@ -166,7 +163,7 @@ value and never runs. `-Wvalue-discard` doesn't flag it, because nothing is disc
 `StorefrontFacadeLive` during the port (a draft check and the pending-uploads check at checkout).
 
 **Workaround:** a `-Vprint:typer` scan for `ZIO[…, ZIO[` after compiling (see `docs/guides/troubleshooting.md`). In
-the Laminar UI (#322), `.run` / `.runWith` event-handler helpers strictly require `UIO[Unit]`, which caught several
+the Laminar UI, `.run` / `.runWith` event-handler helpers strictly require `UIO[Unit]`, which caught several
 nested-effect handlers ported from Kyo's auto-flattening `map` and prevents new ones at compile time.
 **Suggestion:** a lint/warning for `map` whose result type is itself a `ZIO`.
 
@@ -193,15 +190,15 @@ With colima (or any non-default context), Testcontainers fails although `docker 
 
 `UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
 which Scala.js only links when `org.scala-js::scalajs-java-securerandom` is on the classpath. ZIO's Scala.js artifacts
-do not pull it in transitively (unlike Kyo), so the standalone ZIO + Laminar JS bundles (#322) needed it explicitly.
-(Hit identically on `cats` in #319.)
+do not pull it in transitively (unlike Kyo), so the ZIO + Laminar bundles need it explicitly.
+(Same on `cats`.)
 **Workaround:** add `org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0` to `backendJsExtraDeps`.
 
 ## 21. ZIO on Scala.js: running UI state updates inside the DOM event — **DX**
 
 Laminar event handlers run synchronously; forking a ZIO fiber from `onInput` / `onClick` runs on a later JS turn,
 causing controlled `<input>` elements to re-render with the old value first and jump the caret (same class of issue as
-[Laminar #6](laminar-ecosystem-findings.md) and [Typelevel #17](typelevel-ecosystem-findings.md)).
+[Laminar #6](laminar-ecosystem-findings.md) and [Typelevel #16](typelevel-ecosystem-findings.md)).
 **Workaround:** `UiRuntime` in `ui/kit` runs synchronous state prefixes immediately inside the DOM event and forks only
 asynchronous work onto tracked daemon fibers (exposing `idle` for tests), while keeping the entire reactive + task
 bridge in `ui/kit` to 308 lines (`VarRef`, `UiRuntime`, `Loaders`).
@@ -212,13 +209,14 @@ bridge in `ui/kit` to 308 lines (`VarRef`, `UiRuntime`, `Loaders`).
 
 - **zio-http's Endpoint API**: typed routes, per-status error envelopes via `HttpCodec.enumeration`, and an
   OpenAPI document with `components` (0.42 MB vs kyo-http's 32.8 MB of inlined schemas).
-- **Uploads and memory**: 2.4× kyo-http's upload throughput once #1 is avoided, and 30 % less resident memory under load.
+- **Uploads and memory**: more than 2× kyo-http's upload throughput once #1 is avoided, and about a third less memory
+  under load ([benchmarks](../benchmarks.md)).
 - **Magnum**: direct-style SQL with `DbCodec` derivation and a first-class ZIO transactor kept the relational
   adapters short.
 - **zio-prelude `Validation`** and `zio.NonEmptyChunk` replaced two hand-written types.
 - **jsoniter-scala**: twice the catalog throughput of zio-schema-json and smaller browser bundles, with zio-schema kept
   on the JVM to describe the same JSON for OpenAPI.
-- **ZIO + Laminar on Scala.js**: `ui/kit`'s reactive bridge is just 308 lines (`VarRef`, `UiRuntime`, `Loaders`), all
-  six `fullLinkJS` bundles total 3.65 MB gzip (50 % smaller than Kyo's 7.29 MB), clean UI compile takes 43.7 s, and
-  cross-compiled `ZSpec` runs the same test DSL on both JVM and Node + jsdom.
+- **ZIO + Laminar on Scala.js**: `ui/kit`'s reactive bridge is just 308 lines (`VarRef`, `UiRuntime`, `Loaders`), the
+  browser bundles are half the size of Kyo's, and cross-compiled `ZSpec` runs the same test DSL on both JVM and
+  Node + jsdom.
 - **ZIO Test + Testcontainers**: reliable fresh-database-per-test contract specs.

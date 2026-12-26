@@ -1,15 +1,14 @@
 # Laminar Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
 > Gathered while porting the whole frontend (8 UI libraries, ~35 k lines, 6 web bundles, the Design Studio canvas)
-> from Kyo UI to Laminar — first over the Kyo backend ([`laminar-ui`](../archive/laminar-on-kyo.md), PR #310), and
-> then native on both [**ZIO + Laminar**](../zio.md) (PR #322) and [**cats-effect + Laminar**](../cats.md) (PR #319).
-> Counterpart of the Kyo UI entries in [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md) (#21, #23–#28). Purpose:
+> from Kyo UI to Laminar on the [`zio`](../zio.md), [`cats`](../cats.md) and [`ox`](../ox.md) branches. The Kyo UI
+> counterparts are #21 and #23–#28 in [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md). Purpose:
 > material for upstream issues and PRs to [raquo/Laminar](https://github.com/raquo/Laminar) /
 > [raquo/Airstream](https://github.com/raquo/Airstream) and the Scala.js test tooling.
 
 **Environment:** Laminar 17.2.1 (Airstream 17.2.1), `scalajs-dom` 2.8.0/2.8.1, Scala 3.9.0, Scala.js 1.22.0/1.23.0
-(ES2015 target), Mill 1.1.3, `scalajs-env-jsdom-nodejs` 1.1.1, jsdom 26.1.0, Node 22/24, macOS arm64 — tested with
-Kyo 1.0.0-RC7 (`laminar-ui`), ZIO 2.1.27 (`zio`), and cats-effect 3.7.1 (`cats`).
+(ES2015 target), Mill 1.1.3, `scalajs-env-jsdom-nodejs` 1.1.1, jsdom 26.1.0, Node 22/24, macOS arm64 — with
+ZIO 2.1.27, cats-effect 3.7.1 and an earlier Laminar-over-Kyo experiment (#310), where #1–#4 were found.
 
 Tags as in the other findings documents: **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to
 get silently wrong), **Gap** (missing capability we worked around), **DX** (friction). "Verified" means reproduced in
@@ -102,25 +101,23 @@ the kit's `state.Ref`, before it bit.
 `import com.raquo.laminar.api.L.*` brings in short names (`border`, `color`, `label`, `title`, `placeholder`,
 `section`, `name`, `min`, `max`, `Span`, `Signal`, `span`, …). They shadow or clash with domain parameters
 (`label: String`, `color: String`), with the theme's `Palette.border`, with `kyo.Signal` / `kyo.Span`, and on `cats`
-with `scala.concurrent.duration.span` ([Typelevel #20](typelevel-ecosystem-findings.md)).
+with `scala.concurrent.duration.span` ([Typelevel #19](typelevel-ecosystem-findings.md)).
 **Workaround:** `Palette.border` was renamed `borderDefault`; files import Laminar as `L.{*, given}` and qualify the
 rare clashes (`L.label`, `L.title`); import `DurationInt` explicitly instead of `scala.concurrent.duration.*`. Not an
 upstream issue, but worth knowing before a port.
 
-## 6. Effect runtimes ↔ Laminar: forking an effect from a handler makes controlled inputs lag — **Footgun** (across all three runtimes)
+## 6. Effect runtimes ↔ Laminar: forking an effect from a handler makes controlled inputs lag — **Footgun** (every effect runtime)
 
 Laminar handlers run synchronously; an effect forked onto a fiber from `onInput` / `onClick` runs *after* the DOM event
 has returned. For a controlled `<input>` (value bound to state, state set by `onInput`), the DOM briefly shows the old
 value, and when two keystrokes arrive before the fiber runs, the re-render drops the second one for a moment and moves
 the caret. Every effect system hit this exact constraint:
-- **Kyo (`laminar-ui`)**: `Runner` picks by static type — `A < Sync` runs inside the event (`Sync.Unsafe`), only
-  `A < Async` is forked.
 - **ZIO (`zio`)**: `UiRuntime` runs synchronous state prefixes immediately inside the event and forks only async work
   ([ZIO #21](zio-ecosystem-findings.md)).
 - **cats-effect (`cats`)**: `Run.handle` runs `io.syncStep(Int.MaxValue)` inside the event and forks only the remainder
-  from the first async boundary ([Typelevel #17](typelevel-ecosystem-findings.md)).
+  from the first async boundary ([Typelevel #16](typelevel-ecosystem-findings.md)).
 
-In all three stacks, handlers only mutate UI state and background loads observe that state via `Loaders`.
+In both stacks, handlers only mutate UI state and background loads observe that state via `Loaders`.
 **Suggestion (effect libraries):** document "run synchronously until the first async boundary, then fork" as the
 standard pattern for Scala.js UI callbacks.
 
@@ -129,7 +126,7 @@ standard pattern for Scala.js UI callbacks.
 The env builds its `JSDOM` with `resources: "usable"` (needed to load the test bundle as a `file:` script) and has no
 option to change it. jsdom therefore fetches every http(s) `<img>` / `<iframe>` the views render (demo images, fake
 blob links, Design Studio iframe), and a refused connection (`ECONNREFUSED`) or failed navigation aborts the test run.
-**Workaround:** on `laminar-ui` and `cats`, `ui/jsdom-setup.js` (preloaded with `node --require`) patches jsdom's
+**Workaround:** on `cats`, `ui/jsdom-setup.js` (preloaded with `node --require`) patches jsdom's
 `ResourceLoader` to skip `http(s):` URLs; on `zio`, `Dom.offlineFrames` intercepts `<iframe src>` → `data-test-src`
 during tests so iframe assertions keep working without network errors.
 **Suggestion:** a `resources` / custom `ResourceLoader` option in `JSDOMNodeJSEnv.Config`.
