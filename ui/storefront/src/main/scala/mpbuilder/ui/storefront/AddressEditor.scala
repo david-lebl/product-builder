@@ -6,14 +6,11 @@ import com.raquo.laminar.api.L.{*, given}
 import mpbuilder.customers.CustomerView
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.state.Ref
-import mpbuilder.ui.kit.theme.KitTheme.Palette
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** The account's billing address and delivery addresses: shown, or edited together in one form. */
 final class AddressEditor(state: StorefrontState):
@@ -69,46 +66,32 @@ final class AddressEditor(state: StorefrontState):
     // After a sign-out the next customer must not see the edit of the previous one.
     editing.signal.map(_.filter(_.customerId == customer.id)).render {
       case Some(edit) =>
-        div(
-          cls := "mp-card",
-          header(
-            div(
-              cls := "mp-row-xs",
-              Button(i18n.t("account-cancel-edit"))(_.small, onClick.run(cancel)),
+        Card(
+          _.title(i18n.t("account-addresses-title")),
+          _.footer(
+            FormLayout.actions(
               Button(i18n.t("account-save-addresses"))(
                 _.primary,
-                _.small,
                 _.busy <-- edit.form.busy,
                 onClick.run(save(edit))
-              )
+              ),
+              Button(i18n.t("account-cancel-edit"))(onClick.run(cancel))
             )
-          ),
-          editor(edit)
-        )
+          )
+        )(editor(edit))
       case None =>
-        div(
-          cls := "mp-card",
-          header(
+        Card(
+          _.title(i18n.t("account-addresses-title")),
+          _.actions(
             Button(i18n.t("account-edit-addresses"))(_.small, _.icon := Icon.Pencil, onClick.run(start(customer)))
-          ),
-          saved(customer)
-        )
+          )
+        )(saved(customer))
     }
 
-  private def header(actions: UI)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-row-between",
-      h2(cls := "mp-section-title", margin := "0px", i18n.t("account-addresses-title")),
-      actions
-    )
-
   private def saved(customer: CustomerView)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-stack-md",
-      OrderCard.profileField(i18n.t("account-billing-address"), OrderCard.formatAddress(customer.billingAddress)),
-      div(
-        cls := "mp-stack-sm",
-        span(cls := "mp-small", fontWeight := "700", i18n.t("account-delivery-addresses")),
+    Facts()(
+      Fact(i18n.t("account-billing-address"))(OrderCard.formatAddress(customer.billingAddress)),
+      Fact(i18n.t("account-delivery-addresses"))(
         if customer.shippingAddresses.isEmpty then span(cls := "mp-muted", i18n.t("account-delivery-as-billing"))
         else
           div(
@@ -116,9 +99,9 @@ final class AddressEditor(state: StorefrontState):
             customer.shippingAddresses.zipWithIndex.map { (address, index) =>
               val isDefault =
                 customer.defaultShippingIndex.contains(index) || (customer.defaultShippingIndex.isEmpty && index == 0)
-              box(isDefault)(
-                cls := "mp-row-between",
-                span(fontSize := "13px", fontWeight := "600", color := ink, OrderCard.formatAddress(address)),
+              div(
+                cls := "mp-row-wrap",
+                span(OrderCard.formatAddress(address)),
                 if isDefault then defaultBadge else UI.empty
               )
             }
@@ -133,11 +116,7 @@ final class AddressEditor(state: StorefrontState):
         (edit.billing.labels(i18n.t("account-billing-address")) ++
           edit.deliveries.zipWithIndex.flatMap((fields, index) => fields.labels(Val(s"#${index + 1}"))))*
       ),
-      box(isDefault = false)(
-        cls := "mp-stack-sm",
-        span(cls := "mp-label", i18n.t("account-billing-address")),
-        edit.billing.view("billing")
-      ),
+      Card(_.section, _.title(i18n.t("account-billing-address")))(edit.billing.view("billing")),
       div(
         cls := "mp-stack-sm",
         div(
@@ -152,37 +131,26 @@ final class AddressEditor(state: StorefrontState):
 
   private def delivery(edit: Edit, fields: AddressFields, index: Int)(using i18n: AppI18n[Language]): HtmlElement =
     val isDefault = edit.defaultIndex.contains(index)
-    box(isDefault)(
-      cls := "mp-stack-sm",
-      div(
-        cls := "mp-row-between",
-        div(
-          cls := "mp-row-xs",
-          span(fontWeight := "700", fontSize := "13px", s"#${index + 1}"),
+    Card(
+      _.section,
+      _.title(s"#${index + 1}"),
+      _.active := isDefault,
+      _.actions(
+        UI.fragment(
           if isDefault then defaultBadge
-          else Button(i18n.t("account-set-default"))(_.ghost, _.small, onClick.run(makeDefault(index)))
-        ),
-        Button(i18n.t("account-remove-address"))(
-          _.danger,
-          _.small,
-          _.spoken <-- i18n.t("account-remove-address").map(label => s"$label #${index + 1}"),
-          onClick.run(removeDelivery(index))
+          else Button(i18n.t("account-set-default"))(_.ghost, _.small, onClick.run(makeDefault(index))),
+          Button(i18n.t("account-remove-address"))(
+            _.danger,
+            _.small,
+            _.spoken <-- i18n.t("account-remove-address").map(label => s"$label #${index + 1}"),
+            onClick.run(removeDelivery(index))
+          )
         )
-      ),
-      fields.view("shipping")
-    )
+      )
+    )(fields.view("shipping"))
 
   private def defaultBadge(using i18n: AppI18n[Language]): UI =
-    reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Brand)
-
-  private def box(isDefault: Boolean)(content: UI*): HtmlElement =
-    div(
-      padding         := "12px",
-      borderRadius    := "10px",
-      backgroundColor := (if isDefault then brandSoft else surfaceAlt),
-      border          := s"1px solid ${if isDefault then brandBorder else Palette.borderDefault}",
-      content
-    )
+    Badge(i18n.t("account-default-badge"))(_.tone := Tone.Info)
 end AddressEditor
 
 object AddressEditor:

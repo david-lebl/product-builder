@@ -6,7 +6,6 @@ import cats.syntax.all.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.{FormField, Rule}
@@ -25,125 +24,80 @@ object CartDrawer:
 
   def render(state: StorefrontState, promo: FormField[String, String]): UI =
     given i18n: AppI18n[Language] = state.i18n
-    UI.when(state.cartDrawerOpen.signal)(
-      div(
-        cls := "mp-backdrop mp-cart-backdrop",
-        onClickSelf.run(state.cartDrawerOpen.set(false)),
-        div(
-          cls               := "mp-drawer",
-          role              := "dialog",
-          ariaAttr("modal") := "true",
-          aria.label <-- i18n.t("cart-title"),
-          div(cls := "mp-drawer-grabber", aria.hidden := true),
-          // Pinned header
-          div(
-            cls := "mp-drawer-header",
-            div(
-              cls := "mp-row-sm",
-              span(flexDirection.row, color := brand, Icons(Icon.Cart, 20)),
-              h2(cls                        := "mp-section-title", margin := "0px", i18n.t("cart-title"))
-            ),
-            IconButton(Icon.Close, i18n.t("action-close"))(_.small, onClick.run(state.cartDrawerOpen.set(false)))
-          ),
-          state.cart
-            .mapDistinct(_.exists(_.lines.nonEmpty))
-            .render(hasLines => if hasLines then filledCart(state, promo) else emptyCart(state))
-        )
-      )
+    val hasLines                  = state.cart.mapDistinct(_.exists(_.lines.nonEmpty))
+    Drawer("cart", i18n.t("cart-title"), state.cartDrawerOpen)(
+      _.icon := Icon.Cart,
+      _.bottomOnPhone,
+      _.body(hasLines.render(if _ then lines(state, promo) else empty(state))),
+      _.footer(hasLines.render(if _ then checkout(state) else UI.empty))
     )
 
-  private def emptyCart(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-drawer-body",
-      div(
-        flexDirection.column,
-        alignItems := "center",
-        textAlign  := "center",
-        gap        := "10px",
-        padding    := "40px 12px",
-        h3(margin := "0px", fontSize    := "17px", color := ink, i18n.t("cart-empty-title")),
-        p(cls     := "mp-muted", margin := "0px", i18n.t("cart-empty-desc")),
-        Button(i18n.t("cart-browse-cta"))(
-          _.primary,
-          onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog)
-        ),
-        cartError(state)
-      )
-    )
-
-  /** Scrollable body and pinned footer. The parts follow the cart one by one, so a price does not reset the promo field. */
-  private def filledCart(state: StorefrontState, promo: FormField[String, String])(using
-      i18n: AppI18n[Language]
-  ): UI =
-    def withCart(build: (CartView, Language) => UI): UI =
-      state.cart.combineLatest(i18n.language).render {
-        case (Some(cart), lang) => build(cart, lang)
-        case (None, _)          => UI.empty
-      }
+  private def empty(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
     UI.fragment(
-      div(
-        cls := "mp-drawer-body",
-        withCart((cart, lang) =>
-          div(flexDirection.column, gap := "10px", UI.fragment(cart.lines.map(cartLine(state, cart, _, lang))*))
-        ),
-        promoSection(state, promo),
-        cartError(state),
-        withCart(totals),
-        // Kept at the bottom of the scrollable body, away from the pinned checkout button.
-        Button(i18n.t("cart-clear"))(
-          _.ghost,
-          _.small,
-          _.fullWidth,
-          _.icon := Icon.Trash,
-          onClick.run(state.clearCart)
+      EmptyState(Icon.Cart, i18n.t("cart-empty-title"))(
+        _.compact,
+        _.text <-- i18n.t("cart-empty-desc"),
+        _.action(
+          Button(i18n.t("cart-browse-cta"))(
+            _.primary,
+            onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog)
+          )
         )
       ),
-      div(
-        cls := "mp-drawer-footer",
-        withCart(grandTotal),
-        Button(i18n.t("cart-checkout-cta"))(
-          _.primary,
-          _.large,
-          _.fullWidth,
-          onClick.run(state.startCartCheckout)
-        )
+      cartError(state)
+    )
+
+  /** The parts follow the cart one by one, so a price does not reset the promo field. */
+  private def withCart(state: StorefrontState)(build: (CartView, Language) => UI): UI =
+    state.cart.combineLatest(state.i18n.language).render {
+      case (Some(cart), lang) => build(cart, lang)
+      case (None, _)          => UI.empty
+    }
+
+  private def lines(state: StorefrontState, promo: FormField[String, String])(using i18n: AppI18n[Language]): UI =
+    UI.fragment(
+      withCart(state)((cart, lang) => div(cls := "mp-stack-sm", cart.lines.map(cartLine(state, cart, _, lang)))),
+      promoSection(state, promo),
+      cartError(state),
+      withCart(state)(totals),
+      // Away from the checkout button.
+      Button(i18n.t("cart-clear"))(
+        _.ghost,
+        _.small,
+        _.fullWidth,
+        _.icon := Icon.Trash,
+        onClick.run(state.clearCart)
       )
     )
 
-  private def cartError(state: StorefrontState): UI =
-    state.cartError.render {
-      case Some(message) => div(role := "alert", fontSize := "12px", color := roseInk, fontWeight := "600", message)
-      case None          => UI.empty
-    }
+  private def checkout(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
+    div(
+      cls := "mp-cart-checkout",
+      withCart(state)(grandTotal),
+      Button(i18n.t("cart-checkout-cta"))(_.primary, _.large, _.fullWidth, onClick.run(state.startCartCheckout))
+    )
+
+  private def cartError(state: StorefrontState)(using AppI18n[Language]): UI =
+    state.cartError.render(_.fold(UI.empty)(message => Alert(Tone.Danger, message)(_.announced)))
 
   private def cartLine(state: StorefrontState, cart: CartView, line: CartLine, lang: Language): UI =
     val firstComp = line.product.components.head
-    div(
-      flexDirection.column,
-      gap             := "8px",
-      padding         := "14px",
-      borderRadius    := "12px",
-      border          := s"1px solid ${Palette.borderDefault}",
-      backgroundColor := surfaceAlt,
-      div(
-        cls := "mp-row-between",
-        div(
-          flexDirection.column,
-          gap := "2px",
-          div(fontWeight := ("700"), fontSize := "14px", color := ink, line.product.categoryName(lang)),
-          div(
-            cls := "mp-small",
-            s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs"
-          ),
-          div(cls := "mp-cart-line-spec", cls := "mp-small", LineSpecFormat.lineSummary(line.product, lang))
-        ),
+    Card(
+      _.section,
+      _.title(line.product.categoryName(lang)),
+      _.subtitle(
+        s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs"
+      ),
+      _.actions(
         Button(state.i18n.t("cart-remove"))(
           _.ghost,
           _.extraSmall,
           _.icon := Icon.Trash,
           onClick.run(state.removeCartLine(line.lineId))
         )
-      ),
+      )
+    )(
+      div(cls := "mp-cart-line-spec", cls := "mp-small", LineSpecFormat.lineSummary(line.product, lang)),
       div(
         cls := "mp-cart-line-actions",
         Button(state.i18n.t("cart-edit"))(
@@ -161,11 +115,12 @@ object CartDrawer:
       ),
       div(
         flexDirection.row,
-        flexWrap := "wrap",
-        gap      := "6px",
-        badge(speedLabel(line.speed, lang), BadgeTone.Brand),
-        firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(UI.empty),
-        line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(UI.empty),
+        flexWrap   := "wrap",
+        alignItems := "center",
+        gap        := "6px",
+        Badge(speedLabel(line.speed, lang))(_.tone := Tone.Info),
+        firstComp.inkNotation.map(ink => Badge(ink)()).getOrElse(UI.empty),
+        line.totalWeightGrams.map(w => Badge(formatWeight(w))()).getOrElse(UI.empty),
         CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
       ),
       div(
@@ -210,39 +165,17 @@ object CartDrawer:
     val applyTyped                        = promo.get.flatMap(applyCode)
     val applied                           =
       state.cart.mapDistinct(_.flatMap(cart => cart.appliedPromo.map(_ -> cart.currency)))
-    div(
-      flexDirection.column,
-      gap          := "8px",
-      padding      := "14px",
-      borderRadius := "12px",
-      border       := s"1px solid ${Palette.borderDefault}",
+    Card(_.section)(
       applied.render {
         case Some((code, currency)) =>
           UI.fragment(
             span(cls := "mp-label", i18n.t("cart-promo-label")),
-            div(
-              cls             := "mp-row-between",
-              padding         := "8px 10px",
-              borderRadius    := "8px",
-              backgroundColor := emeraldSoft,
-              border          := s"1px solid ${emeraldBorder}",
-              div(
-                flexDirection.row,
-                gap        := "6px",
-                alignItems := "center",
-                badge(code.code.value, BadgeTone.Emerald),
-                span(
-                  fontSize   := "13px",
-                  fontWeight := "700",
-                  color      := emeraldInk,
-                  child.text <-- i18n.language.map { lang =>
-                    if !code.freeDelivery then s"−${formatMoney(code.discountNet, currency, lang)}"
-                    else if lang == Language.Cs then "Doprava zdarma"
-                    else "Free Shipping"
-                  }
-                )
-              ),
-              Button(i18n.t("cart-promo-remove"))(_.ghost, _.small, onClick.run(state.removeCartPromo))
+            Alert(Tone.Success, code.code.value)(
+              _.text <-- i18n.language.flatMapSwitch { lang =>
+                if code.freeDelivery then i18n.t("cart-promo-free-shipping")
+                else Val(s"−${formatMoney(code.discountNet, currency, lang)}")
+              },
+              _.action(Button(i18n.t("cart-promo-remove"))(_.ghost, _.small, onClick.run(state.removeCartPromo)))
             )
           )
         case None =>
@@ -267,39 +200,16 @@ object CartDrawer:
       }
     )
 
-  /** Itemized totals in the scrollable body. */
   private def totals(cart: CartView, lang: Language)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-num",
-      flexDirection.column,
-      gap             := "6px",
-      padding         := "14px",
-      borderRadius    := "12px",
-      backgroundColor := surfaceAlt,
-      border          := s"1px solid ${Palette.borderDefault}",
-      div(
-        cls      := "mp-row-between",
-        fontSize := "13px",
-        span(color      := inkSecondary, i18n.t("cart-subtotal-net")),
-        span(fontWeight := ("600"), formatMoney(cart.linesNetTotal, cart.currency, lang))
-      ),
-      if cart.promoDiscountNet.value > BigDecimal(0) then
-        div(
-          cls      := "mp-row-between",
-          fontSize := "13px",
-          span(color := emeraldInk, i18n.t("cart-promo-discount")),
-          span(
-            fontWeight := ("700"),
-            color      := emeraldInk,
-            s"−${formatMoney(cart.promoDiscountNet, cart.currency, lang)}"
+    Card(_.section)(
+      Facts(_.inline)(
+        Fact(i18n.t("cart-subtotal-net"))(formatMoney(cart.linesNetTotal, cart.currency, lang)),
+        if cart.promoDiscountNet.value > BigDecimal(0) then
+          Fact(i18n.t("cart-promo-discount"))(
+            span(color := emeraldInk, s"−${formatMoney(cart.promoDiscountNet, cart.currency, lang)}")
           )
-        )
-      else UI.empty,
-      div(
-        cls      := "mp-row-between",
-        fontSize := "13px",
-        span(color := inkSecondary, i18n.t("cart-tax")),
-        span(formatMoney(cart.taxTotal, cart.currency, lang))
+        else UI.empty,
+        Fact(i18n.t("cart-tax"))(formatMoney(cart.taxTotal, cart.currency, lang))
       )
     )
 

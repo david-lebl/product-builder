@@ -12,10 +12,10 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.CustomerArtworkEntry
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.{
   ActionMenu,
+  Badge,
   Button,
   ButtonTone,
   ConfirmDialog,
@@ -25,7 +25,8 @@ import mpbuilder.ui.kit.components.{
   TabBar,
   Paging,
   TableSort,
-  TableState
+  TableState,
+  Tone
 }
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.kit.components.Icons.Icon
@@ -122,7 +123,7 @@ object CustomerManagerView:
                 id = "segment",
                 header = "Segment",
                 sortKey = Some(_.segment.toString),
-                cell = c => badge(segmentLabel(c.segment, lang), BadgeTone.Neutral)
+                cell = c => Badge(segmentLabel(c.segment, lang))()
               ),
               DataTable.Column[CustomerView](
                 id = "tier",
@@ -134,7 +135,7 @@ object CustomerManagerView:
                 id = "status",
                 header = if isCs then "Stav" else "Status",
                 sortKey = Some(_.status.toString),
-                cell = c => badge(statusLabel(c.status, lang), statusTone(c.status))
+                cell = c => Badge(statusLabel(c.status, lang))(_.tone := statusTone(c.status))
               ),
               DataTable.Column[CustomerView](
                 id = "terms",
@@ -146,11 +147,11 @@ object CustomerManagerView:
                       div(
                         flexDirection.column,
                         gap := "1px",
-                        badge(s"Net-$d", BadgeTone.Emerald),
+                        Badge(s"Net-$d")(_.tone := Tone.Success),
                         span(cls := "mp-small", formatMoney(lim.amount, lim.currency, lang))
                       )
                     case PaymentTerms.PrepaidOnly =>
-                      badge(if isCs then "Předem" else "Prepaid", BadgeTone.Neutral)
+                      Badge(if isCs then "Předem" else "Prepaid")()
               ),
               DataTable.Column[CustomerView](
                 id = "contacts",
@@ -483,11 +484,11 @@ object CustomerManagerView:
                   ),
                   div(
                     cls := "mp-detail-tags-row",
-                    badge(statusLabel(c.status, lang), statusTone(c.status)),
+                    Badge(statusLabel(c.status, lang))(_.tone := statusTone(c.status)),
                     tierBadge(c.tier),
-                    badge(segmentLabel(c.segment, lang), BadgeTone.Neutral),
+                    Badge(segmentLabel(c.segment, lang))(),
                     c.company
-                      .map(comp => badge(s"IČO ${comp.registrationNumber.value}", BadgeTone.Neutral))
+                      .map(comp => Badge(s"IČO ${comp.registrationNumber.value}")())
                       .getOrElse(UI.empty),
                     span(
                       cls        := "mp-small",
@@ -612,7 +613,7 @@ object CustomerManagerView:
                 div(
                   cls      := "mp-row-xs",
                   flexWrap := "wrap",
-                  badge(orderStatusLabel(o.status, lang), orderStatusTone(o.status)),
+                  Badge(orderStatusLabel(o.status, lang))(_.tone := orderStatusTone(o.status)),
                   paymentStatusBadge(o.payment.status, lang)
                 )
               ),
@@ -665,7 +666,7 @@ object CustomerManagerView:
                     flexWrap := "wrap",
                     span(fontSize := "13px", fontWeight := ("700"), color := ink, rev.file.fileName.value),
                     artworkStatusBadge(art.status, lang),
-                    badge(s"v${art.revisionCount}", BadgeTone.Neutral)
+                    Badge(s"v${art.revisionCount}")()
                   ),
                   div(
                     cls      := "mp-row-xs",
@@ -738,7 +739,7 @@ object CustomerManagerView:
       sectionCard(
         Icon.Clock,
         span(state.i18n.t("adm-cust-audit-title")),
-        badge(c.auditLog.size.toString, BadgeTone.Neutral)
+        Badge(c.auditLog.size.toString)()
       )(
         if c.auditLog.isEmpty then emptyHint(if isCs then "Žádné auditní záznamy." else "No audit entries recorded.")
         else
@@ -750,7 +751,7 @@ object CustomerManagerView:
                 div(
                   cls      := "mp-row-sm",
                   flexWrap := "wrap",
-                  badge(entry.action, BadgeTone.Neutral),
+                  Badge(entry.action)(),
                   span(fontSize := "12px", fontWeight := ("600"), color := ink, entry.summary)
                 ),
                 span(cls := "mp-small", s"${actorLabel(entry.actor, lang)} · ${formatInstant(entry.occurredAt)}")

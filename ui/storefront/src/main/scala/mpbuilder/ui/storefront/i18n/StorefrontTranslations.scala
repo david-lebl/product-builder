@@ -34,7 +34,6 @@ object StorefrontTranslations:
       |nav-sign-in = Sign In
       |nav-sign-out = Sign Out
       |nav-menu = Menu
-      |action-close = Close
       |
       |# Hero & Catalog
       |catalog-hero-badge = Online Print Configurator
@@ -298,6 +297,9 @@ object StorefrontTranslations:
       |account-prepaid = Prepaid Only
       |account-net-invoice = Net { $days } Days (Limit: { $limit })
       |account-orders-title = Order History
+      |account-contact = Contact
+      |account-company = Company
+      |cart-promo-free-shipping = Free shipping
       |account-orders-empty = You haven't placed any orders in this session yet.
       |account-orders-cta = Start Configuring
       |account-not-signed-in = Sign in to view your B2B profile and order history.
@@ -418,7 +420,6 @@ object StorefrontTranslations:
       |nav-sign-in = Přihlásit se
       |nav-sign-out = Odhlásit se
       |nav-menu = Menu
-      |action-close = Zavřít
       |
       |# Hero & Katalog
       |catalog-hero-badge = Online tiskový konfigurátor
@@ -682,6 +683,9 @@ object StorefrontTranslations:
       |account-prepaid = Platba předem
       |account-net-invoice = Faktura { $days } dní (Limit: { $limit })
       |account-orders-title = Historie objednávek
+      |account-contact = Kontakt
+      |account-company = Společnost
+      |cart-promo-free-shipping = Doprava zdarma
       |account-orders-empty = V této relaci jste zatím nevytvořil(a) žádnou objednávku.
       |account-orders-cta = Začít konfigurovat
       |account-not-signed-in = Přihlaste se pro zobrazení B2B profilu a historie objednávek.

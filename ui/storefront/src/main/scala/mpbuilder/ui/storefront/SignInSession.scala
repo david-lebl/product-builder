@@ -104,8 +104,9 @@ end SignInSession
 
 object SignInSession:
 
-  enum Tab derives CanEqual:
-    case Otp, Password
+  enum Tab(val labelKey: String) derives CanEqual:
+    case Otp      extends Tab("auth-tab-otp")
+    case Password extends Tab("auth-tab-password")
 
   /** What the customer asks for a code with. `example` is the demo company's, filled in when the kind is chosen. */
   enum IdKind(val labelKey: String, val example: String) derives CanEqual:

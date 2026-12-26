@@ -2,7 +2,7 @@ package mpbuilder.admin
 
 import cats.effect.{IO, IOApp}
 import mpbuilder.httpclient.{ApiBase, HttpClients}
-import mpbuilder.ui.browser.PickedFileRegistry
+import mpbuilder.ui.shared.files.PickedFileRegistry
 
 /** Production staff backoffice (`/admin/`) over the HTTP API. */
 object AdminMain extends IOApp.Simple:

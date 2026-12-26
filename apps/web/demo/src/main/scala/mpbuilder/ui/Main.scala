@@ -16,7 +16,8 @@ import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.design.core.ProductionPdfDispatcher
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.sample.SampleShowcaseRuntime
-import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
+import mpbuilder.ui.browser.BrowserBlobStore
+import mpbuilder.ui.shared.files.PickedFileRegistry
 import mpbuilder.ui.browser.BrowserGlue.*
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.ports.UploadTransport
@@ -89,7 +90,6 @@ object Main extends IOApp.Simple:
         )
         themeCtl <- Resource.eval(
           installPage(
-            appI18n,
             StorefrontTheme.pageCss + AdminTheme.css,
             StorefrontTheme.pageDocumentCss + AdminTheme.documentCss
           )

@@ -9,8 +9,7 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, Controls, Icons}
+import mpbuilder.ui.kit.components.{Badge, Button, Controls, Icons, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -42,15 +41,14 @@ private[views] object CustomerCommercialTab:
       val overrideCount = a.categoryDiscounts.size + a.materialDiscounts.size + a.finishDiscounts.size
       div(
         cls := "mp-row-wrap",
-        badge(a.currency.toString, BadgeTone.Neutral),
+        Badge(a.currency.toString)(),
         a.globalDiscount
-          .map(d => badge(s"−${d.value}% ${if isCs then "globálně" else "global"}", BadgeTone.Emerald))
-          .getOrElse(badge(if isCs then "Bez globální slevy" else "No global discount", BadgeTone.Neutral)),
+          .map(d => Badge(s"−${d.value}% ${if isCs then "globálně" else "global"}")(_.tone := Tone.Success))
+          .getOrElse(Badge(if isCs then "Bez globální slevy" else "No global discount")()),
         a.minimumOrderOverride
-          .map(m => badge(s"Min ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
+          .map(m => Badge(s"Min ${formatMoney(m, a.currency, lang)}")(_.tone := Tone.Warning))
           .getOrElse(UI.empty),
-        if overrideCount > 0 then
-          badge(s"$overrideCount ${if isCs then "položkových slev" else "scoped overrides"}", BadgeTone.Neutral)
+        if overrideCount > 0 then Badge(s"$overrideCount ${if isCs then "položkových slev" else "scoped overrides"}")()
         else UI.empty
       )
 
@@ -169,10 +167,9 @@ private[views] object CustomerCommercialTab:
         div(
           cls := "mp-row-wrap",
           span(cls := "mp-small", if isCs then "Aktuálně:" else "Current:"),
-          badge(
-            termsSummary(c.paymentTerms, lang),
-            if c.paymentTerms == PaymentTerms.PrepaidOnly then BadgeTone.Neutral else BadgeTone.Emerald
-          )
+          Badge(termsSummary(c.paymentTerms, lang))(_.tone := (if c.paymentTerms == PaymentTerms.PrepaidOnly then
+                                                                 Tone.Neutral
+                                                               else Tone.Success))
         ),
         creditUsage,
         ineligibleReason match
@@ -219,7 +216,7 @@ private[views] object CustomerCommercialTab:
               customAgreements.map(a =>
                 div(
                   cls := "mp-cust-agreement",
-                  badge(if isCs then "Individuální" else "Custom", BadgeTone.Brand),
+                  Badge(if isCs then "Individuální" else "Custom")(_.tone := Tone.Info),
                   agreementBadges(a)
                 )
               )

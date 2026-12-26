@@ -16,7 +16,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, ToastState}
+import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, ToastState, Tone}
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
@@ -553,8 +553,8 @@ final class StorefrontState(
             msg <- i18n.now("order-link-linked-toast", Map("number" -> linked.orderNumber.value))
             _   <- showToast(msg)
           yield ()
-        case Right(Left(err)) => showToast(err.message)
-        case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Error"))
+        case Right(Left(err)) => showError(err.message)
+        case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Error"))
       }
     yield ()
 
@@ -580,8 +580,8 @@ final class StorefrontState(
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
                 yield true
-              case Right(Left(err)) => showToast(err.message).as(false)
-              case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Error")).as(false)
+              case Right(Left(err)) => showError(err.message).as(false)
+              case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Error")).as(false)
             }
     yield saved
 
@@ -589,8 +589,8 @@ final class StorefrontState(
     sessionToken.flatMap { token =>
       client.getOrderPaymentInstructions(token, access).value.attempt.flatMap {
         case Right(Right(instr)) => paymentModal.set(Some((order, instr)))
-        case Right(Left(err))    => showToast(err.message)
-        case Left(ex)            => showToast(Option(ex.getMessage).getOrElse("Error"))
+        case Right(Left(err))    => showError(err.message)
+        case Left(ex)            => showError(Option(ex.getMessage).getOrElse("Error"))
       }
     }
 
@@ -682,8 +682,8 @@ final class StorefrontState(
             _ <- navigate(AppRoute.Builder(Some(cfg.cmd.categoryId)))
             _ <- configurator.loadCartLine(cfg, mode)
           yield ()
-        case Right(Left(err)) => showToast(err.message)
-        case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Cart error"))
+        case Right(Left(err)) => showError(err.message)
+        case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Cart error"))
     yield ()
 
   private def saveEditedCartLine(d: DraftConfig, lineId: OrderLineId, returnTo: CartLineReturn): IO[Boolean] =
@@ -708,8 +708,8 @@ final class StorefrontState(
               case CartLineReturn.CartDrawer => cartDrawerOpen.set(true)
               case CartLineReturn.Checkout   => returnToCartCheckout
           yield true
-        case Right(Left(err)) => showToast(err.message).as(false)
-        case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Cart error")).as(false)
+        case Right(Left(err)) => showError(err.message).as(false)
+        case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Cart error")).as(false)
     yield ok
 
   /** Back to the cart checkout the shopper left to edit a line, keeping what they already filled in. */
@@ -742,8 +742,8 @@ final class StorefrontState(
             msg <- i18n.now("cfg-added-toast")
             _   <- showToast(msg)
           yield true
-        case Right(Left(err)) => showToast(err.message).as(false)
-        case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Cart error")).as(false)
+        case Right(Left(err)) => showError(err.message).as(false)
+        case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Cart error")).as(false)
     yield ok
 
   def addPresetToCart(categoryId: CategoryId, presetId: PresetId): IO[Unit] =
@@ -800,8 +800,8 @@ final class StorefrontState(
             msg <- i18n.now("note-production-saved")
             _   <- showToast(msg)
           yield true
-        case Right(Left(err)) => showToast(err.message).as(false)
-        case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Error")).as(false)
+        case Right(Left(err)) => showError(err.message).as(false)
+        case Left(ex)         => showError(Option(ex.getMessage).getOrElse("Error")).as(false)
       }
     }
 
@@ -840,8 +840,10 @@ final class StorefrontState(
       _ <- refreshOrders
     yield ()
 
-  def showToast(msg: String): IO[Unit] =
-    toast.show(msg)
+  def showToast(msg: String): IO[Unit] = toast.show(msg)
+
+  /** For what could not be done; announced at once and shown longer. */
+  def showError(msg: String): IO[Unit] = toast.show(msg, Tone.Danger)
 
 object StorefrontState:
 

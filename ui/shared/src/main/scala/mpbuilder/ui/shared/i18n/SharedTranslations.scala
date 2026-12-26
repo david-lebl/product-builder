@@ -51,7 +51,6 @@ object SharedTranslations:
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Checking file…
       |upload-cancel = Cancel
-      |upload-dismiss = Dismiss
       |upload-error-empty = The file is empty.
       |upload-error-format = This file type is not accepted. Please upload { $allowed }.
       |upload-error-size = The file is too large (maximum { $max }).
@@ -87,6 +86,16 @@ object SharedTranslations:
       |company-lookup-invalid = This is not a valid IČO — please check the digits.
       |company-lookup-person-dic = A sole trader's DIČ cannot be looked up — enter the IČO instead.
       |company-lookup-unavailable = ARES is not available right now — please fill in the details yourself.
+      |action-close = Close
+      |artwork-revisions = Revisions
+      |order-progress = Order progress
+      |order-step-placed = Placed
+      |order-step-checked = Quality check
+      |order-step-produced = In production
+      |order-step-packed = Packaged
+      |order-step-delivered = Delivery
+      |order-on-hold = On hold: { $reason }
+      |order-cancelled = Order cancelled
       |""".stripMargin
 
   val csFtl: String =
@@ -104,7 +113,6 @@ object SharedTranslations:
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Kontrolujeme soubor…
       |upload-cancel = Zrušit
-      |upload-dismiss = Zavřít
       |upload-error-empty = Soubor je prázdný.
       |upload-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
       |upload-error-size = Soubor je příliš velký (maximum { $max }).
@@ -140,4 +148,14 @@ object SharedTranslations:
       |company-lookup-invalid = Toto není platné IČO — zkontrolujte prosím číslice.
       |company-lookup-person-dic = DIČ fyzické osoby nelze dohledat — zadejte prosím IČO.
       |company-lookup-unavailable = ARES je teď nedostupný — vyplňte prosím údaje ručně.
+      |action-close = Zavřít
+      |artwork-revisions = Revize
+      |order-progress = Průběh objednávky
+      |order-step-placed = Objednáno
+      |order-step-checked = Kontrola dat
+      |order-step-produced = Ve výrobě
+      |order-step-packed = Zabaleno
+      |order-step-delivered = Doručení
+      |order-on-hold = Pozastaveno: { $reason }
+      |order-cancelled = Objednávka zrušena
       |""".stripMargin

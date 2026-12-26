@@ -18,7 +18,7 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.{LoadingIndicators, SplitRatio}
 import mpbuilder.ui.ports.NetworkActivity
-import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
+import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -98,7 +98,7 @@ class StorefrontUiSpec extends CESpec:
       assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-hide-lg"))
     }
 
-    "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
+    "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock" in {
       val css = StorefrontTheme.pageCss
       // Every UI library contributes its own tablet block: check all of them together.
       val tablet = css
@@ -113,15 +113,6 @@ class StorefrontUiSpec extends CESpec:
       assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display:none"))
       assert(tablet.substring(dockAsideAt, tablet.indexOf("}", dockAsideAt)).replace(" ", "").contains("display:none"))
       assert(tablet.substring(dockAt, tablet.indexOf("}", dockAt)).replace(" ", "").contains("position:sticky"))
-
-      // Basket drawer pins header & footer around a scrollable body
-      val drawerAt = css.indexOf(".mp-drawer{") match { case -1 => css.indexOf(".mp-drawer "); case i => i }
-      val bodyAt   = css.indexOf(".mp-drawer-body")
-      val footerAt = css.indexOf(".mp-drawer-footer")
-      assert(drawerAt >= 0 && bodyAt >= 0 && footerAt >= 0)
-      assert(css.substring(drawerAt, css.indexOf("}", drawerAt)).replace(" ", "").contains("overflow:hidden"))
-      assert(css.substring(bodyAt, css.indexOf("}", bodyAt)).replace(" ", "").contains("overflow-y:auto"))
-      assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
     }
 
     "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
@@ -178,13 +169,10 @@ class StorefrontUiSpec extends CESpec:
           coCs     <- renderHtml(CheckoutView.render(state, sess), appI18n)
         yield {
           // Cart drawer structure: pinned header, scrollable body, pinned footer with Checkout CTA
-          assert(cartHtml.contains("mp-drawer-grabber"))
-          assert(cartHtml.contains("mp-drawer-header"))
-          assert(cartHtml.contains("mp-drawer-body"))
-          assert(cartHtml.contains("mp-drawer-footer"))
+          assert(cartHtml.contains("role=\"dialog\""))
           assert(cartHtml.contains("Proceed to Checkout"))
-          assert(cartHtml.indexOf("mp-drawer-body") < cartHtml.indexOf("mp-drawer-footer"))
-          assert(cartHtml.indexOf("mp-drawer-footer") < cartHtml.indexOf("Proceed to Checkout"))
+          assert(cartHtml.indexOf("mp-dialog-body") < cartHtml.indexOf("mp-dialog-foot"))
+          assert(cartHtml.indexOf("mp-dialog-foot") < cartHtml.indexOf("Proceed to Checkout"))
           assert(!cartHtml.contains("‹") && !cartHtml.contains("›"))
           assert(cartCs.contains("Přejít k pokladně"))
           assert(!cartCs.contains("‹") && !cartCs.contains("›"))
@@ -373,7 +361,7 @@ class StorefrontUiSpec extends CESpec:
           assert(fastView.keySet == fastIds)
           assert(fastView.values.forall { case QuoteStatus.Ready(_) => true; case _ => false })
           assert(matrices.keySet == fastIds)
-          assert(matrices.values.forall(_ != mpbuilder.ui.shared.components.PriceMatrixStatus.Loading))
+          assert(matrices.values.forall(_ != PriceMatrixStatus.Loading))
           assert(after == fastView)
       }
     }
@@ -962,7 +950,7 @@ class StorefrontUiSpec extends CESpec:
           assert(updated.exists(_.shippingAddresses.size == 2))
           assert(updated.exists(_.defaultShippingIndex.contains(1)))
           assert(enHtml.contains("Gold"))
-          assert(enHtml.contains("mp-stepper"))
+          assert(enHtml.contains("mp-steps"))
           assert(enHtml.contains("Revoluční 22"))
           assert(enHtml.contains("Nádražní 15"))
           assert(artMap.values.flatten.nonEmpty || orders.nonEmpty)
@@ -1529,13 +1517,13 @@ class StorefrontUiSpec extends CESpec:
         linked   <- ArtworkComponents.PreviewModal.Handle.make(apiLinks)
         unlinked <- ArtworkComponents.PreviewModal.Handle.make(noLinks)
         _        <- linked.open(viewWith("photo.png", FileFormat.Png))
-        imgHtml  <- renderHtml(linked.render(i18n.language, _ => IO.unit), i18n)
+        imgHtml  <- renderHtml(linked.render(_ => IO.unit)(using i18n), i18n)
         _        <- linked.open(viewWith("flyer.pdf", FileFormat.Pdf))
-        pdfHtml  <- renderHtml(linked.render(i18n.language, _ => IO.unit), i18n)
+        pdfHtml  <- renderHtml(linked.render(_ => IO.unit)(using i18n), i18n)
         _        <- linked.open(viewWith("scan.tif", FileFormat.Tiff))
-        tifHtml  <- renderHtml(linked.render(i18n.language, _ => IO.unit), i18n)
+        tifHtml  <- renderHtml(linked.render(_ => IO.unit)(using i18n), i18n)
         _        <- unlinked.open(viewWith("photo.png", FileFormat.Png))
-        noneHtml <- renderHtml(unlinked.render(i18n.language, _ => IO.unit), i18n)
+        noneHtml <- renderHtml(unlinked.render(_ => IO.unit)(using i18n), i18n)
       yield {
         assert(
           ArtworkComponents
@@ -1709,13 +1697,13 @@ class StorefrontUiSpec extends CESpec:
           // 6. Verify artwork CSS rules emitted
           css = StorefrontTheme.pageCss
         yield {
-          assert(cfgHtml0.contains("mp-dropzone"))
-          assert(cfgHtml0.contains("data-mp-dropzone"))
+          assert(cfgHtml0.contains("mp-drop-zone"))
+          assert(cfgHtml0.contains("accept=\".pdf,.png"))
           assert(cfgHtml1.contains(demoFile.fileName))
           assert(cfgHtml1.contains("mp-art-thumb"))
           assert(cfgHtml1.contains("data-mp-download-url"))
           assert(cfgHtml1.contains("data-mp-copy-url"))
-          assert(prevHtml.contains("mp-art-preview-modal"))
+          assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("Flyers · Main"))
           assert(cartHtml.contains("1 artwork attached"))
@@ -1725,8 +1713,8 @@ class StorefrontUiSpec extends CESpec:
           assert(!cfgHtml1.contains("‹") && !cfgHtml1.contains("›"))
           assert(!acctEn.contains("‹") && !acctEn.contains("›"))
           assert(!acctCs.contains("‹") && !acctCs.contains("›"))
-          assert(css.contains(".mp-dropzone"))
-          assert(css.contains(".mp-art-preview-modal"))
+          assert(css.contains(".mp-drop-zone"))
+          assert(css.contains(".mp-art-preview-frame"))
         }
       }
     }
@@ -1943,16 +1931,11 @@ class StorefrontUiSpec extends CESpec:
     "Loading price matrix renders a grid-shaped skeleton with a polite live label" in {
       for
         appI18n <- StorefrontTranslations.init(Language.En)
-        status  <- Ref.init("")
-        ui = PriceMatrixView.render(
-          mpbuilder.ui.shared.components.PriceMatrixStatus.Loading,
-          Quantity.unsafe(100),
-          ManufacturingSpeed.Standard,
-          appI18n,
+        ui = PriceMatrixView.card(
+          PriceMatrixView.Shown(PriceMatrixStatus.Loading, Quantity.unsafe(100), ManufacturingSpeed.Standard),
           Language.En,
-          status,
-          (_, _) => IO.unit
-        )
+          ""
+        )((_, _) => IO.unit)(using appI18n)
         html <- renderHtml(ui, appI18n)
       yield
         assert(html.contains("mp-skel-matrix"))
@@ -1980,8 +1963,8 @@ class StorefrontUiSpec extends CESpec:
           ready <- state.presetQuotes.get
           ui    <- (StorefrontApp.render(state))
           ids = ready.keys.toList
-          _ <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
-          _ <- state.presetMatrices.set(ids.map(_ -> mpbuilder.ui.shared.components.PriceMatrixStatus.Loading).toMap)
+          _       <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
+          _       <- state.presetMatrices.set(ids.map(_ -> PriceMatrixStatus.Loading).toMap)
           loading <- renderHtml(ui, appI18n)
           first = cat.presets.head.id
           _       <- state.presetQuotes.updateAndGet(_.updated(first, ready(first))).void
@@ -2072,7 +2055,6 @@ class StorefrontUiSpec extends CESpec:
           assert(closedEn.contains("mp-matrix-trigger"))
           assert(closedEn.contains("Compare volume prices"))
           assert(!closedEn.contains("mp-price-matrix"))
-          assert(openEn.contains("mp-matrix-modal"))
           assert(openEn.contains("mp-price-matrix"))
           assert(openEn.contains("Quantity &amp; Speed Price Matrix"))
           assert(openEn.contains("mp-matrix-cell-active"))
@@ -2080,8 +2062,8 @@ class StorefrontUiSpec extends CESpec:
           assert(openCs.contains("Cenová matice nákladu a rychlosti"))
           assert(!openCs.contains("‹") && !openCs.contains("›"))
           assert(mat match
-            case mpbuilder.ui.shared.components.PriceMatrixStatus.Ready(m) => m.rows.nonEmpty && m.speeds.size == 3
-            case _                                                         => false)
+            case PriceMatrixStatus.Ready(m) => m.rows.nonEmpty && m.speeds.size == 3
+            case _                          => false)
           assert(!isOpen)
           assert(draft.specs.quantity.value == 1000)
           assert(draft.speed == ManufacturingSpeed.Economy)

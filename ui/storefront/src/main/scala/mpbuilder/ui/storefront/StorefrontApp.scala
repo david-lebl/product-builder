@@ -11,7 +11,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, KitMod, LoadingIndicators, ToastStack}
+import mpbuilder.ui.kit.components.{Avatar, Button, Controls, IconButton, Icons, KitMod, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.storefront.assistant.AssistantPanel
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
@@ -136,7 +136,7 @@ object StorefrontApp:
         state.assistant.fold(UI.empty)(AssistantPanel.render(state, _)),
         cartDrawerUI,
         AuthModal.render(state, signIn),
-        state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
+        state.artworkPreview.render(state.notifyLinkCopied)(using state.i18n),
         ToastStack(state.toast)(using state.i18n)
       )
 
@@ -226,7 +226,7 @@ object StorefrontApp:
                 case Some(sess) =>
                   Button(sess.displayName)(
                     _.extraSmall,
-                    _.leading(Controls.avatar(sess.displayName, "sm")),
+                    _.leading(Avatar(sess.displayName)(_.small)),
                     _.trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true))),
                     _.iconOnCompact,
                     _.current := isAccount,
@@ -289,7 +289,7 @@ object StorefrontApp:
                 cls          := "mp-row-md",
                 padding      := "4px 4px 10px 4px",
                 borderBottom := s"1px solid ${Palette.borderDefault}",
-                Controls.avatar(sess.displayName, "lg"),
+                Avatar(sess.displayName)(_.large),
                 div(
                   cls := "mp-stack-xs",
                   span(fontWeight := ("700"), fontSize := "15px", sess.displayName),

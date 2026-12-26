@@ -9,7 +9,6 @@ import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -29,94 +28,51 @@ enum PriceMatrixStatus:
   */
 object PriceMatrixView:
 
-  def render(
+  /** The prices with the choice they mark. */
+  final case class Shown(
       status: PriceMatrixStatus,
-      selectedQuantity: Quantity,
-      selectedSpeed: ManufacturingSpeed,
-      i18n: AppI18n[Language],
-      lang: Language,
-      subtitle: Signal[String],
-      onSelect: (Quantity, ManufacturingSpeed) => IO[Unit],
+      quantity: Quantity,
+      speed: ManufacturingSpeed,
       speedOptions: List[SpeedTierOption] = Nil
-  ): UI =
-    status match
-      case PriceMatrixStatus.Failed(_)                  => UI.empty
-      case PriceMatrixStatus.Ready(m) if m.rows.isEmpty => UI.empty
-      case _                                            =>
-        div(
-          cls := "mp-card mp-price-matrix",
-          div(
-            cls        := "mp-row-between",
-            flexWrap   := "wrap",
-            alignItems := "flex-end",
-            div(
-              cls := "mp-stack-xs",
-              div(
-                cls := "mp-row-sm",
-                span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.Percent, 16)),
-                h2(cls     := "mp-section-title", margin           := "0", i18n.t("matrix-title"))
-              ),
-              p(cls := "mp-small", margin := "0", subtitle)
-            ),
-            span(cls := "mp-small", i18n.t("matrix-unit-note"))
-          ),
-          (status match
-            case PriceMatrixStatus.Loading =>
-              loadingSkeleton(i18n, speedOptions)
-            case PriceMatrixStatus.Failed(_) =>
-              UI.empty
-            case PriceMatrixStatus.Ready(matrix) =>
-              renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
-          )
-        )
+  )
 
-  /** Renders the price matrix inside a dismissible modal dialog (used by the Configurator). */
-  def renderModal(
-      status: PriceMatrixStatus,
-      selectedQuantity: Quantity,
-      selectedSpeed: ManufacturingSpeed,
-      i18n: AppI18n[Language],
-      lang: Language,
-      subtitle: Signal[String],
-      onSelect: (Quantity, ManufacturingSpeed) => IO[Unit],
-      onClose: => IO[Unit],
-      speedOptions: List[SpeedTierOption] = Nil
-  ): UI =
-    div(
-      cls := "mp-modal-backdrop",
-      onClickSelf.run(onClose),
-      div(
-        cls               := "mp-modal mp-matrix-modal mp-price-matrix",
-        role              := "dialog",
-        ariaAttr("modal") := "true",
-        div(
-          cls        := "mp-row-between",
-          alignItems := "flex-start",
-          gap        := "12px",
-          div(
-            cls := "mp-stack-xs",
-            div(
-              cls := "mp-row-sm",
-              span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.Percent, 17)),
-              h2(cls     := "mp-section-title", margin           := "0", i18n.t("matrix-title"))
-            ),
-            p(cls := "mp-small", margin := "0", subtitle)
-          ),
-          IconButton(Icon.Close, if lang == Language.Cs then "Zavřít" else "Close")(_.small, onClick.run(onClose))
-        ),
-        div(cls := "mp-row-between", flexWrap := "wrap", span(cls := "mp-small", i18n.t("matrix-unit-note"))),
-        (status match
-          case PriceMatrixStatus.Loading =>
-            loadingSkeleton(i18n, speedOptions)
-          case PriceMatrixStatus.Failed(err) =>
-            alertBanner(BadgeTone.Rose, span(i18n.t("cfg-errors-title")), List(err.message))
-          case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
-            span(cls := "mp-muted", i18n.t("matrix-unavailable"))
-          case PriceMatrixStatus.Ready(matrix) =>
-            renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
-        )
-      )
+  /** The matrix as a card of the page; nothing when there are no prices. */
+  def card(shown: Shown, lang: Language, subtitle: Live[String])(onSelect: (Quantity, ManufacturingSpeed) => IO[Unit])(
+      using i18n: AppI18n[Language]
+  ): UI = shown.status match
+    case PriceMatrixStatus.Failed(_)                  => UI.empty
+    case PriceMatrixStatus.Ready(m) if m.rows.isEmpty => UI.empty
+    case _                                            =>
+      Card(
+        _.icon := Icon.Percent,
+        _.title(i18n.t("matrix-title")),
+        _.subtitle(subtitle),
+        cls := "mp-price-matrix"
+      )(content(shown, lang, onSelect), note)
+
+  /** The matrix in a dialog (used by the configurator). */
+  def dialog(open: Signal[Boolean], onClose: => IO[Unit], shown: Signal[Shown])(
+      onSelect: (Quantity, ManufacturingSpeed) => IO[Unit]
+  )(using i18n: AppI18n[Language]): UI =
+    Dialog("price-matrix", i18n.t("matrix-title"), open, onClose)(
+      _.large,
+      _.icon := Icon.Percent,
+      _.subtitle <-- i18n.t("matrix-subtitle"),
+      _.body(shown.combineLatest(i18n.language).render((now, lang) => content(now, lang, onSelect)), note),
+      cls := "mp-price-matrix"
     )
+
+  private def note(using i18n: AppI18n[Language]): UI = span(cls := "mp-small", i18n.t("matrix-unit-note"))
+
+  private def content(shown: Shown, lang: Language, onSelect: (Quantity, ManufacturingSpeed) => IO[Unit])(using
+      i18n: AppI18n[Language]
+  ): UI = shown.status match
+    case PriceMatrixStatus.Loading       => loadingSkeleton(i18n, shown.speedOptions)
+    case PriceMatrixStatus.Failed(error) => Alert(Tone.Danger, i18n.t("cfg-errors-title"))(_.text := error.message)
+    case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
+      span(cls := "mp-muted", i18n.t("matrix-unavailable"))
+    case PriceMatrixStatus.Ready(matrix) =>
+      renderTable(matrix, shown.quantity, shown.speed, i18n, lang, onSelect, shown.speedOptions)
 
   /** Default matrix shape before the tiers are known: a typical quantity ladder × every production speed. */
   val DefaultMatrixRows: Int = 5
@@ -188,8 +144,8 @@ object PriceMatrixView:
             matrix.speeds.map { speed =>
               val pctBadge =
                 optBySpeed.get(speed).map(_.surchargePercent.setScale(0, BigDecimal.RoundingMode.HALF_UP)) match
-                  case Some(pct) if pct < 0 => badge(s"$pct%", BadgeTone.Emerald)
-                  case Some(pct) if pct > 0 => badge(s"+$pct%", BadgeTone.Amber)
+                  case Some(pct) if pct < 0 => Badge(s"$pct%")(_.tone := Tone.Success)
+                  case Some(pct) if pct > 0 => Badge(s"+$pct%")(_.tone := Tone.Warning)
                   case _                    => UI.empty
               div(
                 cls  := "mp-matrix-speed-col",
@@ -225,7 +181,7 @@ object PriceMatrixView:
                 ),
                 (row.savingsVsSmallestPercent match
                   case Some(pct) if pct > BigDecimal(0) =>
-                    reactiveBadge(i18n.t("matrix-save-badge", Map("pct" -> pct.toString)), BadgeTone.Emerald)
+                    Badge(i18n.t("matrix-save-badge", Map("pct" -> pct.toString)))(_.tone := Tone.Success)
                   case _ =>
                     UI.empty
                 )

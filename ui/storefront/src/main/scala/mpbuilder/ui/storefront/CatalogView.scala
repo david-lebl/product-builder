@@ -10,7 +10,7 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, FilterPills, Icons, SearchField}
+import mpbuilder.ui.kit.components.{Button, Controls, EmptyState, FilterPills, Icons, SearchField}
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -159,13 +159,13 @@ object CatalogView:
           val filtered = filteredListings(catalog, listings, query, groupOpt, lang)
 
           if filtered.isEmpty then
-            Controls.emptyState(
-              Icon.Search,
-              span(state.i18n.t("catalog-empty-title")),
-              span(state.i18n.t("catalog-empty-desc")),
-              Button(state.i18n.t("catalog-clear-filters"))(
-                _.icon := Icon.Refresh,
-                onClick.run(searchRef.set("") *> groupRef.set(None))
+            EmptyState(Icon.Search, state.i18n.t("catalog-empty-title"))(
+              _.text <-- state.i18n.t("catalog-empty-desc"),
+              _.action(
+                Button(state.i18n.t("catalog-clear-filters"))(
+                  _.icon := Icon.Refresh,
+                  onClick.run(searchRef.set("") *> groupRef.set(None))
+                )
               )
             )
           else

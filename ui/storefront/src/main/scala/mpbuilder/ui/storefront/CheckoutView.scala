@@ -7,7 +7,6 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.kit.components.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.{FieldIssue, FieldPort, FormField}
@@ -48,21 +47,12 @@ object CheckoutView:
       ),
       session.source match
         case _: CheckoutSource.QuickSingleLine =>
-          div(
-            padding         := "12px 14px",
-            borderRadius    := "12px",
-            backgroundColor := brandSoft,
-            border          := s"1px solid ${brandBorder}",
-            color           := brandDark,
-            fontSize        := "13px",
-            fontWeight      := "600",
-            i18n.t("checkout-quick-banner")
-          )
+          Alert(Tone.Info, i18n.t("checkout-quick-banner"))(_.icon := Icon.Zap)
         case _ => UI.empty
       ,
       errorSummary(session),
       session.errorRef.render {
-        case Some(issue) => div(role := "alert", alertBanner(BadgeTone.Rose, span(FieldIssue.text(issue)), Nil))
+        case Some(issue) => Alert(Tone.Danger, FieldIssue.text(issue))(_.announced)
         case None        => UI.empty
       },
       // Not a `<form>`: Enter in a field must not place an order.
@@ -78,9 +68,7 @@ object CheckoutView:
         // Desktop only: hidden <= 960px, where the sticky bottom dock takes over.
         div(
           cls := "mp-split-aside mp-dock-aside",
-          div(
-            cls := "mp-card",
-            h2(cls := "mp-section-title", margin := "0px", i18n.t("checkout-summary-title")),
+          Card(_.title(i18n.t("checkout-summary-title")))(
             summary(state, session),
             UI.when(session.previewRef.mapDistinct(_.isDefined))(placeOrder(session)(_.large, _.fullWidth))
           )
@@ -116,9 +104,7 @@ object CheckoutView:
   // ── Step 1: Contact & Billing ──────────────────────────────────────────────
 
   private def contactCard(state: StorefrontState, session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", i18n.t("checkout-step-contact")),
+    Card(_.title(i18n.t("checkout-step-contact")))(
       accountPrompt(state),
       buyerBlock(session),
       FormLayout.row(
@@ -226,9 +212,7 @@ object CheckoutView:
   // ── Step 2: Delivery ───────────────────────────────────────────────────────
 
   private def deliveryCard(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", i18n.t("checkout-step-delivery")),
+    Card(_.title(i18n.t("checkout-step-delivery")))(
       session.optionsRef.combineLatest(i18n.language).render {
         case (None, _)          => span(cls := "mp-muted", i18n.t("checkout-options-loading"))
         case (Some(opts), lang) => deliveryOptions(session, opts.deliveryOptions, lang)
@@ -277,8 +261,8 @@ object CheckoutView:
       _.trailing { id =>
         val option = byId(id)
         if option.freeShippingApplied || option.feeGross.value == BigDecimal(0) then
-          reactiveBadge(i18n.t("checkout-free-badge"), BadgeTone.Emerald)
-        else badge(formatMoney(option.feeGross, option.currency, lang), BadgeTone.Neutral)
+          Badge(i18n.t("checkout-free-badge"))(_.tone := Tone.Success)
+        else Badge(formatMoney(option.feeGross, option.currency, lang))()
       }
     )
 
@@ -324,7 +308,7 @@ object CheckoutView:
       },
       _.trailing {
         case ShippingChoice.Saved(index) if saved(index).isDefault =>
-          reactiveBadge(i18n.t("account-default-badge"), BadgeTone.Emerald)
+          Badge(i18n.t("account-default-badge"))(_.tone := Tone.Success)
         case _ => UI.empty
       }
     )
@@ -333,9 +317,7 @@ object CheckoutView:
   // ── Step 3: Payment ────────────────────────────────────────────────────────
 
   private def paymentCard(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", i18n.t("checkout-step-payment")),
+    Card(_.title(i18n.t("checkout-step-payment")))(
       session.optionsRef.render {
         case None       => span(cls := "mp-muted", i18n.t("checkout-options-loading"))
         case Some(opts) =>
@@ -357,7 +339,7 @@ object CheckoutView:
             _.optionDisabled(method => !byMethod(method).available),
             _.trailing {
               case method @ PaymentMethod.InvoiceOnAccount if byMethod(method).available =>
-                opts.prefill.invoiceDueDays.fold(UI.empty)(d => badge(s"Net $d", BadgeTone.Emerald))
+                opts.prefill.invoiceDueDays.fold(UI.empty)(d => Badge(s"Net $d")(_.tone := Tone.Success))
               case _ => UI.empty
             }
           )
@@ -367,9 +349,7 @@ object CheckoutView:
   // ── Step 4: Promo Code & Order Note ────────────────────────────────────────
 
   private def noteCard(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
-    div(
-      cls := "mp-card",
-      h2(cls := "mp-section-title", margin := "0px", i18n.t("checkout-step-note")),
+    Card(_.title(i18n.t("checkout-step-note")))(
       TextField(session.promo, i18n.t("cart-promo-label"))(
         _.placeholder <-- i18n.t("cart-promo-placeholder"),
         _.action(
@@ -434,46 +414,22 @@ object CheckoutView:
                       state.editCartLine(ln.lineId, CartLineReturn.Checkout)
                     )
                   ),
-                  if ln.productionNote.isDefined then
-                    reactiveBadge(state.i18n.t("note-production-badge"), BadgeTone.Brand)
+                  if ln.productionNote.isDefined then Badge(state.i18n.t("note-production-badge"))(_.tone := Tone.Info)
                   else UI.empty
                 )
               )
             }
           ),
-          div(
-            cls := "mp-num",
-            flexDirection.column,
-            gap             := "6px",
-            padding         := "12px",
-            borderRadius    := "12px",
-            backgroundColor := surfaceAlt,
-            border          := s"1px solid ${Palette.borderDefault}",
-            div(
-              cls      := "mp-row-between",
-              fontSize := "13px",
-              span(color := inkSecondary, state.i18n.t("cart-subtotal-net")),
-              span(formatMoney(prev.itemsNetTotal, pCur, lang))
-            ),
-            if prev.promoDiscountNet.value > BigDecimal(0) then
-              div(
-                cls      := "mp-row-between",
-                fontSize := "13px",
-                span(color := emeraldInk, state.i18n.t("cart-promo-discount")),
-                span(color := emeraldInk, fontWeight := ("700"), s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}")
-              )
-            else UI.empty,
-            div(
-              cls      := "mp-row-between",
-              fontSize := "13px",
-              span(color := inkSecondary, state.i18n.t("checkout-shipping")),
-              span(formatMoney(prev.shippingNet, pCur, lang))
-            ),
-            div(
-              cls      := "mp-row-between",
-              fontSize := "13px",
-              span(color := inkSecondary, state.i18n.t("cart-tax")),
-              span(formatMoney(prev.taxTotal, pCur, lang))
+          Card(_.section)(
+            Facts(_.inline)(
+              Fact(state.i18n.t("cart-subtotal-net"))(formatMoney(prev.itemsNetTotal, pCur, lang)),
+              if prev.promoDiscountNet.value > BigDecimal(0) then
+                Fact(state.i18n.t("cart-promo-discount"))(
+                  span(color := emeraldInk, s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}")
+                )
+              else UI.empty,
+              Fact(state.i18n.t("checkout-shipping"))(formatMoney(prev.shippingNet, pCur, lang)),
+              Fact(state.i18n.t("cart-tax"))(formatMoney(prev.taxTotal, pCur, lang))
             ),
             div(
               cls       := "mp-row-between",
@@ -491,7 +447,6 @@ object CheckoutView:
         )
 
   // ── Mobile / Tablet Sticky Checkout Dock ─────────────────────────────────
-  //
   // Below 960px the Order Summary sidebar is hidden and this dock sticks to the bottom of the
   // viewport: a compact bar (live grand total + item count / shipping + Place Order CTA) that
   // expands into a sheet with the full order summary. Any validation error is echoed right above
@@ -596,7 +551,7 @@ object CheckoutView:
       state: StorefrontState,
       conf: CheckoutConfirmation,
       lang: Language
-  ): UI =
+  )(using i18n: AppI18n[Language]): UI =
     val order = conf.order
     div(
       flexDirection.column,
@@ -604,111 +559,21 @@ object CheckoutView:
       maxWidth := "820px",
       margin   := "0px auto",
       width    := "100%",
-      div(
-        cls := "mp-card",
-        gap := "16px",
-        div(
-          flexDirection.row,
-          alignItems := "center",
-          gap        := "10px",
-          reactiveBadge(state.i18n.t("confirm-badge"), BadgeTone.Emerald),
-          span(fontWeight := ("800"), fontSize := "15px", color := ink, order.orderNumber.value)
-        ),
-        h1(margin := "0px", fontSize := "26px", fontWeight := ("800"), color := ink, state.i18n.t("confirm-title")),
-        div(
-          cls := "mp-field-row",
-          div(
-            cls := "mp-field",
-            span(cls        := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-order-number")),
-            span(fontWeight := ("700"), fontSize      := "15px", order.orderNumber.value)
-          ),
-          div(
-            cls := "mp-field",
-            span(cls        := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-status")),
-            span(fontWeight := ("700"), fontSize      := "15px", orderStatusLabel(order.status, lang))
-          ),
-          div(
-            cls := "mp-field",
-            span(cls := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-amount")),
-            span(
-              fontWeight := ("800"),
-              fontSize   := "18px",
-              color      := brand,
-              formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)
-            )
+      Card(
+        _.icon := Icon.CheckCircle,
+        _.title(i18n.t("confirm-title")),
+        _.actions(Badge(i18n.t("confirm-badge"))(_.tone := Tone.Success))
+      )(
+        Facts(_.columns := 3)(
+          Fact(i18n.t("confirm-order-number"))(strong(order.orderNumber.value)),
+          Fact(i18n.t("confirm-status"))(orderStatusLabel(order.status, lang)),
+          Fact(i18n.t("confirm-amount"))(
+            strong(color := brand, formatMoney(order.totals.grandTotalGross, order.totals.currency, lang))
           )
         )
-      ), // Payment Instructions Card
-      div(
-        cls := "mp-card",
-        h2(cls := "mp-section-title", margin := "0px", state.i18n.t("confirm-payment-title")),
-        (conf.paymentInstructions match
-          case PaymentInstructions.BankTransferQR(iban, bic, holder, vs, amount, cur, qrPayload) =>
-            div(
-              flexDirection.row,
-              flexWrap   := "wrap",
-              gap        := "24px",
-              alignItems := "flex-start",
-              div(
-                flexDirection.column,
-                alignItems := "center",
-                gap        := "8px",
-                QrCodeVisual(qrPayload, 168),
-                span(cls := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-qr-title"))
-              ),
-              div(
-                flexDirection.column,
-                gap      := "8px",
-                flexGrow := "1",
-                minWidth := "240px",
-                kvRow(state.i18n.t("confirm-iban"), iban.value),
-                bic.map(b => kvRow(state.i18n.t("confirm-bic"), b.value)).getOrElse(UI.empty),
-                kvRow(state.i18n.t("confirm-holder"), holder.value),
-                kvRow(state.i18n.t("confirm-vs"), vs.value),
-                kvRow(state.i18n.t("confirm-amount"), formatMoney(amount, cur, lang)),
-                div(
-                  flexDirection.column,
-                  gap             := "4px",
-                  padding         := "8px",
-                  borderRadius    := "8px",
-                  backgroundColor := surfaceAlt,
-                  border          := s"1px solid ${Palette.borderDefault}",
-                  span(cls      := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-qr-payload")),
-                  code(fontSize := "11px", color          := inkSecondary, fontFamily := monoStack, qrPayload)
-                )
-              )
-            )
-
-          case PaymentInstructions.InvoiceScheduled(dueDays, invoiceRef) =>
-            div(
-              padding         := "14px",
-              borderRadius    := "12px",
-              backgroundColor := emeraldSoft,
-              border          := s"1px solid ${emeraldBorder}",
-              color           := emeraldInk,
-              div(fontWeight := ("700"), state.i18n.t("confirm-invoice-title")),
-              p(
-                margin   := "4px 0px 0px 0px",
-                fontSize := "14px",
-                state.i18n.t("confirm-invoice-desc", Map("ref" -> invoiceRef.value, "days" -> dueDays.toString))
-              )
-            )
-
-          case PaymentInstructions.CardPending(_, message) =>
-            div(
-              padding         := "14px",
-              borderRadius    := "12px",
-              backgroundColor := brandSoft,
-              border          := s"1px solid ${brandBorder}",
-              color           := brandDark,
-              div(fontWeight := ("700"), state.i18n.t("confirm-card-title")),
-              p(margin       := "4px 0px 0px 0px", fontSize := "14px", message)
-            )
-        )
-      ), // Ordered Items & Actions
-      div(
-        cls := "mp-card",
-        h2(cls := "mp-section-title", margin := "0px", state.i18n.t("confirm-items-title")),
+      ),
+      Card(_.title(i18n.t("confirm-payment-title")))(OrderCard.paymentInstructions(conf.paymentInstructions, lang)),
+      Card(_.title(state.i18n.t("confirm-items-title")))(
         div(
           flexDirection.column,
           gap := "8px",
@@ -746,13 +611,5 @@ object CheckoutView:
         case Some(key) => OrderLinkView.linkToAccountCard(state, key)
         case None      => UI.empty
       )
-    )
-
-  private def kvRow(lbl: Signal[String], value: String): UI =
-    div(
-      cls      := "mp-row-between",
-      fontSize := "13px",
-      span(color      := inkSecondary, lbl),
-      span(fontWeight := ("700"), color := ink, value)
     )
 end CheckoutView

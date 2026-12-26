@@ -9,8 +9,7 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, ConfirmDialog, Controls, IconButton, Icons}
+import mpbuilder.ui.kit.components.{Badge, Button, ButtonTone, ConfirmDialog, Controls, IconButton, Icons, Tone}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -110,8 +109,8 @@ private[views] object CustomerProfileTab:
               cls      := "mp-row-xs",
               flexWrap := "wrap",
               span(fontWeight := ("700"), color := ink, personName(cp)),
-              if primary then badge(if isCs then "Hlavní kontakt" else "Primary", BadgeTone.Brand) else UI.empty,
-              cp.roleTitle.map(r => badge(r.value, BadgeTone.Neutral)).getOrElse(UI.empty)
+              if primary then Badge(if isCs then "Hlavní kontakt" else "Primary")(_.tone := Tone.Info) else UI.empty,
+              cp.roleTitle.map(r => Badge(r.value)()).getOrElse(UI.empty)
             ),
             div(
               cls      := "mp-row-xs",
@@ -209,7 +208,7 @@ private[views] object CustomerProfileTab:
                      div(
                        cls        := "mp-row-xs",
                        flexShrink := "0",
-                       if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
+                       if isDef then Badge(if isCs then "Výchozí" else "Default")(_.tone := Tone.Success)
                        else if canEdit && editing.isEmpty then
                          Button(state.i18n.t("adm-cust-set-default"))(
                            _.ghost,
@@ -251,7 +250,7 @@ private[views] object CustomerProfileTab:
       )(
         if isEditing then editor.ui(Section.Tags)
         else if c.tags.isEmpty then emptyHint(if isCs then "Bez štítků." else "No tags.")
-        else div(cls := "mp-row-wrap", c.tags.toList.sorted.map(tag => badge(tag, BadgeTone.Neutral)))
+        else div(cls := "mp-row-wrap", c.tags.toList.sorted.map(tag => Badge(tag)()))
       )
 
     div(cls := "mp-stack-md", companyCard, contactsCard, addressesCard, tagsCard)

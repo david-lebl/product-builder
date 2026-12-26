@@ -92,7 +92,7 @@ object StorefrontBoot:
     guardBoot {
       for
         appI18n  <- Resource.eval(StorefrontTranslations.init(detectInitialLanguage))
-        themeCtl <- Resource.eval(installPage(appI18n, StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss))
+        themeCtl <- Resource.eval(installPage(StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss))
         sfState  <- state(ports, appI18n, themeCtl, initialRoute)
         _        <- Resource.eval(onHashChange(hash => followHash(sfState, hash)))
         ui       <- Resource.eval(view(sfState, ports, appI18n, adminHref, showDemoNote = false))
