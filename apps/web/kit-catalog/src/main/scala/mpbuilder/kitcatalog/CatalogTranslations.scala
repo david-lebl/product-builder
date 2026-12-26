@@ -81,6 +81,18 @@ object CatalogTranslations:
       |delete-title = Delete this order?
       |delete-text = The order and its files are deleted for good.
       |delete-reason = Reason
+      |undo = Undo
+      |loading = Loading…
+      |uploading = Uploading artwork
+      |credit = Credit used
+      |toast-Neutral = The order was opened
+      |toast-Info = A new version is available
+      |toast-Success = The order was saved
+      |toast-Warning = The delivery will take longer
+      |toast-Danger = The order could not be saved
+      |toast-deleted = The item was removed
+      |alert-text = Open the order to see the details.
+      |alert-refused = This combination cannot be printed
       |""".stripMargin
 
   private val czech =
@@ -156,6 +168,18 @@ object CatalogTranslations:
       |delete-title = Smazat tuto objednávku?
       |delete-text = Objednávka i její soubory se nenávratně smažou.
       |delete-reason = Důvod
+      |undo = Vrátit zpět
+      |loading = Načítám…
+      |uploading = Nahrávám podklady
+      |credit = Čerpání úvěru
+      |toast-Neutral = Objednávka byla otevřena
+      |toast-Info = Je k dispozici nová verze
+      |toast-Success = Objednávka byla uložena
+      |toast-Warning = Doručení bude trvat déle
+      |toast-Danger = Objednávku se nepodařilo uložit
+      |toast-deleted = Položka byla odebrána
+      |alert-text = Podrobnosti najdete v objednávce.
+      |alert-refused = Tuto kombinaci nelze vytisknout
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =

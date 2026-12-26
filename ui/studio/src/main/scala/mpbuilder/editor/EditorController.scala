@@ -12,7 +12,7 @@ import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{ToastState, Tone}
 import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
@@ -221,7 +221,7 @@ final class EditorController private (
                       Some(s.copy(id = conflictId, name = conflictProj.name, revision = 1L, syncedRevision = None))
                     )
                     _ <- saveStatus.set(SaveStatus.Saved)
-                    _ <- toastMessage("ve-toast-sync-conflict")
+                    _ <- toastMessage("ve-toast-sync-conflict", Tone.Info)
                   yield ()
                 case Right(Left(err)) =>
                   saveStatus.set(SaveStatus.Failed(err.message))
@@ -1194,12 +1194,9 @@ final class EditorController private (
         case None     => goHome
     yield ()
 
-  /** Shows a transient message (an i18n key, translated by the view). */
-  def toastMessage(key: String): IO[Unit] =
-    toast.show(key)
-
-  def dismissToast: IO[Unit] =
-    toast.dismiss
+  /** Shows a transient message (an i18n key). Most of them say why something was not done. */
+  def toastMessage(key: String, tone: Tone = Tone.Warning): IO[Unit] =
+    toast.show(i18n.t(key), tone)
 
 end EditorController
 

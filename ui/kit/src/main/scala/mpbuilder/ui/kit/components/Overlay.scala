@@ -63,6 +63,13 @@ object Overlay:
   /** Marks a control that gets the initial focus only when there is nothing else, e.g. the close button of a header. */
   private[components] val focusLast: UI = dataAttr("focus-last") := "true"
 
+  /** Marks what shows above all layers and belongs to none, e.g. toasts: using it closes nothing. */
+  private[components] val aboveLayers: UI = dataAttr("above-layers") := "true"
+
+  private def isAboveLayers(target: dom.EventTarget): Boolean = target match
+    case element: dom.Element => element.closest("[data-above-layers]") != null
+    case _                    => false
+
   private def layer(start: dom.HTMLElement => Layer): UI =
     onMountUnmountCallbackWithState[HtmlElement, Layer](
       ctx => start(ctx.thisNode.ref),
@@ -170,12 +177,13 @@ object Overlay:
     dismissOutside(target)
     (layers.headOption, target) match
       case (Some(top), element: dom.Element)
-          if top.isModal && !top.panel.contains(element) && element.closest("[aria-modal='true']") == null =>
+          if top.isModal && !top.panel
+            .contains(element) && !isAboveLayers(element) && element.closest("[aria-modal='true']") == null =>
         focusInside(top.panel)
       case _ => ()
 
   private def dismissOutside(target: dom.EventTarget): Unit = target match
-    case node: dom.Node =>
+    case node: dom.Node if !isAboveLayers(node) =>
       layers.takeWhile(open => !open.isModal && !open.owns(node)).foreach(open => Run.handle(open.close()))
     case _ => ()
 

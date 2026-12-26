@@ -183,7 +183,6 @@ final class BackofficeState(
     }
 
   def showToast(msg: String): IO[Unit] = toast.show(msg)
-  def dismissToast: IO[Unit]           = toast.dismiss
   def dismissError: IO[Unit]           = errorBanner.set(None)
 
   // ── Language ───────────────────────────────────────────────────────────────

@@ -43,7 +43,8 @@ final case class KitLabels(
     shownOf: (Int, Int) => String,
     comboHint: String,
     errorSummary: String,
-    issue: FieldIssue => String
+    issue: FieldIssue => String,
+    percent: Int => String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -103,7 +104,8 @@ object KitLabels:
       case FieldIssue.OutOfRange(None, None)           => "Enter a different number"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
-    }
+    },
+    percent = n => s"$n%"
   )
 
   val cs: KitLabels = KitLabels(
@@ -154,7 +156,8 @@ object KitLabels:
       case FieldIssue.OutOfRange(None, None)           => "Zadejte jiné číslo"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
-    }
+    },
+    percent = n => s"$n\u00a0%"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

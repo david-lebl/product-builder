@@ -11,8 +11,8 @@ import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
 
 /** Small, reusable interactive controls shared by Storefront, Backoffice and the Calculator:
-  * segmented multi-buttons, language / theme switches, avatars,
-  * toasts and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-avatar*`, ...).
+  * segmented multi-buttons, language / theme switches, avatars
+  * and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-avatar*`, ...).
   */
 object Controls:
 
@@ -111,28 +111,7 @@ object Controls:
       case _    => ""
     span(cls := s"mp-avatar$sizeCls", aria.hidden := true, initials(name))
 
-  // ── Toast & Empty State ────────────────────────────────────────────────────
-
-  /** Toast with a success glyph and dismiss button, at the top: the main actions of drawers and phone pages are at the
-    * bottom.
-    */
-  def toast(message: String, onDismiss: => IO[Any], dismissLabel: String = "Dismiss"): UI =
-    div(
-      cls       := "mp-toast",
-      role      := "status",
-      aria.live := "polite",
-      flexDirection.row,
-      alignItems := "center",
-      gap        := "10px",
-      span(
-        color := "#34D399",
-        flexDirection.row,
-        alignItems := "center",
-        Icons(Icon.CheckCircle, 18)
-      ),
-      span(flexGrow                                     := "1", minWidth := "0", message),
-      IconButton(Icon.Close, dismissLabel)(_.small, cls := "mp-toast-close", onClick.run(onDismiss))
-    )
+  // ── Empty State ────────────────────────────────────────────────────────────
 
   /** Centered dashed empty state with a soft brand glyph. */
   def emptyState(icon: Icon, title: UI, description: UI, action: UI = UI.empty): UI =

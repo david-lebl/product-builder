@@ -3,6 +3,7 @@ package mpbuilder.editor.browser
 import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
+import mpbuilder.ui.kit.components.Tone
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.theme.EditorTheme
@@ -227,7 +228,7 @@ object BrowserEditor:
         }
         fut.failed.foreach { err =>
           dom.console.error(s"Photo import failed: $err")
-          EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed"))
+          EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed", Tone.Danger))
         }
       }
     }

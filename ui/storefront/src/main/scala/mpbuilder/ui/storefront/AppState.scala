@@ -843,9 +843,6 @@ final class StorefrontState(
   def showToast(msg: String): IO[Unit] =
     toast.show(msg)
 
-  def dismissToast: IO[Unit] =
-    toast.dismiss
-
 object StorefrontState:
 
   /** How many product-detail quote / matrix (and order-artwork) requests run at once. */

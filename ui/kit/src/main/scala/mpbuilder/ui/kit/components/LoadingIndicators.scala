@@ -34,22 +34,11 @@ object LoadingIndicators:
 
   /** One shimmering placeholder block. */
   def block(widthCss: String, heightPx: Int, extraClass: String = ""): UI =
-    div(
-      cls    := (if extraClass.isEmpty then "mp-skel" else s"mp-skel $extraClass"),
-      width  := widthCss,
-      height := s"${heightPx}px"
-    )
+    Skeleton.block(widthCss, heightPx).amend(cls := extraClass)
 
   /** Polite live region announcing `label` to assistive tech, with the visual skeleton hidden from it. */
   def region(label: Signal[String], extraClass: String = "")(skeleton: UI*): UI =
-    div(
-      cls       := (if extraClass.isEmpty then "mp-skel-region" else s"mp-skel-region $extraClass"),
-      role      := "status",
-      aria.live := "polite",
-      aria.busy := true,
-      span(cls := "mp-visually-hidden", label),
-      div(cls  := "mp-skel-stack", aria.hidden := true, UI.fragment(skeleton*))
-    )
+    Skeleton(label)(skeleton*).amend(cls := extraClass)
 
   /** Price headline + "excl. VAT · per piece" subline, matching the buy box / quote panel price block. */
   def priceBlock(label: Signal[String], compact: Boolean = false): UI =
