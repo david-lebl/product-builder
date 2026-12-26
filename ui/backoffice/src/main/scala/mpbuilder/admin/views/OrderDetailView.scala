@@ -878,8 +878,8 @@ object OrderDetailView:
                                     StaffArtworkSlot.Revision(ord.id, art.id, rev.extractedSpecs.trimSize)
                                   ),
                                   titleOpt = Some(
-                                    if isCs then "Přetáhněte opravený tiskový soubor (nová revize)"
-                                    else "Drop prepress-fixed artwork file (uploads as new revision)"
+                                    if isCs then "Opravený tiskový soubor (nová revize)"
+                                    else "Prepress-fixed artwork (uploads as new revision)"
                                   ),
                                   compact = true,
                                   showDemoQuickAttach = true

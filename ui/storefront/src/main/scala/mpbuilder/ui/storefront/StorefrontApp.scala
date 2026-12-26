@@ -217,7 +217,7 @@ object StorefrontApp:
             div(
               cls := "mp-desktop-nav",
               gap := "8px",
-              Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+              Controls.languageSwitch("lang", state.i18n, Languages.switchOptions)(state.setLanguage)
             ),
             Controls.themeToggle(state.theme, state.i18n), // Account (desktop)
             div(
@@ -328,9 +328,9 @@ object StorefrontApp:
             alignItems := "center",
             padding    := "10px 0px 0px 0px",
             borderTop  := s"1px solid ${Palette.borderDefault}",
-            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+            Controls.languageSwitch("menu-lang", state.i18n, Languages.switchOptions)(state.setLanguage)
           ),
-          Controls.themeSegmented(state.theme, state.i18n)
+          Controls.themeSwitch("menu-theme", state.theme)(using state.i18n)
         )
       }
     )

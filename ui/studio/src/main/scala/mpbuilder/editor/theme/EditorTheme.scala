@@ -147,14 +147,9 @@ object EditorTheme:
       |.ve-check-warn{background:var(--mp-amber-soft);color:var(--mp-amber-ink);border-color:var(--mp-amber-border)}
       |.ve-check-info{background:var(--mp-sky-soft);color:var(--mp-sky)}
       |.ve-check-page{opacity:.75}
-      |.ve-review-backdrop{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--mp-backdrop)}
-      |.ve-review{width:min(920px,100%);max-height:calc(100vh - 40px);overflow-y:auto;display:flex;flex-direction:column;gap:14px;background:var(--mp-surface);border-radius:18px;padding:22px}
-      |.ve-review-head{flex-direction:row;display:flex;align-items:center;justify-content:space-between}
-      |.ve-review-title{margin:0;font-size:20px;font-weight:800}
       |.ve-review-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
       |.ve-review-page{display:flex;flex-direction:column;align-items:center;gap:6px}
       |.ve-review-art{height:190px;width:100%}
-      |.ve-review-actions{flex-direction:row;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       |.ve-home{flex:1 1 auto;height:100%;overflow-y:auto;padding:28px clamp(16px,4vw,48px) 48px;display:flex;flex-direction:column;gap:26px}
       |.ve-home-head{flex-direction:row;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
       |.ve-home-brand{flex-direction:row;display:flex;align-items:center;gap:14px}
@@ -179,10 +174,6 @@ object EditorTheme:
       |
       |/* Cut panel & cut preview */
       |.ve-stack-xs{display:flex;flex-direction:column;gap:8px}
-      |.ve-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:3px;border-radius:10px;background:var(--mp-surface-alt);border:1px solid var(--mp-border)}
-      |.ve-seg-btn{padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--mp-ink-secondary);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-      |.ve-seg-btn:disabled{opacity:.45;cursor:not-allowed}
-      |.ve-seg-btn-active{background:var(--mp-surface);color:var(--mp-ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
       |.ve-auto-cta{flex-direction:row;display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--mp-border);background:var(--mp-surface-alt);color:var(--mp-ink);text-align:left;cursor:pointer}
       |.ve-auto-cta:hover{border-color:var(--mp-brand)}
       |.ve-auto-cta-active{border-color:var(--mp-brand);background:var(--mp-brand-soft);color:var(--mp-brand-ink)}

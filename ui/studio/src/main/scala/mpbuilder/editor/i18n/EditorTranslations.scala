@@ -63,6 +63,7 @@ object EditorTranslations:
       |ve-cut-star-points = Star points
       |ve-cut-star-inner = Inner depth
       |ve-cut-scallops = Scallops
+      |ve-cut-auto-source = Trace
       |ve-cut-auto-whole = Whole design
       |ve-cut-auto-element = Selected image
       |ve-cut-auto-offset = Border width (mm)
@@ -276,6 +277,7 @@ object EditorTranslations:
       |ve-cut-star-points = Počet cípů
       |ve-cut-star-inner = Hloubka cípů
       |ve-cut-scallops = Počet obloučků
+      |ve-cut-auto-source = Obrys podle
       |ve-cut-auto-whole = Celý návrh
       |ve-cut-auto-element = Vybraný obrázek
       |ve-cut-auto-offset = Šířka okraje (mm)

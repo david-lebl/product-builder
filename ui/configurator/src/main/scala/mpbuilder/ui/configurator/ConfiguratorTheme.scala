@@ -8,8 +8,14 @@ object ConfiguratorTheme:
   /** CSS of the product configurator. */
   val css: String =
     """.mp-skel-btn { border-radius: 12px; }
+      |.mp-finish { flex: 1 1 200px; border: 1px solid var(--mp-border-strong); border-radius: 12px; background-color: var(--mp-surface); transition: border-color 120ms ease-out, background-color 120ms ease-out; }
+      |.mp-finish:hover { border-color: var(--mp-ink-muted); }
+      |.mp-finish:has(> .mp-check-field input:checked) { border-color: var(--mp-brand); background-color: var(--mp-brand-soft); box-shadow: 0 0 0 1px var(--mp-brand); }
+      |.mp-finish > .mp-check-field .mp-check { padding: 11px 13px; font-weight: 600; }
+      |.mp-finish > .mp-check-field .mp-check { flex-grow: 1; }
+      |.mp-finish > .mp-check-field .mp-field-help { font-weight: 400; }
+      |.mp-finish-options { gap: 10px; margin: 0 13px; padding: 10px 0 12px; border-top: 1px solid var(--mp-border); }
       |.mp-option-grid { flex-direction: row; flex-wrap: wrap; gap: 10px; align-items: stretch; }
-      |.mp-option-card-active { flex-direction: column; background-color: var(--mp-brand-soft); border-width: 2px; border-style: solid; border-color: var(--mp-brand); border-radius: 12px; padding: 11px 13px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
       |.mp-combo-weight { padding: 3px 8px; border-radius: 999px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); font-size: 12px; font-weight: 700; color: var(--mp-ink-secondary); white-space: nowrap; }
       |.mp-combo-swatch { width: 30px; height: 30px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); flex-shrink: 0; }
       |.mp-swatch-uncoated { background: linear-gradient(to bottom right, #FAFAF7 0%, #E7E5DE 100%); }
@@ -50,7 +56,6 @@ object ConfiguratorTheme:
       |  .mp-dock { bottom: 8px; border-radius: 16px; }
       |  .mp-dock-price { font-size: 19px; }
       |  .mp-dock-cta { padding: 10px 14px; }
-      |  .mp-option-card-active { flex-basis: 140px; }
       |}
       |""".stripMargin
 

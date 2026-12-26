@@ -286,7 +286,7 @@ object BackofficeApp:
         ),
         div(
           cls := "mp-hide-sm",
-          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+          Controls.languageSwitch("lang", state.i18n, Languages.switchOptions)(state.setLanguage)
         ),
         Controls.themeToggle(state.theme, state.i18n),
         IconButton(Icon.Refresh, state.i18n.language.map(l => if l == Language.Cs then "Obnovit" else "Refresh"))(
@@ -337,7 +337,7 @@ object BackofficeApp:
             alignItems := "center",
             padding    := "10px 0px 2px 0px",
             borderTop  := s"1px solid ${Palette.borderDefault}",
-            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
+            Controls.languageSwitch("menu-lang", state.i18n, Languages.switchOptions)(state.setLanguage),
             (onBackToStorefront match
               case Some(goBack) =>
                 Button(state.i18n.t("adm-back-to-storefront"))(

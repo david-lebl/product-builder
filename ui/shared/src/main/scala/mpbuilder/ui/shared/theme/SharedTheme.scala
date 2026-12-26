@@ -11,8 +11,6 @@ object SharedTheme:
       |.mp-upload-status { flex-direction: row; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
       |.mp-upload-status > .mp-bar { flex: 1 1 0; min-width: 0; }
       |.mp-upload-preview { width: 40px; height: 40px; min-width: 40px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-shrink: 0; }
-      |.mp-option-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; padding: 12px 14px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); transition: all 140ms ease-out; }
-      |.mp-option-card:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
       |.mp-action-bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
       |.mp-detail-head { flex-direction: column; gap: 8px; width: 100%; padding: 0 0 12px 0; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-detail-head-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
@@ -21,7 +19,6 @@ object SharedTheme:
       |.mp-art-thumb:hover { border-color: var(--mp-brand); box-shadow: 0 2px 8px 0 var(--mp-shadow-sm); }
       |.mp-art-preview-frame { flex-direction: row; align-items: center; justify-content: center; width: 100%; min-height: 240px; padding: 16px; border-radius: 12px; background-color: var(--mp-canvas); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
       |.mp-logo-mark { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.45); }
-      |.mp-option-card:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-matrix-cell-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-matrix-scroll { width: 100%; overflow-x: auto; }
       |.mp-matrix-grid { flex-direction: column; width: 100%; min-width: 480px; gap: 6px; }
@@ -40,7 +37,6 @@ object SharedTheme:
       |.mp-matrix-unit-active { color: var(--mp-brand-ink); }
       |.mp-matrix-total { font-size: 11px; color: var(--mp-ink-muted); line-height: 1.25; }
       |@media (max-width: 640px) {
-      |  .mp-option-card { flex-basis: 140px; }
       |}
       |""".stripMargin
 

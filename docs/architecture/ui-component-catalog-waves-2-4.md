@@ -1,6 +1,6 @@
 # UI Component Catalog — Waves 2–4 (cats-effect + Laminar)
 
-**Status:** planned in detail; implemented in the stack of section 6.
+**Status:** implemented in the stack of section 6. Sections 1–5 are the plan; what turned out differently is in section 9.
 **Before this:** [ui-component-catalog.md](ui-component-catalog.md) — wave 1 (fields, forms, buttons), the Laminar API and the rules for views. All of it applies here.
 **Reference:** the Kyo kit has no waves 2–4 yet. The ZIO kit (PR #357) has choices and overlays in Laminar; its behaviour is taken over, its builder API (`.label(…).ui`) is not.
 
@@ -147,8 +147,15 @@ toasts.show(text, action = Some(Toast.Action(t("undo"), restore)))
 - **`ui.kit.test`** per component: roles and names, keyboard, controlled and refused changes, EN/CS.
 - **`scripts/kit-browser-check.scala`** in Chrome (CI) and Firefox: what jsdom cannot see — focus trap and return, scroll lock, popup placement, native radio keys, drag handle.
 - **Each app** looked at in Chrome: desktop and 390 px, light and dark, EN and CS.
-- **Guard:** `scripts/check-ui-kit-use.sh` also refuses `mp-pill`, `mp-seg`, `mp-option-card`, `mp-modal`, `mp-toast`, `mp-tab`, `mp-card` and `mp-drawer` outside `ui/kit`.
+- **Guard:** `scripts/check-ui-kit-use.sh` also refuses the classes of the new components in views, and bare checkboxes, radios, date and file inputs.
 
 ## 8. Not planned
 
 As in the first plan (rich text, tree, carousel, colour and time picker, charts). Also left out: drag-and-drop sorting, virtualised tables, nested menus.
+
+## 9. What turned out differently
+
+- `StepState.Waiting` was added for orders on hold. `DetailPane`, `DateRange` and `Dates` are public because pages need them.
+- `DropZoneRegistry` and the page-wide drop listener are gone: `FileDrop` hands the page its files, and `PickedFileRegistry` moved to `ui/shared`.
+- `Controls` stays, with only the language and theme switches.
+- The Design Studio keeps its own tool buttons, swatches, sliders and template tiles: they are tools of an editor, not form controls.

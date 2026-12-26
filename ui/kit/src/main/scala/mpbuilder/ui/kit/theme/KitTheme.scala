@@ -223,33 +223,8 @@ object KitTheme:
       |.mp-btn-success { background-color: var(--mp-emerald); color: #ffffff; box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55); animation: mp-fade-in 160ms ease-out; }
       |.mp-btn-success:disabled { opacity: 0.5; cursor: not-allowed; }
       |.mp-btn-lg { padding: 12px 20px; font-size: 15px; border-radius: 12px; }
-      |.mp-pill { flex-direction: row; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background-color: var(--mp-surface); color: var(--mp-ink-secondary); border-width: 1px; border-style: solid; border-color: var(--mp-border); cursor: pointer; transition: all 140ms ease-out; }
-      |.mp-pill:hover { border-color: var(--mp-brand-border); color: var(--mp-brand); background-color: var(--mp-brand-soft); }
-      |.mp-pill-active { flex-direction: row; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background-color: var(--mp-brand); color: #ffffff; border-width: 1px; border-style: solid; border-color: var(--mp-brand); cursor: pointer; }
-      |.mp-field-row { flex-direction: row; flex-wrap: wrap; gap: 12px; width: 100%; }
       |.mp-field { flex-direction: column; gap: 6px; flex-grow: 1; min-width: 0; }
-      |.mp-modal-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 90; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; align-items: center; justify-content: center; padding: 16px; }
-      |.mp-modal { flex-direction: column; width: 520px; max-width: 100%; max-height: 92%; background-color: var(--mp-surface); color: var(--mp-ink); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 20px; padding: 24px; gap: 16px; overflow-y: auto; animation: mp-rise-in 200ms ease-out both; box-shadow: 0 24px 56px -12px var(--mp-shadow-lg); }
-      |.mp-action-menu-wrap { position: relative; flex-shrink: 0; }
-      |.mp-action-menu-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 55; background-color: transparent; }
-      |.mp-action-menu-panel { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 200px; margin: 6px 0 0 0; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; padding: 5px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
-      |.mp-action-menu-item { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; transition: all 110ms ease-out; }
-      |.mp-action-menu-item:hover { background-color: var(--mp-surface-alt); }
-      |.mp-action-menu-item-primary { color: var(--mp-brand-ink); }
-      |.mp-action-menu-item-primary:hover { background-color: var(--mp-brand-soft); }
-      |.mp-action-menu-item-amber { color: var(--mp-amber-ink); }
-      |.mp-action-menu-item-amber:hover { background-color: var(--mp-amber-soft); }
-      |.mp-action-menu-item-danger { color: var(--mp-rose-ink); }
-      |.mp-action-menu-item-danger:hover { background-color: var(--mp-rose-soft); }
-      |.mp-action-menu-divider { width: 100%; height: 1px; background-color: var(--mp-border); margin: 3px 0; }
       |.mp-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 1; }
-      |.mp-seg { flex-direction: row; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-shrink: 0; }
-      |.mp-seg-btn { flex-direction: row; align-items: center; justify-content: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: all 140ms ease-out; }
-      |.mp-seg-btn:hover { color: var(--mp-ink); }
-      |.mp-seg-btn-active { background-color: var(--mp-surface); color: var(--mp-ink); box-shadow: 0 1px 3px 0 var(--mp-shadow-md); }
-      |.mp-seg-btn-active:hover { color: var(--mp-ink); }
-      |.mp-seg-full { width: 100%; }
-      |.mp-seg-full > .mp-seg-btn { flex-grow: 1; flex-basis: 0; }
       |.mp-btn-group { flex-direction: row; align-items: stretch; flex-shrink: 0; }
       |.mp-btn-group > .mp-btn { border-radius: 0; margin: 0 0 0 -1px; }
       |.mp-btn-group > .mp-btn:first-child { border-radius: 10px 0 0 10px; margin: 0; }
@@ -270,27 +245,17 @@ object KitTheme:
       |.mp-count-pill { flex-direction: row; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.24); color: #ffffff; font-size: 11px; font-weight: 800; line-height: 1; }
       |.mp-btn:not(.mp-btn-primary):not(.mp-btn-success):not(.mp-btn-glass) .mp-count-pill { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
       |.mp-page-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; color: var(--mp-ink); }
-      |.mp-theme-menu { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 170px; margin: 8px 0 0 0; padding: 5px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
-      |.mp-show-sm { display: none; }
       |.mp-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
       |.mp-icon-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-seg-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-pill:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-pill-active:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-action-menu-item:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-field-row > .mp-field { flex-grow: 1; flex-basis: 180px; }
       |@media (max-width: 1200px) {
       |  .mp-hide-lg { display: none; }
       |}
       |@media (max-width: 960px) {
-      |  .mp-hide-md { display: none; }
       |  .mp-mobile-only { display: flex; flex-direction: row; align-items: center; gap: 6px; }
       |}
       |@media (max-width: 640px) {
       |  .mp-hide-sm { display: none; }
-      |  .mp-show-sm { display: inline-flex; }
       |  .mp-page-title { font-size: 22px; }
-      |  .mp-modal { padding: 18px; border-radius: 14px; }
       |}
       |""".stripMargin
 
@@ -317,9 +282,8 @@ object KitTheme:
       |button,input,select,textarea{font:inherit;color:inherit}
       |::selection{background:var(--mp-brand-soft);color:var(--mp-ink)}
       |::placeholder{color:var(--mp-ink-muted);opacity:.85}
-      |.mp-backdrop,.mp-modal-backdrop{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
       |.mp-pd-bullets{gap:10px}.mp-pd-bullets li{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:14px;line-height:1.5;color:var(--mp-ink-secondary)}.mp-pd-bullets li>.mp-icon{color:var(--mp-emerald);margin-top:3px;flex-shrink:0}
-      |table,.mp-num,.mp-kpi-card,.mp-dt-table{font-variant-numeric:tabular-nums}
+      |table,.mp-num,.mp-kpi,.mp-dt-table{font-variant-numeric:tabular-nums}
       |.mp-icon svg{display:block;overflow:visible}
       |*{scrollbar-width:thin;scrollbar-color:var(--mp-border-strong) transparent}
       |input[type="checkbox"],input[type="radio"]{accent-color:var(--mp-brand)}
