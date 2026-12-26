@@ -2,7 +2,7 @@ package mpbuilder.editor
 
 import kyo.*
 import kyo.UI.*
-import mpbuilder.editor.views.{EditorView, EditorWidgets, HomeView}
+import mpbuilder.editor.views.{EditorView, HomeView}
 
 /** Root of the Visual Editor: the home screen ("My designs" / templates) or the editing workspace. */
 object EditorApp:
@@ -13,15 +13,5 @@ object EditorApp:
         case EditorScreen.Home    => HomeView.render(ctrl)
         case EditorScreen.Editing => EditorView.render(ctrl)
       },
-      ctrl.toast.render {
-        case None      => (UI.empty: UI)
-        case Some(key) =>
-          div
-            .cssClass("mp-toast ve-toast")
-            .role("status")
-            .aria("live", "polite")(
-              span(ctrl.i18n.t(key)),
-              EditorWidgets.closeButton(ctrl.i18n, ctrl.dismissToast).layout("mp-toast-close").ui
-            )
-      }
+      ctrl.toasts.render(using ctrl.i18n)
     )

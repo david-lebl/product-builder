@@ -3,18 +3,28 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.ButtonTone
+import mpbuilder.ui.kit.components.{
+  ActionMenu,
+  Alert,
+  Button,
+  ButtonTone,
+  ConfirmDialog,
+  FormLayout,
+  Icons,
+  SelectField,
+  TabBar,
+  TextField,
+  Tone
+}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutcome}
 import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.form.DomainRules
-import mpbuilder.ui.kit.components.{ActionMenu, Button, ConfirmDialog, FormLayout, SelectField, TabBar, TextField}
 import mpbuilder.ui.kit.form.{FieldPort, Form, FormField}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.components.{ArtworkComponents, LineSpecFormat}
@@ -233,7 +243,7 @@ object OrderDetailView:
                     List(
                       ActionMenu.Item(
                         label = span(state.i18n.t("adm-od-confirm-payment")),
-                        tone = ActionMenu.ItemTone.Primary,
+                        tone = Tone.Brand,
                         onClick = () =>
                           dialog.open(
                             ConfirmDialog.Config(
@@ -256,7 +266,7 @@ object OrderDetailView:
                     List(
                       ActionMenu.Item(
                         label = span(state.i18n.t("adm-od-mark-unpaid")),
-                        tone = ActionMenu.ItemTone.Amber,
+                        tone = Tone.Warning,
                         onClick = () =>
                           dialog.open(
                             ConfirmDialog.Config(
@@ -281,7 +291,7 @@ object OrderDetailView:
                     List(
                       ActionMenu.Item(
                         label = span(state.i18n.t("adm-od-put-hold")),
-                        tone = ActionMenu.ItemTone.Amber,
+                        tone = Tone.Warning,
                         dividerBefore = paymentMenuItem.nonEmpty,
                         onClick = () =>
                           dialog.open(
@@ -310,7 +320,7 @@ object OrderDetailView:
                     List(
                       ActionMenu.Item(
                         label = span(state.i18n.t("adm-od-cancel")),
-                        tone = ActionMenu.ItemTone.Danger,
+                        tone = Tone.Danger,
                         dividerBefore = holdMenuItem.isEmpty && paymentMenuItem.nonEmpty,
                         onClick = () =>
                           dialog.open(
@@ -341,9 +351,9 @@ object OrderDetailView:
                 // or side-by-side in full-screen OrderDetail route)
                 val statusBanners: UI = ord.status match
                   case OrderStatus.OnHold(reason) =>
-                    alertBanner(BadgeTone.Amber, span(orderStatusLabel(ord.status, lang)), List(reason.value))
+                    Alert(orderStatusLabel(ord.status, lang)).warning.line(reason.value).ui
                   case OrderStatus.Cancelled(reason) =>
-                    alertBanner(BadgeTone.Rose, span(orderStatusLabel(ord.status, lang)), List(reason.value))
+                    Alert(orderStatusLabel(ord.status, lang)).danger.line(reason.value).ui
                   case _ => UI.empty
 
                 val summaryStrip: UI =
@@ -519,17 +529,10 @@ object OrderDetailView:
                           },
                           ln.specNote match {
                             case Some(sn) =>
-                              div.style(
-                                Style
-                                  .padding(8.px, 10.px)
-                                  .rounded(8.px)
-                                  .bg(brandSoft)
-                                  .border(1.px, brandBorder)
-                                  .fontSize(12.px)
-                                  .color(brandDark)
-                              )(
-                                s"📝 ${if isCs then "Doplňující specifikace" else "Spec Note"}: $sn"
-                              )
+                              Alert(if isCs then "Doplňující specifikace" else "Spec Note").small
+                                .icon(Icon.FileText)
+                                .line(sn)
+                                .ui
                             case None => UI.empty
                           },
 
@@ -715,17 +718,13 @@ object OrderDetailView:
 
                             art.status match {
                               case ArtworkStatus.ChangesRequested(notes) =>
-                                alertBanner(
-                                  BadgeTone.Amber,
-                                  span(if isCs then "Požadavek na opravu" else "Re-upload Feedback"),
-                                  List(notes.value)
-                                )
+                                Alert(if isCs then "Požadavek na opravu" else "Re-upload Feedback").warning
+                                  .line(notes.value)
+                                  .ui
                               case ArtworkStatus.Rejected(reason) =>
-                                alertBanner(
-                                  BadgeTone.Rose,
-                                  span(if isCs then "Důvod zamítnutí" else "Rejection Reason"),
-                                  List(reason.value)
-                                )
+                                Alert(if isCs then "Důvod zamítnutí" else "Rejection Reason").danger
+                                  .line(reason.value)
+                                  .ui
                               case _ => UI.empty
                             },
 
@@ -1049,7 +1048,7 @@ object OrderDetailView:
                           s"Courier (${svcId.value}) → ${addr.street.value}, ${addr.city.value}"
                     ),
                     ord.customerNote
-                      .map(cn => alertBanner(BadgeTone.Brand, state.i18n.t("adm-od-customer-note"), List(cn)))
+                      .map(cn => Alert(state.i18n.t("adm-od-customer-note")).line(cn).ui)
                       .getOrElse(UI.empty)
                   )
 

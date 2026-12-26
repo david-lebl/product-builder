@@ -9,7 +9,7 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Alert, Button, Controls, IconButton, Icons, NetworkBar}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -51,25 +51,7 @@ object BackofficeApp:
                   state.errorBanner.render {
                     case None      => UI.empty: UI
                     case Some(err) =>
-                      div
-                        .role("alert")
-                        .style(
-                          rowBetween
-                            .padding(10.px, 10.px, 10.px, 14.px)
-                            .rounded(12.px)
-                            .bg(roseSoft)
-                            .border(1.px, roseBorder)
-                            .color(roseInk)
-                        )(
-                          div.style(rowSm)(
-                            Icons(Icon.AlertTriangle, 17),
-                            span(err).style(Style.fontSize(13.px).fontWeight(FontWeight.w600))
-                          ),
-                          IconButton(
-                            Icon.Close,
-                            state.i18n.language.map(l => if l == Language.Cs then "Zavřít" else "Dismiss")
-                          ).small.onClick(state.dismissError).ui
-                        )
+                      Alert(err).danger.live.dismissible(state.dismissError)(using state.i18n).ui
                   },
 
                   // Routed View
@@ -88,10 +70,10 @@ object BackofficeApp:
         }
 
       UI.fragment(
-        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
+        networkActivity.map(NetworkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
         state.artworkPreview.render(state.i18n, url => state.notifyLinkCopied(url)),
-        renderToast(state)
+        state.toasts.render(using state.i18n)
       )
 
   private final case class NavItem(route: AdminRoute, icon: Icon, labelKey: String)
@@ -292,9 +274,3 @@ object BackofficeApp:
         )
       }
     )
-
-  private def renderToast(state: BackofficeState): UI =
-    state.toast.render {
-      case None      => UI.empty
-      case Some(msg) => Controls.toast(msg, state.dismissToast)
-    }

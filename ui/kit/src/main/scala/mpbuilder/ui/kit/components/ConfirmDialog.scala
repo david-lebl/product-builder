@@ -2,14 +2,11 @@ package mpbuilder.ui.kit.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
 import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.form.*
-import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.kit.i18n.AppI18n
 
-/** Reusable confirmation modal dialog supporting optional or required reason text. */
+/** A question before an action, with an optional or required reason. */
 object ConfirmDialog:
 
   final case class Config(
@@ -49,27 +46,17 @@ object ConfirmDialog:
       config.render {
         case None      => UI.empty: UI
         case Some(cfg) =>
-          div.cssClass("mp-modal-backdrop")(
-            div
-              .cssClass("mp-modal")
-              .role("dialog")
-              .aria("modal", "true")
-              .aria("label", cfg.title)(
-                div.style(rowBetween)(
-                  h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-                  IconButton(Icons.Icon.Close, i18n.locale.map(KitLabels.of(_).close)).small.onClick(close).ui
-                ),
-                p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
-                cfg.reasonLabel.fold(UI.empty) { label =>
-                  val field = TextArea(reason, label).placeholder(cfg.reasonPlaceholder.getOrElse(""))
-                  (if cfg.reasonRequired then field.required else field).ui
-                },
-                div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
-                  Button(cfg.cancelLabel).onClick(close).ui,
-                  Button(cfg.confirmLabel).tone(cfg.tone).onClick(confirm).ui
-                )
-              )
-          )
+          Dialog("confirm-dialog", cfg.title, close)(
+            p(cfg.message).cssClass("mp-dialog-text"),
+            cfg.reasonLabel.fold(UI.empty) { label =>
+              val field = TextArea(reason, label).placeholder(cfg.reasonPlaceholder.getOrElse(""))
+              (if cfg.reasonRequired then field.required else field).ui
+            }
+          ).footer(
+            Button(cfg.cancelLabel).onClick(close).ui,
+            Button(cfg.confirmLabel).tone(cfg.tone).onClick(confirm).ui
+          ).keepOnOutsideClick
+            .ui
       }
 
   object Handle:

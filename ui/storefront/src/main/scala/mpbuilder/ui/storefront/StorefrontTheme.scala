@@ -161,47 +161,6 @@ object StorefrontTheme:
           .flexShrink(0.0)
       )
       .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
-      .rule(
-        "mp-drawer",
-        Style.column
-          .width(460.px)
-          .maxWidth(100.pct)
-          .height(100.pct)
-          .bg(surface)
-          .borderLeft(1.px, border)
-          .shadow((-12).px, 0.px, 40.px, 0.px, shadowStrong)
-          .animation("mp-slide-in-right", 220, Easing.easeOut)
-          .overflow(Overflow.hidden)
-      )
-      .rule("mp-drawer-grabber", Style.displayNone)
-      .rule(
-        "mp-drawer-header",
-        rowBetween
-          .padding(18.px, 20.px)
-          .borderBottom(1.px, border)
-          .bg(surface)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-drawer-body",
-        Style.column
-          .gap(16.px)
-          .padding(18.px, 20.px)
-          .flexGrow(1.0)
-          .minHeight(0.px)
-          .overflowY(Overflow.auto)
-      )
-      .rule(
-        "mp-drawer-footer",
-        Style.column
-          .gap(10.px)
-          .padding(14.px, 20.px, 16.px, 20.px)
-          .borderTop(1.px, border)
-          .bg(surface)
-          .flexShrink(0.0)
-          .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium)
-      )
-      .rule("mp-drawer-cta", Style.minHeight(48.px))
       // ── Assistant chat (launcher bubble, chat window, messages, proposal card) ──
       .rule(
         "mp-assistant-launcher",
@@ -866,34 +825,6 @@ object StorefrontTheme:
           .rule("mp-main", Style.padding(18.px, 14.px, 40.px, 14.px))
           .rule("mp-product-visual", Style.height(88.px))
           .rule("mp-product-visual-img", Style.height(148.px))
-          // Phones: the cart rises from the bottom edge as a sheet (continuing the configurator's price dock)
-          .rule("mp-cart-backdrop", Style.column.justify(Justification.end))
-          .rule(
-            "mp-drawer",
-            Style
-              .width(100.pct)
-              .height(Length.Auto)
-              .maxHeight(92.pct)
-              .borderLeft(1.px, Color.transparent)
-              .borderTop(1.px, border)
-              .rounded(20.px, 20.px, 0.px, 0.px)
-              .shadow(0.px, (-12).px, 40.px, 0.px, shadowStrong)
-              .animation("mp-slide-up", 240, Easing.easeOut)
-          )
-          .rule(
-            "mp-drawer-grabber",
-            Style
-              .display(Display.block)
-              .width(40.px)
-              .height(4.px)
-              .rounded(999.px)
-              .bg(borderStrong)
-              .margin(10.px, Length.Auto, 2.px, Length.Auto)
-              .flexShrink(0.0)
-          )
-          .rule("mp-drawer-header", Style.padding(10.px, 16.px, 12.px, 16.px))
-          .rule("mp-drawer-body", Style.padding(14.px, 16.px))
-          .rule("mp-drawer-footer", Style.padding(12.px, 16.px, 14.px, 16.px))
           .rule("mp-header-inner", Style.padding(10.px, 14.px).gap(8.px))
           .rule("mp-hero", Style.padding(28.px, 20.px).rounded(18.px))
           .rule("mp-hero-title", Style.fontSize(24.px))
@@ -945,7 +876,6 @@ object StorefrontTheme:
       |.mp-studio-tools span{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.12)}.mp-studio-tools span:first-child{background:#fff;color:#4F46E5}
       |.mp-studio-card{outline:1px dashed rgba(236,72,153,.7);outline-offset:6px}
       |.mp-studio-card-lines span{display:block;height:8px;border-radius:4px;background:#E2E8F0}.mp-studio-card-lines span:first-child{height:12px;width:85%;background:#312E81}.mp-studio-card-lines span:nth-child(2){width:65%}.mp-studio-card-lines span:nth-child(3){width:45%;background:#C4B5FD}
-      |.mp-drawer-footer{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
       |@media (max-width:640px){.mp-assistant-footer{padding-bottom:calc(10px + env(safe-area-inset-bottom))}}
       |.mp-assistant-proposal-specs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.4;color:var(--mp-ink-secondary)}
       |.mp-assistant-typing span{width:7px;height:7px;border-radius:50%;background:var(--mp-ink-muted);animation:mp-assistant-dot 1.2s ease-in-out infinite}

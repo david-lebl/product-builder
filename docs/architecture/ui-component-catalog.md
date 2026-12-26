@@ -72,7 +72,7 @@ The false `blur` matters most: it would mark a field as visited while the user i
 | `combineLatest` signals can show a change one second late | `SignalOps.prompt`, put after all combining |
 | A click on the label or icon inside a submit button does not submit | `pointer-events: none` inside the kit's buttons |
 | The browser shows its own message for an invalid e-mail | `KitDom.silenceNativeValidation` for `.mp-form` |
-| `onKeyDown` makes Enter run twice: a button clicks twice, an input submits twice | Inputs: `FieldChrome.onKeys` keeps the key from the form. Buttons: open, to solve with the dialogs of wave 3 |
+| `onKeyDown` makes Enter run twice: a button clicks twice, an input submits twice | Inputs: `FieldChrome.onKeys` keeps the key from the form. Overlays: `Overlays` in `scala-js` listens on the document (section 6). Other buttons: no kit button uses `onKeyDown` |
 | No way to focus an element by id | `KitDom.focus(id)` in `ui/kit/src/main/scala-js`, a no-op in `scala-jvm` |
 
 The property workarounds use kyo-ui's `jsProp`, which is `private[kyo]`. The kit reaches it from one small file in a `kyo.*` package. That may break on a Kyo upgrade, so everything goes through that file and is covered by the browser check in section 4.7.
@@ -187,7 +187,7 @@ Steps 4–6 depend on 1–3 but not on each other.
 
 ### 4.6 Keeping it that way
 
-`scripts/check-ui-kit-use.sh` (run by CI) fails when a kit class such as `mp-input`, `mp-btn` or `mp-choice`, or a raw `checkbox` or `radio`, appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
+`scripts/check-ui-kit-use.sh` (run by CI) fails when a kit class such as `mp-input`, `mp-btn`, `mp-choice` or `mp-dialog`, or a raw `checkbox` or `radio`, appears in `ui/` or `apps/` outside `ui/kit`: use the kit component, and add missing options to the kit.
 
 ### 4.7 Tests
 
@@ -216,7 +216,34 @@ They replace `Controls.segmented`, `ComboBox.render` and the `mp-pill*`, `mp-seg
 | The browser changes a box before the click handler runs. When the change is refused, nothing is rendered, and the box stays wrong. | `KitDom.whileChecking` shows the real state after the edit |
 | Focus is lost when a popup with the focused input closes | `KitDom.focus` waits a few frames for the element, so the field gets the focus back |
 
-## 6. Full catalog
+## 6. Wave 3 — overlays and feedback
+
+| Component | Notes |
+|---|---|
+| `Dialog` | Header, scrolling content, fixed footer; three sizes. `keepOnOutsideClick` for forms |
+| `Drawer` | The same at the right edge; a sheet from the bottom on phones |
+| `ConfirmDialog` | A question with an optional or required reason, now a `Dialog` |
+| `Popover` | A small panel at a control; `MultiSelect` uses it |
+| `ActionMenu` | Now a real menu: `role="menu"`, arrow keys, Home, End |
+| `Toasts` | Tones, up to three at once, an action such as "Undo". Errors stay twice as long |
+| `Alert` | Tone, icon, lines, buttons, close button, `small`, `live` |
+| `Progress`, `Spinner`, `Skeleton`, `NetworkBar` | `Skeleton` and `NetworkBar` were `LoadingIndicators` |
+| `Tone` | Neutral, brand, success, warning, danger: one set of names for all of them |
+
+**Which one:** the result of an action is a toast. What the user must know or correct is an alert, or the message of a field. A question is a `ConfirmDialog`. A few settings are a popover, anything longer a dialog.
+
+They replace seven hand-written dialog shells, `Badges.alertBanner`, `Controls.toast`, `ToastState`, about a dozen coloured boxes and the classes `mp-modal*`, `mp-backdrop`, `mp-upload-track` and `mp-upload-fill`. Before, no dialog kept Tab inside, closed on Escape or gave the focus back.
+
+**How the keyboard behaviour works.** kyo-ui has a `focusTrap`, but its browser backend ignores it, and there is no `preventDefault`. So components only mark their elements, and one listener per page (`Overlays` in `ui/kit/src/main/scala-js`) does the rest:
+
+- `data-mp-overlay="modal | menu | popover"` with a unique `id` marks an open panel. Its appearance and removal are the only signals; there is no open or close call to forget.
+- `data-mp-dismiss` marks what closes it. Escape clicks that element in the newest overlay, so closing has one code path.
+- The focus goes into the panel and back to the control that opened it. That control may have been rendered again, so it is found by `id` or kyo's path. A dialog opened from a menu returns the focus to the menu's button.
+- Escape in a search field with text empties the field first.
+
+`Meter` was planned but nothing needs one yet; `Progress` with a tone covers the known cases.
+
+## 7. Full catalog
 
 "Extend" means a kit component exists today.
 
@@ -231,12 +258,12 @@ They replace `Controls.segmented`, `ComboBox.render` and the `mp-pill*`, `mp-seg
 | Pills / chips | 33 `mp-pill` uses | **2** |
 | Segmented control | Extend `Controls.segmented` | **2** |
 | Combo box as a field, multi-select | Extend `ComboBox`; the multi-select is inside `DataTable` | **2** |
-| Dialog, confirm dialog | 4 `mp-modal` shells; `ConfirmDialog` moves onto the new `Dialog` | 3 |
-| Drawer, popover | Cart drawer; `ActionMenu` panel | 3 |
-| Menu | Extend `ActionMenu` with arrow keys | 3 |
-| Toasts | Extend `ToastState`: tones, stacking, undo action | 3 |
-| Alert | Extend `Badges.alertBanner` (25 uses) | 3 |
-| Progress bar, meter, spinner, skeleton | Extend `LoadingIndicators` | 3 |
+| Dialog, confirm dialog | 7 `mp-modal` shells; `ConfirmDialog` moves onto the new `Dialog` | **3** |
+| Drawer, popover | Cart drawer; `ActionMenu` panel | **3** |
+| Menu | Extend `ActionMenu` with arrow keys | **3** |
+| Toasts | Extend `ToastState`: tones, stacking, undo action | **3** |
+| Alert | Extend `Badges.alertBanner` (25 uses) | **3** |
+| Progress bar, spinner, skeleton | Extend `LoadingIndicators` | **3** |
 | Card, section card | 54 `mp-card` uses, `CustomerUi.sectionCard` | 4 |
 | Tabs, accordion, stepper, breadcrumbs | Extend `TabBar`; the stepper is in `CommonComponents` | 4 |
 | Key–value list, KPI card, empty state, badge, avatar | `infoRow`, `kvRow`, `profileField`, `kpiCard`; extend the rest | 4 |
@@ -248,7 +275,7 @@ Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of over
 
 **Not planned** until something needs them: rich text editor, tree, carousel, colour picker, time picker, charts (kyo-ui has its own).
 
-## 7. Decisions (confirmed 2026-12-25)
+## 8. Decisions (confirmed 2026-12-25)
 
 1. **`private[kyo]` `jsProp` is used through one file.** Without it there is no `autocomplete`, and `<form>` cannot be used with clearable fields.
 2. **The catalog is published on GitHub Pages at `/kit/`**, as in the ZIO branch.

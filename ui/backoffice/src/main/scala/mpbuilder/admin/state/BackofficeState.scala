@@ -10,7 +10,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.Toasts
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -106,7 +106,7 @@ final class BackofficeState(
     val pricingFocusTab: SignalRef[String],
     val pricingFocusCustomerId: SignalRef[Option[CustomerId]],
     val mobileNavOpen: SignalRef[Boolean],
-    val toast: ToastState,
+    val toasts: Toasts,
     val errorBanner: SignalRef[Option[String]],
     val onRouteChange: AdminRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
@@ -175,8 +175,7 @@ final class BackofficeState(
         }
     }
 
-  def showToast(msg: String): Unit < Sync = toast.show(msg)
-  def dismissToast: Unit < Sync           = toast.dismiss
+  def showToast(msg: String): Unit < Sync = toasts.success(msg)
   def dismissError: Unit < Sync           = errorBanner.set(None)
 
   // ── Language ───────────────────────────────────────────────────────────────
@@ -967,7 +966,7 @@ object BackofficeState:
       priTabRef   <- Signal.initRef("simulator")
       priCustRef  <- Signal.initRef[Option[CustomerId]](None)
       mobNavRef   <- Signal.initRef(false)
-      toastRef    <- ToastState.init()
+      toastRef    <- Toasts.init()
       errRef      <- Signal.initRef[Option[String]](None)
       state = new BackofficeState(
         client,

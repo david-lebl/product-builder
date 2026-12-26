@@ -1,7 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
-import mpbuilder.ui.kit.components.ButtonTone
+import mpbuilder.ui.kit.components.{ButtonTone, ConfirmDialog, Toasts}
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -9,7 +9,6 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState}
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.components.SignalOps.*
@@ -91,7 +90,7 @@ final class StorefrontState(
     val cartDrawerOpen: SignalRef[Boolean],
     val authModalOpen: SignalRef[Boolean],
     val mobileMenuOpen: SignalRef[Boolean],
-    val toast: ToastState,
+    val toasts: Toasts,
     val configurator: ConfiguratorController,
     val presetQuotes: SignalRef[Map[PresetId, QuoteStatus]],
     /** Quantity picked per preset in the product-detail quick start (absent = the preset's default quantity). */
@@ -560,8 +559,8 @@ final class StorefrontState(
             msg <- i18n.now("order-link-linked-toast", Dict("number" -> linked.orderNumber.value))
             _   <- showToast(msg)
           yield ()
-        case Result.Failure(err) => showToast(err.message)
-        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+        case Result.Failure(err) => showError(err.message)
+        case Result.Panic(ex)    => showError(Option(ex.getMessage).getOrElse("Error"))
       }
     yield ()
 
@@ -587,8 +586,8 @@ final class StorefrontState(
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
                 yield true
-              case Result.Failure(err) => showToast(err.message).andThen(false)
-              case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error")).andThen(false)
+              case Result.Failure(err) => showError(err.message).andThen(false)
+              case Result.Panic(ex)    => showError(Option(ex.getMessage).getOrElse("Error")).andThen(false)
             }
     yield saved
 
@@ -596,8 +595,8 @@ final class StorefrontState(
     sessionToken.map { token =>
       Abort.run[StorefrontError](client.getOrderPaymentInstructions(token, access)).flatMap {
         case Result.Success(instr) => paymentModal.set(Some((order, instr)))
-        case Result.Failure(err)   => showToast(err.message)
-        case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
+        case Result.Failure(err)   => showError(err.message)
+        case Result.Panic(ex)      => showError(Option(ex.getMessage).getOrElse("Error"))
       }
     }
 
@@ -689,8 +688,8 @@ final class StorefrontState(
             _ <- navigate(AppRoute.Builder(Some(cfg.cmd.categoryId)))
             _ <- configurator.loadCartLine(cfg, mode)
           yield ()
-        case Result.Failure(err) => showToast(err.message)
-        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Cart error"))
+        case Result.Failure(err) => showError(err.message)
+        case Result.Panic(ex)    => showError(Option(ex.getMessage).getOrElse("Cart error"))
     yield ()
 
   private def saveEditedCartLine(d: DraftConfig, lineId: OrderLineId, returnTo: CartLineReturn): Boolean < Async =
@@ -714,8 +713,8 @@ final class StorefrontState(
               case CartLineReturn.CartDrawer => cartDrawerOpen.set(true)
               case CartLineReturn.Checkout   => returnToCartCheckout
           yield true
-        case Result.Failure(err) => showToast(err.message).andThen(false)
-        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
+        case Result.Failure(err) => showError(err.message).andThen(false)
+        case Result.Panic(ex)    => showError(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
     yield ok
 
   /** Back to the cart checkout the shopper left to edit a line, keeping what they already filled in. */
@@ -751,9 +750,9 @@ final class StorefrontState(
             _   <- showToast(msg)
           yield true
         case Result.Failure(err) =>
-          showToast(err.message).andThen(false)
+          showError(err.message).andThen(false)
         case Result.Panic(ex) =>
-          showToast(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
+          showError(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
     yield ok
 
   def addPresetToCart(categoryId: CategoryId, presetId: PresetId): Unit < Async =
@@ -810,8 +809,8 @@ final class StorefrontState(
             msg <- i18n.now("note-production-saved")
             _   <- showToast(msg)
           yield true
-        case Result.Failure(err) => showToast(err.message).andThen(false)
-        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error")).andThen(false)
+        case Result.Failure(err) => showError(err.message).andThen(false)
+        case Result.Panic(ex)    => showError(Option(ex.getMessage).getOrElse("Error")).andThen(false)
       }
     }
 
@@ -851,10 +850,10 @@ final class StorefrontState(
     yield ()
 
   def showToast(msg: String): Unit < Sync =
-    toast.show(msg)
+    toasts.success(msg)
 
-  def dismissToast: Unit < Sync =
-    toast.dismiss
+  def showError(msg: String): Unit < Sync =
+    toasts.error(msg)
 
 object StorefrontState:
 
@@ -905,7 +904,7 @@ object StorefrontState:
       drawerRef    <- Signal.initRef(false)
       authModal    <- Signal.initRef(false)
       mobileMenu   <- Signal.initRef(false)
-      toastRef     <- ToastState.init()
+      toastRef     <- Toasts.init()
       presetsRef   <- Signal.initRef(Map.empty[PresetId, QuoteStatus])
       presetQtyRef <- Signal.initRef(Map.empty[PresetId, Quantity])
       presetSpdRef <- Signal.initRef(Map.empty[PresetId, ManufacturingSpeed])

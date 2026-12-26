@@ -11,6 +11,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.files.{BlobLinks, UploadZone}
 import mpbuilder.ui.kit.components.{
+  Alert,
   Button,
   ButtonSize,
   ButtonTone,
@@ -18,20 +19,20 @@ import mpbuilder.ui.kit.components.{
   ChoiceGroup,
   ChoiceItem,
   ComboBox,
-  Controls,
   FormLayout,
   IconButton,
-  LoadingIndicators,
+  Icons,
   NumberField,
   Prop,
   SelectField,
-  TextArea
+  Skeleton,
+  TextArea,
+  Tone
 }
 import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.kit.form.{FieldIssue, FieldPort, Rule, to}
 import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.shared.components.{ArtworkComponents, CommonComponents, PriceMatrixView}
-import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -96,12 +97,10 @@ object ConfiguratorView:
           ctrl.catalogRef.combineLatest(ctrl.i18n.language).prompt.render { (catalog, lang) =>
             region(ctrl)(ctrl.currentCategory(_, catalog).isDefined) {
               case false =>
-                alertBanner(
-                  BadgeTone.Rose,
-                  span(if lang == Language.Cs then "Produkt není dostupný" else "Product Unavailable"),
-                  List(if lang == Language.Cs then "Žádná aktivní kategorie produktu není momentálně k dispozici."
+                Alert(if lang == Language.Cs then "Produkt není dostupný" else "Product Unavailable").danger
+                  .line(if lang == Language.Cs then "Žádná aktivní kategorie produktu není momentálně k dispozici."
                   else "No active product category is currently available.")
-                )
+                  .ui
               case true =>
                 div.style(Style.column.gap(20.px))(
                   renderProductAndPresetCard(ctrl, catalog, lang),
@@ -944,15 +943,7 @@ object ConfiguratorView:
                   if issues.nonEmpty then
                     div.style(stackXs)(
                       issues.map { case (tone, kind, msg) =>
-                        div.style(
-                          Style
-                            .padding(6.px, 10.px)
-                            .rounded(8.px)
-                            .bg(if tone == "rose" then roseSoft else amberSoft)
-                            .color(if tone == "rose" then roseInk else amberInk)
-                            .border(1.px, if tone == "rose" then roseBorder else amberBorder)
-                            .fontSize(12.px)
-                        )(s"⚠ $kind: $msg")
+                        Alert(kind).tone(if tone == "rose" then Tone.Danger else Tone.Warning).small.line(msg).ui
                       }*
                     )
                   else UI.empty,
@@ -1077,14 +1068,14 @@ object ConfiguratorView:
   /** Quote panel placeholder: price block, savings line and (sidebar only) the CTA buttons' footprint. */
   private def quoteSkeleton(ctrl: ConfiguratorController, withCtas: Boolean): UI =
     div.style(Style.column.gap(14.px))(
-      LoadingIndicators.priceBlock(ctrl.i18n.t("cfg-quote-calculating")),
+      Skeleton.price(ctrl.i18n.t("cfg-quote-calculating")),
       div
         .cssClass("mp-skel-stack")
         .aria("hidden", "true")(
-          LoadingIndicators.block(100.pct, 12),
-          LoadingIndicators.block(70.pct, 12),
-          if withCtas then LoadingIndicators.block(100.pct, 44, "mp-skel-btn") else UI.empty,
-          if withCtas then LoadingIndicators.block(100.pct, 40, "mp-skel-btn") else UI.empty
+          Skeleton.block(100.pct, 12),
+          Skeleton.block(70.pct, 12),
+          if withCtas then Skeleton.block(100.pct, 44, "mp-skel-btn") else UI.empty,
+          if withCtas then Skeleton.block(100.pct, 40, "mp-skel-btn") else UI.empty
         )
     )
 
@@ -1101,7 +1092,7 @@ object ConfiguratorView:
     case other => List(other.message)
 
   private def quoteErrorBanner(ctrl: ConfiguratorController, err: StorefrontError): UI =
-    alertBanner(BadgeTone.Rose, span(ctrl.i18n.t("cfg-errors-title")), quoteErrors(err))
+    Alert(ctrl.i18n.t("cfg-errors-title")).danger.lines(quoteErrors(err)).ui
 
   private def unitNetOf(res: ProductBuilderQuoteResult): Money =
     val q = res.pricing.effectiveQuote
@@ -1198,11 +1189,9 @@ object ConfiguratorView:
     val qCur = res.pricing.effectiveQuote.currency
     UI.fragment(
       if res.configuration.warnings.nonEmpty then
-        alertBanner(
-          BadgeTone.Amber,
-          span(ctrl.i18n.t("cfg-warnings-title")),
-          res.configuration.warnings.map(_.reason(lang))
-        )
+        Alert(ctrl.i18n.t("cfg-warnings-title")).warning
+          .lines(res.configuration.warnings.map(_.reason(lang)))
+          .ui
       else UI.empty,
       renderImpositionDetails(ctrl, res.configuration.product, lang),
       if res.localizedBreakdown.nonEmpty then
@@ -1410,7 +1399,7 @@ object ConfiguratorView:
           case QuoteStatus.Loading =>
             UI.fragment(
               span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-dock-label"),
-              LoadingIndicators.inlinePrice(ctrl.i18n.t("cfg-quote-calculating"), width = 110, height = 20),
+              Skeleton.inlinePrice(ctrl.i18n.t("cfg-quote-calculating"), width = 110, height = 20),
               span.cssClass("mp-skel mp-dock-sub").aria("hidden", "true").style(Style.width(90.px).height(10.px))
             )
           case QuoteStatus.Failed(err) =>

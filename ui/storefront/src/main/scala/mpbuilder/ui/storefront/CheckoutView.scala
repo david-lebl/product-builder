@@ -44,23 +44,11 @@ object CheckoutView:
           .style(Style.margin(0.px).fontSize(26.px).fontWeight(FontWeight.w800).color(ink)),
         Button(i18n.t("checkout-back-catalog")).ghost.small.icon(Icon.ArrowLeft).onClick(state.openCatalog).ui
       ),
-      if isQuick then
-        div.style(
-          Style
-            .padding(12.px, 14.px)
-            .rounded(12.px)
-            .bg(brandSoft)
-            .border(1.px, brandBorder)
-            .color(brandDark)
-            .fontSize(13.px)
-            .fontWeight(FontWeight.w600)
-        )(
-          i18n.t("checkout-quick-banner")
-        )
+      if isQuick then Alert(i18n.t("checkout-quick-banner")).icon(Icon.Zap).ui
       else UI.empty,
       errorSummary(session),
       session.errorRef.render {
-        case Some(issue) => alertBanner(BadgeTone.Rose, span(FieldIssue.text(issue)), Nil): UI
+        case Some(issue) => Alert(FieldIssue.text(issue)).danger.live.ui: UI
         case None        => UI.empty: UI
       },
       // Not a `<form>`: Enter in a field must not place an order, and the option cards are plain buttons.
@@ -581,19 +569,12 @@ object CheckoutView:
             )
 
           case PaymentInstructions.InvoiceScheduled(dueDays, invoiceRef) =>
-            div.style(
-              Style.padding(14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder).color(emeraldInk)
-            )(
-              div.style(Style.fontWeight(FontWeight.w700))(state.i18n.t("confirm-invoice-title")),
-              p(state.i18n.t("confirm-invoice-desc", Dict("ref" -> invoiceRef.value, "days" -> dueDays.toString)))
-                .style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(14.px))
-            )
+            Alert(state.i18n.t("confirm-invoice-title")).success
+              .line(state.i18n.t("confirm-invoice-desc", Dict("ref" -> invoiceRef.value, "days" -> dueDays.toString)))
+              .ui
 
           case PaymentInstructions.CardPending(_, message) =>
-            div.style(Style.padding(14.px).rounded(12.px).bg(brandSoft).border(1.px, brandBorder).color(brandDark))(
-              div.style(Style.fontWeight(FontWeight.w700))(state.i18n.t("confirm-card-title")),
-              p(message).style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(14.px))
-            )
+            Alert(state.i18n.t("confirm-card-title")).line(message).ui
       ),
 
       // Ordered Items & Actions

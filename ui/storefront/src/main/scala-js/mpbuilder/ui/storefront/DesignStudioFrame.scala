@@ -91,7 +91,7 @@ object DesignStudioFrame:
                 val eff = I18n.let(appI18n.handle) {
                   art match
                     case Some(design) => state.attachDesignArtwork(req.componentKey, design)
-                    case None         => appI18n.now("cfg-design-attach-failed").flatMap(state.showToast)
+                    case None         => appI18n.now("cfg-design-attach-failed").flatMap(state.showError)
                 }
                 val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
               case _ => ()

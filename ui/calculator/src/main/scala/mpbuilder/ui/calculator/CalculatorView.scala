@@ -9,7 +9,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.configurator.*
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, TextArea, TextField}
+import mpbuilder.ui.kit.components.{Alert, Button, Controls, Dialog, FormLayout, TextArea, TextField}
 import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.kit.form.{Form, FormField, Rule}
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -84,42 +84,36 @@ object CalculatorView:
         val subject     = if lang == Language.Cs then s"Poptávka tisku: $catName (${draft.specs.quantity.value} ks)"
         else s"Print Quote Request: $catName (${draft.specs.quantity.value} pcs)"
 
-        div.cssClass("mp-modal-backdrop")(
-          div.cssClass("mp-modal")(
-            div.style(rowBetween)(
-              h2(i18n.t("calc-email-title")).style(sectionTitle.margin(0.px)),
-              Button(i18n.t("nav-close")).ghost.small.onClick(emailModal.set(None)).ui
+        Dialog("calc-email", i18n.t("calc-email-title"), emailModal.set(None))(
+          FormLayout.form(openEmail(subject, summaryText))(
+            FormLayout.row(
+              TextField(recipient, i18n.t("calc-email-recipient")).email.ui,
+              TextField(senderName, i18n.t("calc-email-your-name")).placeholder("Jan Novák").ui
             ),
-            FormLayout.form(openEmail(subject, summaryText))(
-              FormLayout.row(
-                TextField(recipient, i18n.t("calc-email-recipient")).email.ui,
-                TextField(senderName, i18n.t("calc-email-your-name")).placeholder("Jan Novák").ui
-              ),
-              TextField(senderEmail, i18n.t("calc-email-your-email")).email.placeholder("jan@example.com").ui,
-              TextArea(note, i18n.t("calc-email-note")).ui,
-              div.style(Style.column.gap(6.px))(
-                label.style(labelStyle)(i18n.t("calc-email-preview")),
-                pre(summaryText).style(
-                  Style
-                    .margin(0.px)
-                    .padding(12.px)
-                    .rounded(10.px)
-                    .bg(surfaceAlt)
-                    .border(1.px, Palette.border)
-                    .fontSize(12.px)
-                    .fontFamily(FontFamily.Monospace)
-                    .overflowX(Overflow.auto)
-                )
-              ),
-              FormLayout.actions(
-                Button(i18n.t("calc-email-open-client")).primary.submit.ui,
-                Button(copyLabel)
-                  .onClick(onCopyText(summaryText).andThen(copied.set(true)))
-                  .ui
+            TextField(senderEmail, i18n.t("calc-email-your-email")).email.placeholder("jan@example.com").ui,
+            TextArea(note, i18n.t("calc-email-note")).ui,
+            div.style(Style.column.gap(6.px))(
+              label.style(labelStyle)(i18n.t("calc-email-preview")),
+              pre(summaryText).style(
+                Style
+                  .margin(0.px)
+                  .padding(12.px)
+                  .rounded(10.px)
+                  .bg(surfaceAlt)
+                  .border(1.px, Palette.border)
+                  .fontSize(12.px)
+                  .fontFamily(FontFamily.Monospace)
+                  .overflowX(Overflow.auto)
               )
+            ),
+            FormLayout.actions(
+              Button(i18n.t("calc-email-open-client")).primary.submit.ui,
+              Button(copyLabel)
+                .onClick(onCopyText(summaryText).andThen(copied.set(true)))
+                .ui
             )
           )
-        )
+        ).keepOnOutsideClick.ui
 
       div.cssClass("mp-calc-root")(
         // Top Widget Header
@@ -134,17 +128,7 @@ object CalculatorView:
         ),
 
         // Indicative turnaround notice
-        div.style(
-          Style
-            .padding(10.px, 14.px)
-            .rounded(10.px)
-            .bg(brandSoft)
-            .border(1.px, brandBorder)
-            .color(brandDark)
-            .fontSize(13.px)
-        )(
-          i18n.t("calc-disclaimer")
-        ),
+        Alert(i18n.t("calc-disclaimer")).ui,
 
         // Shared Product Configurator
         ConfiguratorView.render(ctrl, host, showHeader = false),

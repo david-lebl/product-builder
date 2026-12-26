@@ -37,7 +37,7 @@ class ConfirmDialogSpec extends KitTest:
       assert(!opened.contains("Reason is required") && refused.contains("Reason is required"))
       assert(early == None)
       assert(reason == Some(Some("Customer changed their mind")))
-      assert(!closed.contains("mp-modal"))
+      assert(!closed.contains("mp-dialog"))
   }
 
   "ConfirmDialog without a reason confirms at once" in {

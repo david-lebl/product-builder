@@ -9,7 +9,7 @@ import mpbuilder.identity.IdentityError
 import mpbuilder.shared.{EmailAddress, Language, NonEmptyString}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, CardButton, Controls, FormLayout, Icons, PasswordField, TextField}
+import mpbuilder.ui.kit.components.{Alert, Button, CardButton, Controls, FormLayout, Icons, PasswordField, TextField}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.form.DomainRules
@@ -130,11 +130,7 @@ object AdminLoginView:
         // Error Banner
         session.error.render {
           case Some(key) =>
-            div.role("alert")(
-              state.i18n
-                .t(key)
-                .render(text => alertBanner(BadgeTone.Rose, span(t("adm-login-failed")), List(text)))
-            ): UI
+            Alert(t("adm-login-failed")).danger.live.line(t(key)).ui: UI
           case None => UI.empty: UI
         },
 

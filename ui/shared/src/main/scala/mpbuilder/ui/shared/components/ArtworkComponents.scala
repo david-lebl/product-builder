@@ -306,12 +306,7 @@ object ArtworkComponents:
                       )
                     ).style(smallText)
                   ),
-                  div
-                    .cssClass("mp-upload-track")
-                    .role("progressbar")
-                    .aria("valuemin" -> "0", "valuemax" -> "100", "valuenow" -> progress.percent.toString)(
-                      div.cssClass("mp-upload-fill").style(Style.width(progress.percent.pct))
-                    )
+                  Progress(file.fold("")(_.fileName)).percent(progress.percent).ui
                 ),
                 Button(I18n.t("upload-cancel")).ghost.small.onClick(zone.cancel).ui
               )
@@ -334,34 +329,14 @@ object ArtworkComponents:
                     fileName,
                     span(I18n.t("upload-verifying")).style(smallText)
                   ),
-                  div
-                    .cssClass("mp-upload-track")
-                    .role("progressbar")
-                    .aria("busy", "true")(
-                      div.cssClass("mp-upload-fill mp-upload-fill-indeterminate")
-                    )
+                  Progress(I18n.t("upload-verifying")).ui
                 )
               )
             )
         case UploadState.Failed(issue) =>
-          div
-            .cssClass("mp-artwork-upload-error")
-            .role("alert")
-            .style(
-              Style.row
-                .align(Alignment.center)
-                .justify(Justification.spaceBetween)
-                .gap(8.px)
-                .padding(6.px, 10.px)
-                .rounded(8.px)
-                .bg(roseSoft)
-                .color(roseInk)
-                .border(1.px, roseBorder)
-                .fontSize(12.px)
-            )(
-              span(issueMessage(issue)),
-              Button(I18n.t("upload-dismiss")).ghost.small.onClick(zone.cancel).ui
-            )
+          Alert(issueMessage(issue)).danger.small.live
+            .content(Button(I18n.t("upload-dismiss")).extraSmall.onClick(zone.cancel).ui)
+            .ui
     }
 
   /** Interactive Drag & Drop + Click-to-Browse upload zone with its upload's progress (and optional demo files). */
@@ -480,101 +455,87 @@ object ArtworkComponents:
                   Style.maxWidth(100.pct).maxHeight(440.px).rounded(8.px).border(1.px, Palette.border).bg(Color.white)
                 )
 
-            div
-              .cssClass("mp-backdrop")
-              .onClickSelf(close)(
-                div.cssClass("mp-modal mp-art-preview-modal")(
-                  // Header
-                  div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                    div.style(stackXs.minWidth(0.px))(
-                      div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                        h2(rev.file.fileName.value)
-                          .style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
-                        artworkStatusBadge(art.status, lang),
-                        badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", BadgeTone.Neutral)
-                      ),
-                      span(
-                        st.contextTitle.map(_ + " · ").getOrElse("") +
-                          s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
-                      ).style(smallText)
-                    ),
-                    IconButton(Icons.Icon.Close, if isCs then "Zavřít" else "Close").small.onClick(close).ui
+            given AppI18n[Language] = i18n
+            Dialog("artwork-preview", rev.file.fileName.value, close)(
+              // Revision selector bar (when multiple revisions exist)
+              if revs.size > 1 then
+                ChoiceGroup(
+                  FieldPort.of[Int](
+                    "artwork-preview-revision",
+                    Signal.initConst(rev.revisionNumber),
+                    selectRevision
                   ),
+                  if isCs then "Revize" else "Revision"
+                )(revs.reverse.map(_.revisionNumber)) { n =>
+                  s"v$n" + revs.find(_.revisionNumber == n).fold("")(r => s" · ${r.file.fileName.value}")
+                }.pills.small.ui
+              else UI.empty,
 
-                  // Revision selector bar (when multiple revisions exist)
-                  if revs.size > 1 then
-                    ChoiceGroup(
-                      FieldPort.of[Int](
-                        "artwork-preview-revision",
-                        Signal.initConst(rev.revisionNumber),
-                        selectRevision
-                      ),
-                      if isCs then "Revize" else "Revision"
-                    )(revs.reverse.map(_.revisionNumber)) { n =>
-                      s"v$n" + revs.find(_.revisionNumber == n).fold("")(r => s" · ${r.file.fileName.value}")
-                    }.pills.small.ui(using i18n)
-                  else UI.empty,
+              // Main Visual Preview Frame
+              div.cssClass("mp-art-preview-frame")(previewVisual),
 
-                  // Main Visual Preview Frame
-                  div.cssClass("mp-art-preview-frame")(previewVisual),
-
-                  // Technical Specifications & Preflight Strip
-                  div.style(
-                    Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border)
-                  )(
-                    div.style(rowWrap)(
-                      badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                      badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
-                      badge(
-                        s"${if isCs then "Spadávka" else "Bleed"} ${rev.extractedSpecs.bleed.value} mm",
-                        BadgeTone.Neutral
-                      ),
-                      badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                      badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", BadgeTone.Neutral),
-                      badge(rev.file.original.format.id.toUpperCase, BadgeTone.Neutral)
-                    ),
-                    rev.preflight match
-                      case Some(rep) =>
-                        div.style(stackXs)(
-                          rep.checks.map { ch =>
-                            val (tone, detail) = ch.outcome match
-                              case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                              case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                              case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
-                            div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                              badge(ch.kind.toString, tone),
-                              span(detail).style(Style.fontSize(12.px).color(inkSecondary))
-                            )
-                          }*
-                        )
-                      case None => UI.empty,
-                    originalUrl match
-                      case Some(url) =>
-                        div.style(
-                          Style.row
-                            .align(Alignment.center)
-                            .gap(8.px)
-                            .flexWrap(FlexWrap.wrap)
-                            .padding(6.px, 0.px, 0.px, 0.px)
-                            .borderTop(1.px, Palette.border)
-                        )(
-                          span(if isCs then "URL souboru:" else "Asset URL:")
-                            .style(smallText.fontWeight(FontWeight.w700)),
-                          code(url).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace))
-                        )
-                      case None => UI.empty
+              // Technical Specifications & Preflight Strip
+              div.style(
+                Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border)
+              )(
+                div.style(rowWrap)(
+                  badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
+                  badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
+                  badge(
+                    s"${if isCs then "Spadávka" else "Bleed"} ${rev.extractedSpecs.bleed.value} mm",
+                    BadgeTone.Neutral
                   ),
-
-                  // Footer Actions
-                  div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                    div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                      downloadButton(rev, links, lang, compact = false),
-                      copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false)
-                    ),
-                    Button(if isCs then "Zavřít" else "Close").onClick(close).ui
-                  )
-                )
+                  badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
+                  badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", BadgeTone.Neutral),
+                  badge(rev.file.original.format.id.toUpperCase, BadgeTone.Neutral)
+                ),
+                rev.preflight match
+                  case Some(rep) =>
+                    div.style(stackXs)(
+                      rep.checks.map { ch =>
+                        val (tone, detail) = ch.outcome match
+                          case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
+                          case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
+                          case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                        div.style(rowSm.flexWrap(FlexWrap.wrap))(
+                          badge(ch.kind.toString, tone),
+                          span(detail).style(Style.fontSize(12.px).color(inkSecondary))
+                        )
+                      }*
+                    )
+                  case None => UI.empty,
+                originalUrl match
+                  case Some(url) =>
+                    div.style(
+                      Style.row
+                        .align(Alignment.center)
+                        .gap(8.px)
+                        .flexWrap(FlexWrap.wrap)
+                        .padding(6.px, 0.px, 0.px, 0.px)
+                        .borderTop(1.px, Palette.border)
+                    )(
+                      span(if isCs then "URL souboru:" else "Asset URL:")
+                        .style(smallText.fontWeight(FontWeight.w700)),
+                      code(url).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace))
+                    )
+                  case None => UI.empty
               )
+            )
+              .subtitle(
+                st.contextTitle.map(_ + " · ").getOrElse("") +
+                  s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
+              )
+              .tags(
+                artworkStatusBadge(art.status, lang),
+                badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", BadgeTone.Neutral)
+              )
+              .footer(
+                downloadButton(rev, links, lang, compact = false),
+                copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false),
+                Button(if isCs then "Zavřít" else "Close").onClick(close).ui
+              )
+              .extraLarge
+              .ui
         }
 
     object Handle:

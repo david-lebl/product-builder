@@ -7,7 +7,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, NetworkBar}
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
@@ -80,7 +80,7 @@ object StorefrontApp:
         }
 
       div.cssClass("mp-app")(
-        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
+        networkActivity.map(NetworkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         renderHeader(state, adminHref, designStudioHref),
         // Main Content
         main.cssClass("mp-container mp-main")(
@@ -130,7 +130,7 @@ object StorefrontApp:
         cartDrawerUI,
         AuthModal.render(state, signIn),
         state.artworkPreview.render(state.i18n, url => state.notifyLinkCopied(url)),
-        renderToast(state)
+        state.toasts.render(using state.i18n)
       )
 
   private def logoMark(size: Int = 34): UI =
@@ -298,9 +298,3 @@ object StorefrontApp:
           )
       }
     )
-
-  private def renderToast(state: StorefrontState): UI =
-    state.toast.render {
-      case None      => UI.empty
-      case Some(msg) => Controls.toast(msg, state.dismissToast)
-    }

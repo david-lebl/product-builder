@@ -209,7 +209,7 @@ object FieldTheme:
   // An empty line for messages gives back the gap above it: a search box would sit too high next to buttons.
   // A click on a label or icon INSIDE a submit button does not submit in kyo-ui, so clicks must hit the button itself.
   val css: String =
-    ChoiceTheme.css + """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
+    ChoiceTheme.css + OverlayTheme.css + """.mp-btn>*,.mp-icon-btn>*{pointer-events:none}
       |.mp-btn{font-family:inherit}
       |.mp-input-native{outline:none;font-family:inherit}
       |.mp-field-count{font-variant-numeric:tabular-nums}
@@ -232,7 +232,5 @@ object FieldTheme:
       |.mp-btn[aria-disabled="true"]{opacity:.65;cursor:default}
       |.mp-btn:not(.mp-btn-primary):not(.mp-btn-success) .mp-count-pill{background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
       |.mp-icon-btn-on{background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
-      |.mp-toast-close,.mp-toast-close:hover{color:inherit;opacity:.75}
-      |.mp-toast-close:hover{background:rgba(255,255,255,.12);opacity:1}
       |@keyframes mp-spin{to{transform:rotate(360deg)}}
       |""".stripMargin

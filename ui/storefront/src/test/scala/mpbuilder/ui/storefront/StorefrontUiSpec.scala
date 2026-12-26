@@ -8,7 +8,7 @@ import mpbuilder.ordering.*
 import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.{LoadingIndicators, NetworkActivity, SplitRatio}
+import mpbuilder.ui.kit.components.{NetworkActivity, NetworkBar, Skeleton, SplitRatio, Tone}
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.form.FieldIssue
@@ -105,15 +105,6 @@ class StorefrontUiSpec extends Test[Any]:
       assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display:none"))
       assert(tablet.substring(dockAsideAt, tablet.indexOf("}", dockAsideAt)).replace(" ", "").contains("display:none"))
       assert(tablet.substring(dockAt, tablet.indexOf("}", dockAt)).replace(" ", "").contains("position:sticky"))
-
-      // Basket drawer pins header & footer around a scrollable body
-      val drawerAt = css.indexOf(".mp-drawer{") match { case -1 => css.indexOf(".mp-drawer "); case i => i }
-      val bodyAt   = css.indexOf(".mp-drawer-body")
-      val footerAt = css.indexOf(".mp-drawer-footer")
-      assert(drawerAt >= 0 && bodyAt >= 0 && footerAt >= 0)
-      assert(css.substring(drawerAt, css.indexOf("}", drawerAt)).replace(" ", "").contains("overflow:hidden"))
-      assert(css.substring(bodyAt, css.indexOf("}", bodyAt)).replace(" ", "").contains("overflow-y:auto"))
-      assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
     }
 
     "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
@@ -172,12 +163,12 @@ class StorefrontUiSpec extends Test[Any]:
         yield {
           // Cart drawer structure: pinned header, scrollable body, pinned footer with Checkout CTA
           assert(cartHtml.contains("mp-drawer-grabber"))
-          assert(cartHtml.contains("mp-drawer-header"))
-          assert(cartHtml.contains("mp-drawer-body"))
-          assert(cartHtml.contains("mp-drawer-footer"))
+          assert(cartHtml.contains("mp-dialog-head"))
+          assert(cartHtml.contains("mp-dialog-body"))
+          assert(cartHtml.contains("mp-dialog-foot"))
           assert(cartHtml.contains("Proceed to Checkout"))
-          assert(cartHtml.indexOf("mp-drawer-body") < cartHtml.indexOf("mp-drawer-footer"))
-          assert(cartHtml.indexOf("mp-drawer-footer") < cartHtml.indexOf("Proceed to Checkout"))
+          assert(cartHtml.indexOf("mp-dialog-body") < cartHtml.indexOf("mp-dialog-foot"))
+          assert(cartHtml.indexOf("mp-dialog-foot") < cartHtml.indexOf("Proceed to Checkout"))
           assert(!cartHtml.contains("‹") && !cartHtml.contains("›"))
           assert(cartCs.contains("Přejít k pokladně"))
           assert(!cartCs.contains("‹") && !cartCs.contains("›"))
@@ -988,8 +979,8 @@ class StorefrontUiSpec extends Test[Any]:
             key = "demo-menu",
             buttonLabel = "Actions",
             items = List(
-              ActionMenu.Item(span("Edit"), () => Kyo.unit, ActionMenu.ItemTone.Primary),
-              ActionMenu.Item(span("Delete"), () => Kyo.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
+              ActionMenu.Item(span("Edit"), () => Kyo.unit, Tone.Brand),
+              ActionMenu.Item(span("Delete"), () => Kyo.unit, Tone.Danger, dividerBefore = true)
             )
           )
           // 1. Initial unselected state: external header, full-width table, no detail pane or splitter
@@ -1051,7 +1042,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(htmlFilt.contains("Alpha"))
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
-          assert(htmlFilt.contains("mp-ms-menu"))
+          assert(htmlFilt.contains("mp-popover"))
           assert(menuClosed.contains("mp-action-menu-wrap"))
           assert(!menuClosed.contains("mp-action-menu-panel"))
           assert(menuOpen.contains("mp-action-menu-panel"))
@@ -1101,14 +1092,14 @@ class StorefrontUiSpec extends Test[Any]:
             case UploadState.Failed(UploadIssue.UnsupportedFormat(allowed)) => assert(allowed.contains(FileFormat.Pdf))
             case other => fail(s"expected an unsupported-format failure, got $other")
           assert(
-            enHtml.contains("mp-artwork-upload-error") && enHtml.contains("This file type is not accepted") && enHtml
+            enHtml.contains("mp-alert-danger") && enHtml.contains("This file type is not accepted") && enHtml
               .contains("PDF")
           )
           assert(csHtml.contains("Tento typ souboru nepřijímáme"))
           assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
           assert(good.isDefined)
           assert(done == UploadState.Done)
-          assert(!doneCs.contains("mp-artwork-upload-error"))
+          assert(!doneCs.contains("mp-alert-danger"))
         }
       }
     }
@@ -1401,7 +1392,7 @@ class StorefrontUiSpec extends Test[Any]:
           _          <- state.settled
           routeAfter <- state.route.get
           myOrders   <- state.orders.get
-          toastAfter <- state.toast.get
+          toastAfter <- state.toasts.shown.current
           // Re-opening the old private link now shows NotFound.
           _            <- I18n.let(i18n.handle)(state.navigate(AppRoute.OrderLink(key)))
           _            <- state.settled
@@ -1413,7 +1404,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(!signedInHtml.contains("‹") && !signedInHtml.contains("›"))
           assert(routeAfter == AppRoute.Account)
           assert(myOrders.exists(_.orderNumber.value == "ORD-2026-0901"))
-          assert(toastAfter.exists(_.contains("ORD-2026-0901")))
+          assert(toastAfter.exists(_.text.contains("ORD-2026-0901")))
           assert(revokedState == LinkedOrder.NotFound)
         }
       }
@@ -1678,7 +1669,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(cfgHtml1.contains("mp-art-thumb"))
           assert(cfgHtml1.contains("data-mp-download-url"))
           assert(cfgHtml1.contains("data-mp-copy-url"))
-          assert(prevHtml.contains("mp-art-preview-modal"))
+          assert(prevHtml.contains("id=\"artwork-preview\""))
           assert(prevHtml.contains("mp-art-preview-frame"))
           assert(prevHtml.contains("Flyers · Main"))
           assert(cartHtml.contains("1 artwork attached"))
@@ -1689,7 +1680,6 @@ class StorefrontUiSpec extends Test[Any]:
           assert(!acctEn.contains("‹") && !acctEn.contains("›"))
           assert(!acctCs.contains("‹") && !acctCs.contains("›"))
           assert(css.contains(".mp-dropzone"))
-          assert(css.contains(".mp-art-preview-modal"))
         }
       }
     }
@@ -1979,7 +1969,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(closedEn.contains("mp-matrix-trigger"))
           assert(closedEn.contains("Compare volume prices"))
           assert(!closedEn.contains("mp-price-matrix"))
-          assert(openEn.contains("mp-matrix-modal"))
+          assert(openEn.contains("id=\"price-matrix\""))
           assert(openEn.contains("mp-price-matrix"))
           assert(openEn.contains("Quantity &amp; Speed Price Matrix"))
           assert(openEn.contains("mp-matrix-cell-active"))

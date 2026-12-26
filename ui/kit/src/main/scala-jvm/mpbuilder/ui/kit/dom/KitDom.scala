@@ -10,3 +10,5 @@ object KitDom:
   def blurActive: Unit < Sync                                                                         = Kyo.unit
   def silenceNativeValidation(): Unit                                                                 = ()
   def guardInputs(): Unit                                                                             = ()
+  def keepOverlays(): Unit                                                                            = ()
+  def dialogOpen: Boolean                                                                             = false

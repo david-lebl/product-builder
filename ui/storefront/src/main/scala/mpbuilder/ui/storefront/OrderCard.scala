@@ -8,10 +8,10 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Button, IconButton, Icons}
+import mpbuilder.ui.kit.components.{Alert, Button, Dialog, Icons, QrCodeVisual}
 import mpbuilder.ui.shared.components.LineSpecFormat
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.QrCodeVisual
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -186,15 +186,7 @@ object OrderCard:
                         ),
                         noteOpt match
                           case Some(msg) =>
-                            div.style(
-                              Style
-                                .padding(6.px, 10.px)
-                                .rounded(8.px)
-                                .bg(amberSoft)
-                                .color(amberInk)
-                                .border(1.px, amberBorder)
-                                .fontSize(12.px)
-                            )(s"⚠ $msg")
+                            Alert(msg).warning.small.ui
                           case None => UI.empty,
                         if canUploadOrReplace then
                           mpbuilder.ui.shared.components.ArtworkComponents.dropZone(
@@ -259,55 +251,40 @@ object OrderCard:
       instr: PaymentInstructions,
       lang: Language
   ): UI =
-    div.cssClass("mp-modal-backdrop")(
-      div.cssClass("mp-modal")(
-        div.style(rowBetween)(
-          div.style(stackXs)(
-            h3(state.i18n.t("account-payment-modal-title"))
-              .style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-            span(
-              s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
-            ).style(mutedText)
-          ),
-          IconButton(Icons.Icon.Close, state.i18n.t("action-close")).small.onClick(state.closePaymentInstructions).ui
-        ),
-        instr match
-          case PaymentInstructions.BankTransferQR(iban, bicOpt, holder, vs, amount, cur, qrPayload) =>
-            div.style(stackMd)(
-              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(16.px).align(Alignment.center))(
-                QrCodeVisual(qrPayload, 148),
-                div.style(stackXs.flexGrow(1.0))(
-                  profileField(if lang == Language.Cs then "IBAN" else "IBAN", iban.value),
-                  bicOpt.fold(UI.empty: UI)(b => profileField("BIC / SWIFT", b.value)),
-                  profileField(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value),
-                  profileField(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value),
-                  profileField(if lang == Language.Cs then "Částka" else "Amount Due", formatMoney(amount, cur, lang))
-                )
-              ),
-              div.style(Style.padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).fontSize(11.px).color(inkSecondary))(
-                qrPayload
+    given AppI18n[Language] = state.i18n
+    Dialog("payment-instructions", state.i18n.t("account-payment-modal-title"), state.closePaymentInstructions)(
+      instr match
+        case PaymentInstructions.BankTransferQR(iban, bicOpt, holder, vs, amount, cur, qrPayload) =>
+          div.style(stackMd)(
+            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(16.px).align(Alignment.center))(
+              QrCodeVisual(qrPayload, 148),
+              div.style(stackXs.flexGrow(1.0))(
+                profileField(if lang == Language.Cs then "IBAN" else "IBAN", iban.value),
+                bicOpt.fold(UI.empty: UI)(b => profileField("BIC / SWIFT", b.value)),
+                profileField(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value),
+                profileField(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value),
+                profileField(if lang == Language.Cs then "Částka" else "Amount Due", formatMoney(amount, cur, lang))
               )
-            )
-          case PaymentInstructions.InvoiceScheduled(dueDays, ref) =>
-            alertBanner(
-              BadgeTone.Emerald,
-              span(state.i18n.t("confirm-invoice-title")),
-              List(
-                if lang == Language.Cs then s"Faktura č. ${ref.value} se splatností $dueDays dní."
-                else s"Invoice ${ref.value} scheduled with $dueDays-day net terms."
-              )
-            )
-          case PaymentInstructions.CardPending(_, message) =>
-            alertBanner(
-              BadgeTone.Brand,
-              span(state.i18n.t("confirm-card-title")),
-              List(message)
             ),
-        div.style(Style.row.justify(Justification.end))(
-          Button(state.i18n.t("action-close")).primary.small.onClick(state.closePaymentInstructions).ui
-        )
-      )
+            div.style(Style.padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).fontSize(11.px).color(inkSecondary))(
+              qrPayload
+            )
+          )
+        case PaymentInstructions.InvoiceScheduled(dueDays, ref) =>
+          Alert(state.i18n.t("confirm-invoice-title")).success
+            .line(
+              if lang == Language.Cs then s"Faktura č. ${ref.value} se splatností $dueDays dní."
+              else s"Invoice ${ref.value} scheduled with $dueDays-day net terms."
+            )
+            .ui
+        case PaymentInstructions.CardPending(_, message) =>
+          Alert(state.i18n.t("confirm-card-title")).line(message).ui
     )
+      .subtitle(
+        s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
+      )
+      .footer(Button(state.i18n.t("action-close")).primary.onClick(state.closePaymentInstructions).ui)
+      .ui
 
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"

@@ -196,30 +196,19 @@ object AuthModal:
   def render(state: StorefrontState, session: SignInSession): UI =
     given i18n: AppI18n[Language] = state.i18n
     UI.when(state.authModalOpen)(
-      div.cssClass("mp-modal-backdrop")(
-        div.cssClass("mp-modal")(
-          div.style(rowBetween)(
-            div.style(Style.column.gap(2.px))(
-              h2(i18n.t("auth-title")).style(sectionTitle.margin(0.px)),
-              p(i18n.t("auth-subtitle")).style(smallText.margin(0.px))
-            ),
-            IconButton(Icon.Close, i18n.t("action-close")).small.onClick(session.close).ui
-          ),
-          div.style(Style.column.gap(16.px))(
-            tabs(session),
-            session.alert.render {
-              case Some(issue) => div.role("alert")(alertBanner(BadgeTone.Rose, span(FieldIssue.text(issue)), Nil)): UI
-              case None        => UI.empty: UI
-            },
-            session.tab.combineLatest(session.challenge).prompt.render {
-              case (Tab.Password, _)     => passwordForm(session): UI
-              case (Tab.Otp, None)       => requestForm(session): UI
-              case (Tab.Otp, Some(sent)) => verifyForm(session, sent): UI
-            },
-            demoAccountCards(session)
-          )
-        )
-      )
+      Dialog("sign-in", i18n.t("auth-title"), session.close)(
+        tabs(session),
+        session.alert.render {
+          case Some(issue) => Alert(FieldIssue.text(issue)).danger.live.ui: UI
+          case None        => UI.empty: UI
+        },
+        session.tab.combineLatest(session.challenge).prompt.render {
+          case (Tab.Password, _)     => passwordForm(session): UI
+          case (Tab.Otp, None)       => requestForm(session): UI
+          case (Tab.Otp, Some(sent)) => verifyForm(session, sent): UI
+        },
+        demoAccountCards(session)
+      ).subtitle(i18n.t("auth-subtitle")).keepOnOutsideClick.ui
     )
 
   private def tabs(session: SignInSession)(using i18n: AppI18n[Language]): UI =
@@ -246,9 +235,7 @@ object AuthModal:
 
   private def verifyForm(session: SignInSession, sent: OtpChallengeView)(using i18n: AppI18n[Language]): UI =
     div.style(Style.column.gap(12.px))(
-      div.style(Style.padding(12.px).rounded(10.px).bg(brandSoft).color(brandDark).fontSize(13.px))(
-        i18n.t("auth-otp-sent", Dict("dest" -> sent.maskedDestination))
-      ),
+      Alert(i18n.t("auth-otp-sent", Dict("dest" -> sent.maskedDestination))).icon(Icon.Mail).ui,
       session.demoCode.render {
         case Some(code) => demoInbox(session, code): UI
         case None       => UI.empty: UI

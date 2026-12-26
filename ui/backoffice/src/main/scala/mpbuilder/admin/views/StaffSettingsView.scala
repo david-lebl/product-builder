@@ -8,7 +8,7 @@ import mpbuilder.identity.EmployeeRole
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, CheckboxGroup, TabBar}
+import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, CheckboxGroup, TabBar}
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -70,12 +70,10 @@ object StaffSettingsView:
             case Tab.Staff =>
               div.style(stackMd)(
                 if !isAdmin then
-                  alertBanner(
-                    BadgeTone.Amber,
-                    span("Admin Role Required"),
-                    List(if lang == Language.Cs then "Zakládání zaměstnanců a změna rolí vyžaduje roli Admin."
+                  Alert(if lang == Language.Cs then "Je potřeba role Admin" else "Admin Role Required").warning
+                    .line(if lang == Language.Cs then "Zakládání zaměstnanců a změna rolí vyžaduje roli Admin."
                     else "Staff creation and role management require the Admin role.")
-                  )
+                    .ui
                 else
                   div.cssClass("mp-card")(
                     h2(state.i18n.t("adm-set-staff-add")).style(sectionTitle.margin(0.px)),

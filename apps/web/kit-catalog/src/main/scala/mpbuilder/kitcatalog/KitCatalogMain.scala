@@ -14,7 +14,8 @@ object KitCatalogMain extends KyoApp:
 
   /** In navigation order; the first page is the default one. */
   private val pages: Seq[CatalogPage] =
-    (TextFieldPage.page +: FieldPages.all) ++ ChoicePages.all :+ FormPage.page :+ ButtonPage.page
+    (TextFieldPage.page +: FieldPages.all) ++ ChoicePages.all ++ (FormPage.page +: ButtonPage.page +: OverlayPages.all) ++
+      FeedbackPages.all
 
   private def stored(key: String): Option[String] =
     try Option(dom.window.localStorage.getItem(key))

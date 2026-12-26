@@ -86,23 +86,20 @@ final case class MultiSelect[A] private (
       values.filter(a => words.forall(ComboBox.fold(text(a)).contains))
     }
     val list = FieldPort.of[Set[A]](s"${port.id}-options", port.raw, port.edit)
-    UI.fragment(
-      div.cssClass("mp-action-menu-backdrop").onClick(handle.close)(),
-      div.cssClass("mp-ms-menu")(
-        div.cssClass("mp-ms-options")(
-          CheckboxGroup(list, options.label)(matching)(text).hideLabel.small.ui,
-          matching.combineLatest(i18n.locale).prompt.render { (found, l) =>
-            if found.isEmpty then span(KitLabels.of(l).noOptions).cssClass("mp-field-help"): UI else UI.empty: UI
-          }
-        ),
-        port.raw.combineLatest(i18n.locale).prompt.render { (chosen, l) =>
-          div.cssClass("mp-ms-foot")(
-            if chosen.isEmpty then span()
-            else Button(KitLabels.of(l).clear).ghost.extraSmall.onClick(port.edit(Set.empty)).ui,
-            Button(KitLabels.of(l).done).primary.extraSmall.onClick(handle.close.andThen(KitDom.focus(port.id))).ui
-          )
+    Popover(s"${port.id}-popup", options.label, handle.close)(
+      div.cssClass("mp-ms-options")(
+        CheckboxGroup(list, options.label)(matching)(text).hideLabel.small.ui,
+        matching.combineLatest(i18n.locale).prompt.render { (found, l) =>
+          if found.isEmpty then span(KitLabels.of(l).noOptions).cssClass("mp-field-help"): UI else UI.empty: UI
         }
-      )
+      ),
+      port.raw.combineLatest(i18n.locale).prompt.render { (chosen, l) =>
+        div.cssClass("mp-ms-foot")(
+          if chosen.isEmpty then span()
+          else Button(KitLabels.of(l).clear).ghost.extraSmall.onClick(port.edit(Set.empty)).ui,
+          Button(KitLabels.of(l).done).primary.extraSmall.onClick(handle.close.andThen(KitDom.focus(port.id))).ui
+        )
+      }
     )
 end MultiSelect
 

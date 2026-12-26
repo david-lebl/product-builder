@@ -300,7 +300,7 @@ object CustomerManagerView:
                         ActionMenu.Item(
                           t("adm-cust-suspend"),
                           () => suspendDialog,
-                          ActionMenu.ItemTone.Amber,
+                          Tone.Warning,
                           dividerBefore = true
                         )
                       )
@@ -311,7 +311,7 @@ object CustomerManagerView:
                         ActionMenu.Item(
                           t("adm-cust-deactivate"),
                           () => deactivateDialog,
-                          ActionMenu.ItemTone.Danger,
+                          Tone.Danger,
                           dividerBefore = suspendItem.isEmpty
                         )
                       )
@@ -320,41 +320,26 @@ object CustomerManagerView:
 
               val statusBanner: UI = c.status match
                 case CustomerStatus.PendingApproval =>
-                  div.cssClass("mp-cust-banner mp-cust-banner-amber")(
-                    Icons(Icon.Clock, 16),
-                    div.style(stackXs.flexGrow(1.0).minWidth(0.px))(
-                      span(if isCs then "Čeká na schválení" else "Awaiting approval")
-                        .style(Style.fontWeight(FontWeight.w800)),
-                      span(
-                        if isCs then
-                          "Ověřte firemní údaje (IČO, DIČ). Fakturu se splatností lze povolit až po schválení."
-                        else
-                          "Verify company details (Reg. No., VAT ID). Invoice terms can only be granted after approval."
-                      ).style(Style.fontSize(12.px))
+                  Alert(if isCs then "Čeká na schválení" else "Awaiting approval").warning
+                    .icon(Icon.Clock)
+                    .line(
+                      if isCs then "Ověřte firemní údaje (IČO, DIČ). Fakturu se splatností lze povolit až po schválení."
+                      else
+                        "Verify company details (Reg. No., VAT ID). Invoice terms can only be granted after approval."
                     )
-                  )
+                    .ui
                 case CustomerStatus.Suspended =>
-                  div.cssClass("mp-cust-banner mp-cust-banner-rose")(
-                    Icons(Icon.Pause, 16),
-                    div.style(stackXs.flexGrow(1.0).minWidth(0.px))(
-                      span(if isCs then "Účet je pozastaven" else "Account suspended")
-                        .style(Style.fontWeight(FontWeight.w800)),
-                      latestAudit(c, "Suspended")
-                        .map(e => span(s"${e.summary} · ${formatDate(e.occurredAt)}").style(Style.fontSize(12.px)))
-                        .getOrElse(UI.empty)
-                    )
-                  )
+                  Alert(if isCs then "Účet je pozastaven" else "Account suspended").danger
+                    .icon(Icon.Pause)
+                    .lines(latestAudit(c, "Suspended").map(e => s"${e.summary} · ${formatDate(e.occurredAt)}").toList)
+                    .ui
                 case CustomerStatus.Deactivated =>
-                  div.cssClass("mp-cust-banner mp-cust-banner-neutral")(
-                    Icons(Icon.Lock, 16),
-                    div.style(stackXs.flexGrow(1.0).minWidth(0.px))(
-                      span(if isCs then "Účet je deaktivován — pouze pro čtení" else "Account deactivated — read only")
-                        .style(Style.fontWeight(FontWeight.w800)),
-                      latestAudit(c, "Deactivated")
-                        .map(e => span(s"${e.summary} · ${formatDate(e.occurredAt)}").style(Style.fontSize(12.px)))
-                        .getOrElse(UI.empty)
-                    )
-                  )
+                  Alert(
+                    if isCs then "Účet je deaktivován — pouze pro čtení" else "Account deactivated — read only"
+                  ).neutral
+                    .icon(Icon.Lock)
+                    .lines(latestAudit(c, "Deactivated").map(e => s"${e.summary} · ${formatDate(e.occurredAt)}").toList)
+                    .ui
                 case CustomerStatus.Active => UI.empty
 
               def statTile(lbl: UI, value: String, sub: String, tab: DetailTab): UI =

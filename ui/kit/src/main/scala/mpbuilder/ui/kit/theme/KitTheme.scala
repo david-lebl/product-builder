@@ -205,7 +205,7 @@ object KitTheme:
   // ── Kit Stylesheet ─────────────────────────────────────────────────────────
   // Theme variables, motion, loading placeholders (static shapes are typed, so the embeddable calculator, which gets
   // no `documentCss`, still shows grey placeholders) and the rules of every kit component: buttons, inputs, cards,
-  // pills, modals, toasts, tabs, action menus, combo box, data table, segmented controls, icon buttons, avatars.
+  // pills, tabs, action menus, combo box, data table, segmented controls, icon buttons, avatars.
 
   val stylesheet: Stylesheet =
     themeStylesheet ++ motionStylesheet ++ FieldTheme.stylesheet ++ Stylesheet
@@ -462,56 +462,6 @@ object KitTheme:
         "mp-field",
         Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px)
       )
-      .rule(
-        "mp-modal-backdrop",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .bottom(0.px)
-          .zIndex(90)
-          .bg(backdrop)
-          .animation("mp-fade-in", 160, Easing.easeOut)
-          .row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .padding(16.px)
-      )
-      .rule(
-        "mp-modal",
-        Style.column
-          .width(520.px)
-          .maxWidth(100.pct)
-          .maxHeight(92.pct)
-          .bg(surface)
-          .color(ink)
-          .border(1.px, border)
-          .rounded(20.px)
-          .padding(24.px)
-          .gap(16.px)
-          .overflowY(Overflow.auto)
-          .animation("mp-rise-in", 200, Easing.easeOut)
-          .shadow(0.px, 24.px, 56.px, (-12).px, shadowStrong)
-      )
-      // Toast
-      .rule(
-        "mp-toast",
-        Style
-          .position(Position.fixed)
-          .bottom(20.px)
-          .right(20.px)
-          .zIndex(100)
-          .maxWidth(420.px)
-          .padding(10.px, 10.px, 10.px, 14.px)
-          .rounded(14.px)
-          .bg(inverseBg)
-          .color(inverseInk)
-          .fontSize(14.px)
-          .fontWeight(FontWeight.w600)
-          .animation("mp-rise-in", 220, Easing.easeOut)
-          .shadow(0.px, 12.px, 32.px, (-6).px, shadowStrong)
-      )
       // Refined Balanced Tab Bar (full-width bottom divider line clearly scoping content below)
       .rule(
         "mp-tabs",
@@ -569,17 +519,6 @@ object KitTheme:
           .flexShrink(0.0)
       )
       .rule(
-        "mp-action-menu-backdrop",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .bottom(0.px)
-          .zIndex(55)
-          .bg(Color.transparent)
-      )
-      .rule(
         "mp-action-menu-panel",
         Style
           .position(Position.absolute)
@@ -617,11 +556,11 @@ object KitTheme:
           .hover(Style.bg(surfaceAlt))
       )
       .rule(
-        "mp-action-menu-item-primary",
+        "mp-action-menu-item-brand",
         Style.color(brandDark).hover(Style.bg(brandSoft))
       )
       .rule(
-        "mp-action-menu-item-amber",
+        "mp-action-menu-item-warning",
         Style.color(amberInk).hover(Style.bg(amberSoft))
       )
       .rule(
@@ -1056,9 +995,7 @@ object KitTheme:
           .rule("mp-hide-sm", Style.displayNone)
           .rule("mp-show-sm", Style.display(Display.inlineFlex))
           .rule("mp-page-title", Style.fontSize(22.px))
-          .rule("mp-toast", Style.left(12.px).right(12.px).bottom(12.px).maxWidth(Length.Auto))
           .rule("mp-card", Style.padding(14.px))
-          .rule("mp-modal", Style.padding(18.px).rounded(14.px))
           .rule("mp-dt-header-top", Style.column.align(Alignment.stretch).gap(10.px))
           .rule("mp-dt-controls", Style.flexWrap(FlexWrap.wrap).justify(Justification.start).width(100.pct))
       )
@@ -1086,7 +1023,6 @@ object KitTheme:
       |button,input,select,textarea{font:inherit;color:inherit}
       |::selection{background:var(--mp-brand-soft);color:var(--mp-ink)}
       |::placeholder{color:var(--mp-ink-muted);opacity:.85}
-      |.mp-backdrop,.mp-modal-backdrop{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
       |.mp-pd-bullets{gap:10px}.mp-pd-bullets li{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:14px;line-height:1.5;color:var(--mp-ink-secondary)}.mp-pd-bullets li>.mp-icon{color:var(--mp-emerald);margin-top:3px;flex-shrink:0}
       |table,.mp-num,.mp-kpi-card,.mp-dt-table{font-variant-numeric:tabular-nums}
       |.mp-icon svg{display:block;overflow:visible}
@@ -1098,7 +1034,7 @@ object KitTheme:
       |@keyframes mp-skel-shimmer{from{background-position:150% 0}to{background-position:-50% 0}}
       |@keyframes mp-net-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
       |.mp-skel{background-image:linear-gradient(90deg,transparent 0,var(--mp-surface-alt) 45%,transparent 90%);background-size:200% 100%;background-repeat:no-repeat;animation:mp-skel-shimmer 1.4s ease-in-out infinite}
-      |.mp-net-bar-fill,.mp-upload-fill-indeterminate{animation:mp-net-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
-      |@media (prefers-reduced-motion: reduce){.mp-skel{animation:none!important;background-image:none}.mp-net-bar-fill,.mp-upload-fill-indeterminate{animation:none!important;width:100%;opacity:.55}}
+      |.mp-net-bar-fill{animation:mp-net-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
+      |@media (prefers-reduced-motion: reduce){.mp-skel{animation:none!important;background-image:none}.mp-net-bar-fill{animation:none!important;width:100%;opacity:.55}}
       |@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
       |""".stripMargin

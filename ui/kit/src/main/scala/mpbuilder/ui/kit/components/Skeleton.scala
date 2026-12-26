@@ -5,26 +5,11 @@ import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 
-/** Perceived-performance building blocks: the global network progress bar and skeleton placeholders shaped like the
-  * content they stand in for (so the layout does not jump when the data arrives).
+/** Placeholders shaped like the content they stand in for, so that the layout does not jump when the data arrives.
   *
-  * Visuals live in `KitTheme` (`mp-net-bar*`, `mp-skel*`): the bar fades in only after ~150 ms (fast calls never
-  * flash it), the shimmer / indeterminate sweep stop under `prefers-reduced-motion`, and the colors are theme tokens.
+  * The shimmer stops under `prefers-reduced-motion`.
   */
-object LoadingIndicators:
-
-  /** Thin indeterminate bar pinned to the top of the viewport while `inFlight > 0`. */
-  def networkBar(inFlight: Signal[Int], label: Signal[String]): UI =
-    inFlight.map(_ > 0).combineLatest(label).render { case (busy, text) =>
-      if busy then
-        div
-          .cssClass("mp-net-bar")
-          .role("progressbar")
-          .aria("busy" -> "true", "label" -> text, "valuetext" -> text)(
-            div.cssClass("mp-net-bar-fill")
-          )
-      else UI.empty
-    }
+object Skeleton:
 
   /** One shimmering placeholder block. */
   def block(width: Length, height: Int, extraClass: String = ""): UI =
@@ -42,7 +27,7 @@ object LoadingIndicators:
       )
 
   /** Price headline + "excl. VAT · per piece" subline, matching the buy box / quote panel price block. */
-  def priceBlock(label: Signal[String], compact: Boolean = false): UI =
+  def price(label: Signal[String], compact: Boolean = false): UI =
     region(label, "mp-skel-price")(
       block(if compact then 45.pct else 55.pct, if compact then 22 else 34, "mp-skel-strong"),
       block(80.pct, 12),

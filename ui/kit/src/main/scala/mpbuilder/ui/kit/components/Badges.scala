@@ -6,7 +6,7 @@ import kyo.Style.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Tone-colored pill badges and alert banners. */
+/** Tone-colored pill badges. */
 object Badges:
 
   enum BadgeTone:
@@ -52,24 +52,4 @@ object Badges:
         .fontSize(12.px)
         .fontWeight(FontWeight.w600)
         .lineHeight(1.2)
-    )
-
-  def alertBanner(tone: BadgeTone, title: UI, lines: List[String]): UI =
-    val (bgColor, fgColor, bdColor) = tone match
-      case BadgeTone.Rose    => (roseSoft, roseInk, roseBorder)
-      case BadgeTone.Amber   => (amberSoft, amberInk, amberBorder)
-      case BadgeTone.Emerald => (emeraldSoft, emeraldInk, emeraldBorder)
-      case _                 => (brandSoft, brandDark, brandBorder)
-    div.style(
-      Style.column
-        .gap(6.px)
-        .padding(12.px, 14.px)
-        .rounded(12.px)
-        .bg(bgColor)
-        .color(fgColor)
-        .border(1.px, bdColor)
-        .fontSize(13.px)
-    )(
-      div.style(Style.fontWeight(FontWeight.w700))(title),
-      UI.fragment(lines.map(msg => div.style(Style.lineHeight(1.4))(s"• $msg"))*)
     )

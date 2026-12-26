@@ -3,7 +3,7 @@ package mpbuilder.editor
 import kyo.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{Toasts, Tone}
 import mpbuilder.ui.kit.form.NumberBindings
 import mpbuilder.ui.kit.i18n.AppI18n
 
@@ -60,7 +60,7 @@ final class EditorController private (
     val designs: SignalRef[List[LocalDesign]],
     val history: SignalRef[History],
     val showGuides: SignalRef[Boolean],
-    val toast: ToastState,
+    val toasts: Toasts,
     val reviewOpen: SignalRef[Boolean],
     val homeKind: SignalRef[Option[DesignProductKind]],
     val confirmTemplate: SignalRef[Option[String]],
@@ -1200,12 +1200,9 @@ final class EditorController private (
         case None     => goHome
     yield ()
 
-  /** Shows a transient message (an i18n key, translated by the view). */
+  /** Shows what went wrong, or needs attention, for a moment; `key` is an i18n key. */
   def toastMessage(key: String): Unit < Sync =
-    toast.show(key)
-
-  def dismissToast: Unit < Sync =
-    toast.dismiss
+    i18n.now(key).map(toasts.show(_, Tone.Warning))
 
 end EditorController
 
@@ -1242,7 +1239,7 @@ object EditorController:
       designs   <- Signal.initRef[List[LocalDesign]](Nil)
       history   <- Signal.initRef(History(Nil, Nil, None, 0L))
       showGuide <- Signal.initRef(true)
-      toast     <- ToastState.init()
+      toasts    <- Toasts.init()
       review    <- Signal.initRef(false)
       homeKind  <- Signal.initRef[Option[DesignProductKind]](launch.kind)
       confirmT  <- Signal.initRef[Option[String]](None)
@@ -1277,7 +1274,7 @@ object EditorController:
         designs,
         history,
         showGuide,
-        toast,
+        toasts,
         review,
         homeKind,
         confirmT,
