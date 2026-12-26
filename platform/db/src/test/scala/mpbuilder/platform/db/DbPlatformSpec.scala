@@ -1,20 +1,15 @@
 package mpbuilder.platform
 package db
 
-import cats.data.EitherT
 import cats.effect.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
-import cats.syntax.all.*
-import scala.concurrent.duration.*
 import mpbuilder.testkit.*
+import skunk.codec.all.int8
+import skunk.implicits.*
 
 class DbPlatformSpec extends CESpec:
 
   "platform" - {
-    "PostgreSQL (Doobie)" - {
+    "PostgreSQL (Skunk)" - {
       "platform migrations create a restart-safe id sequence starting at 10000" in {
         for
           db <- PostgresTestSupport.database(Nil).scoped
@@ -30,15 +25,17 @@ class DbPlatformSpec extends CESpec:
         for
           db      <- PostgresTestSupport.database(Nil).scoped
           _       <- Migrations.run(db, List(Migrations.platform)).ok
-          applied <- db.run(sql"SELECT count(*) FROM platform.schema_migrations".query[Long].unique)
+          applied <- db.run(_.unique(sql"SELECT count(*) FROM platform.schema_migrations".query(int8)))
         yield assert(applied == 1L)
       }
 
-      "DbConfig turns both URL styles into a JDBC URL, preferring credentials embedded in the URL" in {
+      "DbConfig parses both URL styles, preferring credentials embedded in the URL" in {
         val cfg = DbConfig("jdbc:postgresql://localhost:5432/printcraft", "user", "p@ss", 4)
         assert(cfg.jdbc == ("jdbc:postgresql://localhost:5432/printcraft", "user", "p@ss"))
         assert(DbConfig("postgresql://a:b%40c@h:1/d", "x", "y").jdbc == ("jdbc:postgresql://h:1/d", "a", "b@c"))
         assert(DbConfig("postgresql://h:1/d", "x", "y").jdbc == ("jdbc:postgresql://h:1/d", "x", "y"))
+        val p = DbConfig("postgresql://a:b%40c@h:5433/d", "x", "y").parsed
+        assert(p.host == "h" && p.port == 5433 && p.database == "d" && p.user == "a" && p.password == "b@c")
       }
     }
   }

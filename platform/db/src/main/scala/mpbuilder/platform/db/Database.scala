@@ -1,18 +1,21 @@
 package mpbuilder.platform
 package db
 
-import mpbuilder.shared.*
 import cats.data.EitherT
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import doobie.*
-import doobie.hikari.HikariTransactor
-import doobie.implicits.*
-import mpbuilder.shared.Log
+import mpbuilder.shared.*
+import org.typelevel.otel4s.metrics.MeterProvider
+import org.typelevel.otel4s.trace.TracerProvider
+import skunk.*
+import skunk.codec.all.int4
+import skunk.implicits.*
 
+import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
 
-/** Connection settings for the HikariCP / PostgreSQL JDBC pool.
+/** Connection settings for the Skunk PostgreSQL session pool.
   *
   * @param url
   *   `postgresql://host:port/db` (a `jdbc:postgresql://…` URL is accepted too; credentials embedded in the URL win)
@@ -23,25 +26,46 @@ final case class DbConfig(
     password: String,
     maxPoolSize: Int = 10
 ):
-  /** The JDBC URL (`jdbc:postgresql://host:port/db`) and the credentials to log in with. */
-  def jdbc: (String, String, String) =
+  /** Parsed PostgreSQL connection parameters (credentials embedded in `url` override `user` / `password`). */
+  def parsed: DbConfig.Parsed =
     val bare      = url.trim.stripPrefix("jdbc:")
-    val schemeEnd = bare.indexOf("://")
-    val hostStart = if schemeEnd < 0 then 0 else schemeEnd + 3
-    val authority = bare.substring(hostStart).takeWhile(_ != '/')
-    authority.lastIndexOf('@') match
-      case -1 => (s"jdbc:$bare", user, password)
-      case at =>
-        val creds  = authority.substring(0, at)
-        val dec    = (s: String) => java.net.URLDecoder.decode(s, java.nio.charset.StandardCharsets.UTF_8)
-        val (u, p) = creds.indexOf(':') match
-          case -1 => (dec(creds), password)
-          case i  => (dec(creds.substring(0, i)), dec(creds.substring(i + 1)))
-        (s"jdbc:${bare.substring(0, hostStart)}${bare.substring(hostStart + at + 1)}", u, p)
+    val uri       = new URI(bare)
+    val host      = Option(uri.getHost).filter(_.nonEmpty).getOrElse("localhost")
+    val port      = if uri.getPort > 0 then uri.getPort else 5432
+    val database  = Option(uri.getPath).map(_.stripPrefix("/")).filter(_.nonEmpty).getOrElse("postgres")
+    val dec       = (s: String) => java.net.URLDecoder.decode(s, StandardCharsets.UTF_8)
+    val (u, p)    = Option(uri.getRawUserInfo).map(_.split(":", 2)) match
+      case Some(Array(usr, pwd)) => (dec(usr), dec(pwd))
+      case Some(Array(usr))      => (dec(usr), password)
+      case _                     => (user, password)
+    val sslMode = Option(uri.getRawQuery)
+      .toList
+      .flatMap(_.split('&'))
+      .collectFirst { case kv if kv.toLowerCase.startsWith("sslmode=") => kv.drop(8).toLowerCase }
+    val ssl = sslMode match
+      case Some("require" | "verify-ca" | "verify-full") => SSL.System
+      case _                                             => SSL.None
+    DbConfig.Parsed(host, port, database, u, p, ssl)
+
+  /** Compatibility helper returning `(jdbcUrl, user, password)` with embedded credentials extracted. */
+  def jdbc: (String, String, String) =
+    val p     = parsed
+    val query = Option(new URI(url.trim.stripPrefix("jdbc:")).getRawQuery).fold("")(q => s"?$q")
+    (s"jdbc:postgresql://${p.host}:${p.port}/${p.database}$query", p.user, p.password)
 
   override def toString: String =
     val safeUrl = url.replaceFirst("://([^:/@]+):([^@]+)@", "://$1:***@")
     s"DbConfig($safeUrl, user=$user, password=***, maxPoolSize=$maxPoolSize)"
+
+object DbConfig:
+  final case class Parsed(
+      host: String,
+      port: Int,
+      database: String,
+      user: String,
+      password: String,
+      ssl: SSL
+  )
 
 /** Infrastructure-level database errors (confined to platform & `02-o-db` adapters). */
 enum DbError(val message: String):
@@ -50,22 +74,23 @@ enum DbError(val message: String):
   case Unexpected(cause: Throwable)    extends DbError(s"Unexpected database error: ${cause.getMessage}")
 
 object DbError:
-  def fromSqlException(e: java.sql.SQLException): DbError =
-    if e.getSQLState == "23505" then UniqueViolation(e.getMessage) else Unexpected(e)
+  def fromThrowable(e: Throwable): DbError = e match
+    case SqlState.UniqueViolation(pg) => UniqueViolation(pg.message)
+    case other                        => Unexpected(other)
 
 /** A [[DbError]] raised while opening the database (the pool or a migration), failing the resource. */
 final case class DbInitException(error: DbError) extends RuntimeException(error.message)
 
-/** Statements run against the pool: a Doobie `ConnectionIO`. */
-type DbIO[A] = ConnectionIO[A]
+/** Statements run against a pooled Skunk session inside a transaction. */
+type DbIO[A] = Session[IO] => IO[A]
 
-/** Thin, infallible-by-contract wrapper around a Doobie [[Transactor]] (HikariCP pool).
+/** Thin, infallible-by-contract wrapper around a Skunk session pool (`Resource[IO, Session[IO]]`).
   *
   * Repository ports in the domain cores are `IO[A]` (persistence is not a business failure), so unexpected SQL
   * errors stay defects (failed `IO`s) here; adapters that need to translate expected errors (unique violations) use
-  * [[Database.attempt]]. Every block runs in one transaction (Doobie's default strategy).
+  * [[Database.attempt]]. Every block runs in one transaction.
   */
-final class Database(val xa: Transactor[IO]):
+final class Database(val pool: Resource[IO, Session[IO]]):
 
   private val blocks = new AtomicLong(0L)
 
@@ -76,35 +101,40 @@ final class Database(val xa: Transactor[IO]):
 
   private def counted[A](v: IO[A]): IO[A] = IO(blocks.incrementAndGet()) *> v
 
-  /** Runs statements (in one transaction). */
-  def run[A](v: DbIO[A]): IO[A] = counted(v.transact(xa))
+  /** Runs statements in one transaction (commit on success, rollback on failure). */
+  def run[A](v: DbIO[A]): IO[A] =
+    counted(pool.use(s => s.transaction.use(_ => v(s))))
 
   /** Runs statements inside one transaction (commit on success, rollback on failure). */
-  def tx[A](v: DbIO[A]): IO[A] = counted(v.transact(xa))
+  def tx[A](v: DbIO[A]): IO[A] = run(v)
 
   /** Like [[tx]], but surfaces SQL failures as typed [[DbError]]s. */
   def attempt[A](v: DbIO[A]): EitherT[IO, DbError, A] =
-    EitherT(counted(v.transact(xa).attemptSql.map(_.left.map(DbError.fromSqlException))))
+    EitherT(counted(pool.use(s => s.transaction.use(_ => v(s))).attempt.map(_.left.map(DbError.fromThrowable))))
+
+  /** Lightweight connectivity check (`SELECT 1`). */
+  def ping: IO[Unit] =
+    run(_.unique(sql"SELECT 1".query(int4))).void
 
 object Database:
 
-  /** Opens a connection pool for the lifetime of the resource, then runs every migration set. Fails with a
+  private given TracerProvider[IO] = TracerProvider.noop[IO]
+  private given MeterProvider[IO]  = MeterProvider.noop[IO]
+
+  /** Opens a Skunk session pool for the lifetime of the resource, then runs every migration set. Fails with a
     * [[DbInitException]] when a migration does not apply.
     */
   def init(config: DbConfig, sets: List[MigrationSet]): Resource[IO, Database] =
-    val (jdbcUrl, user, password) = config.jdbc
+    val p = config.parsed
     for
-      xa <- HikariTransactor.fromHikariConfig[IO] {
-        val hc = new com.zaxxer.hikari.HikariConfig()
-        hc.setDriverClassName("org.postgresql.Driver")
-        hc.setJdbcUrl(jdbcUrl)
-        hc.setUsername(user)
-        hc.setPassword(password)
-        hc.setMaximumPoolSize(config.maxPoolSize)
-        hc.setPoolName("mpbuilder")
-        hc
-      }
-      db = new Database(xa)
-      _ <- Resource.eval(Log.info(s"Opened connection pool to ${jdbcUrl.replaceFirst("\\?.*$", "")}"))
+      pool <- Session.Builder[IO]
+        .withHost(p.host)
+        .withPort(p.port)
+        .withDatabase(p.database)
+        .withUserAndPassword(p.user, p.password)
+        .withSSL(p.ssl)
+        .pooled(config.maxPoolSize)
+      db = new Database(pool)
+      _ <- Resource.eval(Log.info(s"Opened Skunk pool to postgresql://${p.host}:${p.port}/${p.database}"))
       _ <- Resource.eval(Migrations.run(db, Migrations.platform :: sets).leftMap(DbInitException(_)).rethrowT)
     yield db

@@ -2,19 +2,22 @@ package mpbuilder.platform
 package db
 
 import cats.effect.{IO, Resource}
-import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
+import org.typelevel.otel4s.metrics.MeterProvider
+import org.typelevel.otel4s.trace.TracerProvider
+import skunk.*
+import skunk.implicits.*
 
+import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Shared PostgreSQL fixture for `02-o-db` contract tests and app E2E tests.
+/** Shared PostgreSQL fixture for `02-o-db` contract tests and app E2E tests (cross-compiled JVM + Scala Native).
   *
-  * By default one throwaway PostgreSQL 17 container per test JVM is started with Testcontainers (lazily, removed on
-  * JVM exit by Ryuk). Set `TEST_DATABASE_URL` (e.g. `postgresql://user:pw@127.0.0.1:5432/postgres`, a role allowed to
-  * `CREATE DATABASE`) to use an existing server instead — handy in CI or when the local Docker VM cannot forward
-  * published ports.
+  * Set `TEST_DATABASE_URL` (e.g. `postgresql://user:pw@127.0.0.1:5432/postgres`, a role allowed to `CREATE DATABASE`)
+  * to use an existing server. On the JVM, when `TEST_DATABASE_URL` is unset, one throwaway PostgreSQL 17 container
+  * per test JVM is started via Testcontainers; on Scala Native, it falls back to `127.0.0.1:5432` (e.g. `docker compose up -d postgres`).
   *
-  * Every [[database]] call creates a brand-new, freshly migrated database (dropped again on JVM exit),
+  * Every [[database]] call creates a brand-new, freshly migrated database (dropped when the resource releases),
   * so tests are isolated without paying a container start each.
   */
 object PostgresTestSupport:
@@ -26,60 +29,58 @@ object PostgresTestSupport:
   final case class Server(host: String, port: Int, user: String, password: String):
     def config(database: String): DbConfig =
       DbConfig(s"postgresql://$host:$port/$database", user, password, maxPoolSize = 4)
-    def jdbcUrl(database: String): String = s"jdbc:postgresql://$host:$port/$database"
 
   private val dbCounter = new AtomicInteger(0)
   private val runId     = java.lang.Long.toString(java.lang.System.nanoTime() & 0xffffffffL, 36)
-  private val created   = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+
+  private given TracerProvider[IO] = TracerProvider.noop[IO]
+  private given MeterProvider[IO]  = MeterProvider.noop[IO]
 
   /** `TEST_DATABASE_URL` → an existing server (credentials in the URL's user-info). */
-  private def externalServer: Option[Server] =
+  private[db] def externalServer: Option[Server] =
     sys.env.get("TEST_DATABASE_URL").map(_.trim).filter(_.nonEmpty).map { raw =>
-      val uri        = new java.net.URI(raw.stripPrefix("jdbc:"))
+      val uri        = new URI(raw.stripPrefix("jdbc:"))
+      val dec        = (s: String) => java.net.URLDecoder.decode(s, StandardCharsets.UTF_8)
       val (usr, pwd) = Option(uri.getRawUserInfo).map(_.split(":", 2)) match
-        case Some(Array(u, p)) => (java.net.URLDecoder.decode(u, "UTF-8"), java.net.URLDecoder.decode(p, "UTF-8"))
-        case Some(Array(u))    => (java.net.URLDecoder.decode(u, "UTF-8"), "")
+        case Some(Array(u, p)) => (dec(u), dec(p))
+        case Some(Array(u))    => (dec(u), "")
         case _                 => (user, password)
       Server(uri.getHost, if uri.getPort > 0 then uri.getPort else 5432, usr, pwd)
     }
 
-  private def startServer(): Server =
-    val container = new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
-    container.withUsername(user).withPassword(password).withDatabaseName("postgres").start()
-    Server(container.getHost, container.getMappedPort(5432), user, password)
+  private def admin(srv: Server, statement: String): IO[Unit] =
+    Session.Builder[IO]
+      .withHost(srv.host)
+      .withPort(srv.port)
+      .withDatabase("postgres")
+      .withUserAndPassword(srv.user, srv.password)
+      .single
+      .use(s => s.execute(Command(statement, skunk.util.Origin.unknown, Void.codec)).void)
 
-  private def admin(srv: Server, statement: String): Unit =
-    val con = java.sql.DriverManager.getConnection(srv.jdbcUrl("postgres"), srv.user, srv.password)
-    try
-      val st = con.createStatement()
-      try
-        val _ = st.execute(statement)
-      finally st.close()
-    finally con.close()
-
-  /** The JVM-wide server (external, or a container started on first use). */
+  /** The test-process server (external `TEST_DATABASE_URL`, Testcontainers on JVM, or localhost on Native). */
   lazy val server: Server =
-    val srv = externalServer.getOrElse(startServer())
-    java.lang.Runtime.getRuntime.addShutdownHook(
-      new Thread(() =>
-        created.forEach { name =>
-          try admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)")
-          catch case _: Throwable => ()
-        }
-      )
-    )
-    srv
+    externalServer.getOrElse(PostgresTestServer.defaultServer)
+
+  /** Creates a brand-new empty database and returns its connection settings (dropped on release). */
+  def freshDatabaseConfigResource: Resource[IO, DbConfig] =
+    Resource.make {
+      for
+        srv  <- IO(server)
+        name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
+        _    <- admin(srv, s"CREATE DATABASE $name")
+      yield (srv, name, srv.config(name))
+    } { case (srv, name, _) =>
+      admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)").attempt.void
+    }.map(_._3)
 
   /** Creates a brand-new empty database and returns its connection settings. */
   def freshDatabaseConfig: IO[DbConfig] =
-    IO.blocking {
-      val srv  = server
-      val name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
-      admin(srv, s"CREATE DATABASE $name")
-      created.add(name): Unit
-      srv.config(name)
-    }
+    for
+      srv  <- IO(server)
+      name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
+      _    <- admin(srv, s"CREATE DATABASE $name")
+    yield srv.config(name)
 
-  /** A fresh database with `sets` migrated, closed when the resource is released. */
+  /** A fresh database with `sets` migrated, closed and dropped when the resource is released. */
   def database(sets: List[MigrationSet]): Resource[IO, Database] =
-    Resource.eval(freshDatabaseConfig).flatMap(Database.init(_, sets))
+    freshDatabaseConfigResource.flatMap(Database.init(_, sets))

@@ -6,10 +6,6 @@ import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
 import mpbuilder.testkit.*
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.pricing.memory.PricingMemory

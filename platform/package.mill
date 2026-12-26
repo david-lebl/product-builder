@@ -25,12 +25,31 @@ object `package` extends Module {
     }
   }
 
-  /** Doobie/Hikari PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
-  object db extends BackendJvmModule {
-    def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
-    object test extends CoreTests {
-      def mvnDeps = backendTestDeps ++ dbTestDeps
+  /** Skunk PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
+  object db extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.jvm)
+      def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
+      def generatedSources = Task {
+        Seq(generateEmbeddedMigrations(resources().map(_.path), Task.dest, "mpbuilder.platform.db", "PlatformEmbeddedMigrations"))
+      }
+      object test extends CoreTests {
+        def sources = Task.Sources(dir / "src" / "test" / "scala", dir / "src" / "test" / "scala-jvm")
+        def mvnDeps = backendTestDeps ++ dbTestDeps
+      }
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ dbDeps ++ jsonDeps
+      def generatedSources = Task {
+        Seq(generateEmbeddedMigrations(resources().map(_.path), Task.dest, "mpbuilder.platform.db", "PlatformEmbeddedMigrations"))
+      }
+      object test extends CoreTests {
+        def sources = Task.Sources(dir / "src" / "test" / "scala", dir / "src" / "test" / "scala-native")
+      }
     }
   }
 

@@ -5,14 +5,12 @@ import core.*
 import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.platform.db.*
-import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 import java.time.Instant
 
@@ -21,9 +19,9 @@ import java.time.Instant
   */
 private[pricing] object PricingDbKeys:
 
-  given Meta[Pricelist]              = SqlColumns.json[Pricelist]("Pricelist")
-  given Meta[CustomerPriceAgreement] = SqlColumns.json[CustomerPriceAgreement]("CustomerPriceAgreement")
-  given Meta[ProductionCostSheet]    = SqlColumns.json[ProductionCostSheet]("ProductionCostSheet")
+  val pricelistCodec: Codec[Pricelist]              = SqlColumns.json[Pricelist]("Pricelist")
+  val agreementCodec: Codec[CustomerPriceAgreement] = SqlColumns.json[CustomerPriceAgreement]("CustomerPriceAgreement")
+  val costSheetCodec: Codec[ProductionCostSheet]    = SqlColumns.json[ProductionCostSheet]("ProductionCostSheet")
 
   final case class PromoRow(
       id: DiscountCodeId,
@@ -69,6 +67,13 @@ private[pricing] object PricingDbKeys:
         createdAt
       )
 
+  val promoRowCodec: Codec[PromoRow] =
+    (SharedColumns.discountCodeId *: SharedColumns.nonEmptyString *: bool *: text *:
+      SharedColumns.percentage.opt *: SharedColumns.money.opt *: SharedColumns.currency.opt *:
+      SharedColumns.instant.opt *: SharedColumns.instant.opt *: int4.opt *: int4 *:
+      SharedColumns.money.opt *: SqlColumns.textList *: SqlColumns.textList *: SqlColumns.textList *:
+      SharedColumns.instant).to[PromoRow]
+
   def sortedStrings(values: Set[String]): List[String] = List.from(values.toList.sorted)
 
   def target(t: AgreementTarget): (String, String) = t match
@@ -77,36 +82,51 @@ private[pricing] object PricingDbKeys:
 
   def normalizeCode(raw: String): String = raw.trim.toUpperCase
 
-import PricingDbKeys.{given, *}
+import PricingDbKeys.*
 
 private[pricing] final class PostgresPricelistRepository(db: Database) extends PricelistRepository:
 
+  private val findActiveQuery =
+    sql"SELECT doc FROM pricing.pricelists WHERE currency = $text".query(pricelistCodec)
+
+  private val listAllQuery =
+    sql"SELECT doc FROM pricing.pricelists ORDER BY currency".query(pricelistCodec)
+
+  private val saveCmd =
+    sql"""INSERT INTO pricing.pricelists (currency, id, version, doc)
+          VALUES ($text, $text, $text, $pricelistCodec)
+          ON CONFLICT (currency) DO UPDATE SET
+            id = EXCLUDED.id, version = EXCLUDED.version, doc = EXCLUDED.doc, updated_at = now()""".command
+
   override def findActive(currency: Currency): EitherT[IO, PricingError.PricelistNotFound, Pricelist] =
-    db.run(
-      sql"SELECT doc FROM pricing.pricelists WHERE currency = ${currency.toString}".query[Pricelist].option
-    ).someOrFail(new PricingError.PricelistNotFound(currency))
+    db.run(_.option(findActiveQuery)(currency.toString)).someOrFail(new PricingError.PricelistNotFound(currency))
 
   override def listAll: IO[List[Pricelist]] =
-    db.run(sql"SELECT doc FROM pricing.pricelists ORDER BY currency".query[Pricelist].to[List])
+    db.run(_.execute(listAllQuery))
 
   override def save(p: Pricelist): IO[Unit] =
-    db.tx(
-      sql"""INSERT INTO pricing.pricelists (currency, id, version, doc)
-            VALUES (${p.currency.toString}, ${p.id.value}, ${p.version.value}, $p)
-            ON CONFLICT (currency) DO UPDATE SET
-              id = EXCLUDED.id, version = EXCLUDED.version, doc = EXCLUDED.doc, updated_at = now()""".update.run
-    ).void
+    db.tx(_.execute(saveCmd)((p.currency.toString, p.id.value, p.version.value, p))).void
 
 private[pricing] final class PostgresCustomerAgreementRepository(db: Database) extends CustomerAgreementRepository:
 
+  private val findQuery =
+    sql"""SELECT doc FROM pricing.customer_agreements
+          WHERE target_kind = $text AND target_ref = $text AND currency = $text""".query(agreementCodec)
+
+  private val listAllQuery =
+    sql"SELECT doc FROM pricing.customer_agreements ORDER BY position".query(agreementCodec)
+
+  private val saveCmd =
+    sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
+          VALUES ($text, $text, $text, $agreementCodec)
+          ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".command
+
+  private val deleteCmd =
+    sql"""DELETE FROM pricing.customer_agreements
+          WHERE target_kind = $text AND target_ref = $text AND currency = $text""".command
+
   private def find(kind: String, ref: String, currency: Currency): IO[Option[CustomerPriceAgreement]] =
-    db.run(
-      sql"""SELECT doc FROM pricing.customer_agreements
-            WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}"""
-        .query[CustomerPriceAgreement]
-        .to[List]
-        .map(_.headOption)
-    )
+    db.run(_.option(findQuery)((kind, ref, currency.toString)))
 
   override def findForCustomer(customerId: CustomerId, currency: Currency): IO[Option[CustomerPriceAgreement]] =
     find("SpecificCustomer", customerId.value, currency)
@@ -115,44 +135,64 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
     find("TierDefault", tier.toString, currency)
 
   override def listAll: IO[List[CustomerPriceAgreement]] =
-    db.run(
-      sql"SELECT doc FROM pricing.customer_agreements ORDER BY position".query[CustomerPriceAgreement].to[List]
-    )
+    db.run(_.execute(listAllQuery))
 
   override def save(a: CustomerPriceAgreement): IO[Unit] =
     val (kind, ref) = target(a.target)
-    db.tx(
-      sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
-            VALUES ($kind, $ref, ${a.currency.toString}, $a)
-            ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".update.run
-    ).void
+    db.tx(_.execute(saveCmd)((kind, ref, a.currency.toString, a))).void
 
   override def delete(t: AgreementTarget, currency: Currency): IO[Unit] =
     val (kind, ref) = target(t)
-    db.tx(
-      sql"""DELETE FROM pricing.customer_agreements
-            WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}""".update.run
-    ).void
+    db.tx(_.execute(deleteCmd)((kind, ref, currency.toString))).void
 
 private[pricing] final class PostgresPromoCodeRepository(db: Database) extends PromoCodeRepository:
 
-  private def select =
+  private val findByCodeQuery =
     sql"""SELECT id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
                  valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
                  allowed_customer_ids, created_at
-          FROM pricing.promo_codes"""
+          FROM pricing.promo_codes
+          WHERE upper(btrim(code)) = $text""".query(promoRowCodec)
 
-  private def query(where: Fragment): IO[List[PromoCode]] =
-    db.run((select ++ where).query[PromoRow].to[List].map(_.toList.map(_.toDomain)))
+  private val findByIdQuery =
+    sql"""SELECT id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
+                 valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
+                 allowed_customer_ids, created_at
+          FROM pricing.promo_codes
+          WHERE id = ${SharedColumns.discountCodeId}""".query(promoRowCodec)
+
+  private val listAllQuery =
+    sql"""SELECT id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
+                 valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
+                 allowed_customer_ids, created_at
+          FROM pricing.promo_codes
+          ORDER BY upper(btrim(code))""".query(promoRowCodec)
+
+  private val deleteByIdOrCodeCmd =
+    sql"DELETE FROM pricing.promo_codes WHERE id = ${SharedColumns.discountCodeId} OR upper(btrim(code)) = $text".command
+
+  private val insertCmd: Command[PromoRow] =
+    sql"""INSERT INTO pricing.promo_codes
+            (id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
+             valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
+             allowed_customer_ids, created_at)
+          VALUES ($promoRowCodec)""".command
+
+  private val deleteByIdCmd =
+    sql"DELETE FROM pricing.promo_codes WHERE id = ${SharedColumns.discountCodeId}".command
+
+  private val incrementUsageCmd =
+    sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
+          WHERE id = ${SharedColumns.discountCodeId}""".command
 
   override def findByCode(code: String): IO[Option[PromoCode]] =
-    query(sql" WHERE upper(btrim(code)) = ${normalizeCode(code)}").map(_.headOption)
+    db.run(_.option(findByCodeQuery)(normalizeCode(code))).map(_.map(_.toDomain))
 
   override def findById(id: DiscountCodeId): IO[Option[PromoCode]] =
-    query(sql" WHERE id = $id").map(_.headOption)
+    db.run(_.option(findByIdQuery)(id)).map(_.map(_.toDomain))
 
   override def listAll: IO[List[PromoCode]] =
-    query(sql" ORDER BY upper(btrim(code))")
+    db.run(_.execute(listAllQuery)).map(_.map(_.toDomain))
 
   /** Mirrors the in-memory semantics: a promo replaces any existing one with the same id OR code. */
   override def save(p: PromoCode): IO[Unit] =
@@ -160,51 +200,59 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
       case PromoBenefit.PercentageOff(pct)  => ("PercentageOff", Some(pct), None)
       case PromoBenefit.FixedAmountOff(amt) => ("FixedAmountOff", None, Some(amt))
       case PromoBenefit.FreeDelivery        => ("FreeDelivery", None, None)
-    val c = p.constraints
-    db.tx {
+    val c   = p.constraints
+    val row = PromoRow(
+      id = p.id,
+      code = p.code,
+      isActive = p.isActive,
+      benefitKind = kind,
+      benefitPercent = percent,
+      benefitAmount = amount.map(_.amount),
+      benefitCurrency = amount.map(_.currency),
+      validFrom = c.validFrom,
+      validUntil = c.validUntil,
+      maxUses = c.maxUses,
+      currentUses = c.currentUses,
+      minimumOrderNet = c.minimumOrderNet,
+      allowedCategories = sortedStrings(c.allowedCategories.map(_.value)),
+      allowedSegments = sortedStrings(c.allowedSegments.map(_.toString)),
+      allowedCustomerIds = sortedStrings(c.allowedCustomerIds.map(_.value)),
+      createdAt = p.createdAt
+    )
+    db.tx { s =>
       for
-        _ <-
-          sql"DELETE FROM pricing.promo_codes WHERE id = ${p.id} OR upper(btrim(code)) = ${normalizeCode(p.code.value)}".update.run
-        _ <- sql"""INSERT INTO pricing.promo_codes
-                     (id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
-                      valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
-                      allowed_customer_ids, created_at)
-                   VALUES (${p.id}, ${p.code}, ${p.isActive}, $kind, $percent, ${amount.map(_.amount)},
-                           ${amount.map(_.currency)}, ${c.validFrom}, ${c.validUntil}, ${c.maxUses}, ${c.currentUses},
-                           ${c.minimumOrderNet}, ${sortedStrings(c.allowedCategories.map(_.value))},
-                           ${sortedStrings(c.allowedSegments.map(_.toString))},
-                           ${sortedStrings(c.allowedCustomerIds.map(_.value))}, ${p.createdAt})""".update.run
+        _ <- s.execute(deleteByIdOrCodeCmd)((p.id, normalizeCode(p.code.value)))
+        _ <- s.execute(insertCmd)(row)
       yield ()
     }
 
   override def delete(id: DiscountCodeId): IO[Unit] =
-    db.tx(sql"DELETE FROM pricing.promo_codes WHERE id = $id".update.run).void
+    db.tx(_.execute(deleteByIdCmd)(id)).void
 
   /** Atomic, race-free redemption counter (no read-modify-write in the application). */
   override def incrementUsage(codeId: DiscountCodeId): IO[Unit] =
-    db.tx(
-      sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
-            WHERE id = $codeId""".update.run
-    ).void
+    db.tx(_.execute(incrementUsageCmd)(codeId)).void
 
 private[pricing] final class PostgresCostSheetRepository(db: Database) extends CostSheetRepository:
 
+  private val findActiveQuery =
+    sql"SELECT doc FROM pricing.cost_sheets WHERE currency = $text".query(costSheetCodec)
+
+  private val listAllQuery =
+    sql"SELECT doc FROM pricing.cost_sheets ORDER BY currency".query(costSheetCodec)
+
+  private val saveCmd =
+    sql"""INSERT INTO pricing.cost_sheets (currency, doc) VALUES ($text, $costSheetCodec)
+          ON CONFLICT (currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".command
+
   override def findActive(currency: Currency): IO[Option[ProductionCostSheet]] =
-    db.run(
-      sql"SELECT doc FROM pricing.cost_sheets WHERE currency = ${currency.toString}"
-        .query[ProductionCostSheet]
-        .to[List]
-        .map(_.headOption)
-    )
+    db.run(_.option(findActiveQuery)(currency.toString))
 
   override def listAll: IO[List[ProductionCostSheet]] =
-    db.run(sql"SELECT doc FROM pricing.cost_sheets ORDER BY currency".query[ProductionCostSheet].to[List])
+    db.run(_.execute(listAllQuery))
 
   override def save(s: ProductionCostSheet): IO[Unit] =
-    db.tx(
-      sql"""INSERT INTO pricing.cost_sheets (currency, doc) VALUES (${s.currency.toString}, $s)
-            ON CONFLICT (currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".update.run
-    ).void
+    db.tx(_.execute(saveCmd)((s.currency.toString, s))).void
 
 /** PostgreSQL-backed pricing repositories. */
 private[pricing] final case class PricingRepositories(
@@ -215,7 +263,8 @@ private[pricing] final case class PricingRepositories(
 )
 
 object PricingDb:
-  val migrations: MigrationSet = MigrationSet("pricing", "V1__pricing.sql")
+  val migrations: MigrationSet =
+    MigrationSet.fromEmbedded("pricing", EmbeddedMigrations.scripts, "V1__pricing.sql")
 
   private[pricing] def repositories(db: Database): PricingRepositories =
     PricingRepositories(

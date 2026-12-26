@@ -26,7 +26,6 @@ import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.wiring.{AppAssembly, AppServices}
-import doobie.implicits.*
 
 /** PostgreSQL runtime (`AppAssembly` over `PostgresAdapters`) and catalog/pricing bootstrap seeder (shared by prod and
   * dev-postgres).
@@ -78,7 +77,7 @@ object PostgresRuntime:
         storageLabel = "postgres",
         readiness = () =>
           EitherT(
-            db.run(sql"SELECT 1".query[Int].unique).attempt.map(_.left.map(e => s"database unavailable: $e").void)
+            db.ping.attempt.map(_.left.map(e => s"database unavailable: $e"))
           )
       )
 

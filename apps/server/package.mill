@@ -57,23 +57,23 @@ object `package` extends Module {
       apps.runtime.wiring.jvm,
       apps.runtime.seed.jvm,
       build.platform.config.jvm,
-      build.platform.db,
+      build.platform.db.jvm,
       build.platform.blob.jvm,
       build.platform.mail.jvm,
       build.platform.pdf,
       modules.storefront.`02-i-http`.jvm,
       modules.backoffice.`02-i-http`.jvm,
-      modules.catalog.`02-o-db`,
-      modules.pricing.`02-o-db`,
-      modules.customers.`02-o-db`,
+      modules.catalog.`02-o-db`.jvm,
+      modules.pricing.`02-o-db`.jvm,
+      modules.customers.`02-o-db`.jvm,
       modules.customers.`02-o-ares`.jvm,
-      modules.identity.`02-o-db`,
-      modules.ordering.`02-o-db`,
-      modules.artwork.`02-o-db`,
-      modules.design.`02-o-db`,
+      modules.identity.`02-o-db`.jvm,
+      modules.ordering.`02-o-db`.jvm,
+      modules.artwork.`02-o-db`.jvm,
+      modules.design.`02-o-db`.jvm,
       modules.design.`02-o-pdf`,
       modules.manufacturing.`02-o-memory`.jvm,
-      modules.notifications.`02-o-db`,
+      modules.notifications.`02-o-db`.jvm,
       modules.notifications.`02-o-email`.jvm,
       modules.notifications.`02-o-templates`.jvm,
       modules.notifications.`02-i-events`.jvm,
@@ -82,7 +82,7 @@ object `package` extends Module {
     def mainClass = Some("mpbuilder.app.ProdMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
-      def moduleDeps = super.moduleDeps ++ Seq(build.platform.db.test)
+      def moduleDeps = super.moduleDeps ++ Seq(build.platform.db.jvm.test)
     }
   }
 
@@ -97,7 +97,7 @@ object `package` extends Module {
     def mainClass = Some("mpbuilder.app.dev.MemoryMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
-      def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.jvm, build.platform.db.test)
+      def moduleDeps = super.moduleDeps ++ Seq(ui.`http-client`.jvm, build.platform.db.jvm.test)
     }
   }
 }

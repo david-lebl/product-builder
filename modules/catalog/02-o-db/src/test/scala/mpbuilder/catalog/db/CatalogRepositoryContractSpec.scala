@@ -6,10 +6,8 @@ import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
+import skunk.codec.all.*
+import skunk.implicits.*
 import mpbuilder.testkit.*
 import mpbuilder.catalog.memory.CatalogMemory
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
@@ -91,7 +89,7 @@ class CatalogRepositoryContractSpec extends CESpec:
         again <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         _     <- repo.saveCatalog(SampleCatalog.catalog.copy(version = Version.unsafe("v-next")))
         hist  <- db.run(
-          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".query[String].to[List]
+          _.execute(sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".query(text))
         )
       yield
         assert(first)

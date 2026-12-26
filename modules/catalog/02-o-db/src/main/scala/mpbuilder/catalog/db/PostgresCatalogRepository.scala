@@ -2,26 +2,25 @@ package mpbuilder.catalog
 package db
 
 import core.*
-import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
-import doobie.*
-import doobie.implicits.*
-import doobie.postgres.implicits.*
-import doobie.generic.auto.*
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.platform.db.*
+import skunk.*
+import skunk.codec.all.*
+import skunk.implicits.*
 
 private[catalog] object CatalogDbCodecs:
-  given Meta[ProductCatalog]       = SqlColumns.json[ProductCatalog]("ProductCatalog")
-  given Meta[CompatibilityRuleset] = SqlColumns.json[CompatibilityRuleset]("CompatibilityRuleset")
-
-import CatalogDbCodecs.given
+  val productCatalog: Codec[ProductCatalog]             = SqlColumns.json[ProductCatalog]("ProductCatalog")
+  val compatibilityRuleset: Codec[CompatibilityRuleset] = SqlColumns.json[CompatibilityRuleset]("CompatibilityRuleset")
 
 private[catalog] final class PostgresCatalogRepository(db: Database) extends CatalogRepository:
 
-  private def load[A](name: String)(using Meta[A]): IO[A] =
-    db.run(sql"SELECT doc FROM catalog.documents WHERE name = $name".query[A].option).flatMap {
+  private val countQuery = sql"SELECT count(*) FROM catalog.documents".query(int8)
+
+  private def load[A](name: String, codec: Codec[A]): IO[A] =
+    val q = sql"SELECT doc FROM catalog.documents WHERE name = $text".query(codec)
+    db.run(_.option(q)(name)).flatMap {
       case Some(doc) => IO.pure(doc)
       case None      =>
         IO.raiseError(
@@ -29,26 +28,32 @@ private[catalog] final class PostgresCatalogRepository(db: Database) extends Cat
         )
     }
 
-  private def store[A](name: String, version: String, value: A)(using Meta[A]): IO[Unit] =
-    db.tx {
+  private def store[A](name: String, version: String, value: A, codec: Codec[A]): IO[Unit] =
+    val upsert =
+      sql"""INSERT INTO catalog.documents (name, version, doc) VALUES ($text, $text, $codec)
+            ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, doc = EXCLUDED.doc, updated_at = now()""".command
+    val history =
+      sql"INSERT INTO catalog.document_history (name, version, doc) VALUES ($text, $text, $codec)".command
+    db.tx { s =>
       for
-        _ <- sql"""INSERT INTO catalog.documents (name, version, doc) VALUES ($name, $version, $value)
-                   ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, doc = EXCLUDED.doc, updated_at = now()""".update.run
-        _ <- sql"INSERT INTO catalog.document_history (name, version, doc) VALUES ($name, $version, $value)".update.run
+        _ <- s.execute(upsert)((name, version, value))
+        _ <- s.execute(history)((name, version, value))
       yield ()
     }
 
-  override def loadCatalog: IO[ProductCatalog]                      = load[ProductCatalog]("catalog")
-  override def loadRuleset: IO[CompatibilityRuleset]                = load[CompatibilityRuleset]("ruleset")
-  override def saveCatalog(catalog: ProductCatalog): IO[Unit]       = store("catalog", catalog.version.value, catalog)
+  override def loadCatalog: IO[ProductCatalog]                      = load("catalog", CatalogDbCodecs.productCatalog)
+  override def loadRuleset: IO[CompatibilityRuleset]                = load("ruleset", CatalogDbCodecs.compatibilityRuleset)
+  override def saveCatalog(catalog: ProductCatalog): IO[Unit]       =
+    store("catalog", catalog.version.value, catalog, CatalogDbCodecs.productCatalog)
   override def saveRuleset(ruleset: CompatibilityRuleset): IO[Unit] =
-    store("ruleset", ruleset.version.value, ruleset)
+    store("ruleset", ruleset.version.value, ruleset, CatalogDbCodecs.compatibilityRuleset)
 
   def isEmpty: IO[Boolean] =
-    db.run(sql"SELECT count(*) FROM catalog.documents".query[Long].to[List].map(_.head == 0L))
+    db.run(_.unique(countQuery)).map(_ == 0L)
 
 object CatalogDb:
-  val migrations: MigrationSet = MigrationSet("catalog", "V1__catalog.sql")
+  val migrations: MigrationSet =
+    MigrationSet.fromEmbedded("catalog", EmbeddedMigrations.scripts, "V1__catalog.sql")
 
   /** `CatalogService` backed by PostgreSQL. The catalog & ruleset documents are cached in memory and invalidated
     * by the service's own writes (one application instance per database — see `CatalogRepository.cached`).

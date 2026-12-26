@@ -59,8 +59,9 @@ object `package` extends Module {
   object catalog extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.catalog.db") {
+      override def contractFixturesJvm    = Seq(build.apps.runtime.seed.jvm)
+      override def contractFixturesNative = Seq(build.apps.runtime.seed.native)
     }
   }
 
@@ -68,8 +69,9 @@ object `package` extends Module {
   object pricing extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.pricing.db") {
+      override def contractFixturesJvm    = Seq(build.apps.runtime.seed.jvm)
+      override def contractFixturesNative = Seq(build.apps.runtime.seed.native)
     }
   }
 
@@ -77,8 +79,9 @@ object `package` extends Module {
   object customers extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.customers.db") {
+      override def contractFixturesJvm    = Seq(build.apps.runtime.`demo-data`.jvm)
+      override def contractFixturesNative = Seq(build.apps.runtime.`demo-data`.native)
     }
 
     /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port.
@@ -113,8 +116,9 @@ object `package` extends Module {
   object artwork extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.artwork.db") {
+      override def contractFixturesJvm    = Seq(build.apps.runtime.`demo-data`.jvm)
+      override def contractFixturesNative = Seq(build.apps.runtime.`demo-data`.native)
     }
   }
 
@@ -122,8 +126,9 @@ object `package` extends Module {
   object ordering extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.ordering.db") {
+      override def contractFixturesJvm    = Seq(build.apps.runtime.`demo-data`.jvm)
+      override def contractFixturesNative = Seq(build.apps.runtime.`demo-data`.native)
     }
   }
 
@@ -138,7 +143,7 @@ object `package` extends Module {
   object identity extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.identity.db")
   }
 
   /** Bounded Context 8: Customer Design Projects — Visual Editor document model, templates, preflight,
@@ -147,7 +152,7 @@ object `package` extends Module {
   object design extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`, `02-o-memory`, "mpbuilder.design.db")
     /** JVM-only manufacturing PDF renderer adapter behind `PdfRenderer` (Chromium → Ghostscript → PDFBox). */
     object `02-o-pdf` extends BackendJvmModule {
       def moduleDeps = Seq(design.`01-c-core`.jvm, build.platform.pdf)
