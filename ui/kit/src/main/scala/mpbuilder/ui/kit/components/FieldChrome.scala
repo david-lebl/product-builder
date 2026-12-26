@@ -6,6 +6,7 @@ import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
+import org.scalajs.dom
 
 /** `Md` (40 px) for forms, `Sm` (32 px) for toolbars and tables. */
 enum FieldSize derives CanEqual:
@@ -152,7 +153,8 @@ private[components] object FieldChrome:
       control: UI,
       trailing: UI = UI.empty,
       length: Signal[Int] = Val(0),
-      boxClass: String = ""
+      boxClass: String = "",
+      box: UI = UI.empty
   )(using AppI18n[?]): HtmlElement =
     val small = c.size == FieldSize.Sm
     div(
@@ -162,19 +164,70 @@ private[components] object FieldChrome:
         cls := "mp-input-box",
         cls := (if small then "mp-input-box-sm" else ""),
         cls := boxClass,
+        box,
         if c.leading.isEmpty then UI.empty else span(cls := "mp-input-addon", UI.fragment(c.leading*)),
         control,
         child.maybe <-- c.loading.distinct.map(Option.when(_)(span(cls := "mp-spinner", aria.hidden := true))),
         trailing,
         UI.fragment(c.trailing*)
       ),
-      div(
-        cls := "mp-field-foot",
-        cls := (if small || c.compact then "" else "mp-field-foot-reserved"),
-        div(idAttr := messageId(port.id), cls := "mp-field-msgs", aria.live := "polite", messages(port, c)),
-        c.counter.fold(UI.empty)(counter(length, _))
-      )
+      foot(port, c, length)
     )
+
+  /** The line under the control: error, message or help, and the counter. */
+  private def foot(port: FieldPort[?], c: FieldConfig, length: Signal[Int] = Val(0))(using AppI18n[?]): HtmlElement =
+    div(
+      cls := "mp-field-foot",
+      cls := (if c.size == FieldSize.Sm || c.compact then "" else "mp-field-foot-reserved"),
+      messageArea(port, c),
+      c.counter.fold(UI.empty)(counter(length, _))
+    )
+
+  /** Where [[control]] says the description of the control is. */
+  def messageArea(port: FieldPort[?], c: FieldConfig)(using AppI18n[?]): HtmlElement =
+    div(idAttr := messageId(port.id), cls := "mp-field-msgs", aria.live := "polite", messages(port, c))
+
+  /** The shell of a control made of several inputs. `control` gets the box's place. */
+  def groupShell(port: FieldPort[?], label: Signal[String], c: FieldConfig, groupRole: String)(control: UI)(using
+      AppI18n[?]
+  ): HtmlElement =
+    val described = messageId(port.id) +: c.tooltip.map(_ => tooltipId(port.id)).toList
+    div(
+      idAttr           := port.id,
+      cls              := "mp-field",
+      role             := groupRole,
+      aria.describedBy := described.mkString(" "),
+      ariaAttr("invalid") <-- port.issue.map(_.isDefined.toString),
+      if c.required && groupRole == "radiogroup" then aria.required := true else UI.empty,
+      if c.labelHidden then aria.label <-- label
+      else
+        UI.fragment(
+          ariaAttr("labelledby") := labelId(port.id),
+          div(
+            cls := "mp-field-head",
+            span(idAttr := labelId(port.id), cls := "mp-field-label", span(child.text <-- label), star(c)),
+            hint(port, c)
+          )
+        )
+      ,
+      eventProp[dom.FocusEvent]("focusout") --> { ev =>
+        val inside = (ev.currentTarget, ev.relatedTarget) match
+          case (group: dom.Element, to: dom.Node) => group.contains(to)
+          case _                                  => false
+        if !inside then port.blur()
+      },
+      control,
+      foot(port, c)
+    )
+  end groupShell
+
+  def labelId(fieldId: String): String = s"$fieldId-label"
+
+  def star(c: FieldConfig): UI =
+    if c.required then span(cls := "mp-field-star", aria.hidden := true, "*") else UI.empty
+
+  def hint(port: FieldPort[?], c: FieldConfig)(using AppI18n[?]): UI =
+    c.tooltip.fold(UI.empty)(Tooltip.hint(tooltipId(port.id), _))
 
   private def labelRow(port: FieldPort[?], text: Signal[String], c: FieldConfig)(using AppI18n[?]): UI =
     div(
@@ -183,9 +236,9 @@ private[components] object FieldChrome:
         forId := port.id,
         cls   := "mp-field-label",
         span(child.text <-- text),
-        if c.required then span(cls := "mp-field-star", aria.hidden := true, "*") else UI.empty
+        star(c)
       ),
-      c.tooltip.fold(UI.empty)(Tooltip.hint(tooltipId(port.id), _))
+      hint(port, c)
     )
 
   /** Error, else message; help text when neither shows (or always with `keepHelp`). */

@@ -240,6 +240,7 @@ final class Checks(tab: Tab, base: String):
     composition()
     fields()
     buttons()
+    choices()
     looks()
 
   private def typing(): Unit =
@@ -461,6 +462,42 @@ final class Checks(tab: Tab, base: String):
       tab.press("Enter")
       check("Enter clicks it once", "el('btn-clicks').textContent === '2 clicks'", "el('btn-clicks').textContent")
     check("a disabled link leads nowhere", "!el('btn-link-off').hasAttribute('href') && el('btn-link').hash === '#/button'")
+
+  private def choices(): Unit =
+    println("Choices")
+    page("checkbox")
+    val ticked = (id: String) => s"el('$id').checked"
+    tab.eval("el('chk-terms').focus()")
+    click("#chk-terms-label")
+    check("a click on the label ticks the box", ticked("chk-terms"))
+    stays("which never lost the focus", s"$focused === 'chk-terms' && blurs.length === 0", "blurs")
+    tab.press(" ")
+    check("the space bar unticks it", s"!${ticked("chk-terms")}")
+    click("#chk-link")
+    stays("a link in the label does not tick it", s"!${ticked("chk-terms")}")
+    click("#chk-help-msg")
+    check("the help text ticks it too", s"!${ticked("chk-help")}")
+    check("a partly ticked box shows a dash", "el('chk-all').indeterminate")
+    click("#chk-all")
+    check("and ticks all of them", "document.querySelectorAll('#chk-parts input:checked').length === 2")
+    click("#switch-on")
+    check("a switch turns on", ticked("switch-on"))
+
+    page("radio-group")
+    def chosen(id: String) = s"[...document.querySelectorAll('#$id input')].findIndex(i => i.checked)"
+    click("#radio-cards .mp-choice:nth-child(2)")
+    check("a card is chosen", s"${chosen("radio-cards")} === 1", chosen("radio-cards"))
+    check("also in the other looks", s"${chosen("radio-seg")} === 1", chosen("radio-seg"))
+    if tab.sendsFocusEvents then
+      tab.press("ArrowUp")
+      check("an arrow key moves the choice", s"${chosen("radio-cards")} === 0", chosen("radio-cards"))
+      check("and the focus", "document.activeElement === document.querySelector('#radio-cards input')")
+      tab.press("ArrowUp")
+      check("past one that is disabled", s"${chosen("radio-cards")} === 1", chosen("radio-cards"))
+      tab.press("Tab")
+      check("Tab leaves the whole group", "document.activeElement.closest('#radio-seg') !== null")
+    val columns = "getComputedStyle(document.querySelector('#radio-cards > .mp-choices-cards')).gridTemplateColumns.split(' ').length"
+    check("cards share the row", s"$columns === 3", columns)
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =
