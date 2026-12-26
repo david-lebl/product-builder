@@ -5,10 +5,10 @@ Documented the **Scala Native 0.5.14 + Cats Effect 3.7.1 + Skunk 2.0** backend r
 [#364](https://github.com/david-lebl/product-builder/pull/364) → [#365](https://github.com/david-lebl/product-builder/pull/365))
 and side-by-side Gatling 3.16 benchmarks against JVM `cats`:
 
-- Added [alternatives/scala-native-cats.md](../../alternatives/scala-native-cats.md) detailing the cross-compiled stack
+- Added [alternatives/cats-native.md](../../alternatives/cats-native.md) detailing the cross-compiled stack
   (Skunk 2.0, `fs2-io` SMTP & local blobs, GCS REST over `http4s-ember-client`, build-time embedded OpenAPI 3,
   `StubPdfRenderer`, JRE-free `Dockerfile.backend.native`).
-- Added [alternatives/findings/scala-native-ecosystem-findings.md](../../alternatives/findings/scala-native-ecosystem-findings.md)
+- Added [alternatives/findings/cats-native-ecosystem-findings.md](../../alternatives/findings/cats-native-ecosystem-findings.md)
   with 7 concrete Scala Native 0.5 / Mill / Skunk 2.0 / Tapir findings.
 - Added section 8 to [alternatives/benchmarks.md](../../alternatives/benchmarks.md) and updated
   [alternatives/README.md](../../alternatives/README.md):

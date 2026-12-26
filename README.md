@@ -72,58 +72,25 @@ All UI copy is available in **English and Czech**.
 
 ### Stack alternatives
 
-`develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
-URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar**, **cats-effect + Laminar**,
-**Ox + Tapir + Laminar** and **TypeScript** on dedicated branches, plus wire-compatible **Rust** and **Scala Native
-(`cats-native`)** backend ports (unchanged Scala.js frontend). Full comparisons, benchmarks and upstream library
-findings live in **[alternatives/](alternatives/README.md)**.
+`develop` runs Kyo from UI to database. The same platform is also implemented on seven other stacks, each on its own
+branch, to compare them on real code. Measured in one session on 2026-12-26 (12-core Apple M6):
 
-| Stack | Branch | Backend & effects | Frontend & tests | Status |
-|---|---|---|---|---|
-| **Kyo** | [`develop`](https://github.com/david-lebl/product-builder/tree/develop) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`) | Kyo UI (`kyo-ui`, `kyo-i18n`), JVM tests | **on `develop`** ([details](alternatives/kyo.md)) |
-| **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) | ZIO 2 (`zio-http`, Magnum, jsoniter-scala, ZIO Test) | Laminar 17 + ZIO, Node + jsdom tests | alternative ([details](alternatives/zio.md)) |
-| **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit) | Laminar 17 + `IO`, Node + jsdom tests | alternative ([details](alternatives/cats.md)) |
-| **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit) | Laminar 17 + `Future` (zero effect runtime in JS), Node + jsdom tests | alternative ([details](alternatives/ox.md)) |
-| **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) | Rust 1.100 (tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre; PDF stubbed) | Unchanged Scala.js frontend (`ui/` + `apps/web/`) | backend alternative ([details](alternatives/rust.md)) |
-| **Scala Native (`cats-native`)** | [`cats-native`](https://github.com/david-lebl/product-builder/tree/cats-native) | Scala 3.9.0 + Scala Native 0.5.14 (cats-effect 3.7, http4s Ember, Tapir, Skunk 2.0, fs2-io SMTP & GCS REST; PDF stubbed) | Unchanged Scala.js Laminar frontend (`ui/` + `apps/web/`, shared Scala cores) | backend alternative ([details](alternatives/scala-native-cats.md)) |
-| **Scala Native (`kyo-native`)** | [`kyo-native`](https://github.com/david-lebl/product-builder/tree/kyo-native) | Scala 3.9.0 + Scala Native 0.5.14 (Kyo 1.0.0-RC7: `kyo-http`, `kyo-sql-postgres`, `kyo-schema`, embedded SQL migrations; PDF/GCS/SMTP stubbed) | Unchanged Scala.js Kyo UI frontend (`ui/` + `apps/web/`); UI tests run natively | backend + UI-test alternative ([details](alternatives/scala-native-kyo.md)) |
-| **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) | Node 24, `async`/`await` + `Result` (Fastify, Zod, postgres.js) | SolidJS 1.9, jsdom tests | alternative, PDF rendering is a stub ([details](alternatives/typescript.md)) |
+| Stack (branch) | Scope | Catalog, 65 KB JSON | Price quote | Server start | Idle memory | Browser bundles (gzip) |
+|---|---|---:|---:|---:|---:|---:|
+| [Kyo](alternatives/kyo.md) (`develop`) | Full stack | 34.0 k req/s | 89.0 k req/s | 1.8 s | 947 MiB | 7.36 MB |
+| [ZIO + Laminar](alternatives/zio.md) (`zio`) | Full stack | 74.4 k | 83.8 k | 2.6 s | 358 MiB | 3.68 MB |
+| [cats-effect + Laminar](alternatives/cats.md) (`cats`) | Full stack | 11.7 k | 59.7 k | 2.3 s | 371 MiB | 3.92 MB |
+| [Ox + Laminar](alternatives/ox.md) (`ox`) | Full stack | 42.7 k | 89.1 k | 3.0 s | 558 MiB | 3.51 MB |
+| [TypeScript + SolidJS](alternatives/typescript.md) (`typescript`) | Full stack, no PDF | 5.8 k | 22.6 k | 0.4 s | 179 MiB | **1.33 MB** |
+| [Rust](alternatives/rust.md) (`rust`) | Backend, no PDF | **87.3 k** | **126.1 k** | **< 0.1 s** | **16 MiB** | — |
+| [Scala Native + cats-effect](alternatives/cats-native.md) (`cats-native`) | Backend, no PDF | 6.2 k | 32.7 k | **< 0.1 s** | 29 MiB | — |
+| [Scala Native + Kyo](alternatives/kyo-native.md) (`kyo-native`) | Backend, experimental | 2.1 k | 21.5 k | 0.9 s | 1 121 MiB | — |
 
-**Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3, Rust 1.100; server rows from a 5-way 3-round Gatling 3.16 session — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
+**In short:** Rust is the fastest and leanest server but adds a second language. ZIO is the strongest full stack on the
+JVM. TypeScript has the smallest bundles and the fastest builds, but one process uses only one CPU core.
 
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`)\*\* | Rust (backend) |
-|---|---:|---:|---:|---:|---:|
-| `GET /healthz` (req/s, p99) | 153.2 k (0.41 ms) | 160.5 k (0.64 ms) | 128.0 k (1.34 ms) | 93.1 k (0.73 ms) | **186.3 k** (0.29 ms) |
-| `GET /storefront/catalog` ~65 KB JSON | 31.1 k (3.10 ms) | 68.5 k (1.80 ms) | 13.6 k (6.74 ms) | 34.2 k (3.10 ms) | **79.0 k** (1.32 ms) |
-| `POST /builder/preset-quote` | 87.9 k (0.84 ms) | 101.8 k (1.26 ms) | 55.1 k (1.95 ms) | 69.9 k (2.21 ms) | **123.1 k** (0.72 ms) |
-| 16 MiB HTTP upload | 87 MiB/s | 194 MiB/s | 206 MiB/s | 194 MiB/s | **310 MiB/s** |
-| Server start → `/healthz` 200 | 1.79 s | 2.55 s | 2.10 s | 2.68 s | **0.03 s** |
-| Server RSS (idle / after load) | 0.95 / 0.73 GB | 0.36 / 0.36 GB | 0.37 / 1.00 GB | 0.55 / 0.85 GB | **16 / 19 MB** |
-| Prod artifact / `/openapi.json` | 124.9 MB / 32.8 MB | 117.2 MB / 0.42 MB | 145.5 MB / **0.28 MB** | 151.3 MB / 0.29 MB | **34.3 MB** / 0.88 MB (static) |
-| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) | **3.51 MB** (−52 %, Tapir) | — (Scala.js FE) |
-| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) | 62 s (−59 %) | — (Scala.js FE) |
-| Clean UI compile (`ui/` + `apps/web/`) | 231 s median | 43.7 s (−81 %) | — | **13.2 s** (−94 %) | — (Scala.js FE) |
-
-*\*`cats` hand-rolled HTTP client (#319) is 3.44 MB gzip; `cats` with shared cross-compiled Tapir endpoints + sttp4
-(#321) is 3.73 MB gzip (~+70 KB per HTTP bundle). \*\*`ox` ran with Netty/Tapir SLF4J DEBUG logging in the 5-way
-session (see [alternatives/benchmarks.md](alternatives/benchmarks.md)).*
-
-**TypeScript** was measured in a separate session, side by side with `zio` (4–12 % faster there than above): catalog
-5.8 k vs 76.9 k req/s, quotes 23.0 k vs 110.2 k req/s (one Node process uses one core), start 0.25–0.48 s vs 2.35–2.44 s, idle
-RSS 0.18 vs 0.37 GB. Its six browser bundles total **1.33 MB** gzip.
-
-**Scala Native (`cats-native`)** was measured in a separate session side by side with JVM `cats` (`ReleaseFast`, Immix
-GC): start **0.03 s** vs 1.84 s (**61× faster**), idle RSS **29 MB** vs 348 MB (**12× less**), post-load RSS **394 MB**
-vs 1.92 GB (**4.9× less**), 16 MiB uploads **202** vs 218 MiB/s (93 % of JVM), prod binary **45.0 MB** (no JRE), and
-peak throughput 59.3 k / 6.3 k / 33.1 k vs 138.2 k / 18.1 k / 64.2 k req/s (0.35×–0.52× JVM) with 6×–8× lower max tail
-latency (10–14 ms vs 61–124 ms).
-
-**Scala Native (`kyo-native`)** compiles the exact `develop` Kyo backend (zero domain/DB rewrites) with Scala Native
-0.5.14 (`ReleaseFast`, Immix GC): warm start **0.89–0.91 s** (1.49 s cold, ~2× faster than JVM Kyo), `/healthz`
-**122.0 k req/s** (p99 0.61 ms, 2× faster than `cats-native`), and **92 MB** prod binary (no JRE), but Kyo's 32.8 MB
-startup OpenAPI spec keeps idle RSS at **1.12 GB** and Immix stop-the-world GC pauses (9.4–15.5 s) limit JSON-heavy
-endpoints to **1.52 k** (`catalog`) / **10.3 k** (`preset-quote`) req/s and 16 MiB uploads to **51 MiB/s** (fresh
-server; `LargeAllocator` OOMs after sustained load).
+More: [comparison and rules](alternatives/README.md) · [all benchmarks](alternatives/benchmarks.md) ·
+[library findings](alternatives/findings/README.md)
 
 ## Architecture
 
@@ -218,7 +185,7 @@ server environment variables, and demo logins.
 
 - **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
 - **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
-- **[alternatives/](alternatives/README.md)**: full-stack and backend alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar, `cats-native` = Scala Native + cats-effect, `ox` = Ox + Tapir + Laminar, `rust` = Rust backend, `typescript` = Node + SolidJS), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
+- **[alternatives/](alternatives/README.md)**: the platform on other stacks, with benchmarks and library findings
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design

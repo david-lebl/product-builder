@@ -1,15 +1,18 @@
-# Ecosystem Findings
+# Library Findings
 
-Bugs, gaps, and footguns encountered while building and maintaining the platform across different stacks — recorded with minimal reproductions as input for upstream issues and PRs.
+Bugs, footguns, gaps and performance problems met while building the platform on each stack, written as input for upstream
+issues. Each entry has a kind, its impact, a workaround and a suggestion. Every document ends with what worked well.
 
-| Document | Ecosystem | Found in |
-|---|---|---|
-| [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md) | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-ui`, `kyo-i18n`, `kyo-test`, `kyo-pod`, `kyo-zio`) | [`develop`](../kyo.md), archived `laminar-ui`, intermediate backend branches |
-| [zio-ecosystem-findings.md](zio-ecosystem-findings.md) | ZIO 2 (`zio-http`, `zio-schema`, `jsoniter-scala`, `Magnum`, ZIO on Scala.js) | [`zio`](../zio.md) |
-| [typelevel-ecosystem-findings.md](typelevel-ecosystem-findings.md) | Typelevel (`cats-effect`, `fs2`, `circe`, `Doobie`, `http4s Ember`, `Tapir`, `sttp4`, `munit`) | [`cats`](../cats.md) |
-| [ox-ecosystem-findings.md](ox-ecosystem-findings.md) | Ox 1.1.3 (`ox-core`, `tapir-netty-server-sync`, `sttp4`, direct Magnum, `scala.util.boundary`, `munit`) | [`ox`](../ox.md) |
-| [rust-ecosystem-findings.md](rust-ecosystem-findings.md) | Rust 1.100 (`tokio`, `axum`, `sqlx`, `serde`, `rust_decimal`, `testcontainers-rs`, `async-trait`, PDF ecosystem) | [`rust`](../rust.md) |
-| [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md) | Laminar (`Airstream`, `scalajs-env-jsdom-nodejs`, `jsdom`) | [`zio`](../zio.md), [`cats`](../cats.md), [`ox`](../ox.md), [`laminar-ui`](../archive/laminar-on-kyo.md) |
-| [typescript-ecosystem-findings.md](typescript-ecosystem-findings.md) | Node 24, TypeScript 7, Zod 4, Fastify 5, SolidJS, Vite, pnpm | [`typescript`](../typescript.md) |
+| Document | Entries | Covers |
+|---|---:|---|
+| [Kyo](kyo-ecosystem-findings.md) | 30 | Kyo 1.0.0-RC7: core, http, sql, schema, ui, i18n, test, and interop with ZIO and cats-effect |
+| [ZIO](zio-ecosystem-findings.md) | 21 | ZIO 2, zio-http, zio-schema, jsoniter-scala, Magnum, Testcontainers |
+| [Typelevel](typelevel-ecosystem-findings.md) | 21 | cats-effect, fs2, circe, http4s Ember, Tapir, sttp, munit |
+| [Ox](ox-ecosystem-findings.md) | 7 | Ox, Tapir Netty Sync, `scala.util.boundary` |
+| [Laminar](laminar-ecosystem-findings.md) | 9 | Laminar, Airstream, Scala.js tests on jsdom |
+| [TypeScript](typescript-ecosystem-findings.md) | 10 | Node, Fastify, Zod, SolidJS, Vite, pnpm |
+| [Rust](rust-ecosystem-findings.md) | 8 | sqlx, axum, serde, testcontainers, PDF libraries |
+| [Scala Native + cats-effect](cats-native-ecosystem-findings.md) | 8 | Scala Native 0.5, Skunk, Tapir, Mill |
+| [Scala Native + Kyo](kyo-native-ecosystem-findings.md) | 10 | Scala Native 0.5, Immix GC, kyo-net, Mill, Coursier |
 
-See [../README.md](../README.md) for the full stack-alternatives overview.
+Back to the [stack overview](../README.md).

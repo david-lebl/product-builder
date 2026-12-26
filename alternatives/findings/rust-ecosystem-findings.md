@@ -44,7 +44,7 @@ Bugs, footguns, gaps, and ergonomic notes encountered while porting the full JVM
   catalog / active pricelist on every HTTP request while holding the lock, serializing tokio worker threads.
 - **Workaround:** Changed read-heavy repository and service ports (`mp-catalog`, `mp-pricing`) to return
   `Arc<ProductCatalog>` / `Arc<Pricelist>` so concurrent readers share immutable snapshots lock-free after a refcount
-  increment. `catalog` jumped to **79.0 k req/s** and `preset-quote` to **123.1 k req/s**, leading all five stacks.
+  increment. Rust has led both endpoints since ([benchmarks](../benchmarks.md)).
 
 ## 4. `serde` + `serde_json` wire-compatibility friction against Scala `jsoniter-scala` (`DX` / `Footgun`)
 
@@ -83,7 +83,7 @@ Bugs, footguns, gaps, and ergonomic notes encountered while porting the full JVM
 
 ## 7. No single-source-of-truth OpenAPI generation in `axum` without heavy annotation (`Gap` / `DX`)
 
-- **Impact:** Medium — `/openapi.json` is served as a static Scala-exported snapshot (0.88 MB) rather than generated.
+- **Impact:** Medium — `/openapi.json` is served as a static Scala-exported snapshot (0.42 MB) rather than generated.
 - **Details:** Unlike Tapir (`cats`, `ox`) or `zio-http` (`zio`), `axum` routes do not carry OpenAPI metadata.
   Libraries like `utoipa` require parallel `#[utoipa::path]` and `#[derive(ToSchema)]` annotations across all 133
   routes and 394 types, which can drift from custom `serde` wire representations.
@@ -102,16 +102,11 @@ Bugs, footguns, gaps, and ergonomic notes encountered while porting the full JVM
 - **Cargo workspace DAG = compile-time `verifyDeps`:** Cargo natively enforces the exact bounded-context dependency
   graph across all 23 crates (context crates cannot depend on each other; BFFs see contexts; only `mp-wiring` /
   `mp-server` see everything) with zero custom build-script verification.
-- **`axum` 0.8 + `tokio` 1.55 throughput & streaming I/O:** fastest on every measured endpoint — **186.3 k req/s**
-  `/healthz`, **79.0 k req/s** catalog, **123.1 k req/s** preset-quote, and **310 MiB/s** streaming 16 MiB uploads
-  (1.5×–3.6× the JVM stacks) with tight p99 latencies (0.29–1.32 ms) and zero GC spikes.
-- **Tiny footprint & instant startup:** **0.03 s** to first `/healthz` 200, **16 MB** idle RSS, **19 MB** post-load
-  RSS, and a **34.3 MB** release binary in a minimal `debian:trixie-slim` container (no JRE).
+- **`axum` + `tokio` throughput and footprint:** first on `/healthz`, catalog and quotes with about 20 MiB of memory and a
+  start under 0.1 s ([benchmarks](../benchmarks.md)).
 - **`sqlx` 0.8 runtime queries + verbatim Scala migrations:** every PostgreSQL contract test ran against the exact
   unchanged `V*.sql` files embedded with `include_str!`, with no compile-time database required.
 - **Golden fixtures + HTTP transcript replays:** exporting 394 types and 391 HTTP exchanges from Scala eliminated wire
   guesswork; once every crate passed its fixtures and replays, Scala's unchanged `PlatformE2ESpec` passed 7/7 against
   `mp-server` immediately.
-- **Tooling & release build speed:** `cargo clippy --workspace --all-targets` caught subtle issues with zero warnings
-  across 85.8 k LOC, and a cold release build (`41.1 s`) beat both `cats` (`54.5 s`) and `ox` (`60.3 s`) Scala assembly
-  builds.
+- **Tooling:** `cargo clippy --workspace --all-targets` runs without warnings, and a clean release build takes 41 s.

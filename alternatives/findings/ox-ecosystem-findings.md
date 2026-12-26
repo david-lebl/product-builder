@@ -26,8 +26,8 @@ Netty Sync**, **sttp client4 4.1.3**, **direct-style Magnum 2.0.0**, and **Scala
   `scala-jvm` shims like `PlatformClock` / `CachedValue`), and bridge the browser's async `fetch` calls via a thin
   `Future`-based `StorefrontClient` / `BackofficeClient` in `ui/files/src/main/scala-js` (with `fromSync` for the static
   in-memory demo).
-- **Upside:** Zero effect runtime is linked into Scala.js, which cut clean UI compile time to **13.2 s** (3.3× faster
-  than ZIO) and produced the smallest `demo` (0.72 MB gz) and all-six Tapir (3.51 MB gz) browser bundles.
+- **Upside:** no effect runtime is linked into Scala.js, which gives the smallest Scala browser bundles
+  ([benchmarks](../benchmarks.md)).
 - **Upstream suggestion:** Publishing a tiny cross-compiled `ox-either` (or `ox-core-common`) artifact containing only
   `either` / `ok` / `fail` would eliminate duplicating the 15-line boundary helper in cross-compiled repos.
 
@@ -40,13 +40,10 @@ Netty Sync**, **sttp client4 4.1.3**, **direct-style Magnum 2.0.0**, and **Scala
 
 ## 4. Higher idle RSS and assembly jar size on Tapir Netty Sync (`Perf`)
 
-- **Impact:** Medium — +180 MB idle RSS and +34 MB fat jar vs `zio` (`zio-http`).
-- **Details:** `apps.server.dev` idled at **544–560 MB RSS** (vs 345–375 MB on ZIO and cats-effect) and reached
-  **1,778 MB** after load (vs 1,250 MB on ZIO). `apps.server.prod.assembly` is **151.2 MB (191 jars)** (vs 117.2 MB on
-  ZIO and 145.6 MB on cats-effect), pulling Netty, Tapir, `openapi-circe` (circe + cats-core transitively), sttp4, and
-  Logback.
-- **Note:** Throughput was unaffected — `POST /builder/preset-quote` hit **86.0 k req/s** (highest of all four stacks)
-  and `GET /storefront/catalog` hit **48.3 k req/s**.
+- **Impact:** Medium — +200 MiB idle RSS and +34 MB fat jar vs `zio` (`zio-http`).
+- **Details:** the server idles at 558 MiB RSS (358 MiB on ZIO, 371 MiB on cats-effect); after load all three are close
+  (1.5–1.7 GiB). The production jar is 151 MB in 191 jars, pulling in Netty, Tapir, `openapi-circe` (with circe and
+  cats-core), sttp4 and Logback.
 
 ## 5. Tapir 1.14.3 `CORSConfig` API details (`DX`)
 
@@ -64,6 +61,14 @@ Netty Sync**, **sttp client4 4.1.3**, **direct-style Magnum 2.0.0**, and **Scala
   supersession; async callbacks check `if !scope.isClosed` before writing to `VarRef`s, and `UiRuntime.runScoped`
   untracks abandoned loads immediately so `Loaders.settled` / `Dom.idle` never hang.
 
+## 7. No Logback configuration means DEBUG logging per request (`Footgun`)
+
+- **Impact:** High until noticed. Tapir's Netty server brings in Logback; without a `logback.xml` its root level is
+  `DEBUG`, so Netty and Tapir log every request. One benchmark session wrote 3.1 GB of log and lost about 40 % of
+  `/healthz` throughput.
+- **Status:** the `ox` branch still ships no server `logback.xml`. The benchmarks pass one with
+  `-Dlogback.configurationFile`; the branch should add its own.
+
 ---
 
 ## What worked particularly well
@@ -75,7 +80,5 @@ Netty Sync**, **sttp client4 4.1.3**, **direct-style Magnum 2.0.0**, and **Scala
 - **`ox.OxApp` + `supervised` + `forkDiscard` + `releaseAfterScope`:** replaced `ZIOAppDefault`, `Scope`, and
   background fiber loops (`Housekeeping`, `NotificationDispatcher`, `ProductionPdfDispatcher`, `NettySyncServer`,
   `HikariDataSource`) with minimal, readable code and automatic graceful shutdown.
-- **Tapir Netty Sync + jsoniter-scala:** combines single-source-of-truth cross-compiled Tapir endpoints + compact
-  0.29 MB OpenAPI with top-tier quote throughput (**86.0 k req/s**) and 206 MiB/s uploads.
-- **Clean UI compile speed (13.2 s):** removing the effect system from Scala.js gave a 3.3× faster clean UI compile
-  than ZIO and the smallest `demo` / Tapir browser bundles across all stacks.
+- **Tapir Netty Sync + jsoniter-scala:** one cross-compiled endpoint definition, a compact 0.29 MB OpenAPI document and
+  quote throughput on par with Kyo and ZIO.

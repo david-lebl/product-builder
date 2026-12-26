@@ -50,12 +50,18 @@ Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2
   (`com.comcast.ip4s.SocketAddress`).
 - **Workaround:** Use cross-platform `server.addressIp4s.port` everywhere.
 
-### 7. `[Perf]` Allocation-heavy `IO` + `circe` workloads run at 0.35×–0.52× HotSpot C2 throughput on Immix GC
-- **Impact:** In `ReleaseFast` (no LTO), Scala Native `cats` reached 59.3 k `/healthz`, 6.3 k `catalog` (71 KB circe
-  JSON), and 33.1 k `preset-quote` vs 138.2 k / 18.1 k / 64.2 k on JVM `cats` — even though streaming 16 MiB uploads
-  matched JVM closely (202 vs 218 MiB/s) and worst-case tail latency was 6×–8× lower (10–14 ms vs 61–124 ms).
+### 7. `[Perf]` Allocation-heavy `IO` + `circe` workloads run at about half of HotSpot's throughput
+- **Impact:** `cats-native` serves 0.45×–0.55× the requests of JVM `cats` on `/healthz`, catalog and quotes, at 1.1×–1.9×
+  the CPU time per request, while streaming uploads run at the same speed ([benchmarks](../benchmarks.md)).
 - **Root cause:** `circe` intermediate `Json` AST allocations + `cats-effect` / `http4s` fiber churn benefit heavily
   from HotSpot C2 escape analysis and generational young-gen allocation, which LLVM + Immix GC lack.
+
+### 8. `[Bug / Perf]` Dependency resolution can hang for 30+ minutes (Mill + Coursier)
+- **Impact:** `./mill apps.server.prod.native.nativeLink` with an empty `out/` spent 30 minutes in
+  `modules.storefront.02-i-http.native.resolvedMvnDeps` before we stopped it. Building `apps.server.memory.nativeLink`
+  first avoids it.
+- **Likely cause:** the exponential exclusion sets described in
+  [Kyo Native findings #6](kyo-native-ecosystem-findings.md); not profiled here.
 
 ---
 
@@ -68,5 +74,4 @@ Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2
   `http4s-ember-server`, `http4s-ember-client`, `tapir-core`, `tapir-json-circe`, `tapir-http4s-server`, `munit`,
   `scala-java-time`, and `skunk-core`/`skunk-circe` `2.0.0-RC3` were all already published for Scala Native 0.5 and
   Scala 3.9.0 at the exact versions in `build.mill`.
-- **Fast iteration & tiny startup:** Debug linking took ~6–17 s, `ReleaseFast` linked the full `ProdMain` binary
-  (45.0 MB) in 41 s, and cold start dropped from 1.84 s to **0.03 s** with **29 MB** idle RSS.
+- **Fast iteration and startup:** debug linking takes 6–17 s; the release server starts in under 0.1 s with 29 MiB of memory.

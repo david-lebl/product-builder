@@ -26,7 +26,7 @@ these was checked against the projects' issue trackers yet, so search there befo
 ## 3. Serialising large JSON occupies the only thread (Node) (`Perf`)
 
 - **Impact:** High for read-heavy endpoints. `JSON.stringify` of the ~65 KB catalog limits one process to 5.8 k req/s;
-  `zio` with jsoniter-scala on 12 cores reaches 76.9 k on the same host.
+  `zio` with jsoniter-scala on 12 cores reaches 74.4 k on the same host.
 - **Options, not implemented:** cache the serialised catalog until it changes, or run several processes.
 
 ## 4. Zod schemas already have `.parse` (Zod 4) (`DX`)

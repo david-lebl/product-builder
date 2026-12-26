@@ -4,7 +4,7 @@ Actionable upstream feedback collected while porting the full Kyo `develop` plat
 `kyo-http`, `kyo-sql-postgres`, `kyo-schema-json`, `kyo-ui`, `kyo-i18n`, `kyo-test-runner`) from JVM 25 to
 **Scala Native 0.5.14** + **Kyo 1.0.0-RC7** (`kyo-native` branch, PRs [#367](https://github.com/david-lebl/product-builder/pull/367) → [#368](https://github.com/david-lebl/product-builder/pull/368) → [#370](https://github.com/david-lebl/product-builder/pull/370)).
 For Typelevel (`cats-effect` / `Skunk` / `fs2-io`) Scala Native findings, see
-[scala-native-ecosystem-findings.md](scala-native-ecosystem-findings.md).
+[cats-native-ecosystem-findings.md](cats-native-ecosystem-findings.md).
 
 Each entry has a kind tag (**Bug**, **Footgun**, **Gap**, **Perf**, **DX**), observed impact, reproduction/workaround,
 and an upstream suggestion.
@@ -37,12 +37,12 @@ and an upstream suggestion.
   `aarch64` frame-pointer unwinding and fixes the crash completely.
 - **Upstream suggestion:** Bump Kyo's default Scala Native version to `0.5.14+` in the next RC / 1.0 release.
 
-### 3. [Perf] Multi-second Immix stop-the-world GC pauses under heavy `kyo-schema-json` allocation (`scala-native` GC + `kyo-schema`)
+### 3. [Perf] Unbounded heap growth and multi-second Immix stop-the-world GC pauses under heavy `kyo-schema-json` allocation (`scala-native` GC + `kyo-schema`)
 
-- **Impact:** Under 32-user Gatling load (`ReleaseFast`, `-O2`), `GET /api/v1/storefront/catalog` (~66 KB JSON) froze
-  for **15.5 seconds** (throughput collapsed to **1,521 req/s**, 20× slower than JVM Kyo's 31.1 k/s) and
-  `POST /api/v1/storefront/builder/preset-quote` froze for **9.4 seconds** (**10,294 req/s**, 8.5× slower than JVM
-  Kyo's 87.9 k/s). Meanwhile, low-allocation `GET /healthz` hit **122,013 req/s** (2× faster than `cats-native`!).
+- **Impact:** under 32 concurrent users the 66 KB catalog reaches only 1.2–3.0 k req/s (34 k on JVM Kyo) with pauses of
+  3.0–5.5 s, quotes 20–24 k req/s (89 k on the JVM) with pauses of 1.8–3.0 s, and resident memory grows to 13–14 GB.
+  Runs of a few seconds look much better (about 9 k and 45 k), so short benchmarks hide the problem. `/healthz`, which
+  allocates little, serves 140 k req/s ([benchmarks](../benchmarks.md)).
 - **Root cause:** `kyo-schema-json` allocates heavily per request when serializing a 66 KB object graph; Scala Native's
   stop-the-world Immix collector struggles with high allocation rates across 12 worker threads, producing multi-second
   STW pauses.
@@ -51,10 +51,10 @@ and an upstream suggestion.
 
 ### 4. [Perf / Bug] `OutOfMemoryError: Scala Native heap space` in `LargeAllocator_Alloc` during 16 MiB uploads (`scala-native` + `kyo-http`)
 
-- **Impact:** Running the 16 MiB upload benchmark (`2 × 8 MiB` parts) after catalog + quote load crashed worker threads
-  with `java.lang.OutOfMemoryError: Scala Native heap space` at
-  `LargeAllocator_Alloc → ByteArray$.alloc → kyo.net.internal.util.GrowableByteBuffer.ensureCapacity`. On a fresh
-  server, 5×16 MiB uploads succeeded at **51 MiB/s** (`0.315 s` best) while RSS climbed to **2,135 MB**.
+- **Impact:** after catalog and quote load, 16 MiB uploads (2 × 8 MiB parts) hung in 3 of 3 rounds; an earlier run failed
+  with `java.lang.OutOfMemoryError: Scala Native heap space` at `LargeAllocator_Alloc → ByteArray$.alloc →
+  kyo.net.internal.util.GrowableByteBuffer.ensureCapacity`. On a fresh server they ran at 66 MiB/s, but one of three
+  runs hung there too.
 - **Root cause:** `kyo-http` buffers `Content-Length` bodies in `GrowableByteBuffer` (doubling `ByteArray` allocations
   up to 8+ MiB), which routes through Scala Native's `LargeAllocator` and fragments/exhausts the heap after heavy churn.
 - **Upstream suggestion:** Pre-size or stream `Content-Length` bodies in `kyo-http` instead of doubling `ByteArray`
@@ -116,7 +116,6 @@ and an upstream suggestion.
   `kyo-i18n` all compiled and linked out of the box with zero domain-code changes.
 - **`nativeEmbedResources = true` worked seamlessly:** all 9 PostgreSQL migration `.sql` files were embedded directly
   into the native binary and loaded via `getResourceAsStream` unchanged.
-- **High low-allocation HTTP throughput (`122.0 k req/s` on `/healthz`):** 2× faster than `cats-native` (`59.3 k/s`)
-  with `0.61 ms` p99 latency.
+- **High throughput when little is allocated:** 140 k req/s on `/healthz`, more than twice `cats-native`.
 - **Kyo UI tests run natively:** all Kyo UI test suites (`kit`, `storefront`, `calculator`, `backoffice`, `studio`,
   `e2e`) compiled and ran via `kyo.test.runner.NativeFramework` with zero Node/jsdom dependency.
