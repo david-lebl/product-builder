@@ -21,6 +21,7 @@ import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, Pro
 import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
 import mpbuilder.ui.storefront.assistant.{AssistantController, AssistantProposal, AssistantSetup}
@@ -456,7 +457,7 @@ final class StorefrontState(
       _ <- refreshCart // a guest cart merges into the customer's on sign-in
       _ <- authModalOpen.set(false)
       // The configurator, the route's data and the orders follow the new session by themselves.
-      _ <- refreshCheckout(_.applyAccountPrefill(this))
+      _ <- refreshCheckout(_.applyAccountPrefill)
       name = result.session.displayName
       msg <- result.droppedCartLines match
         case Nil     => i18n.now("auth-welcome-toast", Map("name" -> name))
@@ -474,7 +475,7 @@ final class StorefrontState(
       _     <- orderArtworks.set(Map.empty)
       _     <- paymentModal.set(None)
       _     <- assistant.traverse_(_.clear) // the conversation is in memory only and ends with the sign-in
-      _     <- refreshCheckout(_.refreshPreview(this))
+      _     <- refreshCheckout(_.refreshPreview)
       msg   <- i18n.now("auth-signed-out-toast")
       _     <- showToast(msg)
     yield ()
@@ -557,15 +558,16 @@ final class StorefrontState(
       }
     yield ()
 
+  /** Saves the signed-in customer's addresses, reports it in a toast and returns whether they were saved. */
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): IO[Unit] =
+  ): IO[Boolean] =
     for
       sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => IO.unit
+      saved   <- sessOpt match
+        case None       => IO.pure(false)
         case Some(sess) =>
           client
             .updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
@@ -577,11 +579,11 @@ final class StorefrontState(
                   _   <- session.update(_.copy(customer = Some(updated)))
                   msg <- i18n.now("account-addresses-saved")
                   _   <- showToast(msg)
-                yield ()
-              case Right(Left(err)) => showToast(err.message)
-              case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Error"))
+                yield true
+              case Right(Left(err)) => showToast(err.message).as(false)
+              case Left(ex)         => showToast(Option(ex.getMessage).getOrElse("Error")).as(false)
             }
-    yield ()
+    yield saved
 
   def openPaymentInstructions(order: OrderView, access: OrderAccess): IO[Unit] =
     sessionToken.flatMap { token =>
@@ -646,11 +648,13 @@ final class StorefrontState(
     * it succeeded.
     */
   private def cartOp(op: SessionToken => EitherT[IO, StorefrontError, Option[CartView]]): IO[Boolean] =
-    sessionToken.flatMap(tok => op(tok).value.attempt).flatMap {
+    sessionToken.flatMap(tok => op(tok).value.attempt).flatMap(adoptCart)
+
+  private def adoptCart(result: Either[Throwable, Either[StorefrontError, Option[CartView]]]): IO[Boolean] =
+    result match
       case Right(Right(updated)) => (cart.set(updated) *> cartError.set(None)).as(true)
       case Right(Left(err))      => cartError.set(Some(err.message)).as(false)
       case Left(ex)              => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).as(false)
-    }
 
   /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
   def addDraftToCart(d: DraftConfig): IO[Boolean] =
@@ -713,7 +717,7 @@ final class StorefrontState(
     val target = AppRoute.Checkout(CheckoutSource.FromCart)
     checkoutSession.get.flatMap {
       case Some(open) if open.source == CheckoutSource.FromCart =>
-        route.set(target) *> onRouteChange(target) *> open.refreshPreview(this)
+        route.set(target) *> onRouteChange(target) *> open.refreshPreview
       case _ => navigate(target)
     }
 
@@ -813,10 +817,17 @@ final class StorefrontState(
       _     <- if ok then lines.traverse_(configurator.onCartLineRemoved) else IO.unit
     yield ()
 
-  def applyCartPromo(code: String): IO[Unit] =
+  /** Applies a promo code to the cart. Returns why the code is not accepted, for the field it was typed in; other errors
+    * show as the cart's.
+    */
+  def applyCartPromo(code: String): IO[Option[FieldIssue]] =
     val trimmed = code.trim
-    if trimmed.isEmpty then IO.unit
-    else cartOp(client.applyCartPromo(_, trimmed).map(Some(_))).void
+    if trimmed.isEmpty then IO.pure(None)
+    else
+      sessionToken.flatMap(client.applyCartPromo(_, trimmed).value.attempt).flatMap {
+        case Right(Left(err)) if ServerIssues.promo(err).isDefined => IO.pure(ServerIssues.promo(err))
+        case other                                                 => adoptCart(other.map(_.map(Some(_)))).as(None)
+      }
 
   def removeCartPromo: IO[Unit] =
     cartOp(client.removeCartPromo).void

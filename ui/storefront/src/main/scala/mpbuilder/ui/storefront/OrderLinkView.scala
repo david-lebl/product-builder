@@ -11,6 +11,7 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.Button
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -40,9 +41,9 @@ object OrderLinkView:
               textAlign  := "center",
               gap        := "12px",
               padding    := "48px 24px",
-              h1(cls     := "mp-section-title", margin := "0px", state.i18n.t("order-link-invalid-title")),
-              p(cls      := "mp-muted", margin         := "0px", state.i18n.t("order-link-invalid-text")),
-              button(cls := "mp-btn mp-btn-primary", onClick.run(state.openCatalog), state.i18n.t("order-link-back"))
+              h1(cls := "mp-section-title", margin := "0px", state.i18n.t("order-link-invalid-title")),
+              p(cls  := "mp-muted", margin         := "0px", state.i18n.t("order-link-invalid-text")),
+              Button(state.i18n.t("order-link-back"))(_.primary, onClick.run(state.openCatalog))
             )
 
           case LinkedOrder.Failed(message) =>
@@ -102,11 +103,7 @@ object OrderLinkView:
             h2(cls := "mp-section-title", margin := "0px", state.i18n.t("order-link-claim-guest-title")),
             p(cls  := "mp-muted", margin         := "0px", state.i18n.t("order-link-claim-guest-text"))
           ),
-          button(
-            cls := "mp-btn mp-btn-secondary mp-order-link-claim-btn",
-            onClick.run(state.authModalOpen.set(true)),
-            state.i18n.t("order-link-claim-sign-in")
-          )
+          Button(state.i18n.t("order-link-claim-sign-in"))(onClick.run(state.authModalOpen.set(true)))
         )
       case Some(cust) =>
         val name = s"${cust.contact.firstName.value} ${cust.contact.lastName.value}"
@@ -129,11 +126,7 @@ object OrderLinkView:
               )
             )
           ),
-          button(
-            cls := "mp-btn mp-btn-primary mp-order-link-claim-btn",
-            onClick.run(state.linkGuestOrderToAccount(key)),
-            state.i18n.t("order-link-claim-btn")
-          )
+          Button(state.i18n.t("order-link-claim-btn"))(_.primary, onClick.run(state.linkGuestOrderToAccount(key)))
         )
     }
 

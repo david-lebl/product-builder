@@ -10,7 +10,8 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, Controls, Icons, SearchField}
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -90,34 +91,21 @@ object CatalogView:
             flexWrap := "wrap",
             gap      := "10px",
             margin   := "8px 0px 0px 0px",
-            button(
-              cls             := "mp-btn",
-              backgroundColor := "#FFFFFF",
-              color           := brandDeep,
-              padding         := "12px 20px",
-              borderRadius    := "12px",
-              fontWeight      := ("700"),
-              boxShadow       := s"0px 8px 20px -6px rgba(15, 23, 42, 0.35)",
-              cls             := "mp-hero-cta",
-              onClick.run(state.openBuilder()),
-              Icons(Icon.Wand, 17),
-              span(state.i18n.t("catalog-hero-cta")),
-              Icons(Icon.ArrowRight, 16)
+            Button(state.i18n.t("catalog-hero-cta"))(
+              _.primary,
+              _.onColor,
+              _.large,
+              _.icon    := Icon.Wand,
+              _.iconEnd := Icon.ArrowRight,
+              onClick.run(state.openBuilder())
             ),
             (designStudioHref match
               case Some(href) =>
-                a(
-                  cls             := "mp-btn",
-                  backgroundColor := "rgba(255, 255, 255, 0.12)",
-                  color           := "#FFFFFF",
-                  padding         := "12px 20px",
-                  borderRadius    := "12px",
-                  fontWeight      := ("700"),
-                  border          := s"1px solid rgba(255, 255, 255, 0.32)",
-                  cls             := "mp-hero-studio-cta",
-                  L.href.bind(href),
-                  Icons(Icon.Palette, 17),
-                  span(state.i18n.t("catalog-hero-studio-cta"))
+                Button(state.i18n.t("catalog-hero-studio-cta"))(
+                  _.onColor,
+                  _.large,
+                  _.icon := Icon.Palette,
+                  _.href := href
                 )
               case None => UI.empty
             )
@@ -143,20 +131,12 @@ object CatalogView:
             alignItems     := "center",
             justifyContent := "space-between",
             div(
-              cls       := "mp-search",
               maxWidth  := "440px",
               flexGrow  := "1",
               flexBasis := "300px",
-              span(cls := "mp-search-icon", Icons(Icon.Search, 17)),
-              state.i18n.t("catalog-search-placeholder").render { ph =>
-                input(
-                  tpe        := "search",
-                  cls        := "mp-input mp-search-input",
-                  aria.label := ph,
-                  bindValue(searchRef),
-                  placeholder.bind(ph)
-                )
-              }
+              SearchField(FieldPort.over("catalog-search", searchRef), state.i18n.t("catalog-search-label"))(
+                _.placeholder <-- state.i18n.t("catalog-search-placeholder")
+              )(using state.i18n)
             ),
             combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
               val n = filteredListings(catalog, listings, query, groupOpt, lang).size
@@ -217,11 +197,9 @@ object CatalogView:
               Icon.Search,
               span(state.i18n.t("catalog-empty-title")),
               span(state.i18n.t("catalog-empty-desc")),
-              button(
-                cls := "mp-btn mp-btn-secondary",
-                onClick.run(searchRef.set("").flatMap(_ => groupRef.set(None))),
-                Icons(Icon.Refresh, 15),
-                span(state.i18n.t("catalog-clear-filters"))
+              Button(state.i18n.t("catalog-clear-filters"))(
+                _.icon := Icon.Refresh,
+                onClick.run(searchRef.set("") *> groupRef.set(None))
               )
             )
           else
@@ -319,20 +297,19 @@ object CatalogView:
                       gap      := "8px",
                       flexWrap := "wrap",
                       padding  := "6px 0px 0px 0px",
-                      button(
-                        cls      := "mp-btn mp-btn-secondary mp-btn-sm",
-                        flexGrow := "1",
+                      Button(state.i18n.t("catalog-btn-details"))(
+                        _.small,
+                        flexGrow := 1,
                         onClick --> (_.stopPropagation()),
-                        onClick.run(state.openProductDetail(listing.categoryId)),
-                        span(state.i18n.t("catalog-btn-details"))
+                        onClick.run(state.openProductDetail(listing.categoryId))
                       ),
-                      button(
-                        cls      := "mp-btn mp-btn-primary mp-btn-sm",
-                        flexGrow := "1",
+                      Button(state.i18n.t("catalog-btn-configure"))(
+                        _.primary,
+                        _.small,
+                        _.iconEnd := Icon.ArrowRight,
+                        flexGrow := 1,
                         onClick --> (_.stopPropagation()),
-                        onClick.run(state.openBuilder(Some(listing.categoryId))),
-                        span(state.i18n.t("catalog-btn-configure")),
-                        Icons(Icon.ArrowRight, 15)
+                        onClick.run(state.openBuilder(Some(listing.categoryId)))
                       )
                     )
                   )
@@ -345,12 +322,13 @@ object CatalogView:
             case Some(href) =>
               StudioPromo.render(
                 state,
-                a(
-                  cls := "mp-btn mp-studio-cta",
-                  L.href.bind(href),
-                  Icons(Icon.Palette, 17),
-                  span(state.i18n.t("studio-open")),
-                  Icons(Icon.ArrowRight, 16)
+                Button(state.i18n.t("studio-open"))(
+                  _.primary,
+                  _.onColor,
+                  _.large,
+                  _.icon    := Icon.Palette,
+                  _.iconEnd := Icon.ArrowRight,
+                  _.href    := href
                 )
               )
             case None => UI.empty

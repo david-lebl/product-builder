@@ -10,7 +10,7 @@ import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, Icons}
 import mpbuilder.ui.shared.components.CommonComponents.*
 
 /** Artwork state of a cart line (cart drawer & checkout summary). A printed component without artwork gets an
@@ -35,11 +35,11 @@ object CartLineArtwork:
       else
         onAddArtwork match
           case Some(open) =>
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork",
-              onClick.run(open),
-              Icons(Icons.Icon.Upload, 14),
-              span(state.i18n.t("cart-add-artwork"))
+            Button(state.i18n.t("cart-add-artwork"))(
+              _.small,
+              _.icon := Icons.Icon.Upload,
+              cls := "mp-cart-add-artwork",
+              onClick.run(open)
             )
           case None if line.artworkIds.isEmpty =>
             reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral)
