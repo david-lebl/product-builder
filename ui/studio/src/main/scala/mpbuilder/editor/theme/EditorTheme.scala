@@ -70,8 +70,8 @@ object EditorTheme:
       |.ve-section{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--mp-border)}
       |.ve-section-title{margin:0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mp-ink-muted)}
       |.ve-field{display:flex;flex-direction:column;gap:4px;min-width:0}
-      |.ve-field-label{font-size:12px;font-weight:600;color:var(--mp-ink-secondary)}
-      |.ve-range{width:100%;accent-color:var(--mp-brand)}
+      |.ve-field-label{font-size:13px;font-weight:600;color:var(--mp-ink-secondary)}
+      |.ve-range{width:100%;min-width:0;margin:0;accent-color:var(--mp-brand)}
       |.ve-hint{margin:0;font-size:12px;line-height:1.5;color:var(--mp-ink-muted)}
       |.ve-tool{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:0 8px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mp-ink-secondary);font-size:13px;font-weight:700;cursor:pointer}
       |.ve-tool:hover:not(:disabled){background:var(--mp-surface-hover);color:var(--mp-ink)}
@@ -196,7 +196,7 @@ object EditorTheme:
       |.ve-shape-select-row{align-items:flex-end;gap:8px}
       |.ve-shape-preview-glyph{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--mp-border);background:var(--mp-surface-alt);color:var(--mp-brand)}
       |.ve-auto-box{padding:10px;border-radius:12px;background:var(--mp-surface-alt);border:1px solid var(--mp-border)}
-      |.ve-range-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mp-ink-secondary);min-width:44px;text-align:right;white-space:nowrap}
+      |.ve-range-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mp-ink-secondary);flex:none;min-width:44px;text-align:right;white-space:nowrap}
       |.ve-page-wrap-cut{background:transparent;box-shadow:none}
       |.ve-page-wrap-cut .ve-page-art>svg{filter:drop-shadow(0 8px 20px rgba(15,23,42,.24))}
       |.ve-fact-btn{border:1px solid var(--mp-border);cursor:pointer;text-align:left;color:var(--mp-ink)}
