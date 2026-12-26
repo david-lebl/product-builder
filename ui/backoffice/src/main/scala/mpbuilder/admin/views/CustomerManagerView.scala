@@ -14,7 +14,18 @@ import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, Controls, DataTable, Icons, TabBar}
+import mpbuilder.ui.kit.components.{
+  ActionMenu,
+  ConfirmDialog,
+  Controls,
+  DataTable,
+  Icons,
+  Paging,
+  TabBar,
+  TableSort,
+  TableState
+}
+import mpbuilder.ui.kit.dsl.UI
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -39,9 +50,9 @@ object CustomerManagerView:
     // Open the already-selected customer (e.g. arriving from the dashboard approval queue).
     val initialSel = state.selectedCustomer.now()
     val tableState = VarRef(
-      DataTable.State[CustomerId](
-        sort = Some(DataTable.SortSpec("name", ascending = true)),
-        pageSize = 10,
+      TableState[CustomerId](
+        sort = Some(TableSort("name", ascending = true)),
+        paging = Paging(size = 10),
         selectedKey = initialSel.map(_.customer.id)
       )
     )
@@ -507,17 +518,11 @@ object CustomerManagerView:
                   renderActivity(state, c, noteRef, canManage, lang)
             )
 
-          DataTable.render[CustomerView, CustomerId](
-            tableId = "customers",
-            title = Some(t("adm-cust-title")),
-            subtitle = Some(t("adm-cust-subtitle")),
-            rows = allCustomers,
-            rowKey = _.id,
-            columns = columns,
-            state = tableState,
-            searchPlaceholder = if isCs then "Hledat jméno, e-mail, firmu, IČO nebo kontaktní osobu..."
-            else "Search name, email, company, IČO, or contact person...",
-            matchesSearch = (c, q) =>
+          DataTable("customers", allCustomers)(_.id, columns, tableState)(
+            _.title(state.i18n.t("adm-cust-title")),
+            _.subtitle(state.i18n.t("adm-cust-subtitle")),
+            _.search(if isCs then "Hledat jméno, e-mail, firmu, IČO nebo kontaktní osobu..."
+            else "Search name, email, company, IČO, or contact person...")((c, q) =>
               (c.contact :: c.additionalContacts).exists(cp =>
                 cp.firstName.value.toLowerCase.contains(q) || cp.lastName.value.toLowerCase
                   .contains(q) || cp.email.value.toLowerCase.contains(q)
@@ -526,37 +531,36 @@ object CustomerManagerView:
                 c.company.exists(co =>
                   co.legalName.value.toLowerCase.contains(q) || co.registrationNumber.value.toLowerCase.contains(q)
                 ) ||
-                c.tags.exists(_.toLowerCase.contains(q)),
-            filterGroups = filterGroups,
-            onRowSelect = Some(c => resetDetailState *> state.selectCustomer(c.id)),
-            renderDetail = Some(renderCustomerDetail),
-            detailTitle = Some(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
-            createConfig =
-              if canManage then
-                Some(
-                  DataTable.CreateConfig(
-                    buttonLabel = t("adm-cust-register-new"),
-                    title = t("adm-cust-register-title"),
-                    renderForm = closeCreate =>
-                      CustomerCreateForm.render(
-                        state,
-                        createRefs,
-                        lang,
-                        onCreated = id =>
-                          for
-                            _ <- resetDetailState
-                            _ <- detailTabRef.set(DetailTab.Profile)
-                            _ <- tableState.updateAndGet(_.copy(isCreating = false, selectedKey = Some(id)))
-                          yield (),
-                        onCancel = closeCreate()
-                      )
-                  )
+                c.tags.exists(_.toLowerCase.contains(q))
+            ),
+            _.filters(filterGroups*),
+            _.onSelect(c => resetDetailState *> state.selectCustomer(c.id)),
+            _.detail(renderCustomerDetail),
+            _.detailTitle(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
+            if canManage then
+              _.create(
+                DataTable.CreateConfig(
+                  buttonLabel = state.i18n.t("adm-cust-register-new"),
+                  title = state.i18n.t("adm-cust-register-title"),
+                  renderForm = closeCreate =>
+                    CustomerCreateForm.render(
+                      state,
+                      createRefs,
+                      lang,
+                      onCreated = id =>
+                        for
+                          _ <- resetDetailState
+                          _ <- detailTabRef.set(DetailTab.Profile)
+                          _ <- tableState.updateAndGet(_.copy(isCreating = false, selectedKey = Some(id)))
+                        yield (),
+                      onCancel = closeCreate()
+                    )
                 )
-              else None,
-            emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
-            else "No customers match the current filters.",
-            locale = Languages.toLocale(lang)
-          )
+              )
+            else UI.empty,
+            _.emptyText(if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
+            else "No customers match the current filters.")
+          )(using state.i18n)
       }),
       dialog.render(using state.i18n)
     )

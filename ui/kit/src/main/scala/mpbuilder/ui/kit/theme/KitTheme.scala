@@ -255,7 +255,6 @@ object KitTheme:
       |.mp-lookup-row > .mp-input { flex-grow: 1; min-width: 0; }
       |.mp-modal-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 90; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; align-items: center; justify-content: center; padding: 16px; }
       |.mp-modal { flex-direction: column; width: 520px; max-width: 100%; max-height: 92%; background-color: var(--mp-surface); color: var(--mp-ink); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 20px; padding: 24px; gap: 16px; overflow-y: auto; animation: mp-rise-in 200ms ease-out both; box-shadow: 0 24px 56px -12px var(--mp-shadow-lg); }
-      |.mp-toast { position: fixed; bottom: 20px; right: 20px; z-index: 100; max-width: 420px; padding: 10px 10px 10px 14px; border-radius: 14px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 14px; font-weight: 600; animation: mp-rise-in 220ms ease-out both; box-shadow: 0 12px 32px -6px var(--mp-shadow-lg); }
       |.mp-tabs { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 4px; width: 100%; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border-strong) transparent; }
       |.mp-tabs-sm { gap: 2px; border-width: 0 0 1px; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-tab { flex-direction: row; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 8px 8px 0 0; background-color: transparent; color: var(--mp-ink-secondary); font-size: 13px; font-weight: 600; border-style: none; border-width: 0 0 2px; border-color: transparent; margin: 0 0 -1px; cursor: pointer; transition: all 140ms ease-out; }
@@ -397,7 +396,6 @@ object KitTheme:
       |.mp-hide-sm { display: none; }
       |.mp-show-sm { display: inline-flex; }
       |.mp-page-title { font-size: 22px; }
-      |.mp-toast { left: 12px; right: 12px; bottom: 12px; max-width: auto; }
       |.mp-card { padding: 14px; }
       |.mp-modal { padding: 18px; border-radius: 14px; }
       |.mp-dt-header-top { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -411,10 +409,10 @@ object KitTheme:
       |.mp-toast-close:hover { background-color: rgba(255, 255, 255, 0.12); color: white; }
       |""".stripMargin
 
-  /** Everything the kit renders: reset, tokens, motion, tones, components, fields, choices and overlays. */
+  /** Everything the kit renders: reset, tokens, motion, tones, components, fields, choices, overlays and layout. */
   val css: String =
     baseCss + themeCss + motionCss + "\n" + ToneTheme.css + "\n" + componentsCss + "\n" + toastCss + "\n" +
-      FieldTheme.css + "\n" + ChoiceTheme.css + "\n" + OverlayTheme.css
+      FieldTheme.css + "\n" + ChoiceTheme.css + "\n" + OverlayTheme.css + "\n" + LayoutTheme.css
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =

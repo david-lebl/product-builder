@@ -86,7 +86,9 @@ object Catalog:
         div(
           cls := "kit-top-actions",
           Controls
-            .languageSwitch(i18n, Seq(CatalogTranslations.en -> "EN", CatalogTranslations.cs -> "CS"), onLanguage),
+            .languageSwitch("kit-lang", i18n, Seq(CatalogTranslations.en -> "EN", CatalogTranslations.cs -> "CS"))(
+              onLanguage
+            ),
           Controls.themeToggle(theme, i18n, outlined = true)
         )
       ),
