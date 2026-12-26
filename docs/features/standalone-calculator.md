@@ -134,7 +134,7 @@ restyle the surrounding page — but its own class names (`.card`, `.form-sectio
 The scoped reset uses `:where()` so it keeps zero specificity. Scoping a reset the obvious way
 (`.mp-calculator *`) would raise it to (0,1,0) and silently out-rank the bare `button` and
 `input` rules it is meant to sit underneath — see `css/reset-scoped.css` and the corresponding
-entry in [../guides/troubleshooting.md](../guides/troubleshooting.md).
+entry in [../../.dev/troubleshooting/](../../.dev/troubleshooting/README.md).
 
 ### B. Iframe
 
