@@ -16,6 +16,8 @@ import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme
 import mpbuilder.testkit.CESpec
+import org.scalajs.dom
+import scala.concurrent.duration.DurationInt
 
 class CalculatorUiSpec extends CESpec:
 
@@ -32,6 +34,8 @@ class CalculatorUiSpec extends CESpec:
       assert(calcCss.contains("@media (max-width: 960px)"))
       assert(calcCss.contains("@media (max-width: 640px)"))
       assert(calcCss.contains(".mp-calc-root"))
+      // The host page has no kit styles of its own.
+      assert(calcCss.contains(".mp-input-box") && calcCss.contains(".mp-form-row") && calcCss.contains(".mp-btn"))
       assert(!calcCss.contains(KitTheme.bodyCss.trim)) // embeds never reset the host page
     }
 
@@ -76,4 +80,56 @@ class CalculatorUiSpec extends CESpec:
         }
       }
     }
+
+    "The e-mail request marks an invalid address and opens the e-mail client only with a valid one" in {
+      withClient { client =>
+        for
+          i18n   <- CalculatorTranslations.init(Language.En)
+          mailed <- Ref.init(List.empty[(String, String, String)])
+          calcUi <- CalculatorView
+            .render(client, i18n, onOpenMailto = (to, subject, body) => mailed.update(_ :+ ((to, subject, body))))
+            .scoped
+          root = dom.document.createElement("div")
+          _ <- Resource
+            .make(IO { dom.document.body.appendChild(root); L.render(root, div(calcUi)) })(view =>
+              IO { view.unmount(); dom.document.body.removeChild(root); () }
+            )
+            .scoped
+          _ <- IO.sleep(50.millis).whileM_(IO(emailButton(root).isEmpty)).timeout(10.seconds)
+          _ <- IO {
+            emailButton(root).foreach(_.click())
+            type_(root, "mp-calc-name", " Eva ")
+            type_(root, "mp-calc-email", "not-an-address")
+            submit(root)
+          }
+          refused   <- mailed.get
+          isInvalid <- IO(root.querySelector("#mp-calc-email").getAttribute("aria-invalid"))
+          _         <- IO {
+            type_(root, "mp-calc-email", "eva@example.com")
+            submit(root)
+          }
+          sent <- mailed.get
+        yield {
+          assert(refused.isEmpty && isInvalid == "true")
+          assert(root.querySelector("#mp-calc-email").getAttribute("aria-invalid") != "true")
+          assert(sent.map(_._1) == List("orders@printcraft.studio"))
+          assert(sent.head._3.startsWith("From: Eva\nReply-To: eva@example.com\n\nProduct: "))
+        }
+      }
+    }
   }
+
+  private def emailButton(root: dom.Element): Option[dom.HTMLButtonElement] =
+    root.querySelectorAll("button").toList.collectFirst {
+      case b: dom.HTMLButtonElement if b.textContent.contains("Email") && !b.disabled => b
+    }
+
+  private def type_(root: dom.Element, id: String, text: String): Unit =
+    val in = root.querySelector(s"#$id").asInstanceOf[dom.HTMLInputElement]
+    in.value = text
+    val _ = in.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+
+  private def submit(root: dom.Element): Unit =
+    val _ = root
+      .querySelector("form")
+      .dispatchEvent(new dom.Event("submit", new dom.EventInit { bubbles = true; cancelable = true }))
