@@ -37,12 +37,12 @@ class ConfirmDialogSpec extends CESpec:
         _           <- dialog.close
         closedHtml  <- HtmlSnapshot.html(dialog.render)
       yield
-        assert(initialHtml.contains("mp-modal-backdrop"))
-        assert(initialHtml.contains("mp-modal"))
+        assert(initialHtml.contains("mp-overlay"))
+        assert(initialHtml.contains("alertdialog"))
         assert(initialHtml.contains("Cancel Order"))
         assert(initialHtml.contains("<textarea"))
         assert(afterType.contains("Customer requested cancellation"))
         assert(withErr.contains("Reason is required"))
-        assert(!closedHtml.contains("mp-modal-backdrop"))
+        assert(!closedHtml.contains("mp-overlay"))
     }
   }

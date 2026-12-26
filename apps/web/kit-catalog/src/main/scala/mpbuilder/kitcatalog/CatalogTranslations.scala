@@ -71,6 +71,16 @@ object CatalogTranslations:
       |country = Country
       |countries = Countries
       |country-help = Where we deliver
+      |cancel = Cancel
+      |close = Close
+      |edit = Edit
+      |copy = Copy
+      |orders = Orders
+      |filter = Filter
+      |contact-edit = Edit contact
+      |delete-title = Delete this order?
+      |delete-text = The order and its files are deleted for good.
+      |delete-reason = Reason
       |""".stripMargin
 
   private val czech =
@@ -136,6 +146,16 @@ object CatalogTranslations:
       |country = Země
       |countries = Země
       |country-help = Kam doručujeme
+      |cancel = Zrušit
+      |close = Zavřít
+      |edit = Upravit
+      |copy = Kopírovat
+      |orders = Objednávky
+      |filter = Filtr
+      |contact-edit = Upravit kontakt
+      |delete-title = Smazat tuto objednávku?
+      |delete-text = Objednávka i její soubory se nenávratně smažou.
+      |delete-reason = Důvod
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =
