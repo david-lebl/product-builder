@@ -1017,7 +1017,7 @@ class StorefrontUiSpec extends CESpec:
             createConfig = Some(
               DataTable.CreateConfig("Add Item", span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
             )
-          )
+          )(using i18n)
           menuUi = menu.render(
             key = "demo-menu",
             buttonLabel = "Actions",

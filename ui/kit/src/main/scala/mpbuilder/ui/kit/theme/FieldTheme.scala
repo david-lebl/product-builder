@@ -44,6 +44,27 @@ object FieldTheme:
       |.mp-field-count { flex-shrink: 0; font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--mp-ink-muted); }
       |.mp-field-count-near { color: var(--mp-amber-ink); font-weight: 600; }
       |.mp-field-count-over { color: var(--mp-rose-ink); font-weight: 700; }
+      |.mp-input-number { font-variant-numeric: tabular-nums; }
+      |.mp-input-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+      |.mp-input-box-area { align-items: flex-start; }
+      |textarea.mp-input-native { resize: vertical; min-height: 2.9em; }
+      |select.mp-input-native { appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; padding-right: 26px; margin-right: -30px; }
+      |select.mp-input-native option { background-color: var(--mp-surface); color: var(--mp-ink); }
+      |.mp-input-steps { flex-direction: row; gap: 2px; flex-shrink: 0; }
+      |.mp-input-chevron { flex-direction: row; flex-shrink: 0; color: var(--mp-ink-muted); pointer-events: none; }
+      |.mp-input-box-select:has(input) .mp-input-chevron { display: none; }
+      |.mp-form-row { flex-direction: row; flex-wrap: wrap; gap: 10px 14px; width: 100%; }
+      |.mp-form-row > * { flex: 1 1 170px; min-width: 0; }
+      |.mp-form-section { gap: 10px; width: 100%; }
+      |.mp-form-section-title { font-size: 15px; font-weight: 700; color: var(--mp-ink); }
+      |.mp-form-section-note { font-size: 13px; line-height: 1.5; color: var(--mp-ink-secondary); }
+      |.mp-form-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+      |.mp-error-summary { gap: 8px; padding: 12px 14px; border: 1px solid var(--mp-rose); border-radius: 12px; background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); font-size: 13px; }
+      |.mp-error-summary-title { flex-direction: row; align-items: center; gap: 7px; font-weight: 700; }
+      |.mp-error-summary-list { display: flex; flex-direction: column; gap: 4px; padding: 0; margin: 0; list-style: none; }
+      |.mp-error-summary-link { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 2px 0; border: 0 none transparent; background-color: transparent; color: var(--mp-rose-ink); font-family: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+      |.mp-error-summary-link:hover { text-decoration: underline; }
+      |.mp-error-summary-name { font-weight: 700; }
       |.mp-tooltip { position: relative; display: inline-flex; flex-shrink: 0; }
       |.mp-tooltip-bubble { display: none; position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translate(-50%, 0); z-index: 75; width: max-content; max-width: min(260px, 80vw); padding: 6px 10px; border-radius: 8px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 12px; font-weight: 500; line-height: 1.4; pointer-events: none; box-shadow: 0 10px 24px -6px var(--mp-shadow-lg); }
       |.mp-tooltip:not(.mp-tooltip-dismissed):is(:hover, :focus-within) > .mp-tooltip-bubble { display: block; }

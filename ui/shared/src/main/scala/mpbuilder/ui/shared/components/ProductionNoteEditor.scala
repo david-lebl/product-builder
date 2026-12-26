@@ -6,6 +6,7 @@ import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -64,25 +65,25 @@ object ProductionNoteEditor:
         cls   := "mp-production-note-editor",
         cls   := "mp-stack-xs",
         width := "100%",
-        label(cls := "mp-label", i18n.t("note-production-label")),
-        i18n.t("cfg-production-note-placeholder").render { ph =>
-          textArea(cls := "mp-input", minHeight := "64px", placeholder.bind(ph), bindValue(text))
-        },
+        TextArea(FieldPort.over("production-note", text), i18n.t("note-production-label"))(
+          _.compact,
+          _.placeholder <-- i18n.t("cfg-production-note-placeholder")
+        )(using i18n),
         div(
           cls      := "mp-row-sm",
           flexWrap := "wrap",
-          button(
-            cls := "mp-btn mp-btn-primary mp-btn-sm",
+          Button(i18n.t("note-production-save"))(
+            _.primary,
+            _.small,
             onClick.run({
               for
                 raw <- text.get
                 ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
                 _   <- if ok then cancel else IO.unit
               yield ()
-            }),
-            i18n.t("note-production-save")
+            })
           ),
-          button(cls := "mp-btn mp-btn-ghost mp-btn-sm", onClick.run(cancel), i18n.t("note-production-cancel"))
+          Button(i18n.t("note-production-cancel"))(_.ghost, _.small, onClick.run(cancel))
         )
       )
 
@@ -93,20 +94,17 @@ object ProductionNoteEditor:
             note,
             i18n,
             if editable then
-              button(
-                cls     := "mp-btn mp-btn-ghost mp-btn-sm",
-                padding := "2px 8px",
-                onClick.run(start(key, current)),
-                i18n.t("note-production-edit")
-              )
+              Button(i18n.t("note-production-edit"))(_.ghost, _.extraSmall, onClick.run(start(key, current)))
             else UI.empty
           )
         case None if editable =>
-          button(
-            cls       := "mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add",
+          Button(i18n.t("note-production-add"))(
+            _.ghost,
+            _.small,
+            _.icon := Icons.Icon.Plus,
+            cls       := "mp-production-note-add",
             alignSelf := "flex-start",
-            onClick.run(start(key, None)),
-            i18n.t("note-production-add")
+            onClick.run(start(key, None))
           )
         case None => UI.empty
 

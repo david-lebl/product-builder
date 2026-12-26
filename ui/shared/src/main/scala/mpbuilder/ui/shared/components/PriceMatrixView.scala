@@ -102,12 +102,7 @@ object PriceMatrixView:
             ),
             p(cls := "mp-small", margin := "0", subtitle)
           ),
-          button(
-            cls        := "mp-icon-btn mp-icon-btn-sm",
-            aria.label := (if lang == Language.Cs then "Zavřít" else "Close"),
-            onClick.run(onClose),
-            Icons(Icon.Close, 16)
-          )
+          IconButton(Icon.Close, if lang == Language.Cs then "Zavřít" else "Close")(_.small, onClick.run(onClose))
         ),
         div(cls := "mp-row-between", flexWrap := "wrap", span(cls := "mp-small", i18n.t("matrix-unit-note"))),
         (status match

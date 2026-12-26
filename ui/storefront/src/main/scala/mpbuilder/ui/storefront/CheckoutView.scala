@@ -6,6 +6,7 @@ import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -374,8 +375,7 @@ object CheckoutSession:
       billPostalRef  <- Ref.init("")
       billCountryRef <- Ref.init("CZ")
       // A registry hit fills the company and its registered seat as the billing address (all still editable).
-      companyLookup <- CompanyLookup.Controller.over(
-        icoRef,
+      companyLookup = CompanyLookup.Controller.over(FieldPort.over("checkout-ico", icoRef))(
         registryLookup(state),
         (c: RegisteredCompany) =>
           for
@@ -1211,13 +1211,7 @@ object CheckoutView:
             flexDirection.column,
             gap := "10px",
             span(cls := "mp-small", state.i18n.t("checkout-buyer-company-hint")),
-            CompanyLookup.field(
-              state.i18n,
-              session.companyLookup,
-              span(state.i18n.t("checkout-ico")),
-              placeholder = "27074358",
-              required = true
-            ),
+            CompanyLookup.field(session.companyLookup, state.i18n.t("checkout-ico"))(_.required)(using state.i18n),
             div(
               cls := "mp-field-row",
               textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),

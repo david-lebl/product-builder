@@ -30,9 +30,9 @@ class ConfirmDialogSpec extends CESpec:
           )
         )
         initialHtml <- HtmlSnapshot.html(dialog.render)
-        _           <- dialog.reason.set("Customer requested cancellation")
+        _           <- IO(dialog.reason.edit("Customer requested cancellation"))
         afterType   <- HtmlSnapshot.html(dialog.render)
-        _           <- dialog.error.set(Some("Reason is required"))
+        _           <- IO(dialog.reason.edit("")) *> dialog.reason.reveal
         withErr     <- HtmlSnapshot.html(dialog.render)
         _           <- dialog.close
         closedHtml  <- HtmlSnapshot.html(dialog.render)

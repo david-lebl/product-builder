@@ -236,7 +236,9 @@ final class Checks(tab: Tab, base: String):
 
   def all(): Unit =
     typing()
+    forms()
     composition()
+    fields()
     buttons()
     looks()
 
@@ -274,6 +276,46 @@ final class Checks(tab: Tab, base: String):
     check("and keeps the focus in it", s"$focused === 'tf-value'", focused)
     check("then it disappears", "document.querySelector('#tf-value ~ button') === null")
 
+  private def forms(): Unit =
+    println("Forms")
+    page("form")
+    click("#form-name")
+    tab.typeText("Jana")
+    tab.press("Enter")
+    check("Enter submits instead of clearing", s"${value("form-name")} === 'Jana'", value("form-name"))
+    check("submitting shows errors of untouched fields", s"${invalid("form-email")} === 'true'")
+    check("and focuses the first invalid one", s"$focused === 'form-email'", focused)
+    check("an optional empty field is fine", s"${invalid("form-phone")} === 'false'")
+
+    click("#form-name ~ button")
+    check("the clear button empties the field", s"${value("form-name")} === ''", value("form-name"))
+    check("and keeps the focus in it", s"$focused === 'form-name'", focused)
+    check("then it disappears", "document.querySelector('#form-name ~ button') === null")
+
+    tab.eval("(() => { window.bubbles = 0; el('form-email').addEventListener('invalid', e => { setTimeout(() => { if (!e.defaultPrevented) bubbles++ }) }); return 1 })()")
+    click("#form-email")
+    tab.typeText("eva")
+    click("#form-save")
+    check("the kit reports an invalid e-mail", s"${invalid("form-email")} === 'true'")
+    stays("and the browser adds no message of its own", "bubbles === 0")
+    click("#form-email ~ button")
+    click("#form-reset")
+    check("a reset button does not submit", s"${invalid("form-name")} === 'false'", invalid("form-name"))
+    click("#form-name")
+    tab.typeText("Eva")
+    click("#form-email")
+    tab.typeText("eva@example.com")
+    tab.press("Enter")
+    check("the button is busy while saving", "el('form-save').ariaBusy === 'true'")
+    check("a server error lands on its field", "el('form-email-msg').textContent.includes('already has an account')")
+    tab.typeText("x")
+    check("and disappears on the next edit", s"${invalid("form-email")} === 'false'")
+    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'CS').click()")
+    click("#form-name ~ button")
+    tab.press("Tab")
+    check("errors follow the language", "el('form-name-msg').textContent === 'Toto pole je povinné'", "el('form-name-msg').textContent")
+    tab.eval("[...document.querySelectorAll('.kit-top button')].find(b => b.textContent === 'EN').click()")
+
   private def composition(): Unit =
     println("Text composition")
     page("text-field")
@@ -296,6 +338,114 @@ final class Checks(tab: Tab, base: String):
       "el('tf-mask').value === '132 00' && el('tf-mask').selectionStart === 2",
       "[el('tf-mask').value, el('tf-mask').selectionStart]"
     )
+
+  /** What each of the other fields adds. */
+  private def fields(): Unit =
+    println("Other fields")
+    page("password-field")
+    click("#pw-new")
+    tab.typeText("abc")
+    tab.eval("window.node = el('pw-new')")
+    click("#pw-new ~ button")
+    check("the password shows", "el('pw-new').type === 'text' && el('pw-new').value === 'abc'", "el('pw-new').type")
+    stays(
+      "in the same input, which never lost the focus",
+      s"window.node === el('pw-new') && blurs.length === 0 && $focused === 'pw-new' && ${invalid("pw-new")} === 'false'",
+      "blurs"
+    )
+    tab.typeText("d")
+    check("typing goes on", s"${value("pw-new")} === 'abcd'", value("pw-new"))
+    check("for a new password", "el('pw-new').autocomplete === 'new-password'", "el('pw-new').autocomplete")
+
+    click("#pw-region")
+    tab.typeText("abc")
+    click("#pw-region ~ button")
+    check("showing the password works inside a region", "el('pw-region').type === 'text'", "el('pw-region').type")
+    click("#pw-region ~ button")
+    check("and hiding it", "el('pw-region').type === 'password'", "el('pw-region').type")
+
+    page("search-field")
+    click("#search-md")
+    tab.typeText("letak")
+    check("the page sees the query", "el('search-result').textContent.includes('letak')")
+    tab.press("Escape")
+    check("Escape clears the search", s"${value("search-md")} === '' && $focused === 'search-md'", value("search-md"))
+
+    // Escape and the clear button must also clear what was typed but not rendered yet.
+    tab.slowDown(12)
+    (1 to 5).foreach { n =>
+      tab.typeText("rychle")
+      tab.press("Escape")
+      tab.typeText("x")
+      stays(s"Escape right after fast typing clears it ($n)", s"${value("search-md")} === 'x'", value("search-md"))
+      check(s"and the page agrees ($n)", "el('search-result').textContent.includes('x') && !el('search-result').textContent.includes('rychle')", "el('search-result').textContent")
+      tab.press("Escape")
+      stays(s"and it can be cleared again ($n)", s"${value("search-md")} === ''", value("search-md"))
+      tab.typeText("a")
+      waitFor("document.querySelector('#search-md ~ button') !== null", "the clear button")
+      tab.eval("""(() => { const e = el('search-md'); e.setRangeText('bc', 1, 1, 'end');
+        e.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('#search-md ~ button').click(); return 1 })()""")
+      stays(s"the clear button clears unrendered text ($n)", s"${value("search-md")} === ''", value("search-md"))
+    }
+    tab.slowDown(1)
+
+    page("text-area")
+    click("#area-note")
+    tab.typeText("prvni")
+    tab.press("Enter")
+    tab.typeText("druhy")
+    check("a text area takes lines", s"${value("area-note")} === 'prvni\\ndruhy'", value("area-note"))
+    tab.eval("(() => { window.node = el('area-note'); window.node.setSelectionRange(2, 2); return 1 })()")
+    tab.typeText("XY")
+    check(
+      "and keeps the caret",
+      "window.node === el('area-note') && window.node.value.startsWith('prXYvni') && window.node.selectionStart === 4",
+      "[el('area-note').value, el('area-note').selectionStart]"
+    )
+
+    page("number-field")
+    click("#num-width")
+    tab.press("ArrowUp")
+    check("an arrow key steps", s"/^210[.,]5$$/.test(${value("num-width")})", value("num-width"))
+    tab.typeText("x")
+    stays("letters are ignored", s"/^210[.,]5$$/.test(${value("num-width")})", value("num-width"))
+    click("#num-qty ~ .mp-input-steps button:last-child")
+    check("a button steps", s"${value("num-qty")} === '150'", value("num-qty"))
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    check("and stops at the limit", s"${value("num-qty")} === '50'", value("num-qty"))
+
+    click("#num-bound")
+    tab.press("ArrowUp")
+    check("a bound number reaches its owner", "el('num-owned').textContent === 'Width: 101'", "el('num-owned').textContent")
+    tab.typeText("999")
+    stays("a refused one does not", s"${value("num-bound")} === '101999' && el('num-owned').textContent === 'Width: 101'", value("num-bound"))
+    click("#num-preset")
+    check("and the owner's change replaces it", s"${value("num-bound")} === '210'", value("num-bound"))
+
+    page("select-field")
+    choose("sel-optional", 2)
+    check("a select keeps the choice", s"${value("sel-optional")} === '2'", value("sel-optional"))
+    check("two controls of one value agree", s"${value("sel-small")} === ${value("sel-always")}")
+    choose("sel-small", 0)
+    check("also after a change", s"${value("sel-always")} === '0'", value("sel-always"))
+    click("#sel-reset")
+    check("a reset shows in the select", s"${value("sel-optional")} === '0'", value("sel-optional"))
+
+    page("form")
+    click("#long-save")
+    check("the summary lists all fields", "document.querySelectorAll('.mp-error-summary li').length === 5")
+    click(".mp-error-summary li:nth-child(5) button")
+    check("a click moves to the field", s"$focused === 'long-city'", focused)
+    for (id, text) <- List("name" -> "Jana", "email" -> "a@b.cz", "street" -> "Dlouha 1", "code" -> "11000", "city" -> "Praha")
+    do
+      click(s"#long-$id")
+      tab.typeText(text)
+    check("the summary goes away", "document.querySelector('.mp-error-summary') === null")
+    tab.press("Enter")
+    check("Enter submits", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+    stays("once", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
 
   private def buttons(): Unit =
     println("Buttons")

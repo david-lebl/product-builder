@@ -1,15 +1,13 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{Span as _, *, given}
-import cats.effect.{IO, Resource}
-import cats.data.EitherT
-import cats.syntax.all.*
+import cats.effect.IO
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.task.Run
-import mpbuilder.ui.kit.i18n.Locale
-import mpbuilder.ui.kit.i18n.KitLabels
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -98,7 +96,7 @@ object DataTable:
       rowKey: T => K,
       columns: List[Column[T]],
       state: Ref[State[K]],
-      searchPlaceholder: String,
+      searchPlaceholder: Live[String],
       matchesSearch: (T, String) => Boolean,
       title: Option[UI] = None,
       subtitle: Option[UI] = None,
@@ -110,12 +108,191 @@ object DataTable:
       createConfig: Option[CreateConfig] = None,
       headerExtra: UI = UI.empty,
       emptyMessage: String = "No items found",
-      multiSelectThreshold: Int = 5,
-      locale: Locale = Locale("en")
-  ): UI =
-    val labels = KitLabels.of(locale)
+      multiSelectThreshold: Int = 5
+  )(using i18n: AppI18n[?]): UI =
+    // Several regions, so that typing into the search box or into a form in the side pane is not disturbed by the rest.
+    def label(text: KitLabels => String): Signal[String] = i18n.locale.map(l => text(KitLabels.of(l)))
 
-    state.render { st =>
+    val isRowClickable = renderDetail.isDefined || onRowSelect.isDefined
+
+    val pane: Signal[Pane[K]] = state.signal.map { st =>
+      if st.isCreating then if createConfig.isDefined then Pane.Create else Pane.Closed
+      else
+        st.selectedKey
+          .filter(k => renderDetail.isDefined && rows.exists(r => rowKey(r) == k))
+          .fold(Pane.Closed)(Pane.Detail(_))
+    }.distinct
+    val hasPane = pane.map(_ != Pane.Closed).distinct
+
+    def toggleFilterOption(groupId: String, optId: String): IO[Unit] =
+      state.update { cur =>
+        val curSet  = cur.activeFilters.getOrElse(groupId, Set.empty)
+        val nextSet = if curSet.contains(optId) then curSet - optId else curSet + optId
+        val nextMap =
+          if nextSet.isEmpty then cur.activeFilters - groupId else cur.activeFilters + (groupId -> nextSet)
+        cur.copy(activeFilters = nextMap, page = 0)
+      }
+
+    def closeSidePane: IO[Unit] = state.update(_.copy(selectedKey = None, isCreating = false))
+
+    // Integrated Checkbox & Multi-Select Filters Bar at top of master pane
+    def filterBar(
+        activeFilters: Map[String, Set[String]],
+        filterSearch: Map[String, String],
+        openDropdown: Option[String]
+    ): UI =
+      def renderFilterGroup(group: FilterGroup[T]): UI =
+        val selectedIds = activeFilters.getOrElse(group.id, Set.empty)
+
+        if group.options.size <= multiSelectThreshold then
+          // Multi-select checkboxes (no counts)
+          div(
+            cls := "mp-dt-filter-group",
+            span(cls := "mp-dt-filter-label", s"${group.label}:"),
+            UI.fragment(
+              group.options.map { opt =>
+                val checked = selectedIds.contains(opt.id)
+                button(
+                  cls := (if checked then "mp-dt-check mp-dt-check-active" else "mp-dt-check"),
+                  onClick.run(toggleFilterOption(group.id, opt.id)),
+                  span(
+                    cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked" else "mp-dt-check-box"),
+                    if checked then "✓" else ""
+                  ),
+                  span(opt.label)
+                )
+              }*
+            )
+          )
+        else
+          // Multi-select searchable textfield + dropdown checklist (> 5 options)
+          val isOpen       = openDropdown.contains(group.id)
+          val searchTxt    = filterSearch.getOrElse(group.id, "")
+          val qOpt         = searchTxt.trim.toLowerCase
+          val matchingOpts =
+            if qOpt.isEmpty then group.options
+            else group.options.filter(_.label.toLowerCase.contains(qOpt))
+          val selectedOpts = group.options.filter(o => selectedIds.contains(o.id))
+
+          div(
+            cls := "mp-dt-filter-group",
+            span(cls := "mp-dt-filter-label", s"${group.label}:"),
+            div(
+              cls := "mp-dt-ms-wrap",
+              div(
+                cls := "mp-dt-ms-box",
+                UI.fragment(
+                  selectedOpts.map { opt =>
+                    span(
+                      cls := "mp-dt-ms-tag",
+                      span(opt.label),
+                      button(
+                        backgroundColor := "transparent",
+                        border          := s"0 none transparent",
+                        color           := brandDark,
+                        padding         := "0 2px",
+                        cursor          := "pointer",
+                        fontSize        := "11px",
+                        fontWeight      := "800",
+                        onClick.run(toggleFilterOption(group.id, opt.id)),
+                        "×"
+                      )
+                    )
+                  }*
+                ),
+                input(
+                  cls := "mp-dt-ms-input",
+                  bindValue(searchTxt),
+                  placeholder <-- label(l => if selectedOpts.isEmpty then l.filterGroup(group.label) else l.filterAdd),
+                  onInput.mapToValue.runWith({ v =>
+                    state.update { cur =>
+                      cur.copy(
+                        filterSearch = cur.filterSearch + (group.id -> v),
+                        openDropdown = Some(group.id)
+                      )
+                    }
+                  })
+                ),
+                button(
+                  backgroundColor := "transparent",
+                  border          := s"0 none transparent",
+                  color           := inkMuted,
+                  padding         := "2px 4px",
+                  cursor          := "pointer",
+                  fontSize        := "11px",
+                  fontWeight      := "700",
+                  onClick.run(state.update { cur =>
+                    val nextOpen = if cur.openDropdown.contains(group.id) then None else Some(group.id)
+                    cur.copy(openDropdown = nextOpen)
+                  }),
+                  if isOpen then "▴" else "▾"
+                )
+              ),
+              if isOpen then
+                div(
+                  cls := "mp-dt-ms-menu",
+                  if matchingOpts.isEmpty then span(cls := "mp-small", padding := "6px 8px", label(_.noOptions))
+                  else
+                    UI.fragment(
+                      matchingOpts.map { opt =>
+                        val checked = selectedIds.contains(opt.id)
+                        button(
+                          cls := "mp-dt-ms-option",
+                          onClick.run(toggleFilterOption(group.id, opt.id)),
+                          span(
+                            cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked"
+                                    else "mp-dt-check-box"),
+                            if checked then "✓" else ""
+                          ),
+                          span(opt.label)
+                        )
+                      }*
+                    )
+                  ,
+                  div(
+                    cls       := "mp-row-between",
+                    padding   := "6px 4px 2px 4px",
+                    borderTop := s"1px solid ${Palette.borderDefault}",
+                    if selectedIds.nonEmpty then
+                      Button(label(_.clear))(
+                        _.ghost,
+                        _.extraSmall,
+                        onClick.run(
+                          state.update(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
+                        )
+                      )
+                    else span(""),
+                    Button(label(_.done))(
+                      _.primary,
+                      _.extraSmall,
+                      onClick.run(
+                        state.update(cur => cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id))
+                      )
+                    )
+                  )
+                )
+              else UI.empty
+            )
+          )
+
+      div(
+        cls := "mp-dt-header-filters",
+        UI.fragment(filterGroups.map(renderFilterGroup)*),
+        if activeFilters.values.exists(_.nonEmpty) then
+          Button(label(_.clearFilters))(
+            _.ghost,
+            _.extraSmall,
+            onClick.run(
+              state.update(
+                _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
+              )
+            )
+          )
+        else UI.empty
+      )
+    end filterBar
+
+    def tableAndPager(st: State[K]): UI =
       // 1. Apply search filter
       val q           = st.search.trim.toLowerCase
       val afterSearch =
@@ -156,170 +333,6 @@ object DataTable:
       val pageRows   = sorted.slice(startIdx, startIdx + pageSize)
       val colCount   = columns.size.max(1)
 
-      // 5. Detail / Create side pane state
-      val selectedRow: Option[T] =
-        if st.isCreating then None
-        else st.selectedKey.flatMap(k => rows.find(r => rowKey(r) == k))
-      val showCreatePane = st.isCreating && createConfig.isDefined
-      val showDetailPane = showCreatePane || (selectedRow.isDefined && renderDetail.isDefined)
-      val isRowClickable = renderDetail.isDefined || onRowSelect.isDefined
-
-      def toggleFilterOption(groupId: String, optId: String): IO[Unit] =
-        state.updateAndGet { cur =>
-          val curSet  = cur.activeFilters.getOrElse(groupId, Set.empty)
-          val nextSet = if curSet.contains(optId) then curSet - optId else curSet + optId
-          val nextMap =
-            if nextSet.isEmpty then cur.activeFilters - groupId else cur.activeFilters + (groupId -> nextSet)
-          cur.copy(activeFilters = nextMap, page = 0)
-        }.void
-
-      def closeSidePane: IO[Unit] =
-        state.updateAndGet(_.copy(selectedKey = None, isCreating = false)).void
-
-      def backButton: UI =
-        Button(labels.back)(
-          _.small,
-          _.icon := Icon.ArrowLeft,
-          cls := "mp-dt-mobile-back",
-          onClick.run(closeSidePane)
-        )
-      def closeButton: UI = IconButton(Icon.Close, labels.close)(_.small, onClick.run(closeSidePane))
-
-      def renderFilterGroup(group: FilterGroup[T]): UI =
-        val selectedIds = st.activeFilters.getOrElse(group.id, Set.empty)
-
-        if group.options.size <= multiSelectThreshold then
-          // Multi-select checkboxes (no counts)
-          div(
-            cls := "mp-dt-filter-group",
-            span(cls := "mp-dt-filter-label", s"${group.label}:"),
-            UI.fragment(
-              group.options.map { opt =>
-                val checked = selectedIds.contains(opt.id)
-                button(
-                  cls := (if checked then "mp-dt-check mp-dt-check-active" else "mp-dt-check"),
-                  onClick.run(toggleFilterOption(group.id, opt.id)),
-                  span(
-                    cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked" else "mp-dt-check-box"),
-                    if checked then "✓" else ""
-                  ),
-                  span(opt.label)
-                )
-              }*
-            )
-          )
-        else
-          // Multi-select searchable textfield + dropdown checklist (> 5 options)
-          val isOpen       = st.openDropdown.contains(group.id)
-          val searchTxt    = st.filterSearch.getOrElse(group.id, "")
-          val qOpt         = searchTxt.trim.toLowerCase
-          val matchingOpts =
-            if qOpt.isEmpty then group.options
-            else group.options.filter(_.label.toLowerCase.contains(qOpt))
-          val selectedOpts = group.options.filter(o => selectedIds.contains(o.id))
-
-          div(
-            cls := "mp-dt-filter-group",
-            span(cls := "mp-dt-filter-label", s"${group.label}:"),
-            div(
-              cls := "mp-dt-ms-wrap",
-              div(
-                cls := "mp-dt-ms-box",
-                UI.fragment(
-                  selectedOpts.map { opt =>
-                    span(
-                      cls := "mp-dt-ms-tag",
-                      span(opt.label),
-                      button(
-                        backgroundColor := "transparent",
-                        border          := s"0 none transparent",
-                        color           := brandDark,
-                        padding         := "0 2px",
-                        cursor          := "pointer",
-                        fontSize        := "11px",
-                        fontWeight      := "800",
-                        onClick.run(toggleFilterOption(group.id, opt.id)),
-                        "×"
-                      )
-                    )
-                  }*
-                ),
-                input(
-                  cls := "mp-dt-ms-input",
-                  bindValue(searchTxt),
-                  placeholder.bind(if selectedOpts.isEmpty then labels.filterGroup(group.label)
-                  else labels.filterAdd),
-                  onInput.mapToValue.runWith({ v =>
-                    state.updateAndGet { cur =>
-                      cur.copy(
-                        filterSearch = cur.filterSearch + (group.id -> v),
-                        openDropdown = Some(group.id)
-                      )
-                    }.void
-                  })
-                ),
-                button(
-                  backgroundColor := "transparent",
-                  border          := s"0 none transparent",
-                  color           := inkMuted,
-                  padding         := "2px 4px",
-                  cursor          := "pointer",
-                  fontSize        := "11px",
-                  fontWeight      := "700",
-                  onClick.run(state.updateAndGet { cur =>
-                    val nextOpen = if cur.openDropdown.contains(group.id) then None else Some(group.id)
-                    cur.copy(openDropdown = nextOpen)
-                  }.void),
-                  if isOpen then "▴" else "▾"
-                )
-              ),
-              if isOpen then
-                div(
-                  cls := "mp-dt-ms-menu",
-                  if matchingOpts.isEmpty then span(cls := "mp-small", padding := "6px 8px", labels.noOptions)
-                  else
-                    UI.fragment(
-                      matchingOpts.map { opt =>
-                        val checked = selectedIds.contains(opt.id)
-                        button(
-                          cls := "mp-dt-ms-option",
-                          onClick.run(toggleFilterOption(group.id, opt.id)),
-                          span(
-                            cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked"
-                                    else "mp-dt-check-box"),
-                            if checked then "✓" else ""
-                          ),
-                          span(opt.label)
-                        )
-                      }*
-                    )
-                  ,
-                  div(
-                    cls       := "mp-row-between",
-                    padding   := "6px 4px 2px 4px",
-                    borderTop := s"1px solid ${Palette.borderDefault}",
-                    if selectedIds.nonEmpty then
-                      Button(labels.clear)(
-                        _.ghost,
-                        _.extraSmall,
-                        onClick.run(
-                          state.update(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
-                        )
-                      )
-                    else span(""),
-                    Button(labels.done)(
-                      _.primary,
-                      _.extraSmall,
-                      onClick.run(
-                        state.update(cur => cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id))
-                      )
-                    )
-                  )
-                )
-              else UI.empty
-            )
-          )
-
       val headerCells: List[UI] =
         columns.map { col =>
           val activeSort = st.sort.filter(_.columnId == col.id)
@@ -339,13 +352,13 @@ object DataTable:
               button(
                 cls            := "mp-dt-th-btn",
                 justifyContent := (if col.alignRight then "flex-end" else "flex-start"),
-                onClick.run(state.updateAndGet { cur =>
+                onClick.run(state.update { cur =>
                   val nextSort = cur.sort match
                     case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
                     case Some(SortSpec(id, false)) if id == col.id => None
                     case _                                         => Some(SortSpec(col.id, ascending = true))
                   cur.copy(sort = nextSort, page = 0)
-                }.void),
+                }),
                 s"${col.header}$indicator"
               )
             else span(col.header)
@@ -404,73 +417,7 @@ object DataTable:
             tr(cls := rowClass, onClick.run(handleClick), UI.fragment(rowCells*))
           }
 
-      val anyFilterActive = st.activeFilters.values.exists(_.nonEmpty)
-
-      // External Header Bar (cleanly outside the Master-Detail surface)
-      // Title/description block has flex: 1 1 0 & min-width: 0 so descriptions wrap cleanly
-      // instead of pushing search/actions to a new line.
-      val topToolbar: UI = div(
-        cls := "mp-dt-header-top",
-        (title match
-          case Some(t) =>
-            div(
-              cls := "mp-dt-title-block",
-              h2(margin := "0", fontSize := "20px", fontWeight := "800", color := ink, lineHeight := "1.25", t),
-              subtitle.map(sub => span(cls := "mp-small", lineHeight := "1.4", sub)).getOrElse(UI.empty)
-            )
-          case None => div(cls := "mp-dt-title-block")
-        ),
-        div(
-          cls := "mp-dt-controls",
-          input(
-            tpe      := "search",
-            cls      := "mp-input",
-            width    := "230px",
-            minWidth := "160px",
-            maxWidth := "300px",
-            padding  := "7px 11px",
-            fontSize := "13px",
-            bindValue(st.search),
-            placeholder.bind(searchPlaceholder),
-            onInput.mapToValue.runWith(v => state.updateAndGet(_.copy(search = v, page = 0)).void)
-          ),
-          headerExtra,
-          (createConfig match
-            case Some(cfg) =>
-              Button(cfg.buttonLabel)(
-                _.small,
-                _.tone := (if showCreatePane then ButtonTone.Secondary else ButtonTone.Primary),
-                _.icon := (if showCreatePane then Icon.Close else Icon.Plus),
-                onClick.run(state.update { cur =>
-                  if cur.isCreating then cur.copy(isCreating = false)
-                  else cur.copy(isCreating = true, selectedKey = None)
-                })
-              )
-            case None => UI.empty
-          )
-        )
-      )
-
-      val masterPaneContent: UI = UI.fragment(
-        // Integrated Checkbox & Multi-Select Filters Bar at top of master pane
-        if filterGroups.nonEmpty then
-          div(
-            cls := "mp-dt-header-filters",
-            UI.fragment(filterGroups.map(renderFilterGroup)*),
-            if anyFilterActive then
-              Button(labels.clearFilters)(
-                _.ghost,
-                _.extraSmall,
-                onClick.run(
-                  state.update(
-                    _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
-                  )
-                )
-              )
-            else UI.empty
-          )
-        else UI.empty,
-
+      UI.fragment(
         // Table Body
         div(cls := "mp-dt-table-scroll", table(cls := "mp-dt-table", tbody(UI.fragment((headerRow :: dataRows)*)))),
 
@@ -480,7 +427,7 @@ object DataTable:
           val toNum   = (startIdx + pageRows.size).min(total)
           div(
             cls := "mp-dt-pager",
-            span(cls := "mp-small", labels.showing(fromNum, toNum, total)),
+            span(cls := "mp-small", label(_.showing(fromNum, toNum, total))),
             div(
               flexDirection.row,
               alignItems := "center",
@@ -490,7 +437,7 @@ object DataTable:
                 flexDirection.row,
                 alignItems := "center",
                 gap        := "4px",
-                span(cls := "mp-small", labels.perPage),
+                span(cls := "mp-small", label(_.perPage)),
                 UI.fragment(
                   List(10, 25, 50).map { ps =>
                     Button(ps.toString)(
@@ -507,13 +454,13 @@ object DataTable:
                   flexDirection.row,
                   alignItems := "center",
                   gap        := "6px",
-                  Button(labels.prev)(
+                  Button(label(_.prev))(
                     _.small,
                     _.disabled := safePage <= 0,
                     onClick.run(state.update(cur => cur.copy(page = (cur.page - 1).max(0))))
                   ),
                   span(cls := "mp-small", fontWeight := "700", s"${safePage + 1} / $totalPages"),
-                  Button(labels.next)(
+                  Button(label(_.next))(
                     _.small,
                     _.disabled := safePage >= totalPages - 1,
                     onClick.run(state.update(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))))
@@ -524,105 +471,166 @@ object DataTable:
           )
         else UI.empty
       )
+    end tableAndPager
 
-      // Draggable & Keyboard-Accessible Resizable Splitter between Master and Detail
-      val splitter: UI =
-        if showDetailPane then
-          SplitRatio.current(tableId).render { pct =>
-            div(
-              cls                        := "mp-dt-splitter",
-              role                       := "separator",
-              tabIndex                   := 0,
-              aria.orientation           := "vertical",
-              ariaAttr("valuemin")       := SplitRatio.MinPct.toString,
-              ariaAttr("valuemax")       := SplitRatio.MaxPct.toString,
-              ariaAttr("valuenow")       := pct.toString,
-              aria.label                 := labels.resizePanes,
-              dataAttr("mp-dt-splitter") := tableId,
-              onKeyDown --> { ev =>
-                Keyboard.of(ev) match
-                  case Keyboard.ArrowLeft =>
-                    ev.preventDefault()
-                    Run.now(SplitRatio.adjust(tableId, -SplitRatio.StepPct))
-                  case Keyboard.ArrowRight =>
-                    ev.preventDefault()
-                    Run.now(SplitRatio.adjust(tableId, SplitRatio.StepPct))
-                  case Keyboard.Home | Keyboard.Enter =>
-                    ev.preventDefault()
-                    Run.now(SplitRatio.reset(tableId))
-                  case _ => ()
+    // Draggable & Keyboard-Accessible Resizable Splitter between Master and Detail
+    def splitter: UI =
+      SplitRatio.current(tableId).render { pct =>
+        div(
+          cls                  := "mp-dt-splitter",
+          role                 := "separator",
+          tabIndex             := 0,
+          aria.orientation     := "vertical",
+          ariaAttr("valuemin") := SplitRatio.MinPct.toString,
+          ariaAttr("valuemax") := SplitRatio.MaxPct.toString,
+          ariaAttr("valuenow") := pct.toString,
+          aria.label <-- label(_.resizePanes),
+          dataAttr("mp-dt-splitter") := tableId,
+          onKeyDown --> { ev =>
+            Keyboard.of(ev) match
+              case Keyboard.ArrowLeft =>
+                ev.preventDefault()
+                Run.now(SplitRatio.adjust(tableId, -SplitRatio.StepPct))
+              case Keyboard.ArrowRight =>
+                ev.preventDefault()
+                Run.now(SplitRatio.adjust(tableId, SplitRatio.StepPct))
+              case Keyboard.Home | Keyboard.Enter =>
+                ev.preventDefault()
+                Run.now(SplitRatio.reset(tableId))
+              case _ => ()
+          },
+          div(cls := "mp-dt-splitter-grip")
+        )
+      }
+
+    def sidePane(heading: UI, actions: UI, body: UI): UI =
+      div(
+        cls                      := "mp-dt-detail-pane",
+        dataAttr("mp-dt-detail") := "true",
+        div(
+          cls := "mp-dt-detail-header",
+          div(
+            cls      := "mp-row-sm",
+            minWidth := "0",
+            Button(label(_.back))(
+              _.small,
+              _.icon := Icon.ArrowLeft,
+              cls := "mp-dt-mobile-back",
+              onClick.run(closeSidePane)
+            ),
+            heading
+          ),
+          div(
+            cls        := "mp-row-xs",
+            flexShrink := "0",
+            actions,
+            IconButton(Icon.Close, label(_.close))(_.small, onClick.run(closeSidePane))
+          )
+        ),
+        div(cls := "mp-dt-detail-body", body)
+      )
+
+    // Integrated Right Detail / Create Pane (scrollable single-column body on desktop; full-screen on mobile)
+    def paneContent(shown: Pane[K]): UI = shown match
+      case Pane.Closed => UI.empty
+      case Pane.Create =>
+        createConfig.fold(UI.empty) { cfg =>
+          sidePane(
+            h3(margin := "0", fontSize := "15px", fontWeight := "800", color := ink, cfg.title),
+            UI.empty,
+            cfg.renderForm(() => closeSidePane)
+          )
+        }
+      case Pane.Detail(key) =>
+        (rows.find(r => rowKey(r) == key), renderDetail) match
+          case (Some(row), Some(detail)) =>
+            sidePane(
+              span(
+                fontSize   := "12px",
+                fontWeight := "700",
+                color      := inkMuted,
+                child.text <-- detailTitle.fold(label(_.detail))(title => Val(title(row)))
+              ),
+              onOpenFullScreen.fold(UI.empty) { open =>
+                Button(label(_.fullView))(_.ghost, _.extraSmall, onClick.run(open(row)))
               },
-              div(cls := "mp-dt-splitter-grip")
+              detail(row)
+            )
+          case _ => UI.empty
+
+    // External Header Bar (cleanly outside the Master-Detail surface)
+    // Title/description block has flex: 1 1 0 & min-width: 0 so descriptions wrap cleanly
+    // instead of pushing search/actions to a new line.
+    def toolbar: UI =
+      val search = FieldPort.of(s"${tableId.replace('.', '-')}-search", state.signal.map(_.search).distinct)(text =>
+        state.update(_.copy(search = text, page = 0))
+      )
+      val isCreating = pane.map(_ == Pane.Create).distinct
+      div(
+        cls := "mp-dt-header-top",
+        div(
+          cls := "mp-dt-title-block",
+          title.fold(UI.empty) { t =>
+            UI.fragment(
+              h2(margin := "0", fontSize := "20px", fontWeight := "800", color := ink, lineHeight := "1.25", t),
+              subtitle.fold(UI.empty)(sub => span(cls := "mp-small", lineHeight := "1.4", sub))
             )
           }
-        else UI.empty
-
-      // Integrated Right Detail / Create Pane (scrollable single-column body on desktop; full-screen on mobile)
-      val sidePane: UI =
-        if showCreatePane then
-          createConfig match
-            case Some(cfg) =>
-              div(
-                cls                      := "mp-dt-detail-pane",
-                dataAttr("mp-dt-detail") := "true",
-                div(
-                  cls := "mp-dt-detail-header",
-                  div(
-                    cls := "mp-row-sm",
-                    backButton,
-                    h3(margin := "0", fontSize := "15px", fontWeight := "800", color := ink, cfg.title)
-                  ),
-                  closeButton
-                ),
-                div(cls := "mp-dt-detail-body", cfg.renderForm(() => closeSidePane))
-              )
-            case None => UI.empty
-        else
-          (selectedRow, renderDetail) match
-            case (Some(row), Some(detailFn)) =>
-              val paneHeading = detailTitle.map(_(row)).getOrElse(labels.detail)
-              div(
-                cls                      := "mp-dt-detail-pane",
-                dataAttr("mp-dt-detail") := "true",
-                div(
-                  cls := "mp-dt-detail-header",
-                  div(
-                    cls      := "mp-row-sm",
-                    minWidth := "0",
-                    backButton,
-                    span(fontSize := "12px", fontWeight := "700", color := inkMuted, paneHeading)
-                  ),
-                  div(
-                    cls        := "mp-row-xs",
-                    flexShrink := "0",
-                    (onOpenFullScreen match
-                      case Some(openFull) =>
-                        Button(labels.fullView)(_.ghost, _.extraSmall, onClick.run(openFull(row)))
-                      case None => UI.empty
-                    ),
-                    closeButton
-                  )
-                ),
-                div(cls := "mp-dt-detail-body", detailFn(row))
-              )
-            case _ => UI.empty
-
-      div(
-        cls := "mp-dt-root",
-        topToolbar,
+        ),
         div(
-          cls                          := "mp-dt-split",
-          dataAttr("mp-dt-split-root") := "true",
-          if showDetailPane then
-            div(
-              cls                      := "mp-dt-list-pane mp-dt-list-pane-split",
-              dataAttr("mp-dt-master") := "true",
-              flexBasis <-- SplitRatio.current(tableId).map(pct => s"$pct%"),
-              masterPaneContent
+          cls := "mp-dt-controls",
+          div(
+            cls := "mp-dt-search",
+            SearchField(search, searchPlaceholder)(_.placeholder <-- searchPlaceholder.signal, _.small)
+          ),
+          headerExtra,
+          createConfig.fold(UI.empty) { cfg =>
+            Button(cfg.buttonLabel)(
+              _.small,
+              _.tone <-- isCreating.map(if _ then ButtonTone.Secondary else ButtonTone.Primary),
+              _.icon <-- isCreating.map(if _ then Icon.Close else Icon.Plus),
+              onClick.run(state.update { cur =>
+                if cur.isCreating then cur.copy(isCreating = false)
+                else cur.copy(isCreating = true, selectedKey = None)
+              })
             )
-          else div(cls := "mp-dt-list-pane", dataAttr("mp-dt-master") := "true", masterPaneContent),
-          splitter,
-          sidePane
+          }
         )
       )
-    }
+
+    div(
+      cls := "mp-dt-root",
+      toolbar,
+      div(
+        cls                          := "mp-dt-split",
+        dataAttr("mp-dt-split-root") := "true",
+        div(
+          cls := "mp-dt-list-pane",
+          cls("mp-dt-list-pane-split") <-- hasPane,
+          dataAttr("mp-dt-master") := "true",
+          flexBasis <-- hasPane
+            .combineLatest(SplitRatio.current(tableId))
+            .map((on, pct) => if on then s"$pct%" else ""),
+          if filterGroups.isEmpty then UI.empty
+          else
+            state.signal
+              .map(st => (st.activeFilters, st.filterSearch, st.openDropdown))
+              .distinct
+              .render(filterBar)
+          ,
+          state.signal
+            .map(_.copy(filterSearch = Map.empty, openDropdown = None))
+            .distinct
+            .render(tableAndPager)
+        ),
+        UI.when(hasPane)(splitter),
+        pane.render(paneContent)
+      )
+    )
+  end render
+
+  /** What shows next to the table. */
+  private enum Pane[+K]:
+    case Closed, Create
+    case Detail(key: K)
+end DataTable

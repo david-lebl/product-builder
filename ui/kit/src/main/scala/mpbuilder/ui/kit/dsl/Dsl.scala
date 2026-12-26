@@ -107,6 +107,14 @@ extension [Ev <: dom.Event](event: EventProp[Ev])
 /** Clicks on the element itself, not on its children (modal backdrops). */
 def onClickSelf: EventProcessor[dom.MouseEvent, dom.MouseEvent] = onClick.filter(e => e.target == e.currentTarget)
 
+/** The key belongs to an input method that is still composing a character. */
+def isComposing(e: dom.KeyboardEvent): Boolean =
+  e.asInstanceOf[scala.scalajs.js.Dynamic].isComposing.asInstanceOf[scala.scalajs.js.UndefOr[Boolean]].getOrElse(false)
+
+/** Enter, but not the one that ends the composition of a character. */
+def onEnter: EventProcessor[dom.KeyboardEvent, dom.KeyboardEvent] =
+  onKeyDown.filter(e => e.key == "Enter" && !isComposing(e))
+
 // ── Bindings: a constant, a signal, or two-way to a Ref ───────────────────────────────────────────────────────────
 
 def bindValue(v: String): UI         = value := v

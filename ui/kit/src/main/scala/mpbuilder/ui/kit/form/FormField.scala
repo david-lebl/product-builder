@@ -34,16 +34,19 @@ object FieldPort:
   /** Binds a component to a value owned elsewhere: `onEdit` runs like an event handler (see `Run.handle`) and must lead
     * to `value` changing. An edit that does not is undone in the field.
     */
-  def of[Raw](id: String, value: Signal[Raw], issue: Signal[Option[FieldIssue]] = Signal.fromValue(None))(
-      onEdit: Raw => IO[Any]
-  ): FieldPort[Raw] =
+  def of[Raw](
+      id: String,
+      value: Signal[Raw],
+      issue: Signal[Option[FieldIssue]] = Signal.fromValue(None),
+      onBlur: () => Unit = () => ()
+  )(onEdit: Raw => IO[Any]): FieldPort[Raw] =
     val (fieldId, shown) = (id, issue)
     new FieldPort[Raw]:
       def id: String                        = fieldId
       def raw: Signal[Raw]                  = value
       def issue: Signal[Option[FieldIssue]] = shown
       def edit(v: Raw): Unit                = Run.handle(onEdit(v).void)
-      def blur(): Unit                      = ()
+      def blur(): Unit                      = onBlur()
 
 /** A field stopped a submit; `fieldId` is the field to focus. */
 final case class FormInvalid(fieldId: String) derives CanEqual
