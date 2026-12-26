@@ -5,7 +5,7 @@ import kyo.*
 /** Observable count of in-flight network requests, driving the global top progress bar.
   *
   * DOM-free and transport-agnostic: the HTTP client wraps every exchange in [[track]], and the storefront /
-  * backoffice shells render [[inFlight]] through [[LoadingIndicators.networkBar]]. The counter is decremented in a
+  * backoffice shells render [[inFlight]] through [[NetworkBar]]. The counter is decremented in a
   * `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released exactly like successful ones.
   */
 final class NetworkActivity private (counter: SignalRef[Int]):

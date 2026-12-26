@@ -27,35 +27,8 @@ object SharedTheme:
           .border(1.px, Palette.border)
       )
       .rule(
-        "mp-upload-track",
-        Style
-          .width(100.pct)
-          .height(6.px)
-          .rounded(999.px)
-          .bg(brandSoft)
-          .overflow(Overflow.hidden)
-          .position(Position.relative)
-      )
-      .rule("mp-upload-fill", Style.height(100.pct).bg(brand).rounded(999.px))
-      .rule("mp-upload-fill-indeterminate", Style.width(40.pct))
-      .rule(
         "mp-upload-preview",
         Style.width(40.px).height(40.px).minWidth(40.px).rounded(6.px).border(1.px, Palette.border).flexShrink(0.0)
-      )
-      // Drawer & Modal Overlays
-      .rule(
-        "mp-backdrop",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .bottom(0.px)
-          .zIndex(80)
-          .bg(backdrop)
-          .animation("mp-fade-in", 160, Easing.easeOut)
-          .row
-          .justify(Justification.end)
       )
       // Corner Action Bar & ActionMenu Dropdown
       .rule(
@@ -146,12 +119,6 @@ object SharedTheme:
           .hover(Style.borderColor(brand).shadow(0.px, 2.px, 8.px, 0.px, shadowSubtle))
       )
       .rule(
-        "mp-art-preview-modal",
-        Style
-          .maxWidth(780.px)
-          .width(100.pct)
-      )
-      .rule(
         "mp-art-preview-frame",
         Style.row
           .align(Alignment.center)
@@ -179,10 +146,6 @@ object SharedTheme:
       )
       .rule(Selector.cls("mp-matrix-cell-btn").pseudo("focus-visible"), focusVisibleRing)
       // Quantity & Speed Price Matrix (Tier Table)
-      .rule(
-        "mp-matrix-modal",
-        Style.width(680.px)
-      )
       .rule(
         "mp-matrix-scroll",
         Style.width(100.pct).overflowX(Overflow.auto)
@@ -282,6 +245,6 @@ object SharedTheme:
   /** Document-level CSS of these components (see `KitTheme.documentCss`). */
   val documentCss: String =
     """.mp-header,.mp-admin-topbar{-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
-      |.mp-dock-sheet,.mp-drawer-body{overscroll-behavior:contain}
-      |.mp-upload-fill{transition:width .2s ease-out}.mp-upload-preview{object-fit:cover}
+      |.mp-dock-sheet{overscroll-behavior:contain}
+      |.mp-upload-preview{object-fit:cover}
       |""".stripMargin

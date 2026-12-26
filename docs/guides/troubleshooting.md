@@ -420,7 +420,7 @@ branches return different element types (e.g. `button` vs `UI.empty`).
 
 **Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
 
-**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/LoadingIndicators.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/Skeleton.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
 
 ---
 

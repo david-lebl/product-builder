@@ -7,7 +7,7 @@ import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, ChoiceGroup, Icons, LoadingIndicators, NumberField}
+import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, ChoiceGroup, Icons, NumberField, Skeleton}
 import mpbuilder.ui.kit.form.{FieldPort, Rule}
 import mpbuilder.ui.shared.components.{PriceMatrixStatus, PriceMatrixView}
 import mpbuilder.ui.kit.components.SignalOps.*
@@ -54,16 +54,12 @@ object ProductDetailView:
       catalog.categories.get(categoryId) match
         case None =>
           div.cssClass("mp-card")(
-            alertBanner(BadgeTone.Rose, span(state.i18n.t("detail-not-found-title")), List(categoryId.value)),
+            Alert(state.i18n.t("detail-not-found-title")).danger.line(categoryId.value).ui,
             Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
           )
         case Some(cat) if !cat.enabled =>
           div.cssClass("mp-card")(
-            alertBanner(
-              BadgeTone.Amber,
-              span(state.i18n.t("detail-unavailable-title")),
-              List(cat.name(lang))
-            ),
+            Alert(state.i18n.t("detail-unavailable-title")).warning.line(cat.name(lang)).ui,
             Button(state.i18n.t("detail-back")).onClick(state.openCatalog).ui
           )
         case Some(cat) =>
@@ -341,7 +337,7 @@ object ProductDetailView:
           .cssClass("mp-num")
           .style(priceStyle)
       case QuoteStatus.Failed(_) => span("—").style(priceStyle)
-      case QuoteStatus.Loading   => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 64, height = 14)
+      case QuoteStatus.Loading   => Skeleton.inlinePrice(c.loadingPriceLabel, width = 64, height = 14)
     }
 
     button
@@ -411,7 +407,7 @@ object ProductDetailView:
       renderQuantityPicker(c, preset),
       quote.render {
         case QuoteStatus.Loading =>
-          LoadingIndicators.priceBlock(c.loadingPriceLabel)
+          Skeleton.price(c.loadingPriceLabel)
         case QuoteStatus.Failed(err) =>
           span(err.message).style(Style.fontSize(13.px).color(roseInk))
         case QuoteStatus.Ready(res) =>
@@ -562,7 +558,7 @@ object ProductDetailView:
                     .cssClass("mp-num")
                     .style(Style.fontSize(18.px).fontWeight(FontWeight.w800).color(ink))
                 case QuoteStatus.Failed(_) => span("—").style(mutedText)
-                case QuoteStatus.Loading => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 88, height = 20)
+                case QuoteStatus.Loading   => Skeleton.inlinePrice(c.loadingPriceLabel, width = 88, height = 20)
               },
               Button(c.t(if isActive then "detail-selected" else "detail-select")).small
                 .tone(if isActive then ButtonTone.Secondary else ButtonTone.Ghost)

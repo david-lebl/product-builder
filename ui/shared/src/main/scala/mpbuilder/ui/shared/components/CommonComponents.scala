@@ -8,11 +8,10 @@ import mpbuilder.customers.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, ZoneOffset}
-import mpbuilder.ui.kit.components.*
 
 /** Domain formatting utilities (money, quantities, dimensions), localized domain-enum labels & status badges,
   * catalog group glyphs and EN/CS plural keys. Generic badges live in the kit ([[Badges]]).
@@ -382,18 +381,7 @@ object CommonComponents:
 
     div.style(stackSm.width(100.pct))(
       if isCancelled then
-        div.style(
-          Style
-            .padding(8.px, 12.px)
-            .rounded(10.px)
-            .bg(roseSoft)
-            .color(roseInk)
-            .border(1.px, roseBorder)
-            .fontSize(12.px)
-            .fontWeight(FontWeight.w600)
-        )(
-          s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
-        )
+        Alert(if isCs then "Objednávka zrušena" else "Order cancelled").danger.small.lines(noteOpt.toList).ui
       else
         div.cssClass("mp-stepper")(
           steps.zipWithIndex.map { case (lbl, idx) =>
@@ -467,18 +455,7 @@ object CommonComponents:
         )
       ,
       if isHold then
-        div.style(
-          Style
-            .padding(6.px, 10.px)
-            .rounded(8.px)
-            .bg(amberSoft)
-            .color(amberInk)
-            .border(1.px, amberBorder)
-            .fontSize(12.px)
-            .fontWeight(FontWeight.w600)
-        )(
-          s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
-        )
+        Alert(if isCs then "Pozastaveno" else "On hold").warning.small.icon(Icons.Icon.Pause).lines(noteOpt.toList).ui
       else UI.empty
     )
 

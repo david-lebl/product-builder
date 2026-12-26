@@ -6,9 +6,10 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Button, Icons}
+import mpbuilder.ui.kit.components.{Button, Dialog, Icons}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.*
+import mpbuilder.ui.kit.i18n.AppI18n
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
 object EditorView:
@@ -159,49 +160,43 @@ object EditorView:
       case false => (UI.empty: UI)
       case true  =>
         ctrl.doc.combineLatest(ctrl.assetUrls).combineLatest(ctrl.language).render { case ((d, urls), lang) =>
-          val issues = DesignPreflight.check(d)
-          val errors = issues.count(_.severity == IssueSeverity.Error)
-          val warns  = issues.count(_.severity == IssueSeverity.Warning)
-          div.cssClass("mp-modal-backdrop ve-review-backdrop")(
-            div
-              .cssClass("mp-modal ve-review")
-              .role("dialog")
-              .aria("modal", "true")(
-                div.cssClass("ve-review-head")(
-                  h2(ctrl.i18n.t("ve-review-title")).cssClass("ve-review-title"),
-                  closeButton(ctrl.i18n, ctrl.reviewOpen.set(false)).ui
-                ),
-                p(ctrl.i18n.t("ve-review-subtitle")).cssClass("ve-hint"),
-                div.cssClass("ve-review-pages")(
-                  d.pages.toList.map { page =>
-                    div.cssClass("ve-review-page")(
-                      pageArt(
-                        DesignSvg.renderPage(
-                          d,
-                          page,
-                          RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)
-                        ),
-                        "ve-review-art"
-                      ),
-                      span(DesignSvg.pageLabel(d, page, lang)).cssClass("ve-thumb-label")
-                    )
-                  }*
-                ),
-                if errors + warns == 0 then
-                  div.cssClass("ve-check ve-check-ok")(Icons(Icon.CheckCircle, 16), span(ctrl.i18n.t("ve-checks-ok")))
-                else InspectorView.checksPanel(ctrl, d, lang),
-                p(ctrl.i18n.t("ve-review-colour-note")).cssClass("ve-hint"),
-                div.cssClass("ve-review-actions")(
-                  Button(ctrl.i18n.t("ve-review-download")).icon(Icon.Download).data("ve-download-preview", "1").ui,
-                  div.cssClass("ve-topbar-spacer"),
-                  Button(ctrl.i18n.t("ve-review-back")).onClick(ctrl.reviewOpen.set(false)).ui,
-                  if ctrl.host.onComplete.isDefined then
-                    Button(
-                      ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey)
-                    ).primary.icon(Icon.Check).onClick(ctrl.complete).ui
-                  else UI.empty
+          val issues              = DesignPreflight.check(d)
+          val errors              = issues.count(_.severity == IssueSeverity.Error)
+          val warns               = issues.count(_.severity == IssueSeverity.Warning)
+          given AppI18n[Language] = ctrl.i18n
+          Dialog("design-review", ctrl.i18n.t("ve-review-title"), ctrl.reviewOpen.set(false))(
+            div.cssClass("ve-review-pages")(
+              d.pages.toList.map { page =>
+                div.cssClass("ve-review-page")(
+                  pageArt(
+                    DesignSvg.renderPage(
+                      d,
+                      page,
+                      RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)
+                    ),
+                    "ve-review-art"
+                  ),
+                  span(DesignSvg.pageLabel(d, page, lang)).cssClass("ve-thumb-label")
                 )
-              )
+              }*
+            ),
+            if errors + warns == 0 then
+              div.cssClass("ve-check ve-check-ok")(Icons(Icon.CheckCircle, 16), span(ctrl.i18n.t("ve-checks-ok")))
+            else InspectorView.checksPanel(ctrl, d, lang),
+            p(ctrl.i18n.t("ve-review-colour-note")).cssClass("ve-hint")
           )
+            .subtitle(ctrl.i18n.t("ve-review-subtitle"))
+            .footer(
+              Button(ctrl.i18n.t("ve-review-download")).icon(Icon.Download).data("ve-download-preview", "1").ui,
+              div.cssClass("ve-topbar-spacer"),
+              Button(ctrl.i18n.t("ve-review-back")).onClick(ctrl.reviewOpen.set(false)).ui,
+              if ctrl.host.onComplete.isDefined then
+                Button(
+                  ctrl.i18n.t(if errors > 0 then "ve-review-confirm-anyway" else ctrl.host.completeLabelKey)
+                ).primary.icon(Icon.Check).onClick(ctrl.complete).ui
+              else UI.empty
+            )
+            .extraLarge
+            .ui
         }
     }

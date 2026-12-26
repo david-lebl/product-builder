@@ -25,6 +25,7 @@ final case class ButtonOptions(
     count: Prop[Int] = 0,
     pressed: Option[Prop[Boolean]] = None,
     expanded: Option[Prop[Boolean]] = None,
+    opensMenu: Boolean = false,
     current: Prop[Boolean] = false,
     id: Option[String] = None,
     layoutClass: String = "",
@@ -48,6 +49,9 @@ trait ButtonBuilder[Self]:
 
   /** For a button that opens something: tells screen readers whether it is open. */
   def expanded(value: Prop[Boolean]): Self = withOptions(_.copy(expanded = Some(value)))
+
+  /** For a button that opens a menu: the arrow keys open it too. */
+  private[components] def opensMenu: Self = withOptions(_.copy(opensMenu = true))
 
   /** For navigation: marks the button of the page that is shown now. */
   def current(value: Prop[Boolean]): Self = withOptions(_.copy(current = value))
@@ -315,6 +319,7 @@ private[components] object ButtonChrome:
       Option.when(s.spoken.nonEmpty)(_.aria("label", s.spoken)),
       Option.when(s.busy)(_.aria("busy", "true").aria("disabled", "true")),
       s.pressed.map(v => _.aria("pressed", v.toString)),
+      Option.when(o.opensMenu)(_.aria("haspopup", "menu")),
       s.expanded.map(v => _.aria("expanded", v.toString)),
       Option.when(s.current)(_.aria("current", "page")),
       o.action.filter(_ => !s.blocked).map(run => _.onClick(run))

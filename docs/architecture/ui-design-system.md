@@ -39,7 +39,12 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 | Icon button | `IconButton(icon, label)…ui` | Icon-only actions; the label is required for screen readers |
 | Chip, card button | `Chip(label)`, `RemovableTag`, `CardButton` | Actions that look like choices: suggestions, filters, demo accounts |
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
-| Toast | `Controls.toast` | Status messages with dismiss |
+| Dialog, drawer | `Dialog(id, title, onClose)(content)`, `Drawer(…)` | A window above the page; keeps Tab inside, Escape closes it |
+| Question | `ConfirmDialog` | Before an action, with an optional reason |
+| Popover, menu | `Popover`, `ActionMenu` | Small panels at a control |
+| Toast | `Toasts` | Results of actions; tones, stacking, "Undo" |
+| Alert | `Alert(title)` + `.warning` / `.danger` / … | Messages that stay in the page |
+| Progress | `Progress`, `Spinner` | Known and unknown waiting time |
 | Empty state | `Controls.emptyState` | No-results / empty lists |
 | CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
 | Combo box | `ComboBox(port, handle, label)(items)…ui` | One of many options: search without accents, groups, keyboard |
@@ -62,16 +67,16 @@ How the storefront and backoffice show in-flight network activity and pending da
 - Under `prefers-reduced-motion`, the sweep animation stops and the bar renders as a static, semi-transparent strip.
 - Shown only in the production (HTTP) bundles, which pass `HttpClients.activity.inFlight` as their ports' `networkActivity`. The in-memory demo makes no network calls and omits the bar.
 
-**Wiring:** `NetworkActivity` (`ui/kit/.../kit/components/NetworkActivity.scala`) is a DOM-free `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track` with a `Sync.ensure` finalizer so failed, aborted, and interrupted requests always decrement the counter. `HttpClients.activity` is the page-wide tracker for the default transport. File uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately excluded because they display byte-level progress in the drop zone. Production entrypoints (`StorefrontMain`, `AdminMain`) pass `HttpClients.activity.inFlight` via `StorefrontPorts` / `BackofficePorts`, which `StorefrontBoot` / `BackofficeBoot` forward to `StorefrontApp.render` / `BackofficeApp.render`.
+**Wiring:** `NetworkBar` renders it. `NetworkActivity` (`ui/kit/.../kit/components/NetworkActivity.scala`) is a DOM-free `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track` with a `Sync.ensure` finalizer so failed, aborted, and interrupted requests always decrement the counter. `HttpClients.activity` is the page-wide tracker for the default transport. File uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately excluded because they display byte-level progress in the drop zone. Production entrypoints (`StorefrontMain`, `AdminMain`) pass `HttpClients.activity.inFlight` via `StorefrontPorts` / `BackofficePorts`, which `StorefrontBoot` / `BackofficeBoot` forward to `StorefrontApp.render` / `BackofficeApp.render`.
 
 ### Skeleton Placeholders
 
-`LoadingIndicators` (`ui/kit/.../kit/components/LoadingIndicators.scala`) and `PriceMatrixView` (`ui/shared`) render placeholder blocks shaped like the content they replace:
+`Skeleton` (`ui/kit/.../kit/components/Skeleton.scala`) and `PriceMatrixView` (`ui/shared`) render placeholder blocks shaped like the content they replace:
 
 | Where | Loading state | Skeleton |
 |---|---|---|
-| Product detail buy box | preset `QuoteStatus.Loading` | Price headline + two sublines (`LoadingIndicators.priceBlock`) |
-| Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | Inline price block (`LoadingIndicators.inlinePrice`) |
+| Product detail buy box | preset `QuoteStatus.Loading` | Price headline + two sublines (`Skeleton.price`) |
+| Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | Inline price block (`Skeleton.inlinePrice`) |
 | Price matrix (product detail, configurator modal) | `PriceMatrixStatus.Loading` | Matrix grid with skeleton cells: 5 rows × one column per known speed tier (`PriceMatrixView`) |
 | Configurator quote sidebar / mobile dock / dock sheet | `QuoteStatus.Loading` | Price block (+ CTA footprints in the sidebar) |
 

@@ -77,7 +77,6 @@ object ChoiceTheme:
       |.mp-ms{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
       |.mp-ms-tags{flex-direction:row;flex-wrap:wrap;gap:4px}
       |.mp-ms-box{position:relative;flex:1 1 210px;min-width:0}
-      |.mp-ms-menu{position:absolute;top:100%;left:0;right:0;z-index:60;margin-top:4px;padding:8px;gap:8px;border:1px solid var(--mp-border-strong);border-radius:10px;background:var(--mp-surface);box-shadow:0 10px 28px var(--mp-shadow-md)}
       |.mp-ms-options{max-height:220px;overflow-y:auto;padding:2px}
       |.mp-ms-foot{flex-direction:row;justify-content:space-between;align-items:center;padding-top:7px;border-top:1px solid var(--mp-border)}
       |.mp-combo-none{color:var(--mp-ink-muted)}

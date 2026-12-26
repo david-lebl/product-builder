@@ -27,76 +27,61 @@ object CartDrawer:
   def render(state: StorefrontState, promo: FormField[String, String]): UI =
     given i18n: AppI18n[Language] = state.i18n
     val close                     = state.cartDrawerOpen.set(false)
+    val hasLines                  = state.cart.mapDistinct(_.exists(_.lines.nonEmpty))
     UI.when(state.cartDrawerOpen)(
-      div
-        .cssClass("mp-backdrop mp-cart-backdrop")
-        .onClickSelf(close)(
-          div
-            .cssClass("mp-drawer")
-            .role("dialog")
-            .aria("modal", "true")(
-              div.cssClass("mp-drawer-grabber").aria("hidden", "true"),
-              // Pinned Drawer Header
-              div.cssClass("mp-drawer-header")(
-                div.style(rowSm)(
-                  span.style(Style.row.color(brand))(Icons(Icon.Cart, 20)),
-                  h2(i18n.t("cart-title")).style(sectionTitle.margin(0.px))
-                ),
-                IconButton(Icon.Close, i18n.t("action-close")).small.onClick(close).ui
-              ),
-              state.cart.mapDistinct(_.exists(_.lines.nonEmpty)).render { hasLines =>
-                if hasLines then filledCart(state, promo): UI else emptyCart(state): UI
-              }
-            )
+      Drawer("cart", i18n.t("cart-title"), close)(
+        hasLines.render { filled =>
+          if filled then filledCart(state, promo): UI else emptyCart(state): UI
+        }
+      ).icon(Icon.Cart)
+        .footer(
+          // Live gross total and the way to the checkout
+          hasLines.render { filled =>
+            if filled then
+              UI.fragment(
+                withCart(state)(grandTotal),
+                Button(i18n.t("cart-checkout-cta")).primary.large.fullWidth.onClick(state.startCartCheckout).ui
+              ): UI
+            else UI.empty: UI
+          }
         )
+        .ui
     )
 
   private def emptyCart(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
-    div.cssClass("mp-drawer-body")(
-      div.style(
-        Style.column
-          .align(Alignment.center)
-          .textAlign(TextAlign.center)
-          .gap(10.px)
-          .padding(40.px, 12.px)
-      )(
-        h3(i18n.t("cart-empty-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
-        p(i18n.t("cart-empty-desc")).style(mutedText.margin(0.px)),
-        Button(i18n.t("cart-browse-cta")).primary
-          .onClick(state.cartDrawerOpen.set(false).andThen(state.openCatalog))
-          .ui,
-        cartError(state)
-      )
+    div.style(
+      Style.column
+        .align(Alignment.center)
+        .textAlign(TextAlign.center)
+        .gap(10.px)
+        .padding(40.px, 12.px)
+    )(
+      h3(i18n.t("cart-empty-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
+      p(i18n.t("cart-empty-desc")).style(mutedText.margin(0.px)),
+      Button(i18n.t("cart-browse-cta")).primary
+        .onClick(state.cartDrawerOpen.set(false).andThen(state.openCatalog))
+        .ui,
+      cartError(state)
     )
 
-  /** Scrollable Body + Pinned Footer. The parts follow the cart one by one, so a price does not reset the promo field. */
+  private def withCart(state: StorefrontState)(build: (CartView, Language) => UI): UI =
+    state.cart.combineLatest(state.i18n.language).prompt.render {
+      case (Some(cart), lang) => build(cart, lang)
+      case (None, _)          => UI.empty
+    }
+
+  /** The parts follow the cart one by one, so a price does not reset the promo field. */
   private def filledCart(state: StorefrontState, promo: FormField[String, String])(using
       i18n: AppI18n[Language]
   ): UI =
-    def withCart(build: (CartView, Language) => UI): UI =
-      state.cart.combineLatest(i18n.language).prompt.render {
-        case (Some(cart), lang) => build(cart, lang)
-        case (None, _)          => UI.empty
-      }
     UI.fragment(
-      div.cssClass("mp-drawer-body")(
-        withCart((cart, lang) =>
-          div.style(Style.column.gap(10.px))(cart.lines.map(line => cartLine(state, cart, line, lang))*)
-        ),
-        promoSection(state, promo),
-        cartError(state),
-        withCart(totals),
-        // Clear Cart (kept at bottom of scrollable body, away from the pinned Checkout CTA)
-        Button(i18n.t("cart-clear")).ghost.small.fullWidth.icon(Icon.Trash).onClick(state.clearCart).ui
+      withCart(state)((cart, lang) =>
+        div.style(Style.column.gap(10.px))(cart.lines.map(line => cartLine(state, cart, line, lang))*)
       ),
-      // Pinned Footer: Live Gross Total + Proceed to Checkout CTA
-      div.cssClass("mp-drawer-footer")(
-        withCart(grandTotal),
-        Button(i18n.t("cart-checkout-cta")).primary.large.fullWidth
-          .layout("mp-drawer-cta")
-          .onClick(state.startCartCheckout)
-          .ui
-      )
+      promoSection(state, promo),
+      cartError(state),
+      withCart(state)(totals),
+      Button(i18n.t("cart-clear")).ghost.small.fullWidth.icon(Icon.Trash).onClick(state.clearCart).ui
     )
 
   private def cartError(state: StorefrontState): UI =

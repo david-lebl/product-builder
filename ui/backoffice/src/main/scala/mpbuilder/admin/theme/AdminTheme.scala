@@ -368,20 +368,6 @@ object AdminTheme:
       .rule("mp-cust-stat-value", Style.fontSize(16.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.25))
       .rule("mp-cust-stat-sub", Style.fontSize(11.px).color(inkMuted).lineHeight(1.3))
       .rule(
-        "mp-cust-banner",
-        Style.row
-          .align(Alignment.start)
-          .gap(10.px)
-          .width(100.pct)
-          .padding(10.px, 12.px)
-          .rounded(12.px)
-          .fontSize(13.px)
-          .lineHeight(1.4)
-      )
-      .rule("mp-cust-banner-amber", Style.bg(amberSoft).border(1.px, amberBorder).color(amberInk))
-      .rule("mp-cust-banner-rose", Style.bg(roseSoft).border(1.px, roseBorder).color(roseInk))
-      .rule("mp-cust-banner-neutral", Style.bg(surfaceAlt).border(1.px, KitTheme.Palette.border).color(inkSecondary))
-      .rule(
         "mp-cust-card",
         Style.column
           .gap(12.px)

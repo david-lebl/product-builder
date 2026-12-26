@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.theme.EditorTheme
+import mpbuilder.ui.kit.dom.KitDom
 import org.scalajs.dom
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -759,7 +760,7 @@ object BrowserEditor:
       dom.document.addEventListener(
         "keydown",
         (ev: dom.KeyboardEvent) =>
-          for ctrl <- controller if editing(ctrl) && !isEditable(ev.target) do
+          for ctrl <- controller if editing(ctrl) && !KitDom.dialogOpen && !isEditable(ev.target) do
             EditorShortcuts.resolve(ev.key, ev.ctrlKey || ev.metaKey, ev.shiftKey, ev.altKey).foreach { cmd =>
               ev.preventDefault()
               EditorBridge.runAsync(ctrl.run(cmd))

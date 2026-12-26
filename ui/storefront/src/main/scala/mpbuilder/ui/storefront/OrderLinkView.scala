@@ -7,7 +7,7 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Button
+import mpbuilder.ui.kit.components.{Alert, Button}
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -39,11 +39,7 @@ object OrderLinkView:
               )
 
           case LinkedOrder.Failed(message) =>
-            alertBanner(
-              BadgeTone.Rose,
-              span(state.i18n.t("order-link-failed")),
-              List(message)
-            )
+            Alert(state.i18n.t("order-link-failed")).danger.line(message).ui
 
           case LinkedOrder.Loaded(key, order, artworks) =>
             div
@@ -51,14 +47,7 @@ object OrderLinkView:
               .style(Style.column.gap(22.px).width(100.pct))(
                 h1(state.i18n.t("order-link-title", Dict("number" -> order.orderNumber.value)))
                   .style(Style.margin(0.px).fontSize(26.px).fontWeight(FontWeight.w800).color(ink)),
-                alertBanner(
-                  BadgeTone.Brand,
-                  div.style(stackXs)(
-                    span(state.i18n.t("order-link-private-title")).style(Style.fontWeight(FontWeight.w700)),
-                    span(state.i18n.t("order-link-private-text"))
-                  ),
-                  Nil
-                ),
+                Alert(state.i18n.t("order-link-private-title")).line(state.i18n.t("order-link-private-text")).ui,
                 details(state, order),
                 linkToAccountCard(state, key),
                 OrderCard.render(state, order, OrderAccess.Link(key), artworks, lang),

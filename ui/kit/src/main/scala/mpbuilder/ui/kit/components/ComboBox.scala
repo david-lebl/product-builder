@@ -144,7 +144,7 @@ final case class ComboBox[A] private (
       }
 
     UI.fragment(
-      div.cssClass("mp-action-menu-backdrop").onClick(close)(),
+      Popover.backdrop(close),
       div.cssClass("mp-combo-open")(
         div.cssClass("mp-combo-search")(
           span.cssClass("mp-input-addon")(Icons(Icons.Icon.Search, 16)),

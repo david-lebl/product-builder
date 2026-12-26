@@ -9,7 +9,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ButtonTone, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, DataTable, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -709,18 +709,7 @@ object CatalogManagerView:
               badge(r.scope.toString, BadgeTone.Neutral)
             )
           ),
-          if !r.enabled then
-            div.style(
-              Style
-                .padding(8.px, 12.px)
-                .rounded(8.px)
-                .bg(amberSoft)
-                .border(1.px, amberBorder)
-                .fontSize(12.px)
-                .color(amberInk)
-            )(
-              state.i18n.t("adm-cat-rule-disabled-hint")
-            )
+          if !r.enabled then Alert(state.i18n.t("adm-cat-rule-disabled-hint")).warning.small.ui
           else UI.empty,
           div.style(stackXs)(
             span(s"EN: ${r.reason(Language.En)}").style(Style.fontSize(13.px).color(ink)),
@@ -835,18 +824,7 @@ object CatalogManagerView:
               badge(sc.categoryId.value, BadgeTone.Neutral)
             )
           ),
-          if parentDisabled then
-            div.style(
-              Style
-                .padding(8.px, 12.px)
-                .rounded(8.px)
-                .bg(amberSoft)
-                .border(1.px, amberBorder)
-                .fontSize(12.px)
-                .color(amberInk)
-            )(
-              state.i18n.t("adm-cat-category-disabled-hint")
-            )
+          if parentDisabled then Alert(state.i18n.t("adm-cat-category-disabled-hint")).warning.small.ui
           else UI.empty,
           div.style(stackXs)(
             span(s"Tagline EN: ${sc.tagline(Language.En)}")

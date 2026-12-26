@@ -57,6 +57,12 @@ object KitDom:
       case null                => Nil
       case group               => group.querySelectorAll("input").toSeq.collect { case box: dom.html.Input => box }
 
+  /** Focus, Tab, Escape and arrow keys of dialogs, popovers and menus, see [[Overlays]]. */
+  def keepOverlays(): Unit = Overlays.installed
+
+  /** Whether a dialog covers the page, so that shortcuts of the page must wait. */
+  def dialogOpen: Boolean = dom.document.querySelector("[data-mp-overlay=modal]") != null
+
   /** Takes the keyboard focus away from the focused element. */
   def blurActive: Unit < Sync =
     Sync.defer {
@@ -81,11 +87,11 @@ object KitDom:
         case _                                                         => ()
     dom.document.addEventListener("mousedown", listener, true)
 
-  /** In the search box of a `ComboBox`, Enter chooses instead of submitting the form, and the arrows do not move the
-    * caret. kyo-ui has no `preventDefault`.
+  /** In the search box of a `ComboBox`, Enter chooses instead of submitting the form, the arrows do not move the caret,
+    * and Escape does not close the dialog around it. kyo-ui has no `preventDefault`.
     */
   private lazy val comboKeysStayInList: Unit =
-    val keys                                            = Set("Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown")
+    val keys = Set("Enter", "Escape", "ArrowUp", "ArrowDown", "PageUp", "PageDown")
     val listener: js.Function1[dom.KeyboardEvent, Unit] = e =>
       e.target match
         case el: dom.Element if keys(e.key) && !e.isComposing && el.matches(".mp-combo-input") => e.preventDefault()
@@ -101,6 +107,7 @@ object KitDom:
       e.target match
         case el: dom.html.Input
             if e.key == "Escape" && !e.isComposing && el.matches(".mp-input-native[role=searchbox]") =>
+          if el.value.nonEmpty then e.preventDefault() // the dialog around it closes only on the next Escape
           clear(el)
         case _ => ()
     val onClick: js.Function1[dom.Event, Unit] = e =>

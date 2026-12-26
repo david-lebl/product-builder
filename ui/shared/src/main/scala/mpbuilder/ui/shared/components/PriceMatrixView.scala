@@ -71,37 +71,21 @@ object PriceMatrixView:
       onClose: => Unit < Async,
       speedOptions: List[SpeedTierOption] = Nil
   ): UI =
-    div
-      .cssClass("mp-modal-backdrop")
-      .onClickSelf(onClose)(
-        div
-          .cssClass("mp-modal mp-matrix-modal mp-price-matrix")
-          .role("dialog")
-          .aria("modal", "true")(
-            div.style(rowBetween.align(Alignment.start).gap(12.px))(
-              div.style(stackXs)(
-                div.style(rowSm)(
-                  span(Icons(Icon.Percent, 17)).style(Style.color(brand).row.align(Alignment.center)),
-                  h2(i18n.t("matrix-title")).style(sectionTitle.margin(0.px))
-                ),
-                p(subtitle).style(smallText.margin(0.px))
-              ),
-              IconButton(Icon.Close, if lang == Language.Cs then "Zavřít" else "Close").small.onClick(onClose).ui
-            ),
-            div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-              span(i18n.t("matrix-unit-note")).style(smallText)
-            ),
-            status match
-              case PriceMatrixStatus.Loading =>
-                loadingSkeleton(i18n, speedOptions)
-              case PriceMatrixStatus.Failed(err) =>
-                alertBanner(BadgeTone.Rose, span(i18n.t("cfg-errors-title")), List(err.message))
-              case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
-                span(i18n.t("matrix-unavailable")).style(mutedText)
-              case PriceMatrixStatus.Ready(matrix) =>
-                renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
-          )
+    given AppI18n[Language] = i18n
+    Dialog("price-matrix", i18n.t("matrix-title"), onClose)(
+      div.cssClass("mp-price-matrix")(
+        span(i18n.t("matrix-unit-note")).style(smallText),
+        status match
+          case PriceMatrixStatus.Loading =>
+            loadingSkeleton(i18n, speedOptions)
+          case PriceMatrixStatus.Failed(err) =>
+            Alert(i18n.t("cfg-errors-title")).danger.line(err.message).ui
+          case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
+            span(i18n.t("matrix-unavailable")).style(mutedText)
+          case PriceMatrixStatus.Ready(matrix) =>
+            renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
       )
+    ).icon(Icon.Percent).subtitle(subtitle).large.ui
 
   /** Default matrix shape before the tiers are known: a typical quantity ladder × every production speed. */
   val DefaultMatrixRows: Int = 5
@@ -111,23 +95,23 @@ object PriceMatrixView:
   def skeleton(label: Signal[String], rows: Int = DefaultMatrixRows, cols: Int = defaultMatrixCols): UI =
     val r = math.max(1, rows)
     val c = math.max(1, cols)
-    LoadingIndicators.region(label, "mp-skel-matrix")(
+    Skeleton.region(label, "mp-skel-matrix")(
       div.cssClass("mp-matrix-scroll")(
         div.cssClass("mp-matrix-grid")(
           div.cssClass("mp-matrix-header")(
-            div.cssClass("mp-matrix-qty-col")(LoadingIndicators.block(56.px, 12)),
-            UI.fragment((1 to c).map(_ => div.cssClass("mp-matrix-speed-col")(LoadingIndicators.block(64.px, 12)))*)
+            div.cssClass("mp-matrix-qty-col")(Skeleton.block(56.px, 12)),
+            UI.fragment((1 to c).map(_ => div.cssClass("mp-matrix-speed-col")(Skeleton.block(64.px, 12)))*)
           ),
           UI.fragment(
             (1 to r).map { _ =>
               div.cssClass("mp-matrix-row")(
-                div.cssClass("mp-matrix-qty-col")(LoadingIndicators.block(64.px, 14)),
+                div.cssClass("mp-matrix-qty-col")(Skeleton.block(64.px, 14)),
                 UI.fragment(
                   (1 to c).map(_ =>
                     div.cssClass("mp-matrix-speed-col")(
                       div.cssClass("mp-skel-cell")(
-                        LoadingIndicators.block(70.pct, 12),
-                        LoadingIndicators.block(50.pct, 10)
+                        Skeleton.block(70.pct, 12),
+                        Skeleton.block(50.pct, 10)
                       )
                     )
                   )*

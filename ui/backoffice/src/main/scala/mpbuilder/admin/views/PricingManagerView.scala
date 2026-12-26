@@ -3,7 +3,7 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.ui.kit.components.ButtonTone
+import mpbuilder.ui.kit.components.{ActionMenu, Alert, Button, ButtonTone, ConfirmDialog, DataTable, TabBar, Tone}
 import mpbuilder.admin.pricing.AgreementForm
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.ProductCatalog
@@ -14,7 +14,6 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, ActionMenu, ConfirmDialog, DataTable, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, LocalDate, ZoneOffset}
@@ -94,12 +93,10 @@ object PricingManagerView:
               ),
 
               if !canManage && activeTab != "simulator" then
-                alertBanner(
-                  BadgeTone.Amber,
-                  span(if isCs then "Pouze čtení" else "Read-Only"),
-                  List(if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
+                Alert(if isCs then "Pouze čtení" else "Read-Only").warning
+                  .line(if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
                   else "Pricing & promo mutations require Manager or Admin role.")
-                )
+                  .ui
               else UI.empty,
 
               // Underline TabBar (distinct from rounded filter chips)
@@ -271,7 +268,7 @@ object PricingManagerView:
             label =
               if p.isActive then state.i18n.t("adm-pri-promo-deactivate") else state.i18n.t("adm-pri-promo-activate"),
             onClick = () => state.togglePromoActive(p.id, !p.isActive),
-            tone = if p.isActive then ActionMenu.ItemTone.Amber else ActionMenu.ItemTone.Primary
+            tone = if p.isActive then Tone.Warning else Tone.Brand
           ),
           ActionMenu.Item(
             label = state.i18n.t("adm-cat-delete"),
@@ -287,7 +284,7 @@ object PricingManagerView:
                   onConfirm = _ => state.deletePromoCode(p.id)
                 )
               ),
-            tone = ActionMenu.ItemTone.Danger,
+            tone = Tone.Danger,
             dividerBefore = true
           )
         )
@@ -529,7 +526,7 @@ object PricingManagerView:
                     ActionMenu.Item(
                       label = state.i18n.t("adm-pri-agr-edit"),
                       onClick = () => editForm.load(a).andThen(editKeyRef.set(Some(key))),
-                      tone = ActionMenu.ItemTone.Primary
+                      tone = Tone.Brand
                     )
                   )
                 else None,
@@ -557,7 +554,7 @@ object PricingManagerView:
                           onConfirm = _ => state.deleteAgreement(a.target, a.currency)
                         )
                       ),
-                    tone = ActionMenu.ItemTone.Danger,
+                    tone = Tone.Danger,
                     dividerBefore = true
                   )
                 )

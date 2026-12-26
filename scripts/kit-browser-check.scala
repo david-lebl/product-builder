@@ -70,10 +70,16 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
     r("result").obj.getOrElse("value", ujson.Null)
   def slowDown(times: Int): Unit =
     val _ = ws.call("Emulation.setCPUThrottlingRate", ujson.Obj("rate" -> times))
-  private def key(kind: String, key: String, code: Int, text: String): Unit =
+  private def key(kind: String, key: String, code: Int, text: String, modifiers: Int = 0): Unit =
     val _ = ws.call(
       "Input.dispatchKeyEvent",
-      ujson.Obj("type" -> kind, "key" -> key, "windowsVirtualKeyCode" -> code, "text" -> text)
+      ujson.Obj(
+        "type"                  -> kind,
+        "key"                   -> key,
+        "windowsVirtualKeyCode" -> code,
+        "text"                  -> text,
+        "modifiers"             -> modifiers
+      )
     )
   def typeText(text: String): Unit = text.foreach { c =>
     key("keyDown", c.toString, 0, c.toString)
@@ -82,14 +88,18 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
   def press(name: String): Unit =
     val (code, text) = name match
       case "Enter"     => (13, "\r")
-      case "Tab"       => (9, "")
+      case "Tab" | "Shift+Tab" => (9, "")
       case "Escape"    => (27, "")
+      case "End"       => (35, "")
+      case "Home"      => (36, "")
       case "ArrowUp"   => (38, "")
       case "ArrowDown" => (40, "")
       case "ArrowRight" => (39, "")
       case "Space"      => (32, " ")
-    key(if text.isEmpty then "rawKeyDown" else "keyDown", if name == "Space" then " " else name, code, text)
-    key("keyUp", if name == "Space" then " " else name, code, "")
+    val shift = if name.startsWith("Shift+") then 8 else 0
+    val real  = if name == "Space" then " " else name.stripPrefix("Shift+")
+    key(if text.isEmpty then "rawKeyDown" else "keyDown", real, code, text, shift)
+    key("keyUp", real, code, "", shift)
   def clickAt(x: Double, y: Double): Unit = List("mousePressed", "mouseReleased").foreach { kind =>
     ws.call(
       "Input.dispatchMouseEvent",
@@ -128,13 +138,17 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
   private def perform(source: ujson.Obj): Unit =
     val _ = ws.call("input.performActions", ujson.Obj("context" -> context, "actions" -> ujson.Arr(source)))
   def slowDown(times: Int): Unit = ()
-  private def keys(values: Seq[String]): Unit = perform(
+  private def keys(values: Seq[String], shift: Boolean = false): Unit = perform(
     ujson.Obj(
       "type"    -> "key",
       "id"      -> "keyboard",
-      "actions" -> values.flatMap(v =>
-        List(ujson.Obj("type" -> "keyDown", "value" -> v), ujson.Obj("type" -> "keyUp", "value" -> v))
-      )
+      "actions" -> {
+        val pressed = values.flatMap(v =>
+          List(ujson.Obj("type" -> "keyDown", "value" -> v), ujson.Obj("type" -> "keyUp", "value" -> v))
+        )
+        def held(kind: String) = Option.when(shift)(ujson.Obj("type" -> kind, "value" -> "\uE008")).toList
+        held("keyDown") ++ pressed ++ held("keyUp")
+      }
     )
   )
   def typeText(text: String): Unit = keys(text.map(_.toString))
@@ -145,8 +159,11 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     case "ArrowUp"   => "\uE013"
     case "ArrowDown" => "\uE015"
     case "ArrowRight" => "\uE014"
+    case "End"       => "\uE010"
+    case "Home"      => "\uE011"
+    case "Shift+Tab" => "\uE004"
     case other       => other
-  ))
+  ), shift = name.startsWith("Shift+"))
   def clickAt(x: Double, y: Double): Unit = perform(
     ujson.Obj(
       "type"    -> "pointer",
@@ -216,6 +233,7 @@ final class Checks(tab: Tab, base: String):
     check(name, js, actual)
 
   private def click(selector: String): Unit =
+    waitFor(s"document.querySelector(${quote(selector)}) !== null", selector)
     tab.eval(s"document.querySelector(${quote(selector)}).scrollIntoView({block: 'center', behavior: 'instant'})")
     // A render or a scroll may still move it: click only where it stays put.
     waitFor(
@@ -244,6 +262,9 @@ final class Checks(tab: Tab, base: String):
     fields()
     choices()
     buttons()
+    dialogs()
+    menus()
+    toasts()
     looks()
 
   private def typing(): Unit =
@@ -276,6 +297,144 @@ final class Checks(tab: Tab, base: String):
     check("undo works", "window.node === el('form-name') && el('form-name').value !== 'aZb'", value("form-name"))
     click("label[for='form-email']")
     check("clicking a label focuses its input", s"$focused === 'form-email'", focused)
+
+  private def dialogs(): Unit =
+    println("Dialogs")
+    val inside = (id: String) => s"el('$id') !== null && el('$id').contains(document.activeElement)"
+    page("dialog")
+    click("#open-plain")
+    check("a dialog takes the focus", s"$focused === 'dialog-plain'", focused)
+    check("and stops the page from scrolling", "getComputedStyle(document.documentElement).overflowY === 'hidden'")
+    tab.press("Tab")
+    checkFocus("Tab goes to its first control", s"${inside("dialog-plain")} && document.activeElement.ariaLabel === 'Close'")
+    tab.press("Shift+Tab")
+    checkFocus("Shift and Tab from there to its last one", s"$focused === 'dialog-agree'")
+    tab.press("Tab")
+    checkFocus("and Tab back to the first", "document.activeElement.ariaLabel === 'Close'")
+    tab.press("Escape")
+    check("Escape closes it", "el('dialog-plain') === null")
+    check("the focus returns to the button", s"$focused === 'open-plain'", focused)
+    check("and the page scrolls again", "getComputedStyle(document.documentElement).overflowY !== 'hidden'")
+    tab.clickAt(0, 0)
+    click("#open-plain")
+    waitFor("el('dialog-plain') !== null", "the dialog")
+    Thread.sleep(300)
+    tab.clickAt(8, 300)
+    check("a click next to it closes it", "el('dialog-plain') === null")
+
+    tab.eval("document.querySelector('[data-page]').style.animation = 'mp-fade-in 1ms both'")
+    click("#open-plain")
+    check(
+      "it covers the header also from an animated container",
+      "document.elementFromPoint(innerWidth - 40, 25)?.className.includes('mp-overlay')"
+    )
+    tab.press("Escape")
+
+    click("#open-form")
+    check("a field can get the focus instead", s"$focused === 'dialog-name'", focused)
+    Thread.sleep(300)
+    tab.clickAt(8, 300)
+    stays("a form stays open on a click next to it", "el('dialog-form') !== null")
+    click("#dialog-search")
+    tab.typeText("abc")
+    tab.press("Escape")
+    check("Escape empties a search field first", s"${value("dialog-search")} === ''", value("dialog-search"))
+    stays("and does not close the dialog", "el('dialog-form') !== null")
+    click("#dialog-nested")
+    check("a second dialog opens above", s"$focused === 'confirm-dialog'", focused)
+    tab.press("Escape")
+    check("Escape closes only the upper one", "el('confirm-dialog') === null && el('dialog-form') !== null")
+    check("the focus returns into the lower one", s"$focused === 'dialog-nested'", focused)
+    tab.press("Escape")
+    check("then the lower one", "el('dialog-form') === null")
+    check("and to the page", s"$focused === 'open-form'", focused)
+
+    click("#open-confirm")
+    click("#confirm-dialog .mp-btn-danger")
+    check("a missing reason keeps the question open", s"$focused === 'confirm-reason'", focused)
+    tab.typeText("old")
+    click("#confirm-dialog .mp-btn-danger")
+    check("the reason reaches the action", "el('dialog-result').textContent === 'deleted: old'", "el('dialog-result').textContent")
+
+    click("#open-long")
+    check(
+      "a long dialog scrolls between its header and footer",
+      """(() => { const d = el('dialog-long'); if (!d) return false; const b = d.querySelector('.mp-dialog-body'); const f = d.querySelector('.mp-dialog-foot');
+         return b.scrollHeight > b.clientHeight && f.getBoundingClientRect().bottom <= innerHeight })()"""
+    )
+    tab.press("Escape")
+
+    page("drawer")
+    click("#open-drawer")
+    check("a drawer is as high as the page", "el('drawer-main')?.getBoundingClientRect().height === innerHeight")
+    tab.press("Escape")
+    check("and closes like a dialog", s"el('drawer-main') === null && $focused === 'open-drawer'", focused)
+
+    page("popover")
+    click("#open-popover")
+    check("a popover opens", "el('popover-size') !== null")
+    click("#popover-width")
+    tab.press("Escape")
+    check("and closes on Escape", s"el('popover-size') === null && $focused === 'open-popover'", focused)
+
+  private def menus(): Unit =
+    println("Menus")
+    page("action-menu")
+    val item = "document.activeElement.textContent"
+    click("#menu-demo-button")
+    check("the first item has the focus", s"$item === 'Edit'", item)
+    tab.press("ArrowDown")
+    check("the arrows move", s"$item === 'Duplicate'", item)
+    tab.press("End")
+    check("End goes to the last", s"$item === 'Delete…'", item)
+    tab.press("ArrowDown")
+    check("and from there around", s"$item === 'Edit'", item)
+    tab.press("Escape")
+    check("Escape closes it", s"el('menu-demo') === null && $focused === 'menu-demo-button'", focused)
+    tab.press("ArrowDown")
+    check("an arrow opens it", s"el('menu-demo') !== null && $item === 'Edit'", item)
+    if tab.sendsFocusEvents then
+      tab.press("Enter")
+      check("Enter runs the item", "el('menu-result').textContent.startsWith('edited')", "el('menu-result').textContent")
+      stays("only once", "el('menu-result').textContent === 'edited 1×'", "el('menu-result').textContent")
+      check("and closes the menu", s"el('menu-demo') === null && $focused === 'menu-demo-button'", focused)
+      tab.press("ArrowDown")
+      check("the menu opens again", s"$item === 'Edit'", item)
+    click("#menu-demo .mp-action-menu-item-danger")
+    check("an item can open a dialog", s"$focused === 'confirm-dialog'", focused)
+    tab.press("Escape")
+    check("which gives the focus back to the menu's button", s"el('confirm-dialog') === null && $focused === 'menu-demo-button'", focused)
+
+    page("multi-select")
+    click("#multi-main")
+    tab.typeText("k")
+    check("typing opens the list", "el('multi-main-popup') !== null")
+    tab.press("Escape")
+    check("the first Escape empties the search", s"${value("multi-main")} === ''", value("multi-main"))
+    tab.typeText("k")
+    tab.press("Escape")
+    tab.press("Escape")
+    check("the next one closes the list", "el('multi-main-popup') === null")
+
+  private def toasts(): Unit =
+    println("Toasts")
+    page("toasts")
+    val texts = "[...document.querySelectorAll('.mp-toast-text')].map(e => e.textContent)"
+    click("#toast-error")
+    click("#toast-warning")
+    check("messages stack, the newest last", s"$texts.join() === 'The order could not be sent,The price has changed'", texts)
+    click("#toast-same")
+    click("#toast-same")
+    check("the same message is not repeated", s"$texts.length === 3", texts)
+    click("#toast-undo")
+    check("the oldest makes room", s"$texts.length === 3 && $texts[2] === 'Line removed'", texts)
+    click(".mp-toast-action")
+    check("an action runs", "el('toast-result').textContent === 'undone'")
+    check("and closes its message", s"!$texts.includes('Line removed')", texts)
+    click(".mp-toast-close")
+    check("the close button works", s"$texts.length === 1", texts)
+    waitFor(s"$texts.length === 0", "messages to go away on their own")
+    check("messages go away on their own", s"$texts.length === 0", texts)
 
   private def forms(): Unit =
     println("Forms")

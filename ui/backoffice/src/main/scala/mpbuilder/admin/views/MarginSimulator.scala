@@ -8,7 +8,7 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
 import mpbuilder.catalog.{CategoryPreset, PresetId, ProductCategory}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, SelectField, TextField}
+import mpbuilder.ui.kit.components.{Alert, Button, FormLayout, NumberField, SelectField, TextField, Tone}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.form.*
@@ -189,18 +189,15 @@ final private[admin] class MarginSimulator private (
         statBox(state.i18n.t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString, ink)
       ),
       if res.margin.warnings.isEmpty then
-        alertBanner(
-          BadgeTone.Emerald,
-          state.i18n.t("adm-pri-sim-warnings"),
-          List(if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
-          else "Healthy margin — above production cost and threshold.")
-        )
+        Alert(
+          if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
+          else "Healthy margin — above production cost and threshold."
+        ).success.ui
       else
-        alertBanner(
-          if res.margin.isBelowCost then BadgeTone.Rose else BadgeTone.Amber,
-          state.i18n.t("adm-pri-sim-warnings"),
-          res.margin.warnings.map(_.toString)
-        )
+        Alert(state.i18n.t("adm-pri-sim-warnings"))
+          .tone(if res.margin.isBelowCost then Tone.Danger else Tone.Warning)
+          .lines(res.margin.warnings.map(_.toString))
+          .ui
     )
   end resultCard
 
