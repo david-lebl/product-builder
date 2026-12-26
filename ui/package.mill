@@ -16,7 +16,7 @@ object `package` extends Module {
   object kit extends Module {
     private def dir = moduleDir
 
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
       object test extends UiTests
     }
@@ -33,19 +33,19 @@ object `package` extends Module {
   object shared extends Module {
     private def dir = moduleDir
 
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        kit.jvm,
-        modules.shared.jvm,
-        modules.catalog.`01-c-core`.jvm,
-        modules.pricing.`01-c-core`.jvm,
-        modules.customers.`01-c-core`.jvm,
-        modules.identity.`01-c-core`.jvm,
-        modules.artwork.`01-c-core`.jvm,
-        modules.ordering.`01-c-core`.jvm,
-        modules.storefront.`01-c-api`.jvm,
-        modules.backoffice.`01-c-api`.jvm,
+        kit.native,
+        modules.shared.native,
+        modules.catalog.`01-c-core`.native,
+        modules.pricing.`01-c-core`.native,
+        modules.customers.`01-c-core`.native,
+        modules.identity.`01-c-core`.native,
+        modules.artwork.`01-c-core`.native,
+        modules.ordering.`01-c-core`.native,
+        modules.storefront.`01-c-api`.native,
+        modules.backoffice.`01-c-api`.native,
       )
     }
 
@@ -69,9 +69,9 @@ object `package` extends Module {
   /** Configurator — the product configurator (state, view, theme, Fluent keys), shared by storefront & calculator. */
   object configurator extends Module {
     private def dir = moduleDir
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
-      def moduleDeps = Seq(shared.jvm)
+      def moduleDeps = Seq(shared.native)
     }
     object js extends UiJsModule {
       def baseDir = dir
@@ -82,11 +82,11 @@ object `package` extends Module {
   /** Storefront — storefront state, views, stylesheet section & Fluent bundle. */
   object storefront extends Module {
     private def dir = moduleDir
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
-      def moduleDeps = Seq(configurator.jvm)
+      def moduleDeps = Seq(configurator.native)
       object test extends UiTests {
-        def moduleDeps = Seq(storefront.jvm, apps.runtime.showcase.jvm)
+        def moduleDeps = Seq(storefront.native, apps.runtime.showcase.native)
       }
     }
     /** + `src/main/scala-js`: `StorefrontBoot` (hash routing, persistence) & the Design Studio iframe opener. */
@@ -100,11 +100,11 @@ object `package` extends Module {
   /** Calculator — `CalculatorView` of the embeddable price calculator widget + its stylesheet & Fluent bundle. */
   object calculator extends Module {
     private def dir = moduleDir
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
-      def moduleDeps = Seq(configurator.jvm)
+      def moduleDeps = Seq(configurator.native)
       object test extends UiTests {
-        def moduleDeps = Seq(calculator.jvm, apps.runtime.showcase.jvm)
+        def moduleDeps = Seq(calculator.native, apps.runtime.showcase.native)
       }
     }
     /** + `src/main/scala-js`: `CalculatorBoot`, the body of the widgets' `MPCalculator.mount`. */
@@ -115,14 +115,14 @@ object `package` extends Module {
     }
   }
 
-  /** E2E (JVM tests only) — checks spanning apps: storefront orders landing in the backoffice over one showcase
+  /** E2E (Native tests only) — checks spanning apps: storefront orders landing in the backoffice over one showcase
     * runtime, and the EN/CS completeness & single ownership of every Fluent bundle.
     */
-  object e2e extends UiJvmModule {
+  object e2e extends UiNativeModule {
     def baseDir = moduleDir
-    def moduleDeps = Seq(storefront.jvm, calculator.jvm, backoffice.jvm, studio.jvm)
+    def moduleDeps = Seq(storefront.native, calculator.native, backoffice.native, studio.native)
     object test extends UiTests {
-      def moduleDeps = Seq(e2e, apps.runtime.showcase.jvm)
+      def moduleDeps = Seq(e2e, apps.runtime.showcase.native)
     }
   }
 
@@ -130,13 +130,13 @@ object `package` extends Module {
   object backoffice extends Module {
     private def dir = moduleDir
 
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
       def moduleDeps =
-        Seq(shared.jvm, modules.artwork.`01-c-core`.jvm, modules.backoffice.`01-c-api`.jvm, modules.json.jvm)
+        Seq(shared.native, modules.artwork.`01-c-core`.native, modules.backoffice.`01-c-api`.native, modules.json.native)
       def mvnDeps = kyoUiDeps ++ jsonDeps
       object test extends UiTests {
-        def moduleDeps = Seq(backoffice.jvm, apps.runtime.showcase.jvm)
+        def moduleDeps = Seq(backoffice.native, apps.runtime.showcase.native)
       }
     }
 
@@ -150,16 +150,16 @@ object `package` extends Module {
     }
   }
 
-  /** Design Studio — visual editor library. Shared sources are pure (JVM-testable); `src/main/scala-js` holds browser glue. */
+  /** Design Studio — visual editor library. Shared sources are pure (Native-testable); `src/main/scala-js` holds browser glue. */
   object studio extends Module {
     private def dir = moduleDir
 
-    object jvm extends UiJvmModule {
+    object native extends UiNativeModule {
       def baseDir = dir
-      def moduleDeps = Seq(shared.jvm, modules.design.`01-c-core`.jvm, modules.json.jvm)
+      def moduleDeps = Seq(shared.native, modules.design.`01-c-core`.native, modules.json.native)
       def mvnDeps = kyoUiDeps ++ jsonDeps
       object test extends UiTests {
-        def moduleDeps = Seq(studio.jvm)
+        def moduleDeps = Seq(studio.native)
       }
     }
 
@@ -181,14 +181,14 @@ object `package` extends Module {
   object `http-client` extends Module {
     private def dir = moduleDir
 
-    /** JVM transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
-    object jvm extends UiJvmModule {
+    /** Native transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
+    object native extends UiNativeModule {
       def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-native")
       def moduleDeps = Seq(
-        modules.storefront.`01-i-http-api`.jvm,
-        modules.backoffice.`01-i-http-api`.jvm,
-        shared.jvm,
+        modules.storefront.`01-i-http-api`.native,
+        modules.backoffice.`01-i-http-api`.native,
+        shared.native,
       )
       def mvnDeps = kyoUiDeps ++ httpDeps
       object test extends UiTests

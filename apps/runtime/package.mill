@@ -9,13 +9,13 @@ object `package` extends Module {
   /** Catalog, pricing & manufacturing speed-policy bootstrap data ONLY (shared by every runtime, production included). */
   object seed extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        modules.shared.jvm,
-        modules.catalog.`01-c-core`.jvm,
-        modules.pricing.`01-c-core`.jvm,
-        modules.manufacturing.`01-c-core`.jvm,
+        modules.shared.native,
+        modules.catalog.`01-c-core`.native,
+        modules.pricing.`01-c-core`.native,
+        modules.manufacturing.`01-c-core`.native,
       )
     }
     object js extends BackendJsModule {
@@ -34,15 +34,15 @@ object `package` extends Module {
     */
   object `demo-data` extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        modules.shared.jvm,
-        modules.customers.`01-c-core`.jvm,
-        modules.identity.`01-c-core`.jvm,
-        modules.manufacturing.`01-c-core`.jvm,
-        modules.ordering.`01-c-core`.jvm,
-        modules.artwork.`01-c-core`.jvm,
+        modules.shared.native,
+        modules.customers.`01-c-core`.native,
+        modules.identity.`01-c-core`.native,
+        modules.manufacturing.`01-c-core`.native,
+        modules.ordering.`01-c-core`.native,
+        modules.artwork.`01-c-core`.native,
       )
     }
     object js extends BackendJsModule {
@@ -61,12 +61,12 @@ object `package` extends Module {
   /** `AppAssembly` (the ONE service graph over any `ContextAdapters`) + cross-context ACL adapters. */
   object wiring extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        modules.storefront.`01-c-core`.jvm,
-        modules.backoffice.`01-c-core`.jvm,
-        modules.notifications.`02-i-events`.jvm,
+        modules.storefront.`01-c-core`.native,
+        modules.backoffice.`01-c-core`.native,
+        modules.notifications.`02-i-events`.native,
       )
     }
     object js extends BackendJsModule {
@@ -82,22 +82,22 @@ object `package` extends Module {
   /** In-memory runtime (`SampleShowcaseRuntime`) = `AppAssembly` over the `02-o-memory` adapters + `seed` + `demo-data`. */
   object showcase extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        seed.jvm,
-        `demo-data`.jvm,
-        wiring.jvm,
-        modules.catalog.`02-o-memory`.jvm,
-        modules.pricing.`02-o-memory`.jvm,
-        modules.customers.`02-o-memory`.jvm,
-        modules.identity.`02-o-memory`.jvm,
-        modules.artwork.`02-o-memory`.jvm,
-        modules.ordering.`02-o-memory`.jvm,
-        modules.manufacturing.`02-o-memory`.jvm,
-        modules.design.`02-o-memory`.jvm,
-        modules.notifications.`02-o-memory`.jvm,
-        modules.notifications.`02-o-templates`.jvm,
+        seed.native,
+        `demo-data`.native,
+        wiring.native,
+        modules.catalog.`02-o-memory`.native,
+        modules.pricing.`02-o-memory`.native,
+        modules.customers.`02-o-memory`.native,
+        modules.identity.`02-o-memory`.native,
+        modules.artwork.`02-o-memory`.native,
+        modules.ordering.`02-o-memory`.native,
+        modules.manufacturing.`02-o-memory`.native,
+        modules.design.`02-o-memory`.native,
+        modules.notifications.`02-o-memory`.native,
+        modules.notifications.`02-o-templates`.native,
       )
       object test extends CoreTests
     }

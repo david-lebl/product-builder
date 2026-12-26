@@ -20,8 +20,9 @@ object `package` extends Module {
   /** Top kernel: pure primitives, cross-context IDs, measurements, Money, EventBus. */
   object shared extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
+      def mvnDeps = backendCoreDeps
       object test extends CoreTests
     }
     object js extends BackendJsModule {
@@ -33,8 +34,8 @@ object `package` extends Module {
   object catalog extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.seed.native)
     }
   }
 
@@ -42,8 +43,8 @@ object `package` extends Module {
   object pricing extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.seed.native)
     }
   }
 
@@ -51,19 +52,19 @@ object `package` extends Module {
   object customers extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.native)
     }
 
     /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port.
-      * Cross-compiled: kyo-http's client on the JVM (`scala-jvm`), `window.fetch` in the browser (`scala-js`).
+      * Cross-compiled: kyo-http's client on Scala Native (`scala-native`), `window.fetch` in the browser (`scala-js`).
       */
     object `02-o-ares` extends Module {
       private def dir = moduleDir
-      object jvm extends BackendJvmModule {
+      object native extends BackendNativeModule {
         def baseDir = dir
-        def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
-        def moduleDeps = Seq(customers.`01-c-core`.jvm)
+        def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-native")
+        def moduleDeps = Seq(customers.`01-c-core`.native, build.platform.`kyo-net-macos`)
         def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
         object test extends CoreTests
       }
@@ -80,8 +81,8 @@ object `package` extends Module {
   object artwork extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.native)
     }
   }
 
@@ -89,8 +90,8 @@ object `package` extends Module {
   object ordering extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
-      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.native)
     }
   }
 
@@ -105,7 +106,7 @@ object `package` extends Module {
   object identity extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`)
   }
 
   /** Bounded Context 8: Customer Design Projects — Visual Editor document model, templates, preflight,
@@ -114,10 +115,10 @@ object `package` extends Module {
   object design extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
-    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
-    /** JVM-only manufacturing PDF renderer adapter behind `PdfRenderer` (Chromium → Ghostscript → PDFBox). */
-    object `02-o-pdf` extends BackendJvmModule {
-      def moduleDeps = Seq(design.`01-c-core`.jvm, build.platform.pdf)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.native, `02-o-memory`)
+    /** Stubbed manufacturing PDF renderer adapter behind `PdfRenderer` on Scala Native. */
+    object `02-o-pdf` extends BackendNativeModule {
+      def moduleDeps = Seq(design.`01-c-core`.native, build.platform.pdf)
       object test extends CoreTests
     }
   }
@@ -125,25 +126,25 @@ object `package` extends Module {
   /** Cross-compiled kyo-schema codecs for every public domain model (JSONB persistence + HTTP wire). */
   object json extends Module {
     private def dir = moduleDir
-    private def coreJvm = Seq(
-      shared.jvm,
-      catalog.`01-c-core`.jvm,
-      pricing.`01-c-core`.jvm,
-      customers.`01-c-core`.jvm,
-      identity.`01-c-core`.jvm,
-      artwork.`01-c-core`.jvm,
-      ordering.`01-c-core`.jvm,
-      manufacturing.`01-c-core`.jvm,
-      design.`01-c-core`.jvm,
-      modules.notifications.`01-c-core`.jvm,
+    private def coreNative = Seq(
+      shared.native,
+      catalog.`01-c-core`.native,
+      pricing.`01-c-core`.native,
+      customers.`01-c-core`.native,
+      identity.`01-c-core`.native,
+      artwork.`01-c-core`.native,
+      ordering.`01-c-core`.native,
+      manufacturing.`01-c-core`.native,
+      design.`01-c-core`.native,
+      modules.notifications.`01-c-core`.native,
     )
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
-      def moduleDeps = coreJvm
+      def moduleDeps = coreNative
       def mvnDeps = backendCoreDeps ++ jsonDeps
       /** Round-trips the catalog & pricing bootstrap documents through their codecs. */
       object test extends CoreTests {
-        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm)
+        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.native)
       }
     }
     object js extends BackendJsModule {
@@ -165,14 +166,14 @@ object `package` extends Module {
   }
 
   /** Cross-compiled transport kernel shared by every BFF API: error envelope, HTTP status mapping, health
-    * payload. The JVM side (`src/main/scala-jvm`) adds the kyo-http server helpers.
+    * payload. The Native side (`src/main/scala-native`) adds the kyo-http server helpers.
     */
   object `api-kernel` extends Module {
     private def dir = moduleDir
-    object jvm extends BackendJvmModule {
+    object native extends BackendNativeModule {
       def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
-      def moduleDeps = Seq(json.jvm, identity.`01-c-core`.jvm)
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-native")
+      def moduleDeps = Seq(json.native, identity.`01-c-core`.native, build.platform.`kyo-net-macos`)
       def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
     }
     object js extends BackendJsModule {
