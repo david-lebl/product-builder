@@ -93,18 +93,22 @@ Four top-level folders, each with its own `package.mill` (Mill paths mirror fold
 ## Skills & Documentation
 
 - **Skills** (canonical under `.agents/skills/`, symlinked at `.claude/skills/` — read before matching work):
+  - [.agents/skills/feature-workflow/SKILL.md](.agents/skills/feature-workflow/SKILL.md) — risk-tiered (S/M/L) feature pipeline: spec-with-defaults confirmation, vertical slices, review loops, selective checks, and `.dev/backlog/` capture.
+  - [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md) — dual-axis (white-box + black-box) review checklist across spec, DDD/architecture, cats-effect/Laminar pitfalls, security, and test strength.
   - [.agents/skills/platform-and-adapters/SKILL.md](.agents/skills/platform-and-adapters/SKILL.md) — deciding where backend code belongs (`01-c-core` vs `02-*` vs `platform/*`).
+  - [.agents/skills/scala-ddd-style/SKILL.md](.agents/skills/scala-ddd-style/SKILL.md) — Scala 3 / DDD / FP house rules (ADTs, opaque types, illegal states unrepresentable, pure transitions, review checklist).
   - [.agents/skills/cats-backend-and-persistence/SKILL.md](.agents/skills/cats-backend-and-persistence/SKILL.md) — cats-effect `IO`/`EitherT`, `IO.blocking`, jsoniter-scala, Tapir/http4s Ember, Doobie persistence, and contract tests.
   - [.agents/skills/laminar-cats-ui-development/SKILL.md](.agents/skills/laminar-cats-ui-development/SKILL.md) — Laminar + cats-effect idioms, `Run.handle`/`Loaders`, `CESpec` on jsdom, Scala.js gotchas, CSS/i18n ownership.
   - [.agents/skills/add-product-or-pricing/SKILL.md](.agents/skills/add-product-or-pricing/SKILL.md) — checklist for adding products, materials, finishes, compatibility rules, or pricing rules.
   - [.agents/skills/verify-and-pr/SKILL.md](.agents/skills/verify-and-pr/SKILL.md) — pre-commit / pre-PR verification workflow (`verifyDeps`, tests, scalafmt, Scala.js linking).
-  - [.agents/skills/post-work-docs/SKILL.md](.agents/skills/post-work-docs/SKILL.md) — post-task changelog, troubleshooting, and doc updates.
-- **Documentation index:** **[docs/README.md](docs/README.md)**
+  - [.agents/skills/pr-description-style/SKILL.md](.agents/skills/pr-description-style/SKILL.md) — writing reviewer-first PR titles and descriptions (map & decisions, not diff inventory).
+  - [.agents/skills/post-work-docs/SKILL.md](.agents/skills/post-work-docs/SKILL.md) — post-task changelog, troubleshooting, backlog, and doc updates.
+- **Evergreen docs index:** **[docs/README.md](docs/README.md)**
   - [docs/architecture/module-layout.md](docs/architecture/module-layout.md) — full module map, dependency graph, `verifyDeps` rules, web bundles.
   - [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — PostgreSQL/Doobie, Tapir/http4s, OpenAPI, uploads.
   - [docs/architecture/ui-design-system.md](docs/architecture/ui-design-system.md) — `ui/kit` tokens, themes, icons, loading UX.
   - [docs/architecture/ui-component-catalog.md](docs/architecture/ui-component-catalog.md) — `ui/kit` reusable component catalog, form/validation API, and waves.
   - [docs/guides/style-and-lessons-learned.md](docs/guides/style-and-lessons-learned.md) — preferred engineering style and recurring mistakes distilled from past sessions.
-  - [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — known build, cats-effect, Tapir/http4s, Laminar, Scala.js, and Docker issues.
   - [docs/features/README.md](docs/features/README.md) — business & feature specs; module-local READMEs (`modules/{design,artwork,notifications}/README.md`); [HOW_TO_RUN.md](HOW_TO_RUN.md).
+- **Volatile dev memory:** **[.dev/README.md](.dev/README.md)** — [.dev/backlog/](.dev/backlog/README.md) (opportunistic tech debt & cleanups — capture here instead of polluting feature PRs), [.dev/troubleshooting/](.dev/troubleshooting/README.md) (indexed build, cats-effect, Tapir/http4s, Laminar, Scala.js, pricing, and Docker issues), `.dev/changelog/`, `.dev/archive/`.
 - **Stack alternatives:** This branch is `cats` (cats-effect + Laminar). Other stacks live on `develop` (Kyo), `zio` (ZIO + Laminar), `ox`, `typescript`, `rust`, `cats-native`, `kyo-native`; `alternatives/` is maintained on `develop` only.
