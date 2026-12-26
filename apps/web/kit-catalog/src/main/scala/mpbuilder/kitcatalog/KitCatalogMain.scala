@@ -15,7 +15,7 @@ object KitCatalogMain extends IOApp.Simple:
   private val LangStorageKey = "mpbuilder.lang"
 
   /** In navigation order; the first page is the default one. */
-  private val pages: Seq[CatalogPage] = Seq(TextFieldPage.page)
+  private val pages: Seq[CatalogPage] = Seq(ButtonPage.page, TextFieldPage.page)
 
   private def stored(key: String): Option[String] =
     try Option(dom.window.localStorage.getItem(key))

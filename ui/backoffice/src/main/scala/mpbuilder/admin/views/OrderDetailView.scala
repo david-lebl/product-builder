@@ -16,7 +16,7 @@ import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, TabBar}
+import mpbuilder.ui.kit.components.{ActionMenu, ButtonTone, ConfirmDialog, TabBar}
 import mpbuilder.ui.shared.components.{ArtworkComponents, LineSpecFormat}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -147,7 +147,7 @@ object OrderDetailView:
                             ,
                             confirmLabel = if isCs then "Přijmout" else "Accept Order",
                             cancelLabel = if isCs then "Zrušit" else "Cancel",
-                            tone = ConfirmDialog.DialogTone.Primary,
+                            tone = ButtonTone.Primary,
                             reasonLabel = Some(if isCs then "Volitelná poznámka" else "Optional staff note"),
                             reasonPlaceholder = Some(if isCs then "Např. data zkontrolována, předáno tisku..."
                             else "e.g. Verified and queued for press..."),
@@ -170,7 +170,7 @@ object OrderDetailView:
                             else s"Resume order ${ord.orderNumber.value} from hold?",
                             confirmLabel = if isCs then "Obnovit" else "Resume",
                             cancelLabel = if isCs then "Zrušit" else "Cancel",
-                            tone = ConfirmDialog.DialogTone.Primary,
+                            tone = ButtonTone.Primary,
                             reasonLabel = Some(if isCs then "Volitelná poznámka" else "Optional staff note"),
                             reasonRequired = false,
                             onConfirm = noteOpt => state.resumeOrderFromHold(ord.id, noteOpt.getOrElse(""))
@@ -232,7 +232,7 @@ object OrderDetailView:
                                 ,
                                 confirmLabel = dialogTitle,
                                 cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                tone = ConfirmDialog.DialogTone.Primary,
+                                tone = ButtonTone.Primary,
                                 reasonLabel = Some(if isCs then "Volitelná poznámka" else "Optional note"),
                                 reasonRequired = false,
                                 onConfirm = noteOpt => state.advanceOrderStage(ord.id, target, noteOpt.getOrElse(""))
@@ -259,7 +259,7 @@ object OrderDetailView:
                               else s"Mark order ${ord.orderNumber.value} as Paid?",
                               confirmLabel = if isCs then "Označit jako zaplaceno" else "Mark Paid",
                               cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ConfirmDialog.DialogTone.Primary,
+                              tone = ButtonTone.Primary,
                               reasonLabel = Some(if isCs then "Volitelná poznámka (např. číslo výpisu)"
                               else "Optional note (e.g. bank ref)"),
                               reasonRequired = false,
@@ -283,7 +283,7 @@ object OrderDetailView:
                                 else s"Revert payment status of ${ord.orderNumber.value} to Unpaid?",
                               confirmLabel = if isCs then "Označit nezaplaceno" else "Mark Unpaid",
                               cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ConfirmDialog.DialogTone.Amber,
+                              tone = ButtonTone.Warning,
                               reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
                               reasonRequired = false,
                               onConfirm = noteOpt =>
@@ -308,7 +308,7 @@ object OrderDetailView:
                               else s"Put order ${ord.orderNumber.value} on hold?",
                               confirmLabel = if isCs then "Pozastavit" else "Put On Hold",
                               cancelLabel = if isCs then "Zrušit" else "Cancel",
-                              tone = ConfirmDialog.DialogTone.Amber,
+                              tone = ButtonTone.Warning,
                               reasonLabel = Some(if isCs then "Důvod pozastavení" else "Hold reason"),
                               reasonPlaceholder = Some(if isCs then "Např. čekání na opravená tisková data..."
                               else "e.g. Waiting for corrected artwork PDF..."),
@@ -338,7 +338,7 @@ object OrderDetailView:
                                 else s"Permanently cancel order ${ord.orderNumber.value}?",
                               confirmLabel = if isCs then "Zrušit objednávku" else "Cancel Order",
                               cancelLabel = if isCs then "Zpět" else "Back",
-                              tone = ConfirmDialog.DialogTone.Danger,
+                              tone = ButtonTone.Danger,
                               reasonLabel = Some(if isCs then "Důvod zrušení" else "Cancellation reason"),
                               reasonPlaceholder = Some(if isCs then "Např. storno na žádost zákazníka..."
                               else "e.g. Cancelled at customer request..."),
@@ -939,7 +939,7 @@ object OrderDetailView:
                                           else s"Approve “${rev.file.fileName.value}” for production?",
                                         confirmLabel = if isCs then "Schválit" else "Approve",
                                         cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                        tone = ConfirmDialog.DialogTone.Primary,
+                                        tone = ButtonTone.Primary,
                                         onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
                                       )
                                     )
@@ -969,7 +969,7 @@ object OrderDetailView:
                                       ,
                                       confirmLabel = if isCs then "Potvrdit a schválit" else "Confirm & Approve",
                                       cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ConfirmDialog.DialogTone.Amber,
+                                      tone = ButtonTone.Warning,
                                       onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
                                     )
                                   )
@@ -989,7 +989,7 @@ object OrderDetailView:
                                       ,
                                       confirmLabel = if isCs then "Odeslat požadavek" else "Request Re-upload",
                                       cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ConfirmDialog.DialogTone.Amber,
+                                      tone = ButtonTone.Warning,
                                       reasonLabel =
                                         Some(if isCs then "Instrukce pro zákazníka" else "Feedback for customer"),
                                       reasonPlaceholder =
@@ -1016,7 +1016,7 @@ object OrderDetailView:
                                       else s"Reject “${rev.file.fileName.value}” as unsuitable for production?",
                                       confirmLabel = if isCs then "Zamítnout" else "Reject",
                                       cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ConfirmDialog.DialogTone.Danger,
+                                      tone = ButtonTone.Danger,
                                       reasonLabel = Some(if isCs then "Důvod zamítnutí" else "Rejection reason"),
                                       reasonPlaceholder =
                                         Some(if isCs then "Např. poškozený soubor / nekompatibilní formát..."
@@ -1218,7 +1218,7 @@ object OrderDetailView:
                                   else s"Mark order ${ord.orderNumber.value} as Paid?",
                                   confirmLabel = if isCs then "Označit jako zaplaceno" else "Mark Paid",
                                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                  tone = ConfirmDialog.DialogTone.Primary,
+                                  tone = ButtonTone.Primary,
                                   reasonLabel = Some(if isCs then "Volitelná poznámka (např. číslo výpisu)"
                                   else "Optional note (e.g. bank ref)"),
                                   reasonRequired = false,
@@ -1241,7 +1241,7 @@ object OrderDetailView:
                                   else s"Revert payment status of ${ord.orderNumber.value} to Unpaid?",
                                   confirmLabel = if isCs then "Označit nezaplaceno" else "Mark Unpaid",
                                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                  tone = ConfirmDialog.DialogTone.Amber,
+                                  tone = ButtonTone.Warning,
                                   reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
                                   reasonRequired = false,
                                   onConfirm = noteOpt =>
@@ -1442,7 +1442,7 @@ object OrderDetailView:
                           primaryProceedBtn,
                           actionMenu.render(
                             key = s"ord-${ord.id.value}",
-                            buttonLabel = span(if isCs then "Akce" else "Actions"),
+                            buttonLabel = if isCs then "Akce" else "Actions",
                             items = secondaryMenuItems
                           )
                         )
@@ -1547,7 +1547,7 @@ object OrderDetailView:
                     )
                 )
         },
-        dialog.render
+        dialog.render(using state.i18n)
       )
 
   private def infoRow(labelText: String, valueText: String): UI =

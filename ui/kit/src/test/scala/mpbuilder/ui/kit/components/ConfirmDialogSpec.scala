@@ -7,6 +7,7 @@ import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.testkit.CESpec
+import KitDomTest.given
 
 class ConfirmDialogSpec extends CESpec:
 

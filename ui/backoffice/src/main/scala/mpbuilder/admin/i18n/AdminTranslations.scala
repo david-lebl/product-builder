@@ -224,7 +224,7 @@ object AdminTranslations:
       |adm-cust-filter-all = All
       |adm-cust-filter-status = Status
       |adm-cust-filter-tier = Tier
-      |adm-cust-register-new = + New Customer
+      |adm-cust-register-new = New Customer
       |adm-cust-approve = Approve Account
       |adm-cust-edit-profile = Edit Profile & Contacts
       |adm-cust-suspend = Suspend
@@ -519,7 +519,7 @@ object AdminTranslations:
       |adm-cust-filter-all = Všichni
       |adm-cust-filter-status = Stav účtu
       |adm-cust-filter-tier = Cenová hladina
-      |adm-cust-register-new = + Nový zákazník
+      |adm-cust-register-new = Nový zákazník
       |adm-cust-approve = Schválit účet
       |adm-cust-edit-profile = Upravit profil a kontakty
       |adm-cust-suspend = Pozastavit

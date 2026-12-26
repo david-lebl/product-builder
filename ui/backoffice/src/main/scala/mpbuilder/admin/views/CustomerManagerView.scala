@@ -16,7 +16,7 @@ import mpbuilder.customers.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, Controls, DataTable, Icons, TabBar}
+import mpbuilder.ui.kit.components.{ActionMenu, ButtonTone, ConfirmDialog, Controls, DataTable, Icons, TabBar}
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -205,7 +205,7 @@ object CustomerManagerView:
                       else (if isCs then "Schválit"
                             else "Approve"),
                     cancelLabel = if isCs then "Zrušit" else "Cancel",
-                    tone = ConfirmDialog.DialogTone.Primary,
+                    tone = ButtonTone.Primary,
                     onConfirm = _ => state.approveCustomer(c.id).void
                   )
                 )
@@ -219,7 +219,7 @@ object CustomerManagerView:
                       else s"Suspend “$title”? You can reactivate it later. This is recorded in the audit log.",
                     confirmLabel = if isCs then "Pozastavit účet" else "Suspend account",
                     cancelLabel = if isCs then "Zrušit" else "Cancel",
-                    tone = ConfirmDialog.DialogTone.Amber,
+                    tone = ButtonTone.Warning,
                     reasonLabel = Some(if isCs then "Důvod pozastavení" else "Suspension reason"),
                     reasonPlaceholder =
                       Some(if isCs then "Např. neuhrazené faktury po splatnosti..." else "e.g. Overdue invoices..."),
@@ -242,7 +242,7 @@ object CustomerManagerView:
                     ,
                     confirmLabel = if isCs then "Deaktivovat" else "Deactivate",
                     cancelLabel = if isCs then "Zrušit" else "Cancel",
-                    tone = ConfirmDialog.DialogTone.Danger,
+                    tone = ButtonTone.Danger,
                     reasonLabel = Some(if isCs then "Důvod deaktivace" else "Deactivation reason"),
                     reasonPlaceholder = Some(if isCs then "Např. ukončení spolupráce..."
                     else "e.g. Account closed at customer request..."),
@@ -486,7 +486,7 @@ object CustomerManagerView:
                       cls := "mp-cust-head-actions",
                       headerButtons,
                       actionMenu
-                        .render(key = s"cust-${c.id.value}", buttonLabel = span(t("adm-cust-more")), items = menuItems)
+                        .render(key = s"cust-${c.id.value}", buttonLabel = state.i18n.t("adm-cust-more"), items = menuItems)
                     )
                   else UI.empty
                 ),
@@ -540,7 +540,7 @@ object CustomerManagerView:
                 if canManage then
                   Some(
                     DataTable.CreateConfig(
-                      buttonLabel = t("adm-cust-register-new"),
+                      buttonLabel = state.i18n.t("adm-cust-register-new"),
                       title = t("adm-cust-register-title"),
                       renderForm = closeCreate =>
                         CustomerCreateForm.render(
@@ -563,7 +563,7 @@ object CustomerManagerView:
               locale = Languages.toLocale(lang)
             )
         },
-        dialog.render
+        dialog.render(using state.i18n)
       )
 
   // ── Orders tab ─────────────────────────────────────────────────────────────

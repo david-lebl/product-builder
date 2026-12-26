@@ -4,6 +4,7 @@ import com.raquo.laminar.api.L.{Span as _, *, given}
 import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
+import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.task.Run
@@ -64,7 +65,7 @@ object DataTable:
 
   /** Configuration for creating a new item inside the DataTable side detail pane. */
   final case class CreateConfig(
-      buttonLabel: UI,
+      buttonLabel: Live[String],
       title: UI,
       renderForm: (() => IO[Unit]) => UI
   )
@@ -174,6 +175,15 @@ object DataTable:
 
       def closeSidePane: IO[Unit] =
         state.updateAndGet(_.copy(selectedKey = None, isCreating = false)).void
+
+      def backButton: UI =
+        Button(labels.back)(
+          _.small,
+          _.icon := Icon.ArrowLeft,
+          cls := "mp-dt-mobile-back",
+          onClick.run(closeSidePane)
+        )
+      def closeButton: UI = IconButton(Icon.Close, labels.close)(_.small, onClick.run(closeSidePane))
 
       def renderFilterGroup(group: FilterGroup[T]): UI =
         val selectedIds = st.activeFilters.getOrElse(group.id, Set.empty)
@@ -289,30 +299,20 @@ object DataTable:
                     padding   := "6px 4px 2px 4px",
                     borderTop := s"1px solid ${Palette.borderDefault}",
                     if selectedIds.nonEmpty then
-                      button(
-                        cls      := "mp-btn mp-btn-ghost mp-btn-sm",
-                        padding  := "2px 8px",
-                        fontSize := "11px",
+                      Button(labels.clear)(
+                        _.ghost,
+                        _.extraSmall,
                         onClick.run(
-                          state
-                            .updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
-                            .void
-                        ),
-                        labels.clear
+                          state.update(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
+                        )
                       )
                     else span(""),
-                    button(
-                      cls      := "mp-btn mp-btn-primary mp-btn-sm",
-                      padding  := "2px 10px",
-                      fontSize := "11px",
+                    Button(labels.done)(
+                      _.primary,
+                      _.extraSmall,
                       onClick.run(
-                        state
-                          .updateAndGet(cur =>
-                            cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
-                          )
-                          .void
-                      ),
-                      labels.done
+                        state.update(cur => cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id))
+                      )
                     )
                   )
                 )
@@ -437,15 +437,14 @@ object DataTable:
           headerExtra,
           (createConfig match
             case Some(cfg) =>
-              button(
-                cls := (if showCreatePane then "mp-btn mp-btn-secondary mp-btn-sm"
-                        else "mp-btn mp-btn-primary mp-btn-sm"),
-                whiteSpace := "nowrap",
-                onClick.run(state.updateAndGet { cur =>
+              Button(cfg.buttonLabel)(
+                _.small,
+                _.tone := (if showCreatePane then ButtonTone.Secondary else ButtonTone.Primary),
+                _.icon := (if showCreatePane then Icon.Close else Icon.Plus),
+                onClick.run(state.update { cur =>
                   if cur.isCreating then cur.copy(isCreating = false)
                   else cur.copy(isCreating = true, selectedKey = None)
-                }.void),
-                cfg.buttonLabel
+                })
               )
             case None => UI.empty
           )
@@ -459,19 +458,14 @@ object DataTable:
             cls := "mp-dt-header-filters",
             UI.fragment(filterGroups.map(renderFilterGroup)*),
             if anyFilterActive then
-              button(
-                cls      := "mp-btn mp-btn-ghost mp-btn-sm",
-                padding  := "3px 8px",
-                fontSize := "12px",
-                color    := brand,
+              Button(labels.clearFilters)(
+                _.ghost,
+                _.extraSmall,
                 onClick.run(
-                  state
-                    .updateAndGet(
-                      _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
-                    )
-                    .void
-                ),
-                labels.clearFilters
+                  state.update(
+                    _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
+                  )
+                )
               )
             else UI.empty
           )
@@ -499,13 +493,11 @@ object DataTable:
                 span(cls := "mp-small", labels.perPage),
                 UI.fragment(
                   List(10, 25, 50).map { ps =>
-                    button(
-                      cls := (if pageSize == ps then "mp-btn mp-btn-primary mp-btn-sm"
-                              else "mp-btn mp-btn-ghost mp-btn-sm"),
-                      padding  := "3px 8px",
-                      fontSize := "12px",
-                      onClick.run(state.updateAndGet(_.copy(pageSize = ps, page = 0)).void),
-                      ps.toString
+                    Button(ps.toString)(
+                      _.ghost,
+                      _.extraSmall,
+                      _.pressed := pageSize == ps,
+                      onClick.run(state.update(_.copy(pageSize = ps, page = 0)))
                     )
                   }*
                 )
@@ -515,18 +507,16 @@ object DataTable:
                   flexDirection.row,
                   alignItems := "center",
                   gap        := "6px",
-                  button(
-                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                    disabled.bind(safePage <= 0),
-                    onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))).void),
-                    labels.prev
+                  Button(labels.prev)(
+                    _.small,
+                    _.disabled := safePage <= 0,
+                    onClick.run(state.update(cur => cur.copy(page = (cur.page - 1).max(0))))
                   ),
                   span(cls := "mp-small", fontWeight := "700", s"${safePage + 1} / $totalPages"),
-                  button(
-                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                    disabled.bind(safePage >= totalPages - 1),
-                    onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))).void),
-                    labels.next
+                  Button(labels.next)(
+                    _.small,
+                    _.disabled := safePage >= totalPages - 1,
+                    onClick.run(state.update(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))))
                   )
                 )
               else UI.empty
@@ -579,20 +569,10 @@ object DataTable:
                   cls := "mp-dt-detail-header",
                   div(
                     cls := "mp-row-sm",
-                    button(
-                      cls := "mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back",
-                      onClick.run(closeSidePane),
-                      Icons(Icons.Icon.ArrowLeft, 15),
-                      span(labels.back)
-                    ),
+                    backButton,
                     h3(margin := "0", fontSize := "15px", fontWeight := "800", color := ink, cfg.title)
                   ),
-                  button(
-                    cls        := "mp-icon-btn mp-icon-btn-sm",
-                    aria.label := labels.close,
-                    onClick.run(closeSidePane),
-                    Icons(Icons.Icon.Close, 16)
-                  )
+                  closeButton
                 ),
                 div(cls := "mp-dt-detail-body", cfg.renderForm(() => closeSidePane))
               )
@@ -609,12 +589,7 @@ object DataTable:
                   div(
                     cls      := "mp-row-sm",
                     minWidth := "0",
-                    button(
-                      cls := "mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back",
-                      onClick.run(closeSidePane),
-                      Icons(Icons.Icon.ArrowLeft, 15),
-                      span(labels.back)
-                    ),
+                    backButton,
                     span(fontSize := "12px", fontWeight := "700", color := inkMuted, paneHeading)
                   ),
                   div(
@@ -622,22 +597,10 @@ object DataTable:
                     flexShrink := "0",
                     (onOpenFullScreen match
                       case Some(openFull) =>
-                        button(
-                          cls        := "mp-btn mp-btn-ghost mp-btn-sm",
-                          padding    := "4px 9px",
-                          fontSize   := "12px",
-                          whiteSpace := "nowrap",
-                          onClick.run(openFull(row)),
-                          labels.fullView
-                        )
+                        Button(labels.fullView)(_.ghost, _.extraSmall, onClick.run(openFull(row)))
                       case None => UI.empty
                     ),
-                    button(
-                      cls        := "mp-icon-btn mp-icon-btn-sm",
-                      aria.label := labels.close,
-                      onClick.run(closeSidePane),
-                      Icons(Icons.Icon.Close, 16)
-                    )
+                    closeButton
                   )
                 ),
                 div(cls := "mp-dt-detail-body", detailFn(row))

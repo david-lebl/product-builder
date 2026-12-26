@@ -11,7 +11,7 @@ import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.storefront.assistant.AssistantPanel
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
@@ -167,7 +167,7 @@ object StorefrontApp:
 
     def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => IO[Unit]): UI =
       button(
-        cls          := (if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
+        cls          := (if active then "mp-btn mp-btn-on mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
         aria.current := (if active then "page" else "false"),
         onClick.run(action),
         Icons(icon, 16),
@@ -275,25 +275,22 @@ object StorefrontApp:
                   )
               )
             ), // Cart
-            button(
-              cls        := "mp-btn mp-btn-primary mp-btn-sm",
-              padding    := "7px 12px",
-              aria.label := (if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)"),
-              onClick.run(state.cartDrawerOpen.set(true)),
-              Icons(Icon.Cart, 16),
-              span(cls := "mp-hide-sm", state.i18n.t("nav-cart")),
-              Controls.countPill(cartCount)
+            Button(state.i18n.t("nav-cart"))(
+              _.primary,
+              _.small,
+              _.icon   := Icon.Cart,
+              _.count  := cartCount,
+              _.spoken := (if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)"),
+              _.iconOnPhone,
+              onClick.run(state.cartDrawerOpen.set(true))
             ), // Mobile menu toggle
             div(
               cls := "mp-mobile-only",
-              state.mobileMenuOpen.render { open =>
-                Controls.iconButton(
-                  if open then Icon.Close else Icon.Menu,
-                  if isCs then "Menu" else "Menu",
-                  state.mobileMenuOpen.updateAndGet(!_).void,
-                  outlined = true
-                )
-              }
+              IconButton(state.mobileMenuOpen.signal.map(if _ then Icon.Close else Icon.Menu), "Menu")(
+                _.outlined,
+                _.expanded <-- state.mobileMenuOpen.signal,
+                onClick.run(state.mobileMenuOpen.update(!_))
+              )
             )
           )
         }

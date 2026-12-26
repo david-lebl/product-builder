@@ -13,7 +13,7 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Controls, IconButton, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -250,14 +250,11 @@ object BackofficeApp:
         minWidth := "0px",
         div(
           cls := "mp-mobile-only",
-          state.mobileNavOpen.render { open =>
-            Controls.iconButton(
-              if open then Icon.Close else Icon.Menu,
-              "Menu",
-              state.mobileNavOpen.updateAndGet(!_).void,
-              outlined = true
-            )
-          }
+          IconButton(state.mobileNavOpen.signal.map(if _ then Icon.Close else Icon.Menu), "Menu")(
+            _.outlined,
+            _.expanded <-- state.mobileNavOpen.signal,
+            onClick.run(state.mobileNavOpen.update(!_))
+          )
         ), // Breadcrumb: Backoffice / <Section>
         state.route.render { r =>
           val item = navItems.find(i => isActive(i, r)).getOrElse(navItems.head)
@@ -301,10 +298,10 @@ object BackofficeApp:
           Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
         ),
         Controls.themeToggle(state.theme, state.i18n),
-        state.i18n.language.render { lang =>
-          Controls
-            .iconButton(Icon.Refresh, if lang == Language.Cs then "Obnovit" else "Refresh", state.refreshCurrentRoute)
-        },
+        IconButton(Icon.Refresh, state.i18n.language.map(l => if l == Language.Cs then "Obnovit" else "Refresh"))(
+          _.tooltip,
+          onClick.run(state.refreshCurrentRoute)
+        ),
         div(
           width           := "1px",
           height          := "24px",
@@ -336,7 +333,7 @@ object BackofficeApp:
             navItems.map { item =>
               val active = isActive(item, activeRoute)
               button(
-                cls            := (if active then "mp-btn mp-btn-nav-active" else "mp-btn mp-btn-ghost"),
+                cls            := (if active then "mp-btn mp-btn-on" else "mp-btn mp-btn-ghost"),
                 justifyContent := "flex-start",
                 width          := "100%",
                 padding        := "10px 12px",

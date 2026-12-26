@@ -27,8 +27,9 @@ The [component catalog](ui-component-catalog.md) shows every field, form and but
 | Tooltip | `Tooltip.hint(id, text)` | `(?)` with an explanation; hover, focus and tap |
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
 | Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
-| Button group | `mp-btn-group` | Joined `mp-btn` buttons |
-| Icon button | `Controls.iconButton` (`mp-icon-btn`) | Icon-only actions with optional count badge |
+| Button, link button | `Button` | `Primary`, `Secondary`, `Ghost`, `Success`, `Warning`, `Danger`; `Xs`–`Lg`; icon, count, busy, pressed |
+| Icon button | `IconButton` | Icon only, so its label is required; `_.tooltip` shows it |
+| Button group | `ButtonGroup` | Buttons joined into one bar |
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
 | Toast | `Controls.toast` | Status messages with dismiss |
 | Empty state | `Controls.emptyState` | No-results / empty lists |

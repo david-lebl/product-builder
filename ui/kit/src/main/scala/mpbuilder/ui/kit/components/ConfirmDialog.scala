@@ -5,6 +5,7 @@ import cats.effect.{IO, Resource}
 import cats.data.EitherT
 import cats.syntax.all.*
 import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -12,15 +13,12 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 /** Reusable confirmation modal dialog supporting optional or required reason text. */
 object ConfirmDialog:
 
-  enum DialogTone:
-    case Primary, Amber, Danger
-
   final case class Config(
       title: String,
       message: String,
       confirmLabel: String,
       cancelLabel: String,
-      tone: DialogTone = DialogTone.Primary,
+      tone: ButtonTone = ButtonTone.Primary,
       reasonLabel: Option[String] = None,
       reasonPlaceholder: Option[String] = None,
       reasonRequired: Boolean = false,
@@ -48,20 +46,10 @@ object ConfirmDialog:
         _ <- error.set(None)
       yield ()
 
-    def render: UI =
+    def render(using i18n: AppI18n[?]): UI =
       config.render {
         case None      => UI.empty: UI
         case Some(cfg) =>
-          val confirmClass = cfg.tone match
-            case DialogTone.Danger  => "mp-btn mp-btn-danger"
-            case DialogTone.Amber   => "mp-btn mp-btn-secondary"
-            case DialogTone.Primary => "mp-btn mp-btn-primary"
-
-          val confirmStyle = cfg.tone match
-            case DialogTone.Amber =>
-              UI.fragment(backgroundColor := amberSoft, color := amberInk, border := s"1px solid ${amberBorder}")
-            case _ => UI.fragment()
-
           div(
             cls := "mp-modal-backdrop",
             div(
@@ -69,12 +57,7 @@ object ConfirmDialog:
               div(
                 cls := "mp-row-between",
                 h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
-                button(
-                  cls        := "mp-icon-btn mp-icon-btn-sm",
-                  aria.label := "Close",
-                  onClick.run(close),
-                  Icons(Icons.Icon.Close, 16)
-                )
+                IconButton(Icons.Icon.Close, i18n.locale.map(KitLabels.of(_).close))(_.small, onClick.run(close))
               ),
               p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
               (cfg.reasonLabel match
@@ -106,10 +89,9 @@ object ConfirmDialog:
                 justifyContent := "flex-end",
                 gap            := "10px",
                 padding        := "8px 0 0 0",
-                button(cls := "mp-btn mp-btn-secondary", onClick.run(close), cfg.cancelLabel),
-                button(
-                  cls := confirmClass,
-                  confirmStyle,
+                Button(cfg.cancelLabel)(onClick.run(close)),
+                Button(cfg.confirmLabel)(
+                  _.tone := cfg.tone,
                   onClick.run({
                     for
                       raw <- reason.get
@@ -124,8 +106,7 @@ object ConfirmDialog:
                             _ <- cfg.onConfirm(arg)
                           yield ()
                     yield ()
-                  }),
-                  cfg.confirmLabel
+                  })
                 )
               )
             )

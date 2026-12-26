@@ -37,6 +37,7 @@ object ComboBox:
       emptyTrigger: Signal[String],
       noResults: Signal[String],
       clearSearch: Signal[String],
+      close: Signal[String],
       keyboardHint: Signal[String],
       resultCount: (Int, Int) => Signal[String]
   )
@@ -214,10 +215,9 @@ object ComboBox:
         div(
           cls := "mp-combo-empty",
           span(labels.noResults),
-          button(
-            cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(handle.query.set("").flatMap(_ => handle.active.set(0))),
-            labels.clearSearch
+          Button(labels.clearSearch)(
+            _.small,
+            onClick.run(handle.query.set("").flatMap(_ => handle.active.set(0)))
           )
         )
       else
@@ -288,12 +288,7 @@ object ComboBox:
                   onInput --> (_ => handle.active.setNow(0)),
                   onKeyDown --> (ev => onKey(ev))
                 ),
-                button(
-                  cls        := "mp-icon-btn mp-icon-btn-sm",
-                  aria.label := "Close",
-                  onClick.run(handle.close),
-                  Icons(Icons.Icon.Close, 14)
-                )
+                IconButton(Icons.Icon.Close, labels.close)(_.small, onClick.run(handle.close))
               ),
               div(
                 cls := "mp-combo-panel",

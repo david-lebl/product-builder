@@ -17,6 +17,7 @@ import mpbuilder.ui.shared.files.UploadZone
 import mpbuilder.ui.kit.components.{ComboBox, Controls, LoadingIndicators}
 import mpbuilder.ui.shared.components.{ArtworkComponents, CommonComponents, PriceMatrixView}
 import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.i18n.KitLabels
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -390,6 +391,7 @@ object ConfiguratorView:
           emptyTrigger = i18n.t("cfg-material-choose"),
           noResults = i18n.t("cfg-material-no-results"),
           clearSearch = i18n.t("cfg-material-clear-search"),
+          close = i18n.locale.map(KitLabels.of(_).close),
           keyboardHint = i18n.t("cfg-material-keyboard-hint"),
           resultCount =
             (shown, total) => i18n.t("cfg-material-count", Map("shown" -> shown.toString, "total" -> total.toString))
@@ -1796,12 +1798,12 @@ object ConfiguratorView:
         div(
           flexDirection.column,
           gap := "8px",
-          addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, sf.onAddToCart(d, res)),
-          quickOrderButton(ctrl, "mp-btn-lg", 17, sf.onQuickOrder(d, res))
+          addToCartButton(ctrl, feedback, "mp-btn-lg mp-btn-full", compactLabel = false, sf.onAddToCart(d, res)),
+          quickOrderButton(ctrl, "mp-btn-lg mp-btn-full", 17, sf.onQuickOrder(d, res))
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
         button(
-          cls := "mp-btn mp-btn-primary mp-btn-lg",
+          cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
           onClick.run(onRequestEmailOrder(d, res)),
           Icons(Icons.Icon.Mail, 17),
           span(ctrl.i18n.t("cfg-btn-email-order"))

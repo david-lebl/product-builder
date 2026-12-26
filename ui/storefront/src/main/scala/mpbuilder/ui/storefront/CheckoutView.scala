@@ -749,7 +749,7 @@ object CheckoutView:
                     (prevOpt match
                       case Some(_) =>
                         button(
-                          cls := "mp-btn mp-btn-primary mp-btn-lg",
+                          cls := "mp-btn mp-btn-primary mp-btn-lg mp-btn-full",
                           disabled.bind(submitting),
                           onClick.run(session.submitOrder(state)),
                           if submitting then state.i18n.t("checkout-placing")
