@@ -1,5 +1,6 @@
 package mpbuilder.ui.kit.i18n
 
+import mpbuilder.ui.kit.form.FieldIssue
 import mpbuilder.ui.kit.theme.ThemeMode
 
 /** Built-in copy of the kit components (data table chrome, language / theme switches), one pack per locale.
@@ -31,8 +32,36 @@ final case class KitLabels(
     back: String,
     close: String,
     detail: String,
-    fullView: String
+    fullView: String,
+    required: String,
+    invalidEmail: String,
+    invalidPhone: String,
+    notANumber: String,
+    notAnInteger: String,
+    tooShort: Int => String,
+    tooLong: Int => String,
+    outOfRange: (Option[BigDecimal], Option[BigDecimal]) => String,
+    invalidFormat: String,
+    help: String,
+    showPassword: String,
+    hidePassword: String,
+    increase: String,
+    decrease: String,
+    choose: String
 ):
+  /** The text of a built-in issue; the host's own issues are translated by its bundles (see `FieldIssue.text`). */
+  def issue(issue: FieldIssue): String = issue match
+    case FieldIssue.Required             => required
+    case FieldIssue.InvalidEmail         => invalidEmail
+    case FieldIssue.InvalidPhone         => invalidPhone
+    case FieldIssue.NotANumber           => notANumber
+    case FieldIssue.NotAnInteger         => notAnInteger
+    case FieldIssue.TooShort(min)        => tooShort(min)
+    case FieldIssue.TooLong(max)         => tooLong(max)
+    case FieldIssue.OutOfRange(min, max) => outOfRange(min, max)
+    case FieldIssue.InvalidFormat        => invalidFormat
+    case FieldIssue.App(key, _)          => s"${AppI18n.MissOpen}$key${AppI18n.MissClose}"
+
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
     case ThemeMode.Light  => themeLightLong
@@ -63,7 +92,27 @@ object KitLabels:
     back = "Back",
     close = "Close",
     detail = "Detail",
-    fullView = "⤢ Full View"
+    fullView = "⤢ Full View",
+    required = "This field is required",
+    invalidEmail = "Enter a valid email address",
+    invalidPhone = "Enter a valid phone number",
+    notANumber = "Enter a number",
+    notAnInteger = "Enter a whole number",
+    tooShort = min => s"Enter at least $min ${if min == 1 then "character" else "characters"}",
+    tooLong = max => s"Enter at most $max ${if max == 1 then "character" else "characters"}",
+    outOfRange = {
+      case (Some(min), Some(max)) => s"Enter a value from ${plain(min)} to ${plain(max)}"
+      case (Some(min), None)      => s"Enter ${plain(min)} or more"
+      case (None, Some(max))      => s"Enter ${plain(max)} or less"
+      case (None, None)           => "The value is out of range"
+    },
+    invalidFormat = "The format is not valid",
+    help = "Help",
+    showPassword = "Show password",
+    hidePassword = "Hide password",
+    increase = "Increase",
+    decrease = "Decrease",
+    choose = "Choose…"
   )
 
   val cs: KitLabels = KitLabels(
@@ -89,7 +138,34 @@ object KitLabels:
     back = "Zpět",
     close = "Zavřít",
     detail = "Detail",
-    fullView = "⤢ Celá stránka"
+    fullView = "⤢ Celá stránka",
+    required = "Toto pole je povinné",
+    invalidEmail = "Zadejte platný e-mail",
+    invalidPhone = "Zadejte platné telefonní číslo",
+    notANumber = "Zadejte číslo",
+    notAnInteger = "Zadejte celé číslo",
+    tooShort = min => s"Zadejte alespoň $min ${czechCharacters(min)}",
+    tooLong = max => s"Zadejte nejvýše $max ${czechCharacters(max)}",
+    outOfRange = {
+      case (Some(min), Some(max)) => s"Zadejte hodnotu od ${czech(min)} do ${czech(max)}"
+      case (Some(min), None)      => s"Zadejte ${czech(min)} nebo více"
+      case (None, Some(max))      => s"Zadejte ${czech(max)} nebo méně"
+      case (None, None)           => "Hodnota je mimo povolený rozsah"
+    },
+    invalidFormat = "Neplatný formát",
+    help = "Nápověda",
+    showPassword = "Zobrazit heslo",
+    hidePassword = "Skrýt heslo",
+    increase = "Zvýšit",
+    decrease = "Snížit",
+    choose = "Vyberte…"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en
+
+  private def plain(n: BigDecimal): String = n.bigDecimal.stripTrailingZeros.toPlainString
+
+  private def czech(n: BigDecimal): String = plain(n).replace('.', ',')
+
+  private def czechCharacters(n: Int): String =
+    if n == 1 then "znak" else if n >= 2 && n <= 4 then "znaky" else "znaků"

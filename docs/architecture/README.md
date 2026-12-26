@@ -6,7 +6,8 @@ Cross-cutting technical architecture of the platform — how modules, persistenc
 |---|---|
 | [module-layout.md](module-layout.md) | `platform/ · modules/ · ui/ · apps/` modular monolith layout, BFF contract split, per-mode web bundles, and `./mill verifyDeps` rules |
 | [persistence-and-http-api.md](persistence-and-http-api.md) | PostgreSQL persistence (`kyo-sql`, schema per context, migrations), `kyo-http` API & OpenAPI, `BlobStorage`, HTTP clients, and Kyo conventions |
-| [ui-design-system.md](ui-design-system.md) | Shared Kyo UI design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |
+| [ui-design-system.md](ui-design-system.md) | Shared Laminar + ZIO UI design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |
+| [ui-component-catalog.md](ui-component-catalog.md) | Plan for the `ui/kit` UI Component Catalog & `/kit/` interactive showcase app (i18n `using AppI18n[?]`, `FieldIssue`/`Rule`/`Form`, fluent builders, Waves 1–4) |
 | [saas-multitenancy.md](saas-multitenancy.md) | Proposed SaaS & multi-tenancy architecture: `Env[CallContext]`, ambient transactions, PostgreSQL RLS, and phased rollout |
 
 ## Module-Local Technical Docs

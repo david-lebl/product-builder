@@ -57,6 +57,7 @@ object KitTheme:
     val rose: String          = token("rose", "#DC2626", "#EF4444")
     val roseSoft: String      = token("rose-soft", "#FEF2F2", "rgba(239, 68, 68, 0.14)")
     val roseBorder: String    = token("rose-border", "#FECACA", "rgba(239, 68, 68, 0.38)")
+    val roseRing: String      = token("rose-ring", "rgba(220, 38, 38, 0.22)", "rgba(239, 68, 68, 0.36)")
     val roseInk: String       = token("rose-ink", "#991B1B", "#FCA5A5")
     val violet: String        = token("violet", "#7C3AED", "#A78BFA")
     val violetSoft: String    = token("violet-soft", "#F5F3FF", "rgba(139, 92, 246, 0.16)")
@@ -379,7 +380,7 @@ object KitTheme:
       |""".stripMargin
 
   /** Everything the kit renders: reset, tokens, motion and components. */
-  val css: String = baseCss + themeCss + motionCss + "\n" + componentsCss + "\n" + toastCss
+  val css: String = baseCss + themeCss + motionCss + "\n" + componentsCss + "\n" + FormCss.css + "\n" + toastCss
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =
