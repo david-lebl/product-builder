@@ -87,7 +87,7 @@ class DesignCodecsSpec extends Test[Any]:
       val json = DesignCodecs
         .encodeDocument(doc)
         .replaceAll(",?\"locked\":false", "")
-        .replaceAll(",?\"opacity\":1(\\.0)?(?=[,}])", "")
+        .replaceAll(",?\"opacity\":1(\\.0)?([,}])", "$2")
         .replace("{,", "{")
       assert(!json.contains("\"locked\""))
       assert(DesignCodecs.decodeDocument(json) == Right(doc))

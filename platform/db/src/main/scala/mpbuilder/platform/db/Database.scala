@@ -23,7 +23,7 @@ final case class DbConfig(
     val schemeEnd = bare.indexOf("://")
     if schemeEnd < 0 || bare.substring(schemeEnd + 3).takeWhile(_ != '/').contains('@') then bare
     else
-      def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
+      def enc(s: String) = URLEncoder.encode(s, "UTF-8")
       s"${bare.substring(0, schemeEnd + 3)}${enc(user)}:${enc(password)}@${bare.substring(schemeEnd + 3)}"
 
   override def toString: String =
