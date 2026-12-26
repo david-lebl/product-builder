@@ -29,6 +29,8 @@ object FieldPages:
         error   <- FormField.text("pw-error", Rule.required.to(Rule.minLength(12)), "tiskarna")
         _       <- error.reveal
         off     <- FormField.text("pw-disabled", Rule.text, "tiskarna")
+        inside  <- FormField.text("pw-region", Rule.text)
+        open    <- Signal.initRef(true)
       yield UI.fragment(
         block("States")(
           grid(
@@ -37,7 +39,8 @@ object FieldPages:
               PasswordField(fresh, i18n.t("password-new")).newPassword.required.help(i18n.t("password-help")).ui
             ),
             sample("Error")(PasswordField(error, i18n.t("password")).ui),
-            sample("Disabled")(PasswordField(off, i18n.t("password")).disabled(true).ui)
+            sample("Disabled")(PasswordField(off, i18n.t("password")).disabled(true).ui),
+            sample("Inside a region, as in a dialog")(UI.when(open)(PasswordField(inside, i18n.t("password")).ui))
           )
         ),
         block("Code")(
