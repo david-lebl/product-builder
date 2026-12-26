@@ -1,17 +1,16 @@
 package mpbuilder.admin.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
 import mpbuilder.shared.{Language, OrderId}
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{DataTable, Paging, TableSort, TableState}
+import mpbuilder.ui.kit.components.{Badge, Button, DataTable, TableSort, TableState, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -55,19 +54,17 @@ object OrderIntakeView:
   /** Number of lines on which the customer left production instructions (prepress must read them). */
   private def linesWithInstructions(ord: OrderView): Int = ord.lines.count(_.productionNote.nonEmpty)
 
-  def render(state: BackofficeState): Node =
-    val tableState = VarRef(
-      TableState[OrderId](
+  def render(state: BackofficeState): UIO[UI] =
+    for
+      tableState <- TableState.init[OrderId](
         sort = Some(TableSort("number", ascending = false)),
-        paging = Paging(size = 10)
+        pageSize = 10
       )
-    )
-    val embeddedDetailUI = OrderDetailView.render(state, embedded = true)
-    val combined         = state.orders.combineLatest(state.i18n.language)
+      embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
+    yield
+      val combined = state.orders.combineLatest(state.i18n.language)
 
-    div(
-      display.contents,
-      child <-- combined.map({ case (allOrders, lang) =>
+      combined.render { case (allOrders, lang) =>
         val isCs = lang == Language.Cs
 
         val columns: List[DataTable.Column[OrderView]] = List(
@@ -79,8 +76,8 @@ object OrderIntakeView:
               div(
                 flexDirection.column,
                 gap := "2px",
-                span(fontWeight := "800", color := ink, ord.orderNumber.value),
-                span(smallText, formatInstant(ord.placedAt))
+                span(fontWeight := ("800"), color := ink, ord.orderNumber.value),
+                span(cls        := "mp-small", formatInstant(ord.placedAt))
               )
           ),
           DataTable.Column[OrderView](
@@ -92,11 +89,11 @@ object OrderIntakeView:
                 flexDirection.column,
                 gap := "2px",
                 span(
-                  fontWeight := "600",
+                  fontWeight := ("600"),
                   color      := ink,
                   ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value)
                 ),
-                span(smallText, ord.customer.email.value)
+                span(cls := "mp-small", ord.customer.email.value)
               )
           ),
           DataTable.Column[OrderView](
@@ -108,21 +105,20 @@ object OrderIntakeView:
                 flexDirection.column,
                 gap := "3px",
                 div(
-                  rowXs,
+                  cls      := "mp-row-xs",
                   flexWrap := "wrap",
                   priorityBadge(ord.priority, lang),
-                  if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else emptyNode
+                  if ord.hasMixedSpeeds then Badge(if isCs then "Smíšené" else "Mixed")(_.tone := Tone.Warning)
+                  else UI.empty
                 ),
-                span(smallText, fontWeight := "600", formatInstant(ord.calculatedDeadline))
+                span(cls := "mp-small", fontWeight := ("600"), formatInstant(ord.calculatedDeadline))
               )
           ),
           DataTable.Column[OrderView](
             id = "status",
             header = if isCs then "Stav příjmu" else "Intake Status",
             sortKey = Some(o => orderStatusLabel(o.status, lang)),
-            cell = ord =>
-              mpbuilder.ui.kit.components
-                .Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status))
+            cell = ord => Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status))
           ),
           DataTable.Column[OrderView](
             id = "payment",
@@ -133,7 +129,7 @@ object OrderIntakeView:
                 flexDirection.column,
                 gap := "2px",
                 paymentStatusBadge(ord.payment.status, lang),
-                span(smallText, paymentMethodLabel(ord.payment.method, lang))
+                span(cls := "mp-small", paymentMethodLabel(ord.payment.method, lang))
               )
           ),
           DataTable.Column[OrderView](
@@ -152,8 +148,8 @@ object OrderIntakeView:
                   val label =
                     if isCs then s"Pokyny zákazníka · $withNotes"
                     else s"Customer instructions · $withNotes"
-                  div(cls := "mp-intake-instructions", alignSelf := "flex-start", badge(label, BadgeTone.Amber))
-                else emptyNode
+                  div(cls := "mp-intake-instructions", alignSelf := "flex-start", Badge(label)(_.tone := Tone.Warning))
+                else UI.empty
               )
           ),
           DataTable.Column[OrderView](
@@ -163,7 +159,7 @@ object OrderIntakeView:
             alignRight = true,
             cell = ord =>
               span(
-                fontWeight := "800",
+                fontWeight := ("800"),
                 color      := ink,
                 formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
               )
@@ -236,20 +232,12 @@ object OrderIntakeView:
               ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q)))
           ),
           _.filters(filterGroups*),
-          _.onSelect(ord => state.selectedOrder.set(Some(ord)) *> state.refreshOrderDetail(ord.id)),
+          _.onSelect(ord => state.selectedOrder.set(Some(ord)).flatMap(_ => state.refreshOrderDetail(ord.id))),
           _.detail(_ => embeddedDetailUI),
           _.detailTitle(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
           _.fullView(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          _.toolbar(
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(state.refreshOrders),
-              child.text <-- state.i18n.t("adm-refresh")
-            )
-          ),
-          _.emptyText(
-            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters."
-          )
+          _.toolbar(Button(state.i18n.t("adm-refresh"))(_.small, onClick.run(state.refreshOrders))),
+          _.emptyText(if isCs then "Aktuálním filtrům neodpovídají žádné objednávky."
+          else "No orders match the current filters.")
         )(using state.i18n)
-      })
-    )
+      }

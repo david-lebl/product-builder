@@ -1,0 +1,202 @@
+package mpbuilder.admin.views
+
+import zio.*
+import com.raquo.laminar.api.L.{HtmlElement, Span as _, *, given}
+import mpbuilder.admin.form.AdminRules
+import mpbuilder.admin.state.BackofficeState
+import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
+import mpbuilder.catalog.{CategoryPreset, PresetId, ProductCategory}
+import mpbuilder.shared.*
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Button,
+  Card,
+  FormLayout,
+  Kpi,
+  NumberField,
+  SelectField,
+  TextField,
+  Tone
+}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.*
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+
+/** Price, production cost and margin of a preset. Once a result shows, it follows every change of the form. */
+final private[admin] class MarginSimulator(state: BackofficeState):
+  private val chosenCategory = VarRef(Option.empty[CategoryId])
+  private val chosenPreset   = VarRef(Option.empty[PresetId])
+
+  val quantity = FormField.text("adm-sim-quantity", AdminRules.quantity, "500")
+  val currency = VarRef[Currency](Currency.CZK)
+  val speed    = VarRef[ManufacturingSpeed](ManufacturingSpeed.Standard)
+  val tier     = VarRef(Option.empty[CustomerTier])
+  val promo    = FormField.text("adm-sim-promo", AdminRules.optionalText)
+  val form     = Form(quantity, promo)
+  val result   = VarRef(Option.empty[MarginSimulationResult])
+
+  private val categories: Signal[Seq[ProductCategory]] =
+    state.catalog.map(_.toSeq.flatMap(_.categories.values.filter(_.presets.nonEmpty).toSeq.sortBy(_.id.value)))
+
+  /** The chosen category, else the first one. */
+  private val category: Signal[Option[ProductCategory]] =
+    categories.combineLatest(chosenCategory).map((all, id) => all.find(c => id.contains(c.id)).orElse(all.headOption))
+
+  private val preset: Signal[Option[CategoryPreset]] =
+    category
+      .combineLatest(chosenPreset)
+      .map((c, id) => c.flatMap(cc => cc.presets.find(p => id.contains(p.id)).orElse(cc.presets.headOption)))
+
+  def chooseCategory(id: CategoryId): UIO[Unit] = chosenPreset.set(None) *> chosenCategory.set(Some(id)) *> rerun
+  def choosePreset(id: PresetId): UIO[Unit]     = chosenPreset.set(Some(id)) *> rerun
+
+  private def command: IO[FormInvalid, Option[MarginSimulationCmd]] =
+    for
+      c    <- category.current
+      p    <- preset.current
+      q    <- quantity.valid
+      cur  <- currency.get
+      s    <- speed.get
+      t    <- tier.get
+      code <- promo.valid
+    yield
+      for cat <- c; pre <- p
+      yield MarginSimulationCmd(
+        categoryId = cat.id,
+        presetId = pre.id,
+        quantity = q,
+        currency = cur,
+        speed = s,
+        customerTier = t,
+        promoCode = code.map(_.value)
+      )
+
+  def run: UIO[Unit] = form.submit(command)(ZIO.foreachDiscard(_)(simulate))
+
+  /** The form may change while a simulation runs, so it runs again until the result fits the form. */
+  private def simulate(cmd: MarginSimulationCmd): UIO[Unit] =
+    for
+      found <- state.simulateMargin(cmd)
+      _     <- result.set(found)
+      next  <- command.either
+      _     <- next match
+        case Right(Some(changed)) if found.isDefined && changed != cmd => simulate(changed)
+        case _                                                         => ZIO.unit
+    yield ()
+
+  /** Follows a change once there is a result. An invalid field is left alone: the user did not ask to submit. */
+  private def rerun: UIO[Unit] =
+    for
+      shown <- result.get
+      next  <- command.either
+      _     <- run.when(shown.isDefined && next.isRight)
+    yield ()
+
+  private def choice[A](id: String, ref: VarRef[A]): FieldPort[A] =
+    FieldPort.of(id, ref.signal)(a => ref.set(a) *> rerun)
+
+  /** Runs again when the user leaves the field, not on every key. */
+  private def typed(field: FormField[String, ?]): FieldPort[String] =
+    FieldPort.of(
+      field.id,
+      field.raw,
+      field.issue,
+      onBlur = () =>
+        field.blur()
+        UiRuntime.run(rerun)
+    )(text => ZIO.succeed(field.edit(text)))
+
+  /** One element for the life of the page: when the page renders again, it moves with the text being typed. */
+  lazy val ui: HtmlElement =
+    given AppI18n[Language] = state.i18n
+    val t                   = state.i18n.t(_: String)
+    val language            = state.i18n.language.signal
+    div(
+      cls := "mp-stack-md",
+      Card(_.title(t("adm-pri-tab-simulator")))(
+        FormLayout.form(run)(
+          FormLayout.row(
+            SelectField(
+              FieldPort.of[Option[ProductCategory]]("adm-sim-category", category)(
+                ZIO.foreachDiscard(_)(c => chooseCategory(c.id))
+              ),
+              t("adm-pri-sim-category")
+            )(categories.map(_.map(Some(_))), c => language.map(l => c.fold("")(_.name(l))))(),
+            SelectField(
+              FieldPort.of[Option[CategoryPreset]]("adm-sim-preset", preset)(
+                ZIO.foreachDiscard(_)(p => choosePreset(p.id))
+              ),
+              t("adm-pri-sim-preset")
+            )(
+              category.map(_.toSeq.flatMap(_.presets.map(Some(_)))),
+              p => language.map(l => p.fold("")(_.name(l)))
+            )(),
+            NumberField(typed(quantity), t("adm-od-line-quantity"))(
+              _.whole,
+              _.required,
+              _.suffix <-- t("adm-od-line-pcs")
+            )
+          ),
+          FormLayout.row(
+            SelectField(choice("adm-sim-currency", currency), t("adm-set-f-currency"))(
+              Seq(Currency.CZK, Currency.USD),
+              _.toString
+            )(),
+            SelectField(choice("adm-sim-speed", speed), t("adm-od-line-speed"))(
+              ManufacturingSpeed.values.toSeq,
+              s => language.map(speedLabel(s, _))
+            )(),
+            SelectField.optional(
+              choice("adm-sim-tier", tier),
+              t("adm-pri-sim-tier"),
+              empty = Some(t("adm-pri-sim-tier-public"))
+            )(CustomerTier.values.toSeq, _.toString)(),
+            TextField(typed(promo), t("adm-pri-sim-promo"))(_.placeholder := "SAVE10")
+          ),
+          FormLayout.actions(Button(t("adm-pri-sim-run"))(_.primary, _.submit, _.busy <-- form.busy))
+        )
+      ),
+      result.combineLatest(category).combineLatest(language).render { case ((found, cat), lang) =>
+        found.fold(UI.empty)(res => resultCard(res, cat.fold("")(_.name(lang)), lang))
+      }
+    )
+  end ui
+
+  private def resultCard(res: MarginSimulationResult, title: String, lang: Language): UI =
+    val marginTone =
+      if res.margin.isBelowCost then Tone.Danger
+      else if res.margin.warnings.nonEmpty then Tone.Warning
+      else Tone.Success
+    val marginPct = res.margin.marginPercent.setScale(1, BigDecimal.RoundingMode.HALF_UP)
+
+    val t                   = state.i18n.t(_: String)
+    def amount(m: Money)    = formatMoney(m, res.quote.currency, lang)
+    given AppI18n[Language] = state.i18n
+
+    Card(
+      _.title(s"$title — ${res.quote.quantity.value} pcs"),
+      _.actions(Badge(s"Margin $marginPct%")(_.tone := marginTone))
+    )(
+      Kpi.row(
+        Kpi(t("adm-pri-sim-net"), amount(res.quote.netTotal))(_.small),
+        Kpi(t("adm-pri-sim-gross"), amount(res.quote.grossTotal))(_.small),
+        Kpi(t("adm-pri-sim-cost"), amount(res.margin.productionCostNet))(_.small),
+        Kpi(t("adm-pri-sim-margin"), s"${amount(res.margin.marginNet)} ($marginPct%)")(_.small, _.tone := marginTone),
+        Kpi(t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString)(_.small)
+      ),
+      if res.margin.warnings.isEmpty then
+        Alert(Tone.Success, t("adm-pri-sim-warnings"))(
+          _.text := (if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
+                     else "Healthy margin — above production cost and threshold.")
+        )
+      else
+        Alert(if res.margin.isBelowCost then Tone.Danger else Tone.Warning, t("adm-pri-sim-warnings"))(
+          _.lines(res.margin.warnings.map(_.toString))
+        )
+    )
+  end resultCard
+end MarginSimulator

@@ -1,17 +1,31 @@
 package mpbuilder.admin.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.state.BackofficeState
+import mpbuilder.backoffice.BackofficeError
+import mpbuilder.identity.IdentityError
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Controls,
+  FormLayout,
+  Icons,
+  PasswordField,
+  RadioGroup,
+  TextField,
+  Tone
+}
+import mpbuilder.ui.kit.form.*
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Staff Backoffice login screen with quick-fill demo staff cards for Admin, Manager, and Prepress roles. */
@@ -22,7 +36,7 @@ object AdminLoginView:
       email: String,
       roles: List[String],
       roleKey: String,
-      tone: BadgeTone
+      tone: Tone
   )
 
   private val demoStaff: List[DemoStaff] = List(
@@ -31,41 +45,63 @@ object AdminLoginView:
       "admin@printshop.cz",
       List("Admin", "Manager", "Operator"),
       "adm-login-role-admin",
-      BadgeTone.Brand
+      Tone.Info
     ),
     DemoStaff(
       "Operations Manager",
       "manager@printshop.cz",
       List("Manager", "Operator"),
       "adm-login-role-manager",
-      BadgeTone.Emerald
+      Tone.Success
     ),
     DemoStaff(
       "Prepress Specialist",
       "prepress@printshop.cz",
       List("Prepress"),
       "adm-login-role-prepress",
-      BadgeTone.Amber
+      Tone.Warning
     )
   )
+
+  private val demoPassword = "staff1234"
+
+  final private[admin] class Session(state: BackofficeState):
+    val email    = FormField.text("adm-login-email", DomainRules.email, "admin@printshop.cz")
+    val password = FormField.text("adm-login-password", DomainRules.nonEmpty, demoPassword)
+    val form     = Form(email, password)
+
+    /** Text key of what stopped the last sign-in. */
+    val error: VarRef[Option[String]] = VarRef(None)
+
+    def submit: UIO[Unit] =
+      error.set(None) *> form.submit(email.valid.zip(password.valid))((e, p) =>
+        state.login(e, p).either.flatMap(result => error.set(errorKey(result)))
+      )
+
+    def fill(staffEmail: String): UIO[Unit] =
+      email.load(staffEmail) *> password.load(demoPassword) *> error.set(None)
+
+    /** The demo account the fields are filled with. */
+    private[AdminLoginView] val demo: FieldPort[Option[DemoStaff]] = FieldPort.of(
+      "adm-login-demo",
+      email.raw
+        .combineLatest(password.raw)
+        .mapDistinct((e, p) => demoStaff.find(_.email == e && p == demoPassword))
+    )(opt => ZIO.foreachDiscard(opt)(staff => fill(staff.email)))
 
   def render(
       state: BackofficeState,
       onBackToStorefront: Option[() => UIO[Unit]] = None
-  ): Node = {
-    val emailRef               = VarRef("admin@printshop.cz")
-    val passwordRef            = VarRef("staff1234")
-    val errorRef               = VarRef[Option[String]](None)
-    def submitLogin: UIO[Unit] =
-      for
-        _   <- errorRef.set(None)
-        em  <- emailRef.get
-        pw  <- passwordRef.get
-        res <- state.login(em, pw)
-        _   <- res match
-          case Left(msg) => errorRef.set(Some(msg))
-          case Right(_)  => errorRef.set(None)
-      yield ()
+  ): UIO[UI] = ZIO.succeed(view(state, Session(state), onBackToStorefront))
+
+  private[admin] def view(
+      state: BackofficeState,
+      session: Session,
+      onBackToStorefront: Option[() => UIO[Unit]] = None
+  ): UI =
+    import session.{email, form, password}
+    given AppI18n[Language] = state.i18n
+    val t                   = state.i18n.t(_: String)
 
     div(
       cls := "mp-admin-login-shell", // Top utility bar (Storefront link + EN/CS)
@@ -75,23 +111,18 @@ object AdminLoginView:
         maxWidth       := "100%",
         justifyContent := "space-between",
         alignItems     := "center",
-        margin         := "0 0 14px 0",
-        onBackToStorefront match
+        margin         := "0px 0px 14px 0px",
+        (onBackToStorefront match
           case Some(goBack) =>
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(goBack()),
-              Icons(Icon.ArrowLeft, 15),
-              span(child.text <-- state.i18n.t("adm-back-to-storefront"))
-            )
-          case None => div(),
+            Button(t("adm-back-to-storefront"))(_.small, _.icon := Icon.ArrowLeft, onClick.run(goBack()))
+          case None => div()
+        ),
         div(
-          rowSm,
-          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
+          cls := "mp-row-sm",
+          Controls.languageSwitch("login-lang", state.i18n, Languages.switchOptions)(state.setLanguage),
           Controls.themeToggle(state.theme, state.i18n, outlined = true)
         )
       ),
-
       div(
         cls := "mp-admin-login-card", // Header
         div(
@@ -109,128 +140,57 @@ object AdminLoginView:
             flexDirection.column,
             gap := "2px",
             h1(
-              margin        := "0",
+              margin        := "0px",
               fontSize      := "21px",
-              fontWeight    := "800",
+              fontWeight    := ("800"),
               letterSpacing := "-0.3px",
               color         := ink,
-              child.text <-- state.i18n.t("adm-login-title")
+              state.i18n.t("adm-login-title")
             ),
-            span(smallText, child.text <-- state.i18n.t("brand-name"))
+            span(cls := "mp-small", state.i18n.t("brand-name"))
           )
         ),
-
-        p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-login-subtitle")),
-
-        // Error Banner
-        child <-- errorRef.map({
-          case Some(err) =>
+        p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-login-subtitle")), // Error Banner
+        session.error.render {
+          case Some(key) =>
             div(
-              display.contents,
-              child <-- state.i18n.language.map({ lang =>
-                alertBanner(
-                  BadgeTone.Rose,
-                  span(if lang == Language.Cs then "Přihlášení se nezdařilo" else "Sign-in failed"),
-                  List(err)
-                )
-              })
-            ): Node
-          case None => emptyNode: Node
-        }),
-
-        // Credentials Form
-        div(
-          stackSm,
-          div(
-            cls := "mp-field",
-            label(labelStyle, child.text <-- state.i18n.t("adm-login-email")),
-            input(
-              typ := "email",
-              cls := "mp-input",
-              value <-- emailRef.signal,
-              onInput.mapToValue --> emailRef.writer,
-              onInput.mapToValue.runWith(v => emailRef.set(v))
+              role := "alert",
+              t(key).render(text => Alert(Tone.Danger, t("adm-login-failed"))(_.text := text))
             )
-          ),
-          div(
-            cls := "mp-field",
-            label(labelStyle, child.text <-- state.i18n.t("adm-login-password")),
-            input(
-              typ := "password",
-              cls := "mp-input",
-              value <-- passwordRef.signal,
-              onInput.mapToValue --> passwordRef.writer,
-              onInput.mapToValue.runWith(v => passwordRef.set(v))
-            )
+          case None => UI.empty
+        },
+        FormLayout.form(session.submit)(
+          TextField(email, t("adm-login-email"))(_.email, _.required, autoComplete := "username"),
+          PasswordField(password, t("adm-login-password"))(_.required),
+          Button(t("adm-login-submit"))(
+            _.primary,
+            _.large,
+            _.fullWidth,
+            _.submit,
+            _.icon := Icon.Lock,
+            _.busy <-- form.busy
           )
         ),
-
-        child <-- state.busy.map({ isBusy =>
-          button(
-            cls      := "mp-btn mp-btn-primary mp-btn-lg",
-            disabled := isBusy,
-            onClick.run(submitLogin),
-            if isBusy then span(child.text <-- state.i18n.t("adm-login-signing-in"))
-            else div(display.contents, Icons(Icon.Lock, 16), span(child.text <-- state.i18n.t("adm-login-submit")))
-          )
-        }),
-
-        hr(dividerStyle),
-
-        // Quick-fill Demo Staff
-        div(
-          stackSm,
-          div(
-            fontSize   := "13px",
-            fontWeight := "700",
-            color      := ink,
-            child.text <-- state.i18n.t("adm-login-demo-title")
-          ),
-          div(smallText, child.text <-- state.i18n.t("adm-login-demo-hint")),
-          div(
-            stackSm,
-            demoStaff.map { staff =>
-              button(
-                cls       := "mp-option-card",
-                flexBasis := "auto",
-                width     := "100%",
-                padding   := "10px 12px",
-                onClick.run(
-                  (emailRef
-                    .set(staff.email) *> passwordRef.set("staff1234")) *> errorRef.set(None)
-                ),
-                div(
-                  flexDirection.row,
-                  alignItems := "flex-start",
-                  gap        := "12px",
-                  width      := "100%",
-                  Controls.avatar(staff.label),
-                  div(
-                    flexDirection.column,
-                    gap      := "3px",
-                    flexGrow := 1.0,
-                    minWidth := "0",
-                    div(
-                      rowBetween,
-                      width    := "100%",
-                      flexWrap := "wrap",
-                      gap      := "6px",
-                      span(fontWeight := "700", fontSize := "13px", color := ink, staff.label),
-                      div(
-                        flexDirection.row,
-                        gap      := "4px",
-                        flexWrap := "wrap",
-                        staff.roles.map(r => badge(r, staff.tone))
-                      )
-                    ),
-                    span(smallText, staff.email),
-                    span(fontSize := "12px", color := inkSecondary, child.text <-- state.i18n.t(staff.roleKey))
-                  )
-                )
-              )
-            }
+        hr(cls := "mp-divider"), // Quick-fill Demo Staff
+        RadioGroup.optional(session.demo, t("adm-login-demo-title"))(demoStaff, _.label)(
+          _.cards(1),
+          _.help <-- t("adm-login-demo-hint"),
+          _.leading(staff => Avatar(staff.label)()),
+          _.describe(staff => t(staff.roleKey).map(role => s"${staff.email} · $role")),
+          _.trailing(staff =>
+            div(cls := "mp-login-roles", staff.roles.map(role => Badge(role)(_.small, _.tone := staff.tone)))
           )
         )
       )
     )
-  }
+
+  private def errorKey(result: Either[BackofficeError, Any]): Option[String] = result match
+    case Right(_)                                     => None
+    case Left(BackofficeError.IdentityFailure(error)) =>
+      error match
+        case IdentityError.InvalidCredentials | IdentityError.AccountNotFound(_) => Some("adm-login-error-credentials")
+        case IdentityError.AccountNotActive(_)                                   => Some("adm-login-error-inactive")
+        case _                                                                   => Some("adm-login-error-other")
+    case Left(BackofficeError.NotAnEmployeeSession) => Some("adm-login-error-not-staff")
+    case _                                          => Some("adm-login-error-other")
+end AdminLoginView
