@@ -39,3 +39,8 @@ Steps of the [component catalog plan](../architecture/ui-component-catalog.md).
 - Component options are Laminar-like settings (`_.required`, `_.disabled <-- busy`), and any other Laminar modifier goes to the control, so the kit has options only for what it adds.
 - A component is built once and binds its state; nothing replaces the input while the user types.
 - An error shows after the user leaves the field or submits, never while typing for the first time.
+
+## Follow-up fixes
+
+- The storefront header no longer runs over the edge when a customer is signed in: the account button replaces the "My Account" link next to it, and a long company name is cut with "…".
+- Toasts show at the top. At the bottom they covered the checkout button of the cart drawer, the phone checkout bar and the assistant button.

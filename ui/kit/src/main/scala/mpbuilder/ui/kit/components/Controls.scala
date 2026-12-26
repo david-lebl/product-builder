@@ -113,7 +113,9 @@ object Controls:
 
   // ── Toast & Empty State ────────────────────────────────────────────────────
 
-  /** Bottom-right toast with a success glyph and dismiss button. */
+  /** Toast with a success glyph and dismiss button, at the top: the main actions of drawers and phone pages are at the
+    * bottom.
+    */
   def toast(message: String, onDismiss: => IO[Any], dismissLabel: String = "Dismiss"): UI =
     div(
       cls       := "mp-toast",
