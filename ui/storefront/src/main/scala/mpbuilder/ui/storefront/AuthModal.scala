@@ -223,30 +223,18 @@ object AuthModal:
     )
 
   private def tabs(session: SignInSession)(using i18n: AppI18n[Language]): UI =
-    session.tab.render { current =>
-      def tab(value: Tab, key: String): UI =
-        button
-          .cssClass(if value == current then "mp-pill-active" else "mp-pill")
-          .style(Style.flexGrow(1.0).justify(Justification.center))
-          .onClick(session.showTab(value))(i18n.t(key))
-      div.style(Style.row.gap(8.px))(tab(Tab.Otp, "auth-tab-otp"), tab(Tab.Password, "auth-tab-password"))
-    }
+    ChoiceGroup(FieldPort.of("auth-method", session.tab, session.showTab), i18n.t("auth-method"))(
+      Seq(Tab.Otp, Tab.Password)
+    ) {
+      case Tab.Otp      => i18n.t("auth-tab-otp")
+      case Tab.Password => i18n.t("auth-tab-password")
+    }.segmented.fullWidth.hideLabel.ui
 
   private def requestForm(session: SignInSession)(using i18n: AppI18n[Language]): UI =
     div.style(Style.column.gap(12.px))(
-      // Outside the form: these are plain buttons, which would submit it.
-      div.style(Style.column.gap(6.px))(
-        span(i18n.t("auth-id-type")).style(labelStyle),
-        session.idKind.render { current =>
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-            IdKind.values.toSeq.map { kind =>
-              button
-                .cssClass(if kind == current then "mp-pill-active" else "mp-pill")
-                .onClick(session.chooseIdKind(kind))(i18n.t(kind.labelKey))
-            }*
-          )
-        }
-      ),
+      ChoiceGroup(FieldPort.of("auth-id-kind", session.idKind, session.chooseIdKind), i18n.t("auth-id-type"))(
+        IdKind.values.toSeq
+      )(kind => i18n.t(kind.labelKey)).pills.ui,
       FormLayout.form(session.requestCode)(
         TextField(session.identifier, session.idKind.switchMap(kind => i18n.t(kind.labelKey))).required
           .placeholder(session.idKind.map(_.example))
@@ -318,16 +306,13 @@ object AuthModal:
       span(i18n.t("auth-demo-accounts")).style(smallText.fontWeight(FontWeight.w700)),
       div.cssClass("mp-option-grid")(
         demoAccounts.map { acc =>
-          button
-            .cssClass("mp-option-card")
-            .style(Style.padding(8.px, 10.px).flexBasis(200.px))
-            .onClick(session.fillDemoAccount(acc))(
-              div.style(rowBetween)(
-                span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-                badge(acc.tier, BadgeTone.Brand)
-              ),
-              span(acc.email).style(smallText)
-            )
+          CardButton(
+            div.style(rowBetween)(
+              span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
+              badge(acc.tier, BadgeTone.Brand)
+            ),
+            span(acc.email).style(smallText)
+          )(session.fillDemoAccount(acc))
         }*
       )
     )

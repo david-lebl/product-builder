@@ -38,6 +38,11 @@ object CatalogTranslations:
       |paper-matte = Matte
       |paper-gloss = Gloss
       |paper-recycled = Recycled
+      |paper-choose = Choose a paper
+      |newsletter = Send me news
+      |newsletter-help = About once a month
+      |terms = I agree with the terms
+      |folding = Folding
       |street = Street
       |city = City
       |postal-code = Postal code
@@ -86,6 +91,11 @@ object CatalogTranslations:
       |paper-matte = Matný
       |paper-gloss = Lesklý
       |paper-recycled = Recyklovaný
+      |paper-choose = Vyberte papír
+      |newsletter = Posílejte mi novinky
+      |newsletter-help = Asi jednou měsíčně
+      |terms = Souhlasím s podmínkami
+      |folding = Skládání
       |street = Ulice
       |city = Město
       |postal-code = PSČ

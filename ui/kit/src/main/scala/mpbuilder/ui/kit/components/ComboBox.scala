@@ -2,43 +2,257 @@ package mpbuilder.ui.kit.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import kyo.mpkit.*
+import mpbuilder.ui.kit.components.ComboBox.{Handle, Item}
+import mpbuilder.ui.kit.components.SignalOps.prompt
+import mpbuilder.ui.kit.dom.KitDom
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 
-/** Rich, searchable single-select combo box (Vaadin-style).
+/** A choice from many options, with a search. For fewer than about ten plain options use `SelectField`.
   *
-  * Closed, it shows the selected item as a rich trigger (leading visual, label, meta line, trailing badge).
-  * Open, it shows a search input plus a grouped listbox of rich options with match highlighting, keyboard
-  * navigation (↑ / ↓ / Home / End / Enter / Esc / Tab) and a result counter. Filtering is supplied by the
-  * caller (`search`), so domain-specific matching (e.g. paper weight ranges) stays outside the component.
+  * {{{
+  * ComboBox(material, state.materialPicker, t("material"))(materials.map(m => ComboBox.Item(m.id, m.name)))
+  *   .searchHint(t("material-search")).required.ui
+  * }}}
   *
-  * The trigger is rendered inside a reactive region keyed on [[Handle.open]] only, and the result list in a
-  * nested region keyed on the query + active index, so typing never re-creates (and never blurs) the input.
+  * Closed it shows the chosen item, open a search box above a list with groups, marked matches and keyboard control (↑ ↓
+  * PageUp PageDown Enter Esc). By default an item matches when all typed words are in its label, group or keywords;
+  * accents and case do not matter. [[search]] replaces that.
   */
+final case class ComboBox[A] private (
+    port: FieldPort[Option[A]],
+    handle: Handle,
+    options: FieldOptions,
+    items: Signal[Seq[Item[A]]],
+    finder: (Seq[Item[A]], String) => Seq[Item[A]],
+    terms: String => List[String],
+    hintText: Prop[String]
+)(using CanEqual[A, A])
+    extends FieldBuilder[ComboBox[A]]:
+
+  protected def withOptions(change: FieldOptions => FieldOptions): ComboBox[A] = copy(options = change(options))
+
+  /** What can be searched for, shown in the empty search box. */
+  def searchHint(text: Prop[String]): ComboBox[A] = copy(hintText = text)
+
+  /** Finds the items for a query, in display order; `marked` gives the parts of a query to mark in the labels. */
+  def search(find: String => Seq[Item[A]], marked: String => List[String] = ComboBox.words): ComboBox[A] =
+    copy(finder = (_, query) => find(query), terms = marked)
+
+  def ui(using i18n: AppI18n[?]): UI =
+    FieldChrome.group(
+      port,
+      options,
+      FieldChrome.controlWith(port, options, items) { (s, all) =>
+        val chosen  = s.value.flatMap(v => all.find(_.key == v))
+        val blocked = s.disabled || s.readOnly
+        handle.open.render { isOpen =>
+          div.cssClass("mp-combo")(
+            if isOpen && !blocked then popup(all, chosen, s.label) else trigger(all, chosen, s, blocked)
+          )
+        }
+      }
+    )
+
+  private def listId               = s"${port.id}-list"
+  private def optionId(index: Int) = s"${port.id}-option-$index"
+
+  private def open(all: Seq[Item[A]], chosen: Option[Item[A]]): Unit < Async =
+    val index = chosen.map(c => finder(all, "").indexWhere(_.key == c.key)).getOrElse(0).max(0)
+    handle.openAt(index).andThen(KitDom.reveal(optionId(index)))
+
+  private def choose(key: A): Unit < Async = handle.close.andThen(port.edit(Some(key))).andThen(KitDom.focus(port.id))
+  private def close: Unit < Async          = handle.close.andThen(port.blur).andThen(KitDom.focus(port.id))
+
+  private def trigger(
+      all: Seq[Item[A]],
+      chosen: Option[Item[A]],
+      s: FieldChrome.ControlState[?],
+      blocked: Boolean
+  )(using i18n: AppI18n[?]): UI =
+    val empty =
+      s.placeholder match
+        case ""   => i18n.locale.map(l => KitLabels.of(l).choose)
+        case text => Signal.initConst(text)
+    val base = FieldChrome
+      .describe(button.notSubmit.id(port.id).cssClass("mp-combo-trigger"), port, options, s)
+      .aria("haspopup", "listbox")
+      .aria("expanded", "false")
+      .disabled(blocked)
+    // The label of the field and the chosen item.
+    val named =
+      if options.labelHidden then base else base.aria("labelledby", s"${FieldChrome.labelId(port.id)} ${port.id}")
+    named
+      .onKeyDown(e => if e.key == Keyboard.ArrowDown then open(all, chosen) else Kyo.unit)
+      .onClick(open(all, chosen))(
+        chosen.fold[UI](div.cssClass("mp-combo-text")(span(empty).cssClass("mp-combo-none")))(itemBody(_, Nil)),
+        span.cssClass("mp-combo-chevron")(Icons(Icons.Icon.ChevronDown, 16))
+      )
+
+  private def popup(all: Seq[Item[A]], chosen: Option[Item[A]], name: String)(using i18n: AppI18n[?]): UI =
+    val labels = i18n.locale.map(KitLabels.of)
+
+    def move(delta: Int): Unit < Async =
+      for
+        query <- handle.query.get
+        n = finder(all, query).size
+        now <- handle.active.get
+        next = if n == 0 then 0 else ((now + delta) % n + n) % n
+        _ <- handle.active.set(next)
+        _ <- KitDom.reveal(optionId(next))
+      yield ()
+
+    def chooseActive: Unit < Async =
+      for
+        query <- handle.query.get
+        now   <- handle.active.get
+        _     <- finder(all, query).lift(now).fold(Kyo.unit: Unit < Async)(item => choose(item.key))
+      yield ()
+
+    def find(query: String): Unit < Async =
+      handle.query.set(query).andThen(handle.active.set(0)).andThen(KitDom.reveal(optionId(0)))
+
+    // One region with one element, like every kit input (see `FieldChrome`).
+    val searchBox = handle.query
+      .combineLatest(handle.active)
+      .combineLatest(hintText.asSignal)
+      .combineLatest(labels.map(_.comboSearch))
+      .prompt
+      .render { case (((query, active), hint), search) =>
+        FieldChrome.onKeys(
+          input
+            .cssClass("mp-combo-input mp-input-native")
+            .role("combobox")
+            .aria("expanded", "true")
+            .aria("controls", listId)
+            .aria("autocomplete", "list")
+            .aria("activedescendant", optionId(active))
+            .aria("label", name)
+            .value(query)
+            .placeholder(if hint.isEmpty then search else hint)
+            .focusAuto(true)
+            .onInput(find)
+        ) {
+          case Keyboard.ArrowDown             => move(1)
+          case Keyboard.ArrowUp               => move(-1)
+          case Keyboard.PageDown              => move(5)
+          case Keyboard.PageUp                => move(-5)
+          case Keyboard.Enter                 => chooseActive
+          case Keyboard.Escape | Keyboard.Tab => close
+        }
+      }
+
+    UI.fragment(
+      div.cssClass("mp-action-menu-backdrop").onClick(close)(),
+      div.cssClass("mp-combo-open")(
+        div.cssClass("mp-combo-search")(
+          span.cssClass("mp-input-addon")(Icons(Icons.Icon.Search, 16)),
+          searchBox,
+          IconButton(Icons.Icon.Close, labels.map(_.close)).small.onClick(close).ui
+        ),
+        div.cssClass("mp-combo-panel")(
+          // The scrolling element stays when the results change, or the list would jump to its start.
+          div
+            .cssClass("mp-combo-scroll")
+            .id(listId)
+            .role("listbox")
+            .aria("label", name)(
+              handle.query
+                .combineLatest(handle.active)
+                .prompt
+                .render((query, active) => results(finder(all, query), terms(query), active, chosen, labels))
+            ),
+          div.cssClass("mp-combo-footer")(
+            handle.query
+              .combineLatest(labels)
+              .prompt
+              .render((query, l) => span(l.comboCount(finder(all, query).size, all.size)).aria("live", "polite")),
+            span.cssClass("mp-hide-sm")(labels.map(_.comboKeys))
+          )
+        )
+      )
+    )
+  end popup
+
+  private def results(
+      found: Seq[Item[A]],
+      marked: List[String],
+      active: Int,
+      chosen: Option[Item[A]],
+      labels: Signal[KitLabels]
+  ): UI =
+    if found.isEmpty then
+      div.cssClass("mp-combo-empty")(
+        span(labels.map(_.comboNoResults)),
+        Button(labels.map(_.clearSearch)).small.onClick(handle.query.set("").andThen(handle.active.set(0))).ui
+      )
+    else
+      // Neighbours with the same group share a heading; the caller decides the order.
+      val groups = found.zipWithIndex.foldRight(List.empty[(Option[String], List[(Item[A], Int)])]) {
+        case (entry @ (item, _), (group, entries) :: rest) if group == item.group => (group, entry :: entries) :: rest
+        case (entry @ (item, _), rest)                                            => (item.group, List(entry)) :: rest
+      }
+      UI.fragment(groups.map { (group, entries) =>
+        val options = UI.fragment(entries.map((item, i) => option(item, i, i == active, chosen, marked))*)
+        group.fold[UI](options)(g =>
+          div.role("group").aria("label", g)(div.cssClass("mp-combo-group").aria("hidden", "true")(g), options)
+        )
+      }*)
+
+  private def option(item: Item[A], index: Int, isActive: Boolean, chosen: Option[Item[A]], marked: List[String]): UI =
+    val isChosen = chosen.exists(_.key == item.key)
+    val classes  = List("mp-combo-option") ++
+      Option.when(isActive)("mp-combo-option-active") ++
+      Option.when(isChosen)("mp-combo-option-selected")
+    button.notSubmit
+      .id(optionId(index))
+      .cssClass(classes.mkString(" "))
+      .role("option")
+      .aria("selected", isChosen.toString)
+      .tabIndex(-1)
+      .onClick(choose(item.key))(
+        itemBody(item, marked),
+        span.cssClass("mp-combo-check")(if isChosen then Icons(Icons.Icon.Check, 16) else UI.empty)
+      )
+
+  private def itemBody(item: Item[A], marked: List[String]): UI =
+    UI.fragment(
+      item.leading.fold(UI.empty)(l => div.cssClass("mp-combo-leading")(l)),
+      div.cssClass("mp-combo-text")(
+        div.cssClass("mp-combo-label")(ComboBox.highlight(item.label, marked)),
+        item.meta.fold(UI.empty)(m => div.cssClass("mp-combo-meta")(m))
+      ),
+      item.trailing.fold(UI.empty)(t => div.cssClass("mp-combo-trailing")(t))
+    )
+end ComboBox
+
 object ComboBox:
 
-  final case class Item[K](
-      key: K,
+  /** One option. `keywords` are found by the search but not shown. */
+  final case class Item[+A](
+      key: A,
       label: String,
       group: Option[String] = None,
       leading: Option[UI] = None,
       meta: Option[UI] = None,
-      trailing: Option[UI] = None
+      trailing: Option[UI] = None,
+      keywords: String = ""
   )
+  object Item:
+    given [A] => CanEqual[Item[A], Item[A]] = CanEqual.derived
 
-  /** Localized copy. Plain signals so `kyo-i18n` bundles can drive them reactively. */
-  final case class Labels(
-      searchPlaceholder: Signal[String],
-      emptyTrigger: Signal[String],
-      noResults: Signal[String],
-      clearSearch: Signal[String],
-      close: Signal[String],
-      keyboardHint: Signal[String],
-      resultCount: (Int, Int) => Signal[String]
-  )
+  /** `handle` keeps whether the list is open. Create it once, with the field. */
+  def apply[A](port: FieldPort[Option[A]], handle: Handle, label: Prop[String])(items: Prop[Seq[Item[A]]])(using
+      CanEqual[A, A]
+  ): ComboBox[A] =
+    val all: Signal[Seq[Item[A]]] = items match
+      case signal: Signal[?] => signal.asInstanceOf[Signal[Seq[Item[A]]]]
+      case plain             => Signal.initConst(plain.asInstanceOf[Seq[Item[A]]])
+    new ComboBox(port, handle, FieldOptions(label), all, matching, words, "")
 
-  /** Per-instance open / query / active-index state (lives in the owning controller so it survives re-renders). */
-  final class Handle(
+  /** What is open, searched and marked now. */
+  final class Handle private[ComboBox] (
       val open: SignalRef[Boolean],
       val query: SignalRef[String],
       val active: SignalRef[Int]
@@ -56,6 +270,18 @@ object ComboBox:
         query  <- Signal.initRef("")
         active <- Signal.initRef(0)
       yield new Handle(open, query, active)
+
+  /** The words of a query. */
+  def words(query: String): List[String] = query.trim.split("\\s+").toList.filter(_.nonEmpty)
+
+  private def matching[A](items: Seq[Item[A]], query: String): Seq[Item[A]] =
+    val wanted = words(fold(query))
+    if wanted.isEmpty then items
+    else
+      items.filter { item =>
+        val text = fold(s"${item.label} ${item.group.getOrElse("")} ${item.keywords}")
+        wanted.forall(text.contains)
+      }
 
   // ── Text folding & highlighting ────────────────────────────────────────────
 
@@ -114,174 +340,4 @@ object ComboBox:
         if hit then span.cssClass("mp-combo-mark")(seg) else span(seg)
       }*
     )
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
-
-  /** @param search        returns the filtered, display-ordered items for a query (empty query → all items)
-    * @param totalCount    number of items available without a query (for the "x of y" counter)
-    * @param highlightTerms text fragments of a query to highlight in labels
-    */
-  def render[K](
-      handle: Handle,
-      selected: Option[Item[K]],
-      search: String => List[Item[K]],
-      totalCount: Int,
-      onSelect: K => Any < Async,
-      labels: Labels,
-      highlightTerms: String => List[String] = q => q.trim.split("\\s+").toList.filter(_.nonEmpty),
-      ariaLabel: String = "",
-      idKey: String = "combo"
-  )(using CanEqual[K, K]): UI =
-    val listboxId = s"mp-combo-list-$idKey"
-
-    def selectedIndexIn(items: List[Item[K]]): Int =
-      selected.map(s => items.indexWhere(_.key == s.key)).filter(_ >= 0).getOrElse(0)
-
-    def choose(key: K): Unit < Async =
-      handle.close.andThen(onSelect(key)).unit
-
-    def move(delta: Int): Unit < Async =
-      for
-        q <- handle.query.get
-        n = search(q).size
-        cur <- handle.active.get
-        _   <- if n == 0 then Kyo.unit else handle.active.set(((cur + delta) % n + n) % n)
-      yield ()
-
-    def chooseActive: Unit < Async =
-      for
-        q   <- handle.query.get
-        cur <- handle.active.get
-        _   <- search(q).lift(cur) match
-          case Some(it) => choose(it.key)
-          case None     => Kyo.unit
-      yield ()
-
-    def onKey(ev: UI.KeyboardEvent): Unit < Async =
-      ev.key match
-        case UI.Keyboard.ArrowDown => move(1)
-        case UI.Keyboard.ArrowUp   => move(-1)
-        case UI.Keyboard.PageDown  => move(5)
-        case UI.Keyboard.PageUp    => move(-5)
-        case UI.Keyboard.Enter     => chooseActive
-        case UI.Keyboard.Escape    => handle.close
-        case UI.Keyboard.Tab       => handle.close
-        case _                     => Kyo.unit
-
-    def itemBody(item: Item[K], terms: List[String]): UI =
-      UI.fragment(
-        item.leading.map(l => div.cssClass("mp-combo-leading")(l)).getOrElse(UI.empty),
-        div.cssClass("mp-combo-text")(
-          div.cssClass("mp-combo-label")(highlight(item.label, terms)),
-          item.meta.map(m => div.cssClass("mp-combo-meta")(m)).getOrElse(UI.empty)
-        ),
-        item.trailing.map(t => div.cssClass("mp-combo-trailing")(t)).getOrElse(UI.empty)
-      )
-
-    def trigger: UI =
-      button
-        .cssClass("mp-combo-trigger")
-        .aria("haspopup", "listbox")
-        .aria("expanded", "false")
-        .aria("label", ariaLabel)
-        .onKeyDown { ev =>
-          ev.key match
-            case UI.Keyboard.ArrowDown | UI.Keyboard.Enter => handle.openAt(selectedIndexIn(search("")))
-            case _                                         => Kyo.unit
-        }
-        .onClick(handle.openAt(selectedIndexIn(search(""))))(
-          selected match
-            case Some(it) => itemBody(it, Nil)
-            case None     => div.cssClass("mp-combo-text")(span.style(Style.color(inkMuted))(labels.emptyTrigger)),
-          span.cssClass("mp-combo-chevron")(Icons(Icons.Icon.ChevronDown, 16))
-        )
-
-    def results(query: String, active: Int): UI =
-      val items = search(query)
-      val terms = highlightTerms(query)
-      if items.isEmpty then
-        div.cssClass("mp-combo-empty")(
-          span(labels.noResults),
-          Button(labels.clearSearch).small.onClick(handle.query.set("").andThen(handle.active.set(0))).ui
-        )
-      else
-        val indexed = items.zipWithIndex
-        // Group consecutive items sharing a group label (caller controls ordering)
-        val groups: List[(Option[String], List[(Item[K], Int)])] =
-          indexed.foldRight(List.empty[(Option[String], List[(Item[K], Int)])]) { case (entry @ (it, _), acc) =>
-            acc match
-              case (g, xs) :: rest if g == it.group => (g, entry :: xs) :: rest
-              case _                                => (it.group, List(entry)) :: acc
-          }
-        div
-          .cssClass("mp-combo-scroll")
-          .id(listboxId)
-          .role("listbox")(
-            groups.map { case (g, entries) =>
-              div
-                .role("group")
-                .aria("label", g.getOrElse(""))(
-                  g.map(lbl => div.cssClass("mp-combo-group")(lbl)).getOrElse(UI.empty),
-                  UI.fragment(
-                    entries.map { case (it, idx) =>
-                      val isSel    = selected.exists(_.key == it.key)
-                      val isActive = idx == active
-                      val cls      =
-                        List("mp-combo-option") ++
-                          Option.when(isActive)("mp-combo-option-active") ++
-                          Option.when(isSel)("mp-combo-option-selected")
-                      button
-                        .cssClass(cls.mkString(" "))
-                        .role("option")
-                        .aria("selected", isSel.toString)
-                        .tabIndex(-1)
-                        .onClick(choose(it.key))(
-                          itemBody(it, terms),
-                          span.cssClass("mp-combo-check")(if isSel then Icons(Icons.Icon.Check, 16) else UI.empty)
-                        )
-                    }*
-                  )
-                )
-            }*
-          )
-      end if
-    end results
-
-    handle.open.render { isOpen =>
-      div.cssClass("mp-combo")(
-        if !isOpen then trigger
-        else
-          UI.fragment(
-            div.cssClass("mp-action-menu-backdrop").onClick(handle.close)(),
-            div.cssClass("mp-combo-open")(
-              div.cssClass("mp-combo-search")(
-                span.style(Style.row.color(inkMuted).flexShrink(0.0))(Icons(Icons.Icon.Search, 16)),
-                labels.searchPlaceholder.render { ph =>
-                  input
-                    .cssClass("mp-combo-input")
-                    .role("combobox")
-                    .aria("expanded", "true")
-                    .aria("controls", listboxId)
-                    .aria("autocomplete", "list")
-                    .aria("label", ariaLabel)
-                    .value(handle.query)
-                    .placeholder(ph)
-                    .focusAuto(true)
-                    .onInput(_ => handle.active.set(0))
-                    .onKeyDown(onKey)
-                },
-                IconButton(Icons.Icon.Close, labels.close).small.onClick(handle.close).ui
-              ),
-              div.cssClass("mp-combo-panel")(
-                handle.query.combineLatest(handle.active).render { case (q, a) => results(q, a) },
-                div.cssClass("mp-combo-footer")(
-                  handle.query.render(q => span(labels.resultCount(search(q).size, totalCount))),
-                  span.cssClass("mp-hide-sm")(labels.keyboardHint)
-                )
-              )
-            )
-          )
-      )
-    }
-  end render
 end ComboBox

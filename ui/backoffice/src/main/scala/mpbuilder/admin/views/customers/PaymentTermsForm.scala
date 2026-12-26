@@ -7,7 +7,7 @@ import mpbuilder.admin.state.{BackofficeState, FieldErrors}
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, NumberField, SelectField}
+import mpbuilder.ui.kit.components.{Button, Chip, ChoiceGroup, FormLayout, NumberField, SelectField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.{mapDistinct, prompt}
 import mpbuilder.ui.kit.form.*
@@ -74,15 +74,10 @@ final private[views] class PaymentTermsForm private (
     given AppI18n[Language] = state.i18n
     val t                   = state.i18n.t(_: String)
     FormLayout.form(submit(id))(
-      kind.raw.combineLatest(state.i18n.language).render { (current, lang) =>
-        Controls.segmented[Kind](
-          options = List(Kind.Prepaid -> span(t("adm-cust-terms-prepaid")), Kind.Net -> span(t("adm-cust-terms-net"))),
-          current = current,
-          onSelect = kind.edit(_),
-          fullWidth = true,
-          ariaLabel = if lang == Language.Cs then "Typ platebních podmínek" else "Payment terms type"
-        )
-      },
+      ChoiceGroup(kind, t("adm-cust-terms-kind"))(Seq(Kind.Prepaid, Kind.Net)) {
+        case Kind.Prepaid => t("adm-cust-terms-prepaid")
+        case Kind.Net     => t("adm-cust-terms-net")
+      }.segmented.fullWidth.hideLabel.ui,
       kind.raw.render {
         case Kind.Prepaid => span(t("adm-cust-terms-prepaid-note")).style(smallText)
         case Kind.Net     =>
@@ -99,9 +94,7 @@ final private[views] class PaymentTermsForm private (
               dueDays.raw.render { days =>
                 UI.fragment(
                   List(7, 14, 30, 60).map { n =>
-                    button
-                      .cssClass(if days.trim == n.toString then "mp-pill-active" else "mp-pill")
-                      .onClick(dueDays.edit(n.toString))(s"$n")
+                    Chip(n.toString).small.pressed(days.trim == n.toString).onClick(dueDays.edit(n.toString)).ui
                   }*
                 )
               }

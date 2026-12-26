@@ -12,8 +12,9 @@ import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, IconButton, NumberField, SelectField, TextArea}
+import mpbuilder.ui.kit.components.{Button, ChoiceGroup, FormLayout, IconButton, NumberField, SelectField, TextArea}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -279,12 +280,13 @@ object AgreementEditorView:
     form.mode.render { mode =>
       div.style(stackMd)(
         div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-          Controls.segmented[Mode](
-            Seq(Mode.Fields -> span(if isCs then "Formulář" else "Form"), Mode.Json -> span("JSON")),
-            mode,
-            m => form.switchTo(m),
-            ariaLabel = if isCs then "Režim editoru" else "Editor mode"
-          ),
+          ChoiceGroup(
+            FieldPort.of[Mode]("agreement-editor-mode", form.mode, form.switchTo),
+            if isCs then "Režim editoru" else "Editor mode"
+          )(Seq(Mode.Fields, Mode.Json)) {
+            case Mode.Fields => if isCs then "Formulář" else "Form"
+            case Mode.Json   => "JSON"
+          }.segmented.hideLabel.ui,
           span(
             if isCs then "Priorita: fixní sazba > materiál / zušlechtění > kategorie > globální"
             else "Precedence: fixed rate > material / finish > category > global"

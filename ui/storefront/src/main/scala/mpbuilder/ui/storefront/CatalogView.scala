@@ -6,7 +6,7 @@ import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Button, Controls, Icons, SearchField}
+import mpbuilder.ui.kit.components.{Button, ChoiceGroup, ChoiceItem, Controls, Icons, SearchField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -111,45 +111,20 @@ object CatalogView:
                 .style(smallText.fontWeight(FontWeight.w600))
             }
           ),
-          groupRef.combineLatest(state.listingsRef).combineLatest(state.i18n.language).render {
-            case ((activeGroup, listings), lang) =>
-              def countFor(g: Option[CatalogGroup]): Int = listings.count(l => g.forall(_ == l.group))
-              def pillCount(n: Int, active: Boolean): UI =
-                span(n.toString).style(
-                  Style
-                    .padding(1.px, 7.px)
-                    .rounded(999.px)
-                    .fontSize(11.px)
-                    .fontWeight(FontWeight.w700)
-                    .bg(if active then Color.rgba(255, 255, 255, 0.22) else surfaceAlt)
-                    .color(if active then Color.white else inkMuted)
-                )
-              div
-                .style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))
-                .role("group")(
-                  button
-                    .cssClass(if activeGroup.isEmpty then "mp-pill-active" else "mp-pill")
-                    .aria("pressed", activeGroup.isEmpty.toString)
-                    .onClick(groupRef.set(None))(
-                      Icons(Icon.Grid, 14),
-                      span(state.i18n.t("catalog-filter-all")),
-                      pillCount(countFor(None), activeGroup.isEmpty)
-                    ),
-                  UI.fragment(
-                    CatalogGroup.values.toList.map { grp =>
-                      val isSel = activeGroup.contains(grp)
-                      button
-                        .cssClass(if isSel then "mp-pill-active" else "mp-pill")
-                        .aria("pressed", isSel.toString)
-                        .onClick(groupRef.set(Some(grp)))(
-                          Icons(groupGlyph(grp), 14),
-                          span(catalogGroupLabel(grp, lang)),
-                          pillCount(countFor(Some(grp)), isSel)
-                        )
-                    }*
-                  )
-                )
-          }
+          ChoiceGroup
+            .of(FieldPort.over("catalog-group", groupRef), state.i18n.t("catalog-filter-label"))(
+              state.listingsRef.combineLatest(state.i18n.language).map { (listings, lang) =>
+                ChoiceItem(None, state.i18n.t("catalog-filter-all")).icon(Icon.Grid).count(listings.size) +:
+                  CatalogGroup.values.toSeq.map { group =>
+                    ChoiceItem(Some(group), catalogGroupLabel(group, lang))
+                      .icon(groupGlyph(group))
+                      .count(listings.count(_.group == group))
+                  }
+              }
+            )
+            .pills
+            .hideLabel
+            .ui(using state.i18n)
         ),
 
         // Product Card Grid

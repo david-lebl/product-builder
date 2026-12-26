@@ -36,6 +36,7 @@ object StorefrontTranslations:
       |catalog-hero-cta = Open Configurator
       |catalog-search-label = Search products
       |catalog-search-placeholder = Search products, formats, or materials...
+      |catalog-filter-label = Product group
       |catalog-filter-all = All Products
       |catalog-group-sheet = Sheet Print
       |catalog-group-largeformat = Large Format
@@ -256,6 +257,7 @@ object StorefrontTranslations:
       |auth-subtitle = Unlock your B2B pricing tier, custom volume curves, and invoice terms.
       |auth-tab-otp = Passwordless OTP
       |auth-tab-password = Email & Password
+      |auth-method = Sign-in method
       |auth-id-type = Identifier Type
       |auth-id-email = Email
       |auth-id-ico = Company Reg. No. (IČO)
@@ -417,6 +419,7 @@ object StorefrontTranslations:
       |catalog-hero-cta = Otevřít konfigurátor
       |catalog-search-label = Hledat produkty
       |catalog-search-placeholder = Hledat produkty, formáty nebo materiály...
+      |catalog-filter-label = Skupina produktů
       |catalog-filter-all = Všechny produkty
       |catalog-group-sheet = Archový tisk
       |catalog-group-largeformat = Velkoformát
@@ -637,6 +640,7 @@ object StorefrontTranslations:
       |auth-subtitle = Získejte přístup k B2B ceníkům, individuálním slevám a platbě na fakturu.
       |auth-tab-otp = Kód bez hesla (OTP)
       |auth-tab-password = E-mail a heslo
+      |auth-method = Způsob přihlášení
       |auth-id-type = Identifikátor
       |auth-id-email = E-mail
       |auth-id-ico = IČO

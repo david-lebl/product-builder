@@ -9,7 +9,7 @@ import mpbuilder.identity.IdentityError
 import mpbuilder.shared.{EmailAddress, Language, NonEmptyString}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Button, Controls, FormLayout, Icons, PasswordField, TextField}
+import mpbuilder.ui.kit.components.{Button, CardButton, Controls, FormLayout, Icons, PasswordField, TextField}
 import mpbuilder.ui.kit.form.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.form.DomainRules
@@ -154,29 +154,26 @@ object AdminLoginView:
           div.style(smallText)(state.i18n.t("adm-login-demo-hint")),
           div.style(stackSm)(
             demoStaff.map { staff =>
-              button
-                .cssClass("mp-option-card")
-                .style(Style.flexBasis(Length.Auto).width(100.pct).padding(10.px, 12.px))
-                .onClick(
-                  email
-                    .load(staff.email)
-                    .andThen(password.load("staff1234"))
-                    .andThen(session.error.set(None))
-                )(
-                  div.style(Style.row.align(Alignment.start).gap(12.px).width(100.pct))(
-                    Controls.avatar(staff.label),
-                    div.style(Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))(
-                      div.style(rowBetween.width(100.pct).flexWrap(FlexWrap.wrap).gap(6.px))(
-                        span(staff.label).style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
-                        div.style(Style.row.gap(4.px).flexWrap(FlexWrap.wrap))(
-                          staff.roles.map(r => badge(r, staff.tone))*
-                        )
-                      ),
-                      span(staff.email).style(smallText),
-                      span(state.i18n.t(staff.roleKey)).style(Style.fontSize(12.px).color(inkSecondary))
-                    )
+              CardButton(
+                div.style(Style.row.align(Alignment.start).gap(12.px).width(100.pct))(
+                  Controls.avatar(staff.label),
+                  div.style(Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))(
+                    div.style(rowBetween.width(100.pct).flexWrap(FlexWrap.wrap).gap(6.px))(
+                      span(staff.label).style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
+                      div.style(Style.row.gap(4.px).flexWrap(FlexWrap.wrap))(
+                        staff.roles.map(r => badge(r, staff.tone))*
+                      )
+                    ),
+                    span(staff.email).style(smallText),
+                    span(state.i18n.t(staff.roleKey)).style(Style.fontSize(12.px).color(inkSecondary))
                   )
                 )
+              )(
+                email
+                  .load(staff.email)
+                  .andThen(password.load("staff1234"))
+                  .andThen(session.error.set(None))
+              )
             }*
           )
         )

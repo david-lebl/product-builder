@@ -9,7 +9,7 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.BackofficeError
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, Controls, ErrorSummary, FormLayout, Icons, TextField}
+import mpbuilder.ui.kit.components.{Button, ChoiceGroup, ErrorSummary, FormLayout, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.form.*
@@ -127,16 +127,12 @@ private[views] object CustomerCreateForm:
     val segmentBlock: UI =
       session.segment.render { seg =>
         div.style(stackSm)(
-          span(t("adm-cust-f-segment")).style(labelStyle),
-          Controls.segmented[CustomerSegment](
-            options = List(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual).map(s =>
-              s -> span(segmentLabel(s, lang))
-            ),
-            current = seg,
-            onSelect = s => session.segment.set(s),
-            fullWidth = true,
-            ariaLabel = if isCs then "Typ zákazníka" else "Customer type"
-          ),
+          ChoiceGroup(
+            FieldPort.of[CustomerSegment]("cust-new-segment", Signal.initConst(seg), session.segment.set),
+            t("adm-cust-f-segment")
+          )(Seq(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual))(
+            segmentLabel(_, lang)
+          ).segmented.fullWidth.ui,
           div.cssClass("mp-cust-inline-note")(
             Icons(Icon.Info, 14),
             span(

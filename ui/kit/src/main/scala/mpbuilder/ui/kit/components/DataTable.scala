@@ -22,8 +22,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
   *     ratio is kept per table (`tableId`) in the persisted [[SplitRatio]], so it survives row changes, views and
   *     reloads.
   *   - Multi-select filters with NO counts:
-  *       - `<= multiSelectThreshold` (default 5) options: checkbox toggles
-  *       - `> multiSelectThreshold` options: searchable multi-select tag textfield + dropdown checklist
+  *       - `<= multiSelectThreshold` (default 5) options: [[CheckboxGroup]]
+  *       - `> multiSelectThreshold` options: [[MultiSelect]]
   *   - Responsive Master-Detail:
   *       - Desktop (> 960px): 100% width table when unselected; resizable side-by-side split
   *         with independently scrollable single-column detail pane when a row is selected or creating.
@@ -123,15 +123,6 @@ object DataTable:
         .prompt
         .render((a, locale) => build(a, KitLabels.of(locale)))
 
-    def toggleFilterOption(groupId: String, optId: String): Unit < Async =
-      state.updateAndGet { cur =>
-        val curSet  = cur.activeFilters.getOrElse(groupId, Set.empty)
-        val nextSet = if curSet.contains(optId) then curSet - optId else curSet + optId
-        val nextMap =
-          if nextSet.isEmpty then cur.activeFilters - groupId else cur.activeFilters + (groupId -> nextSet)
-        cur.copy(activeFilters = nextMap, page = 0)
-      }.unit
-
     def closeSidePane: Unit < Async =
       state.updateAndGet(_.copy(selectedKey = None, isCreating = false)).unit
 
@@ -140,114 +131,31 @@ object DataTable:
     def showsSidePane(st: State[K]): Boolean =
       (st.isCreating && createConfig.isDefined) || (selectedRow(st).isDefined && renderDetail.isDefined)
 
-    def checkBox(checked: Boolean): UI =
-      span(if checked then "✓" else "")
-        .cssClass(if checked then "mp-dt-check-box mp-dt-check-box-checked" else "mp-dt-check-box")
-
-    // Multi-select checkboxes (no counts)
-    def checkFilter(group: FilterGroup[T]): UI =
-      region(_.activeFilters.getOrElse(group.id, Set.empty)) { (selectedIds, _) =>
-        UI.fragment(
-          group.options.map { opt =>
-            val checked = selectedIds.contains(opt.id)
-            button
-              .cssClass(if checked then "mp-dt-check mp-dt-check-active" else "mp-dt-check")
-              .onClick(toggleFilterOption(group.id, opt.id))(checkBox(checked), span(opt.label))
-          }*
-        )
-      }
-
-    // Tags of the chosen options, and a search box with a dropdown checklist
-    def searchFilter(group: FilterGroup[T]): UI =
-      def filterLabel: Signal[String] = i18n.locale.map(l => KitLabels.of(l).filterGroup(group.label))
-      val port                        = FieldPort.of[String](
+    def filter(group: FilterGroup[T]): UI =
+      val name   = group.options.map(o => o.id -> o.label).toMap
+      val ids    = group.options.map(_.id)
+      val chosen = FieldPort.of[Set[String]](
         s"$idPrefix-filter-${group.id}",
-        state.mapDistinct(_.filterSearch.getOrElse(group.id, "")),
-        v =>
+        state.mapDistinct(_.activeFilters.getOrElse(group.id, Set.empty)),
+        next =>
           state.updateAndGet { cur =>
-            cur.copy(
-              filterSearch = cur.filterSearch + (group.id -> v),
-              openDropdown = if v.isEmpty then cur.openDropdown else Some(group.id)
-            )
+            val filters =
+              if next.isEmpty then cur.activeFilters - group.id else cur.activeFilters + (group.id -> next)
+            cur.copy(activeFilters = filters, page = 0)
           }.unit
       )
-      UI.fragment(
-        region(_.activeFilters.getOrElse(group.id, Set.empty)) { (selectedIds, labels) =>
-          UI.fragment(
-            group.options
-              .filter(o => selectedIds.contains(o.id))
-              .map { opt =>
-                span.cssClass("mp-dt-ms-tag")(
-                  span(opt.label),
-                  button
-                    .cssClass("mp-dt-ms-tag-remove")
-                    .aria("label", labels.clearField(opt.label))
-                    .onClick(toggleFilterOption(group.id, opt.id))("×")
-                )
-              }*
-          )
-        },
-        div.cssClass("mp-dt-ms-wrap")(
-          SearchField(port, filterLabel)
-            .placeholder(
-              state
-                .mapDistinct(_.activeFilters.contains(group.id))
-                .combineLatest(i18n.locale)
-                .map((hasChoice, l) =>
-                  if hasChoice then KitLabels.of(l).filterAdd else KitLabels.of(l).filterGroup(group.label)
-                )
-            )
-            .small
-            .action(region(_.openDropdown.contains(group.id)) { (isOpen, labels) =>
-              FieldChrome.boxButton(
-                if isOpen then Icon.ChevronUp else Icon.ChevronDown,
-                labels.filterGroup(group.label),
-                state
-                  .updateAndGet(cur =>
-                    cur.copy(openDropdown = if cur.openDropdown.contains(group.id) then None else Some(group.id))
-                  )
-                  .unit
-              )
-            })
-            .ui,
-          region(st =>
-            Option.when(st.openDropdown.contains(group.id))(
-              (st.filterSearch.getOrElse(group.id, ""), st.activeFilters.getOrElse(group.id, Set.empty))
-            )
-          ) {
-            case (Some((search, selectedIds)), labels) => filterMenu(group, search, selectedIds, labels)
-            case (None, _)                             => UI.empty
-          }
+      if ids.size <= multiSelectThreshold then CheckboxGroup(chosen, group.label)(ids)(name).hideLabel.pills.small.ui
+      else
+        val picker = MultiSelect.Handle.of(
+          state.mapDistinct(_.filterSearch.getOrElse(group.id, "")),
+          state.mapDistinct(_.openDropdown.contains(group.id))
+        )(
+          query => state.updateAndGet(cur => cur.copy(filterSearch = cur.filterSearch + (group.id -> query))).unit,
+          open => state.updateAndGet(_.copy(openDropdown = Option.when(open)(group.id))).unit
         )
-      )
-
-    def filterMenu(group: FilterGroup[T], search: String, selectedIds: Set[String], labels: KitLabels): UI =
-      val q        = search.trim.toLowerCase
-      val matching = group.options.filter(_.label.toLowerCase.contains(q))
-      div.cssClass("mp-dt-ms-menu")(
-        if matching.isEmpty then span(labels.noOptions).style(smallText.padding(6.px, 8.px))
-        else
-          UI.fragment(
-            matching.map { opt =>
-              button
-                .cssClass("mp-dt-ms-option")
-                .onClick(toggleFilterOption(group.id, opt.id))(checkBox(selectedIds.contains(opt.id)), span(opt.label))
-            }*
-          )
-        ,
-        div.style(rowBetween.padding(6.px, 4.px, 2.px, 4.px).borderTop(1.px, Palette.border))(
-          if selectedIds.nonEmpty then
-            Button(labels.clear).ghost.extraSmall
-              .onClick(state.updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0)))
-              .ui
-          else span(""),
-          Button(labels.done).primary.extraSmall
-            .onClick(
-              state.updateAndGet(cur => cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id))
-            )
-            .ui
-        )
-      )
+        MultiSelect(chosen, picker, group.label)(ids)(name).hideLabel.small
+          .placeholder(i18n.locale.map(l => KitLabels.of(l).filterGroup(group.label)))
+          .ui
 
     val filterBar: UI =
       if filterGroups.isEmpty then UI.empty
@@ -256,7 +164,7 @@ object DataTable:
           UI.fragment(filterGroups.map { group =>
             div.cssClass("mp-dt-filter-group")(
               span(s"${group.label}:").cssClass("mp-dt-filter-label"),
-              if group.options.size <= multiSelectThreshold then checkFilter(group) else searchFilter(group)
+              filter(group)
             )
           }*),
           region(_.activeFilters.values.exists(_.nonEmpty)) { (anyActive, labels) =>

@@ -90,7 +90,7 @@ object BackofficeApp:
       UI.fragment(
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
-        state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
+        state.artworkPreview.render(state.i18n, url => state.notifyLinkCopied(url)),
         renderToast(state)
       )
 
@@ -279,7 +279,8 @@ object BackofficeApp:
           div.style(
             Style.row.gap(8.px).align(Alignment.center).padding(10.px, 0.px, 2.px, 0.px).borderTop(1.px, Palette.border)
           )(
-            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
+            Controls
+              .languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l), id = "mp-menu-language"),
             onBackToStorefront match
               case Some(goBack) =>
                 Button(state.i18n.t("adm-back-to-storefront")).small.fullWidth

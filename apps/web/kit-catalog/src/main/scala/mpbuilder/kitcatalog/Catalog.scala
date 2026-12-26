@@ -46,13 +46,7 @@ object Catalog:
 
   /** An on/off switch of a playground. */
   def toggle(name: String, state: SignalRef[Boolean]): UI =
-    state.render(on =>
-      button
-        .cssClass(if on then "mp-pill-active" else "mp-pill")
-        .aria("pressed", on.toString)
-        .data("knob", name)
-        .onClick(state.updateAndGet(!_).unit)(name)
-    )
+    Chip(name).pressed(state).data("knob", name).onClick(state.updateAndGet(!_).unit).ui
 
   // ── Shell ──────────────────────────────────────────────────────────────────
 

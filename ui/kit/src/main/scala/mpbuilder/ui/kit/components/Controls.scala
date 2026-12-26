@@ -4,50 +4,32 @@ import kyo.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
 
 /** Small, reusable interactive controls shared by Storefront, Backoffice and the Calculator:
-  * segmented multi-buttons, language / theme switches, avatars,
-  * toasts and empty states. All styling lives in `KitTheme` (`mp-seg*`, `mp-avatar*`, ...).
+  * language / theme switches, avatars, toasts and empty states. All styling lives in `KitTheme` (`mp-avatar*`, ...).
   */
 object Controls:
 
-  // ── Segmented Control ──────────────────────────────────────────────────────
-
-  /** Single-select segmented control ("multi-button"): one pill per option, the active one raised. */
-  def segmented[A](
-      options: Seq[(A, UI)],
-      current: A,
-      onSelect: A => Any < Async,
-      fullWidth: Boolean = false,
-      ariaLabel: String = ""
-  )(using CanEqual[A, A]): UI =
-    div
-      .cssClass(if fullWidth then "mp-seg mp-seg-full" else "mp-seg")
-      .role("group")
-      .aria("label", ariaLabel)(
-        options.map { case (value, content) =>
-          val active = value == current
-          button
-            .cssClass(if active then "mp-seg-btn mp-seg-btn-active" else "mp-seg-btn")
-            .aria("pressed", active.toString)
-            .onClick(onSelect(value))(content)
-        }*
+  /** Language switch bound to the i18n language signal; `options` pairs each language with its short label. `id` must be
+    * unique on the page: a header and a phone menu may each have a switch.
+    */
+  def languageSwitch[L](
+      i18n: AppI18n[L],
+      options: Seq[(L, String)],
+      onSelect: L => Any < Async,
+      id: String = "mp-language"
+  )(using CanEqual[L, L]): UI =
+    ChoiceGroup
+      .of(FieldPort.of[L](id, i18n.language, l => onSelect(l).unit), i18n.locale.map(l => KitLabels.of(l).language))(
+        options.map(ChoiceItem(_, _))
       )
-
-  /** Language switch bound to the i18n language signal; `options` pairs each language with its short label. */
-  def languageSwitch[L](i18n: AppI18n[L], options: Seq[(L, String)], onSelect: L => Any < Async)(using
-      CanEqual[L, L]
-  ): UI =
-    i18n.language.combineLatest(i18n.locale).render { case (lang, locale) =>
-      segmented[L](
-        options.map((l, label) => l -> span(label)),
-        lang,
-        onSelect,
-        ariaLabel = KitLabels.of(locale).language
-      )
-    }
+      .segmented
+      .small
+      .hideLabel
+      .ui(using i18n)
 
   // ── Theme Toggle ───────────────────────────────────────────────────────────
 
@@ -71,20 +53,19 @@ object Controls:
 
   /** Full-width three-way theme selector (used inside mobile menus). */
   def themeSegmented(theme: ThemeController, i18n: AppI18n[?]): UI =
-    theme.mode.combineLatest(i18n.locale).render { case (mode, locale) =>
-      val labels = KitLabels.of(locale)
-      segmented[ThemeMode](
+    def label(text: KitLabels => String) = i18n.locale.map(l => text(KitLabels.of(l)))
+    ChoiceGroup
+      .of(FieldPort.of[ThemeMode]("mp-theme", theme.mode, theme.set), label(_.theme))(
         Seq(
-          ThemeMode.System -> UI.fragment(Icons(Icon.Monitor, 14), span(labels.themeSystem)),
-          ThemeMode.Light  -> UI.fragment(Icons(Icon.Sun, 14), span(labels.themeLight)),
-          ThemeMode.Dark   -> UI.fragment(Icons(Icon.Moon, 14), span(labels.themeDark))
-        ),
-        mode,
-        m => theme.set(m),
-        fullWidth = true,
-        ariaLabel = labels.theme
+          ChoiceItem(ThemeMode.System, label(_.themeSystem)).icon(Icon.Monitor),
+          ChoiceItem(ThemeMode.Light, label(_.themeLight)).icon(Icon.Sun),
+          ChoiceItem(ThemeMode.Dark, label(_.themeDark)).icon(Icon.Moon)
+        )
       )
-    }
+      .segmented
+      .fullWidth
+      .hideLabel
+      .ui(using i18n)
 
   // ── Avatar ─────────────────────────────────────────────────────────
 

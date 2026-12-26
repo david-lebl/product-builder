@@ -200,10 +200,7 @@ object CartDrawer:
                 span(i18n.t("cart-promo-try")).style(smallText),
                 UI.fragment(
                   demoPromoCodes.map { code =>
-                    button
-                      .cssClass("mp-pill")
-                      .style(Style.padding(3.px, 9.px).fontSize(11.px))
-                      .onClick(promo.edit(code).andThen(applyCode(code)))(code)
+                    Chip(code).small.onClick(promo.edit(code).andThen(applyCode(code))).ui
                   }*
                 )
               )

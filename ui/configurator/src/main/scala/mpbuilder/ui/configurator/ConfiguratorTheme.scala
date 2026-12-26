@@ -23,22 +23,6 @@ object ConfiguratorTheme:
           .align(Alignment.stretch)
       )
       .rule(
-        "mp-option-card-active",
-        Style.column
-          .bg(brandSoft)
-          .border(2.px, brand)
-          .rounded(12.px)
-          .padding(11.px, 13.px)
-          .gap(4.px)
-          .flexGrow(1.0)
-          .flexBasis(200.px)
-          .align(Alignment.stretch)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .color(ink)
-          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
-      )
-      .rule(
         "mp-combo-weight",
         Style
           .padding(3.px, 8.px)
@@ -286,7 +270,6 @@ object ConfiguratorTheme:
           .rule("mp-dock", Style.bottom(8.px).rounded(16.px))
           .rule("mp-dock-price", Style.fontSize(19.px))
           .rule("mp-dock-cta", Style.padding(10.px, 14.px))
-          .rule("mp-option-card-active", Style.flexBasis(140.px))
       )
 
   /** Document-level CSS of these components (see `KitTheme.documentCss`). */
