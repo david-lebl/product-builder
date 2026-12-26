@@ -921,28 +921,22 @@ object StorefrontUiSpec extends ZSpec:
       )
       val css = StorefrontTheme.pageCss
       locally {
-        val dtState = DataTable.makeState[String]()
+        val dtState = VarRef(mpbuilder.ui.kit.components.TableState[String]())
         for
           i18n    <- StorefrontTranslations.init(Language.En)
           menu    <- ActionMenu.Handle.make
           fullRef <- VarRef.make[Option[String]](None)
-          ui = DataTable.render[Row, String](
-            tableId = "test.demo",
-            title = Some(span("Demo Items")),
-            subtitle = Some(span("A long wrapping description that should stay next to controls")),
-            rows = sampleRows,
-            rowKey = _.id,
-            columns = cols,
-            state = dtState,
-            searchPlaceholder = "Search...",
-            matchesSearch = (r, q) => r.name.toLowerCase.contains(q),
-            filterGroups = filters,
-            renderDetail = Some(r => div(span(s"DETAIL:${r.name}"))),
-            onOpenFullScreen = Some(r => fullRef.set(Some(r.id))),
-            createConfig = Some(
-              DataTable.CreateConfig(span("+ Add Item"), span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
+          ui = DataTable("test.demo", sampleRows)(_.id, cols, dtState)(
+            _.title("Demo Items"),
+            _.subtitle("A long wrapping description that should stay next to controls"),
+            _.search("Search...")((r, q) => r.name.toLowerCase.contains(q)),
+            _.filters(filters*),
+            _.detail(r => div(span(s"DETAIL:${r.name}"))),
+            _.fullView(r => fullRef.set(Some(r.id))),
+            _.create(
+              DataTable.CreateConfig("+ Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY")))
             )
-          )
+          )(using i18n)
           menuUi = menu.render(
             key = "demo-menu",
             buttonLabel = span("Actions"),
@@ -971,7 +965,7 @@ object StorefrontUiSpec extends ZSpec:
           htmlNew <- Dom.renderHtml(ui)
           // 4. Multi-select checkbox OR filter (One OR Three) + open >5 dropdown
           _ <- dtState.updateAndGet(
-            _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")), openDropdown = Some("big"))
+            _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")))
           )
           htmlFilt <- Dom.renderHtml(ui)
           // 5. ActionMenu closed -> open -> closed

@@ -1,5 +1,7 @@
 package mpbuilder.ui.kit.form
 
+import java.time.LocalDate
+
 import com.raquo.airstream.core.Signal
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 
@@ -11,6 +13,8 @@ enum FieldIssue derives CanEqual:
   case TooShort(min: Int)
   case TooLong(max: Int)
   case OutOfRange(min: Option[BigDecimal], max: Option[BigDecimal])
+  case InvalidDate, DateNotAvailable, EndBeforeStart
+  case DateOutOfRange(min: Option[LocalDate], max: Option[LocalDate])
 
   /** An app-specific issue: a key of the app's own Fluent bundle. */
   case App(key: String, args: Map[String, String] = Map.empty)

@@ -93,6 +93,22 @@ object CatalogTranslations:
       |toast-deleted = The item was removed
       |alert-text = Open the order to see the details.
       |alert-refused = This combination cannot be printed
+      |cart-empty = Your cart is empty
+      |cart-empty-note = Choose a product and set up what you want to print.
+      |kpi-new = New orders
+      |kpi-late = Late orders
+      |kpi-revenue = Revenue this month
+      |kpi-hint = 2 more than yesterday
+      |orders = Orders
+      |orders-note = Search, sort and open one of them.
+      |order-new = New order
+      |order-none = No order matches
+      |status = Status
+      |deadline = Deadline
+      |deadline-help = Working days only
+      |validity = Validity
+      |artwork = Artwork
+      |artwork-hint = PDF with 3 mm bleed
       |""".stripMargin
 
   private val czech =
@@ -180,6 +196,22 @@ object CatalogTranslations:
       |toast-deleted = Položka byla odebrána
       |alert-text = Podrobnosti najdete v objednávce.
       |alert-refused = Tuto kombinaci nelze vytisknout
+      |cart-empty = Košík je prázdný
+      |cart-empty-note = Vyberte produkt a nastavte, co chcete vytisknout.
+      |kpi-new = Nové objednávky
+      |kpi-late = Zpožděné objednávky
+      |kpi-revenue = Tržby za měsíc
+      |kpi-hint = O 2 více než včera
+      |orders = Objednávky
+      |orders-note = Hledejte, řaďte a otevřete některou z nich.
+      |order-new = Nová objednávka
+      |order-none = Žádná objednávka neodpovídá
+      |status = Stav
+      |deadline = Termín
+      |deadline-help = Jen pracovní dny
+      |validity = Platnost
+      |artwork = Tisková data
+      |artwork-hint = PDF se spadávkou 3 mm
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =

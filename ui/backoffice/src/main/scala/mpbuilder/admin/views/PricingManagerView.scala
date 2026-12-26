@@ -16,7 +16,8 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, Paging, TabBar, TableSort, TableState}
+import mpbuilder.ui.kit.dsl.UI
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, LocalDate, ZoneOffset}
@@ -48,10 +49,11 @@ object PricingManagerView:
   def render(state: BackofficeState): Node =
     val dialog          = ConfirmDialog.Handle()
     val actionMenu      = ActionMenu.Handle()
-    val promoTableState = DataTable.makeState[DiscountCodeId](defaultSort = None, pageSize = 10)
-    val agrTableState   = DataTable.makeState[String](defaultSort = None, pageSize = 10)
-    val plTableState    = DataTable
-      .makeState[String](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 25)
+    val promoTableState = VarRef(TableState[DiscountCodeId](sort = None, paging = Paging(size = 10)))
+    val agrTableState   = VarRef(TableState[String](sort = None, paging = Paging(size = 10)))
+    val plTableState    = VarRef(
+      TableState[String](sort = Some(TableSort("id", ascending = true)), paging = Paging(size = 25))
+    )
     // Margin Simulator refs
     val simCatRef    = VarRef("")
     val simPresetRef = VarRef("")
@@ -462,7 +464,7 @@ object PricingManagerView:
   private def renderPromos(
       state: BackofficeState,
       promos: List[PromoCode],
-      tableState: VarRef[DataTable.State[DiscountCodeId]],
+      tableState: VarRef[TableState[DiscountCodeId]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
@@ -554,164 +556,158 @@ object PricingManagerView:
       )
     )
 
-    DataTable.render[PromoCode, DiscountCodeId](
-      tableId = "pricing.promoCodes",
-      title = Some(span(if isCs then "Slevové kódy" else "Promo Codes")),
-      rows = promos,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder = if isCs then "Hledat kód nebo typ slevy..." else "Search promo code or benefit...",
-      matchesSearch = (p, q) =>
+    DataTable("pricing.promoCodes", promos)(_.id, columns, tableState)(
+      _.title(if isCs then "Slevové kódy" else "Promo Codes"),
+      _.search(if isCs then "Hledat kód nebo typ slevy..." else "Search promo code or benefit...")((p, q) =>
         p.code.value.toLowerCase.contains(q) || p.id.value.toLowerCase.contains(q) || benefitLabel(p).toLowerCase
-          .contains(q),
-      filterGroups = filterGroups,
-      detailTitle = Some(p => p.code.value),
-      createConfig =
-        if canManage then
-          Some(
-            DataTable.CreateConfig(
-              buttonLabel = div(display.contents, span("+ "), child.text <-- state.i18n.t("adm-pri-promo-create")),
-              title = span(child.text <-- state.i18n.t("adm-pri-promo-create")),
-              renderForm = onClose =>
+          .contains(q)
+      ),
+      _.filters(filterGroups*),
+      _.detailTitle(p => p.code.value),
+      if canManage then
+        _.create(
+          DataTable.CreateConfig(
+            buttonLabel = state.i18n.t("adm-pri-promo-create"),
+            title = state.i18n.t("adm-pri-promo-create"),
+            renderForm = onClose =>
+              div(
+                stackMd,
                 div(
-                  stackMd,
+                  cls := "mp-field-row",
                   div(
-                    cls := "mp-field-row",
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Kód" else "Code"),
-                      input(
-                        cls         := "mp-input",
-                        placeholder := "SPRING20",
-                        value <-- codeRef.signal,
-                        onInput.mapToValue --> codeRef.writer,
-                        onInput.mapToValue.runWith(v => codeRef.set(v))
-                      )
-                    ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Typ slevy" else "Benefit"),
-                      child <-- kindRef.map({ k =>
-                        select(
-                          cls   := "mp-input",
-                          value := k,
-                          onChange.mapToValue.runWith(v => kindRef.set(v)),
-                          option(
-                            value    := "percent",
-                            selected := (k == "percent"),
-                            if isCs then "Procentuální sleva (%)"
-                            else "Percentage Off (%)"
-                          ),
-                          option(
-                            value    := "fixed",
-                            selected := (k == "fixed"),
-                            if isCs then "Pevná částka (CZK)" else "Fixed Amount (CZK)"
-                          ),
-                          option(
-                            value    := "freeDelivery",
-                            selected := (k == "freeDelivery"),
-                            if isCs then "Doprava zdarma" else "Free Delivery"
-                          )
+                    cls := "mp-field",
+                    label(labelStyle, if isCs then "Kód" else "Code"),
+                    input(
+                      cls         := "mp-input",
+                      placeholder := "SPRING20",
+                      value <-- codeRef.signal,
+                      onInput.mapToValue --> codeRef.writer,
+                      onInput.mapToValue.runWith(v => codeRef.set(v))
+                    )
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if isCs then "Typ slevy" else "Benefit"),
+                    child <-- kindRef.map({ k =>
+                      select(
+                        cls   := "mp-input",
+                        value := k,
+                        onChange.mapToValue.runWith(v => kindRef.set(v)),
+                        option(
+                          value    := "percent",
+                          selected := (k == "percent"),
+                          if isCs then "Procentuální sleva (%)"
+                          else "Percentage Off (%)"
+                        ),
+                        option(
+                          value    := "fixed",
+                          selected := (k == "fixed"),
+                          if isCs then "Pevná částka (CZK)" else "Fixed Amount (CZK)"
+                        ),
+                        option(
+                          value    := "freeDelivery",
+                          selected := (k == "freeDelivery"),
+                          if isCs then "Doprava zdarma" else "Free Delivery"
                         )
-                      })
+                      )
+                    })
+                  )
+                ),
+                div(
+                  cls := "mp-field-row",
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if isCs then "Hodnota" else "Value"),
+                    input(
+                      typ := "number",
+                      cls := "mp-input",
+                      value <-- valRef.signal,
+                      onInput.mapToValue --> valRef.writer,
+                      onInput.mapToValue.runWith(v => valRef.set(v))
                     )
                   ),
                   div(
-                    cls := "mp-field-row",
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Hodnota" else "Value"),
-                      input(
-                        typ := "number",
-                        cls := "mp-input",
-                        value <-- valRef.signal,
-                        onInput.mapToValue --> valRef.writer,
-                        onInput.mapToValue.runWith(v => valRef.set(v))
-                      )
-                    ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Max. použití" else "Max Uses"),
-                      input(
-                        typ         := "number",
-                        cls         := "mp-input",
-                        placeholder := (if isCs then "Neomezeno" else "Unlimited"),
-                        value <-- maxRef.signal,
-                        onInput.mapToValue --> maxRef.writer,
-                        onInput.mapToValue.runWith(v => maxRef.set(v))
-                      )
-                    ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Platnost do (YYYY-MM-DD)" else "Expires (YYYY-MM-DD)"),
-                      input(
-                        cls         := "mp-input",
-                        placeholder := "2026-12-31",
-                        value <-- expiresRef.signal,
-                        onInput.mapToValue --> expiresRef.writer,
-                        onInput.mapToValue.runWith(v => expiresRef.set(v))
-                      )
+                    cls := "mp-field",
+                    label(labelStyle, if isCs then "Max. použití" else "Max Uses"),
+                    input(
+                      typ         := "number",
+                      cls         := "mp-input",
+                      placeholder := (if isCs then "Neomezeno" else "Unlimited"),
+                      value <-- maxRef.signal,
+                      onInput.mapToValue --> maxRef.writer,
+                      onInput.mapToValue.runWith(v => maxRef.set(v))
                     )
                   ),
                   div(
-                    rowSm,
-                    button(
-                      cls := "mp-btn mp-btn-primary mp-btn-sm",
-                      onClick.run({
-                        for
-                          rawCode <- codeRef.get.map(_.trim.toUpperCase)
-                          kind    <- kindRef.get
-                          vStr    <- valRef.get.map(_.trim)
-                          mStr    <- maxRef.get.map(_.trim)
-                          expStr  <- expiresRef.get.map(_.trim)
-                          _       <-
-                            if rawCode.isEmpty then state.errorBanner.set(Some("Promo code must not be empty."))
-                            else
-                              val validUntilOpt: Option[Instant] =
-                                if expStr.isEmpty then None
-                                else
-                                  scala.util
-                                    .Try(LocalDate.parse(expStr).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
-                                    .toOption
-                              if expStr.nonEmpty && validUntilOpt.isEmpty then
-                                state.errorBanner
-                                  .set(Some("Expiration date must use YYYY-MM-DD format (e.g. 2026-12-31)."))
-                              else
-                                val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
-                                val benefit = kind match
-                                  case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
-                                  case "freeDelivery" => PromoBenefit.FreeDelivery
-                                  case _              =>
-                                    PromoBenefit
-                                      .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
-                                val promo = PromoCode(
-                                  id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
-                                  code = NonEmptyString.unsafe(rawCode),
-                                  benefit = benefit,
-                                  constraints = PromoConstraints(
-                                    validUntil = validUntilOpt,
-                                    maxUses = mStr.toIntOption.filter(_ > 0)
-                                  ),
-                                  isActive = true
-                                )
-                                ((state
-                                  .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set("")) *> onClose()
-                        yield ()
-                      }),
-                      child.text <-- state.i18n.t("adm-pri-promo-create")
-                    ),
-                    button(
-                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                      onClick.run(onClose()),
-                      child.text <-- state.i18n.t("adm-cat-cancel")
+                    cls := "mp-field",
+                    label(labelStyle, if isCs then "Platnost do (YYYY-MM-DD)" else "Expires (YYYY-MM-DD)"),
+                    input(
+                      cls         := "mp-input",
+                      placeholder := "2026-12-31",
+                      value <-- expiresRef.signal,
+                      onInput.mapToValue --> expiresRef.writer,
+                      onInput.mapToValue.runWith(v => expiresRef.set(v))
                     )
                   )
+                ),
+                div(
+                  rowSm,
+                  button(
+                    cls := "mp-btn mp-btn-primary mp-btn-sm",
+                    onClick.run({
+                      for
+                        rawCode <- codeRef.get.map(_.trim.toUpperCase)
+                        kind    <- kindRef.get
+                        vStr    <- valRef.get.map(_.trim)
+                        mStr    <- maxRef.get.map(_.trim)
+                        expStr  <- expiresRef.get.map(_.trim)
+                        _       <-
+                          if rawCode.isEmpty then state.errorBanner.set(Some("Promo code must not be empty."))
+                          else
+                            val validUntilOpt: Option[Instant] =
+                              if expStr.isEmpty then None
+                              else
+                                scala.util
+                                  .Try(LocalDate.parse(expStr).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
+                                  .toOption
+                            if expStr.nonEmpty && validUntilOpt.isEmpty then
+                              state.errorBanner
+                                .set(Some("Expiration date must use YYYY-MM-DD format (e.g. 2026-12-31)."))
+                            else
+                              val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
+                              val benefit = kind match
+                                case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
+                                case "freeDelivery" => PromoBenefit.FreeDelivery
+                                case _              =>
+                                  PromoBenefit
+                                    .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
+                              val promo = PromoCode(
+                                id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
+                                code = NonEmptyString.unsafe(rawCode),
+                                benefit = benefit,
+                                constraints = PromoConstraints(
+                                  validUntil = validUntilOpt,
+                                  maxUses = mStr.toIntOption.filter(_ > 0)
+                                ),
+                                isActive = true
+                              )
+                              ((state
+                                .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set("")) *> onClose()
+                      yield ()
+                    }),
+                    child.text <-- state.i18n.t("adm-pri-promo-create")
+                  ),
+                  button(
+                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                    onClick.run(onClose()),
+                    child.text <-- state.i18n.t("adm-cat-cancel")
+                  )
                 )
-            )
+              )
           )
-        else None,
-      renderDetail = Some { p =>
+        )
+      else UI.empty,
+      _.detail { p =>
         val promoMenuItems = List(
           ActionMenu.Item(
             label =
@@ -787,10 +783,10 @@ object PricingManagerView:
           )
         )
       },
-      emptyMessage =
-        if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter.",
-      locale = Languages.toLocale(lang)
-    )
+      _.emptyText(
+        if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter."
+      )
+    )(using state.i18n)
 
   private def renderAgreements(
       state: BackofficeState,
@@ -798,7 +794,7 @@ object PricingManagerView:
       customers: List[CustomerView],
       catalog: Option[ProductCatalog],
       focusCustOpt: Option[CustomerId],
-      tableState: VarRef[DataTable.State[String]],
+      tableState: VarRef[TableState[String]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
@@ -945,41 +941,34 @@ object PricingManagerView:
       },
 
       // Agreements Universal DataTable (side-split detail & create-in-detail)
-      DataTable.render[CustomerPriceAgreement, String](
-        tableId = "pricing.agreements",
-        title = Some(span(if isCs then "B2B cenové smlouvy" else "B2B Price Agreements")),
-        rows = visibleAgreements,
-        rowKey = agreementKey,
-        columns = columns,
-        state = tableState,
-        searchPlaceholder =
-          if isCs then "Hledat zákazníka, hladinu nebo měnu..." else "Search customer, tier, or currency...",
-        matchesSearch =
-          (a, q) => targetDisplay(a.target).toLowerCase.contains(q) || a.currency.toString.toLowerCase.contains(q),
-        filterGroups = filterGroups,
-        detailTitle = Some(a => s"${targetDisplay(a.target)} (${a.currency})"),
-        createConfig =
-          if canManage then
-            Some(
-              DataTable.CreateConfig(
-                buttonLabel = div(display.contents, span("+ "), child.text <-- state.i18n.t("adm-pri-agr-create")),
-                title = span(child.text <-- state.i18n.t("adm-pri-agr-create")),
-                renderForm = onClose =>
-                  AgreementEditorView.render(
-                    state = state,
-                    session = createSession,
-                    catalog = catalog,
-                    customers = customers,
-                    existing = agreements,
-                    original = None,
-                    defaultCustomerId = focusCustOpt.map(_.value),
-                    lang = lang,
-                    onDone = () => createSession.load(newDraft) *> onClose()
-                  )
-              )
+      DataTable("pricing.agreements", visibleAgreements)(agreementKey, columns, tableState)(
+        _.title(if isCs then "B2B cenové smlouvy" else "B2B Price Agreements"),
+        _.search(if isCs then "Hledat zákazníka, hladinu nebo měnu..." else "Search customer, tier, or currency...")(
+          (a, q) => targetDisplay(a.target).toLowerCase.contains(q) || a.currency.toString.toLowerCase.contains(q)
+        ),
+        _.filters(filterGroups*),
+        _.detailTitle(a => s"${targetDisplay(a.target)} (${a.currency})"),
+        if canManage then
+          _.create(
+            DataTable.CreateConfig(
+              buttonLabel = state.i18n.t("adm-pri-agr-create"),
+              title = state.i18n.t("adm-pri-agr-create"),
+              renderForm = onClose =>
+                AgreementEditorView.render(
+                  state = state,
+                  session = createSession,
+                  catalog = catalog,
+                  customers = customers,
+                  existing = agreements,
+                  original = None,
+                  defaultCustomerId = focusCustOpt.map(_.value),
+                  lang = lang,
+                  onDone = () => createSession.load(newDraft) *> onClose()
+                )
             )
-          else None,
-        renderDetail = Some { a =>
+          )
+        else UI.empty,
+        _.detail { a =>
           val key = agreementKey(a)
           div(
             display.contents,
@@ -1088,16 +1077,16 @@ object PricingManagerView:
             })
           )
         },
-        emptyMessage =
-          if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter.",
-        locale = Languages.toLocale(lang)
-      )
+        _.emptyText(
+          if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter."
+        )
+      )(using state.i18n)
     )
 
   private def renderPricelists(
       state: BackofficeState,
       pricelists: List[Pricelist],
-      tableState: VarRef[DataTable.State[String]],
+      tableState: VarRef[TableState[String]],
       canManage: Boolean,
       lang: Language
   ): Node =
@@ -1203,23 +1192,18 @@ object PricingManagerView:
       ),
 
       // Full Pricelist Rate Entries DataTable
-      DataTable.render[PricelistEntryRow, String](
-        tableId = "pricing.pricelistEntries",
-        title = Some(span(if isCs then "Položky ceníků" else "Pricelist Rate Entries")),
-        rows = allRows,
-        rowKey = _.rowId,
-        columns = columns,
-        state = tableState,
-        searchPlaceholder = if isCs then "Hledat ID sazby, materiál, metodu, zušlechtění nebo sazbu..."
-        else "Search rate ID, material, method, finish, or rate...",
-        matchesSearch = (r, q) =>
+      DataTable("pricing.pricelistEntries", allRows)(_.rowId, columns, tableState)(
+        _.title(if isCs then "Položky ceníků" else "Pricelist Rate Entries"),
+        _.search(if isCs then "Hledat ID sazby, materiál, metodu, zušlechtění nebo sazbu..."
+        else "Search rate ID, material, method, finish, or rate...")((r, q) =>
           r.entry.id.value.toLowerCase.contains(q) ||
             r.entry.target.toString.toLowerCase.contains(q) ||
             r.entry.rate.toString.toLowerCase.contains(q) ||
-            r.pricelistId.value.toLowerCase.contains(q),
-        filterGroups = filterGroups,
-        detailTitle = Some(r => s"${r.pricelistId.value} · ${r.entry.id.value}"),
-        renderDetail = Some { r =>
+            r.pricelistId.value.toLowerCase.contains(q)
+        ),
+        _.filters(filterGroups*),
+        _.detailTitle(r => s"${r.pricelistId.value} · ${r.entry.id.value}"),
+        _.detail { r =>
           div(
             stackMd,
             div(
@@ -1251,10 +1235,10 @@ object PricingManagerView:
             )
           )
         },
-        emptyMessage =
-          if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter.",
-        locale = Languages.toLocale(lang)
-      )
+        _.emptyText(
+          if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter."
+        )
+      )(using state.i18n)
     )
 
   private def renderCostSheets(

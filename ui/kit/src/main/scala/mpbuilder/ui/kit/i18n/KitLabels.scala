@@ -1,6 +1,9 @@
 package mpbuilder.ui.kit.i18n
 
-import mpbuilder.ui.kit.form.FieldIssue
+import java.time.LocalDate
+
+import mpbuilder.ui.kit.components.StepState
+import mpbuilder.ui.kit.form.{Dates, FieldIssue}
 import mpbuilder.ui.kit.theme.ThemeMode
 
 /** Built-in copy of the kit components (data table chrome, language / theme switches), one pack per locale.
@@ -19,7 +22,6 @@ final case class KitLabels(
     themeLightLong: String,
     themeDarkLong: String,
     filterGroup: String => String,
-    filterAdd: String,
     noOptions: String,
     clear: String,
     done: String,
@@ -34,6 +36,25 @@ final case class KitLabels(
     detail: String,
     fullView: String,
     clearField: String => String,
+    noItems: String,
+    pagination: String,
+    page: Int => String,
+    openCalendar: String => String,
+    calendar: String => String,
+    previousMonth: String,
+    nextMonth: String,
+    today: String,
+    dateFormat: String,
+    from: String,
+    to: String,
+    dropFiles: String,
+    dropFile: String,
+    chooseFiles: String,
+    fileTypes: String => String,
+    refusedFiles: String => String,
+    oneFileOnly: String,
+    breadcrumbs: String,
+    stepState: StepState => String,
     help: String,
     showPassword: String,
     hidePassword: String,
@@ -56,6 +77,15 @@ object KitLabels:
   /** Czech numbers use a decimal comma. */
   private def czech(n: BigDecimal): String = n.toString.replace('.', ',')
 
+  private def dateRange(min: Option[LocalDate], max: Option[LocalDate], locale: Locale): String =
+    val (from, to) = (min.map(Dates.format(_, locale)), max.map(Dates.format(_, locale)))
+    val isCzech    = locale.code == "cs"
+    (from, to) match
+      case (Some(a), Some(b)) => if isCzech then s"Zadejte datum od $a do $b" else s"Enter a date from $a to $b"
+      case (Some(a), None)    => if isCzech then s"Zadejte datum $a nebo pozdější" else s"Enter $a or a later date"
+      case (None, Some(b))    => if isCzech then s"Zadejte datum $b nebo dřívější" else s"Enter $b or an earlier date"
+      case (None, None)       => if isCzech then "Zadejte jiné datum" else "Enter a different date"
+
   val en: KitLabels = KitLabels(
     language = "Language",
     theme = "Theme",
@@ -66,7 +96,6 @@ object KitLabels:
     themeLightLong = "Theme: light",
     themeDarkLong = "Theme: dark",
     filterGroup = group => s"Filter ${group.toLowerCase}...",
-    filterAdd = "Add...",
     noOptions = "No matching options",
     clear = "Clear",
     done = "Done",
@@ -81,6 +110,31 @@ object KitLabels:
     detail = "Detail",
     fullView = "⤢ Full View",
     clearField = label => s"Clear: $label",
+    noItems = "Nothing to show",
+    pagination = "Pages",
+    page = number => s"Page $number",
+    openCalendar = label => s"Open calendar: $label",
+    calendar = label => s"Calendar: $label",
+    previousMonth = "Previous month",
+    nextMonth = "Next month",
+    today = "Today",
+    dateFormat = "DD/MM/YYYY",
+    from = "From",
+    to = "To",
+    dropFiles = "Drop files here",
+    dropFile = "Drop a file here",
+    chooseFiles = "or click to browse",
+    fileTypes = types => s"Accepted: $types",
+    refusedFiles = names => s"This type of file is not accepted: $names",
+    oneFileOnly = "Only one file can be added here",
+    breadcrumbs = "Breadcrumbs",
+    stepState = {
+      case StepState.Done     => "done"
+      case StepState.Current  => "current step"
+      case StepState.Upcoming => "not started"
+      case StepState.Waiting  => "on hold"
+      case StepState.Failed   => "failed"
+    },
     help = "Help",
     showPassword = "Show password",
     hidePassword = "Hide password",
@@ -88,7 +142,7 @@ object KitLabels:
     decrease = label => s"Decrease: $label",
     choose = "Choose…",
     shownOf = (shown, total) => s"$shown of $total",
-    comboHint = "↑ ↓ navigate · Enter pick · Esc close",
+    comboHint = "↑ ↓ move · Enter choose · Esc close",
     errorSummary = "Please correct these fields",
     issue = {
       case FieldIssue.Required                         => "This field is required"
@@ -102,6 +156,10 @@ object KitLabels:
       case FieldIssue.OutOfRange(Some(min), None)      => s"Enter $min or more"
       case FieldIssue.OutOfRange(None, Some(max))      => s"Enter $max or less"
       case FieldIssue.OutOfRange(None, None)           => "Enter a different number"
+      case FieldIssue.InvalidDate                      => "Enter a date, e.g. 24/12/2026"
+      case FieldIssue.DateOutOfRange(min, max)         => dateRange(min, max, Locale("en"))
+      case FieldIssue.DateNotAvailable                 => "This day is not available"
+      case FieldIssue.EndBeforeStart                   => "The end must not be before the start"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
     },
@@ -118,7 +176,6 @@ object KitLabels:
     themeLightLong = "Motiv: světlý",
     themeDarkLong = "Motiv: tmavý",
     filterGroup = group => s"Filtrovat ${group.toLowerCase}...",
-    filterAdd = "Přidat...",
     noOptions = "Žádné možnosti",
     clear = "Vymazat",
     done = "Hotovo",
@@ -133,6 +190,31 @@ object KitLabels:
     detail = "Detail",
     fullView = "⤢ Celá stránka",
     clearField = label => s"Vymazat: $label",
+    noItems = "Není co zobrazit",
+    pagination = "Stránky",
+    page = number => s"Stránka $number",
+    openCalendar = label => s"Otevřít kalendář: $label",
+    calendar = label => s"Kalendář: $label",
+    previousMonth = "Předchozí měsíc",
+    nextMonth = "Další měsíc",
+    today = "Dnes",
+    dateFormat = "DD. MM. RRRR",
+    from = "Od",
+    to = "Do",
+    dropFiles = "Přetáhněte soubory sem",
+    dropFile = "Přetáhněte soubor sem",
+    chooseFiles = "nebo klikněte a vyberte",
+    fileTypes = types => s"Povolené typy: $types",
+    refusedFiles = names => s"Tento typ souboru nelze přidat: $names",
+    oneFileOnly = "Sem lze přidat jen jeden soubor",
+    breadcrumbs = "Drobečková navigace",
+    stepState = {
+      case StepState.Done     => "hotovo"
+      case StepState.Current  => "aktuální krok"
+      case StepState.Upcoming => "ještě nezačalo"
+      case StepState.Waiting  => "pozastaveno"
+      case StepState.Failed   => "selhalo"
+    },
     help = "Nápověda",
     showPassword = "Zobrazit heslo",
     hidePassword = "Skrýt heslo",
@@ -154,6 +236,10 @@ object KitLabels:
       case FieldIssue.OutOfRange(Some(min), None)      => s"Zadejte číslo ${czech(min)} nebo vyšší"
       case FieldIssue.OutOfRange(None, Some(max))      => s"Zadejte číslo ${czech(max)} nebo nižší"
       case FieldIssue.OutOfRange(None, None)           => "Zadejte jiné číslo"
+      case FieldIssue.InvalidDate                      => "Zadejte datum, např. 24. 12. 2026"
+      case FieldIssue.DateOutOfRange(min, max)         => dateRange(min, max, Locale("cs"))
+      case FieldIssue.DateNotAvailable                 => "Tento den není k dispozici"
+      case FieldIssue.EndBeforeStart                   => "Konec nesmí být před začátkem"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
     },

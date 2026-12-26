@@ -18,7 +18,7 @@ object KitCatalogMain extends ZIOAppDefault:
   private val pages: Seq[CatalogPage] =
     Seq(FormPage.page, TextFieldPage.page) ++ FieldPages.all ++
       ChoicePages.all ++ Seq(ComboBoxPage.page, ButtonPage.page) ++
-      OverlayPages.all ++ FeedbackPages.all
+      OverlayPages.all ++ FeedbackPages.all ++ LayoutPages.all ++ DataPages.all
 
   private def stored(key: String): Option[String] =
     try Option(dom.window.localStorage.getItem(key))

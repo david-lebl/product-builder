@@ -11,7 +11,7 @@ import mpbuilder.shared.{Language, OrderId}
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.DataTable
+import mpbuilder.ui.kit.components.{DataTable, Paging, TableSort, TableState}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -56,9 +56,11 @@ object OrderIntakeView:
   private def linesWithInstructions(ord: OrderView): Int = ord.lines.count(_.productionNote.nonEmpty)
 
   def render(state: BackofficeState): Node =
-    val tableState = DataTable.makeState[OrderId](
-      defaultSort = Some(DataTable.SortSpec("number", ascending = false)),
-      pageSize = 10
+    val tableState = VarRef(
+      TableState[OrderId](
+        sort = Some(TableSort("number", ascending = false)),
+        paging = Paging(size = 10)
+      )
     )
     val embeddedDetailUI = OrderDetailView.render(state, embedded = true)
     val combined         = state.orders.combineLatest(state.i18n.language)
@@ -220,35 +222,32 @@ object OrderIntakeView:
           )
         )
 
-        DataTable.render[OrderView, OrderId](
-          tableId = "orders.intake",
-          title = Some(span(child.text <-- state.i18n.t("adm-orders-title"))),
-          subtitle = Some(span(child.text <-- state.i18n.t("adm-orders-subtitle"))),
-          rows = allOrders,
-          rowKey = _.id,
-          columns = columns,
-          state = tableState,
-          searchPlaceholder = if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."
-          else "Search order #, customer, company, email, or instructions...",
-          matchesSearch = (ord, q) =>
+        DataTable("orders.intake", allOrders)(_.id, columns, tableState)(
+          _.title(state.i18n.t("adm-orders-title")),
+          _.subtitle(state.i18n.t("adm-orders-subtitle")),
+          _.search(if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."
+          else "Search order #, customer, company, email, or instructions...")((ord, q) =>
             ord.orderNumber.value.toLowerCase.contains(q) ||
               ord.customer.fullName.value.toLowerCase.contains(q) ||
               ord.customer.email.value.toLowerCase.contains(q) ||
               ord.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
-              ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q))),
-          filterGroups = filterGroups,
-          onRowSelect = Some(ord => state.selectedOrder.set(Some(ord)) *> state.refreshOrderDetail(ord.id)),
-          renderDetail = Some(_ => embeddedDetailUI),
-          detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
-          onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          headerExtra = button(
-            cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(state.refreshOrders),
-            child.text <-- state.i18n.t("adm-refresh")
+              ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q)))
           ),
-          emptyMessage =
-            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
-          locale = Languages.toLocale(lang)
-        )
+          _.filters(filterGroups*),
+          _.onSelect(ord => state.selectedOrder.set(Some(ord)) *> state.refreshOrderDetail(ord.id)),
+          _.detail(_ => embeddedDetailUI),
+          _.detailTitle(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
+          _.fullView(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
+          _.toolbar(
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              onClick.run(state.refreshOrders),
+              child.text <-- state.i18n.t("adm-refresh")
+            )
+          ),
+          _.emptyText(
+            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters."
+          )
+        )(using state.i18n)
       })
     )
