@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Docs-only changes (Markdown, docs/, alternatives/, .claude/) skip the Scala jobs. The filtering happens
+  # Docs-only changes (Markdown, docs/, alternatives/, .agents/, .claude/) skip the Scala jobs. The filtering happens
   # here rather than with a workflow-level `paths-ignore`: a skipped job counts as passed for required status
   # checks, whereas a workflow that never starts leaves a required check pending forever.
   changes:
@@ -43,6 +43,7 @@ jobs:
               - '!**/*.md'
               - '!docs/**'
               - '!alternatives/**'
+              - '!.agents/**'
               - '!.claude/**'
 
   # Formatting check (scalafmt, configured in .scalafmt.conf).
