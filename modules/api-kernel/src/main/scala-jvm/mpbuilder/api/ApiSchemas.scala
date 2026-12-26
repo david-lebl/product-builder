@@ -13,13 +13,13 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** Tapir `Schema`s (OpenAPI descriptions only — the JSON itself is circe, `modules/json`) for the types the automatic
+/** Tapir `Schema`s (OpenAPI descriptions only — the JSON itself is jsoniter-scala, `modules/json`) for the types the automatic
   * derivation (`sttp.tapir.generic.auto`) cannot see into: opaque values, `BigDecimal` / `Money` (JSON strings),
-  * id-keyed maps (JSON objects) and `NonEmptyChunk`. Generated from the circe codec declarations, one per opaque
+  * id-keyed maps (JSON objects) and `NonEmptyChunk`. Generated from the jsoniter-scala codec declarations, one per opaque
   * codec there.
   *
-  * Sum types are described as `oneOf` their cases; circe wraps each case in an object keyed by the case name
-  * (`{"CZK":{}}`), which the generated document does not show.
+  * Sum types are described as `oneOf` their cases; jsoniter-scala wraps each case in an object keyed by the case name
+  * (`{"Email":{…}}`), which the generated document does not show.
   */
 object ApiSchemas:
   given bigDecimalSchema: Schema[BigDecimal]                     = Schema.string.as[BigDecimal]
@@ -44,7 +44,7 @@ object ApiSchemas:
   given pricingErrorsSchema: Schema[NonEmptyChunk[PricingError]] = recursive("PricingError list")
 
   //
-  // One semi-automatic schema per derived circe codec (modules/json, ApiKernelCodecs), so every type the JSON
+  // One semi-automatic schema per derived jsoniter-scala codec (modules/json, ApiKernelCodecs), so every type the JSON
   // covers is described once and the automatic derivation never has to look through an id-keyed map.
   given Schema[ArtworkOwner]                                                     = Schema.derived
   given Schema[ColorSpace]                                                       = Schema.derived

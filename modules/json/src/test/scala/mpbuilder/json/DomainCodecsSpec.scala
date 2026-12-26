@@ -1,6 +1,6 @@
 package mpbuilder.json
 
-import io.circe.Codec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*
@@ -16,7 +16,9 @@ import mpbuilder.shared.*
 
 class DomainCodecsSpec extends CESpec:
 
-  private def roundTrip[A](value: A)(using Codec[A]): (A, String) =
+  private given JsonValueCodec[Int] = intCodec
+
+  private def roundTrip[A](value: A)(using JsonValueCodec[A]): (A, String) =
     val json = toJson(value)
     (fromJsonUnsafe[A](json), json)
 

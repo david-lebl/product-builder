@@ -13,7 +13,7 @@ import sttp.capabilities.fs2.Fs2Streams
 import sttp.model.{Header, StatusCode}
 import sttp.tapir.*
 import sttp.tapir.generic.auto.*
-import sttp.tapir.json.circe.*
+import sttp.tapir.json.jsoniter.*
 import sttp.tapir.server.ServerEndpoint
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */

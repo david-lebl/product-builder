@@ -1,64 +1,63 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
 import mpbuilder.ordering.*
+import mpbuilder.shared.*
 
 /** Codecs for the public `ordering` model (cart, checkout, orders, delivery settings). */
 object OrderingCodecs:
-  given Codec[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
-  given Codec[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
-  given Codec[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
-  given Codec[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
+  given JsonValueCodec[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
+  given JsonValueCodec[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
+  given JsonValueCodec[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
+  given JsonValueCodec[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
 
-  given sideInkProcessCodec: Codec[SideInkSnapshot.Process]       = ConfiguredCodec.derived
-  given sideInkSpecialInkCodec: Codec[SideInkSnapshot.SpecialInk] = ConfiguredCodec.derived
-  given finishSideCodec: Codec[FinishSnapshot.Side]               = ConfiguredCodec.derived
-  given finishFoilColorCodec: Codec[FinishSnapshot.FoilColor]     = ConfiguredCodec.derived
-  given finishParamsCodec: Codec[FinishSnapshot.Params]           = ConfiguredCodec.derived
-  given Codec[SideInkSnapshot]                                    = ConfiguredCodec.derived
-  given Codec[InkSnapshot]                                        = ConfiguredCodec.derived
-  given Codec[FinishSnapshot]                                     = ConfiguredCodec.derived
-  given Codec[ComponentSnapshot]                                  = ConfiguredCodec.derived
+  given sideInkProcessCodec: JsonValueCodec[SideInkSnapshot.Process]       = derived
+  given sideInkSpecialInkCodec: JsonValueCodec[SideInkSnapshot.SpecialInk] = derived
+  given finishSideCodec: JsonValueCodec[FinishSnapshot.Side]               = derived
+  given finishFoilColorCodec: JsonValueCodec[FinishSnapshot.FoilColor]     = derived
+  given finishParamsCodec: JsonValueCodec[FinishSnapshot.Params]           = derived
+  given JsonValueCodec[SideInkSnapshot]                                    = derived
+  given JsonValueCodec[InkSnapshot]                                        = derived
+  given JsonValueCodec[FinishSnapshot]                                     = derived
+  given JsonValueCodec[ComponentSnapshot]                                  = derived
   // Named: these nested types share simple names with catalog types (`Orientation`, `FoldType`, …).
-  given snapshotDimensionsCodec: Codec[ProductSpecSnapshot.Dimensions]         = ConfiguredCodec.derived
-  given snapshotOrientationCodec: Codec[ProductSpecSnapshot.Orientation]       = ConfiguredCodec.derived
-  given snapshotFoldTypeCodec: Codec[ProductSpecSnapshot.FoldType]             = ConfiguredCodec.derived
-  given snapshotBindingMethodCodec: Codec[ProductSpecSnapshot.BindingMethod]   = ConfiguredCodec.derived
-  given snapshotBindingCodec: Codec[ProductSpecSnapshot.Binding]               = ConfiguredCodec.derived
-  given snapshotDeliveryFormatCodec: Codec[ProductSpecSnapshot.DeliveryFormat] = ConfiguredCodec.derived
-  given Codec[ProductSpecSnapshot]                                             = ConfiguredCodec.derived
-  given Codec[ProductSnapshot]                                                 = ConfiguredCodec.derived
-  given Codec[LinePriceSnapshot]                                               = ConfiguredCodec.derived
-  given Codec[AppliedPromoSnapshot]                                            = ConfiguredCodec.derived
-  given Codec[ShopPickupLocation]                                              = ConfiguredCodec.derived
-  given Codec[CourierServiceOption]                                            = ConfiguredCodec.derived
-  given Codec[BankAccountConfig]                                               = ConfiguredCodec.derived
-  given Codec[DeliveryOptionChoice]                                            = ConfiguredCodec.derived
-  given Codec[DeliveryOptionQuote]                                             = ConfiguredCodec.derived
-  given Codec[PaymentOption]                                                   = ConfiguredCodec.derived
-  given Codec[PaymentInstructions]                                             = ConfiguredCodec.derived
-  given Codec[CartLine]                                                        = ConfiguredCodec.derived
-  given Codec[CartView]                                                        = ConfiguredCodec.derived
-  given Codec[OrderCustomerSnapshot]                                           = ConfiguredCodec.derived
-  given Codec[DeliverySelection]                                               = ConfiguredCodec.derived
-  given Codec[PaymentMethod]                                                   = ConfiguredCodec.derived
-  given Codec[PaymentStatus]                                                   = ConfiguredCodec.derived
-  given Codec[PaymentRecord]                                                   = ConfiguredCodec.derived
-  given Codec[OrderStatus]                                                     = ConfiguredCodec.derived
-  given Codec[OrderStatusKind]                                                 = ConfiguredCodec.derived
-  given Codec[OrderActor]                                                      = ConfiguredCodec.derived
-  given Codec[OrderStatusEvent]                                                = ConfiguredCodec.derived
-  given Codec[OrderInternalNote]                                               = ConfiguredCodec.derived
-  given Codec[OrderFilter]                                                     = ConfiguredCodec.derived
-  given Codec[OrderPriority]                                                   = ConfiguredCodec.derived
-  given Codec[OrderLine]                                                       = ConfiguredCodec.derived
-  given Codec[OrderTotals]                                                     = ConfiguredCodec.derived
-  given Codec[OrderView]                                                       = ConfiguredCodec.derived
-  given Codec[PlaceOrderCmd]                                                   = ConfiguredCodec.derived
-  given Codec[EditOrderLineCmd]                                                = ConfiguredCodec.derived
-  given Codec[OrderError]                                                      = ConfiguredCodec.derived
+  given snapshotDimensionsCodec: JsonValueCodec[ProductSpecSnapshot.Dimensions]         = derived
+  given snapshotOrientationCodec: JsonValueCodec[ProductSpecSnapshot.Orientation]       = derived
+  given snapshotFoldTypeCodec: JsonValueCodec[ProductSpecSnapshot.FoldType]             = derived
+  given snapshotBindingMethodCodec: JsonValueCodec[ProductSpecSnapshot.BindingMethod]   = derived
+  given snapshotBindingCodec: JsonValueCodec[ProductSpecSnapshot.Binding]               = derived
+  given snapshotDeliveryFormatCodec: JsonValueCodec[ProductSpecSnapshot.DeliveryFormat] = derived
+  given JsonValueCodec[ProductSpecSnapshot]                                             = derived
+  given JsonValueCodec[ProductSnapshot]                                                 = derived
+  given JsonValueCodec[LinePriceSnapshot]                                               = derived
+  given JsonValueCodec[AppliedPromoSnapshot]                                            = derived
+  given JsonValueCodec[ShopPickupLocation]                                              = derived
+  given JsonValueCodec[CourierServiceOption]                                            = derived
+  given JsonValueCodec[BankAccountConfig]                                               = derived
+  given JsonValueCodec[DeliveryOptionChoice]                                            = derived
+  given JsonValueCodec[DeliveryOptionQuote]                                             = derived
+  given JsonValueCodec[PaymentOption]                                                   = derived
+  given JsonValueCodec[PaymentInstructions]                                             = derived
+  given JsonValueCodec[CartLine]                                                        = derived
+  given JsonValueCodec[CartView]                                                        = derived
+  given JsonValueCodec[OrderCustomerSnapshot]                                           = derived
+  given JsonValueCodec[DeliverySelection]                                               = derived
+  given JsonValueCodec[PaymentMethod]                                                   = derived
+  given JsonValueCodec[PaymentStatus]                                                   = derived
+  given JsonValueCodec[PaymentRecord]                                                   = derived
+  given JsonValueCodec[OrderStatus]                                                     = derived
+  given JsonValueCodec[OrderStatusKind]                                                 = derived
+  given JsonValueCodec[OrderActor]                                                      = derived
+  given JsonValueCodec[OrderStatusEvent]                                                = derived
+  given JsonValueCodec[OrderInternalNote]                                               = derived
+  given JsonValueCodec[OrderFilter]                                                     = derived
+  given JsonValueCodec[OrderPriority]                                                   = derived
+  given JsonValueCodec[OrderLine]                                                       = derived
+  given JsonValueCodec[OrderTotals]                                                     = derived
+  given JsonValueCodec[OrderView]                                                       = derived
+  given JsonValueCodec[PlaceOrderCmd]                                                   = derived
+  given JsonValueCodec[EditOrderLineCmd]                                                = derived
+  given JsonValueCodec[OrderError]                                                      = derived

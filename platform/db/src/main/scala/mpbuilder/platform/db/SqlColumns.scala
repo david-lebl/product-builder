@@ -1,11 +1,9 @@
 package mpbuilder.platform
 package db
 
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString, writeToString}
 import doobie.*
 import doobie.postgres.implicits.*
-import io.circe.{Decoder, Encoder}
-import io.circe.parser.decode
-import io.circe.syntax.*
 import mpbuilder.shared.*
 import org.postgresql.util.PGobject
 
@@ -44,19 +42,19 @@ object SqlColumns:
     val byName = values.map(v => v.toString -> v).toMap
     text(typeName)(raw => Validation.fromOptionWith(s"unknown $typeName '$raw'")(byName.get(raw)))(_.toString)
 
-  /** A `JSONB` column holding `A` as JSON (circe codecs from `modules/json`); a document that no longer decodes is
-    * a defect.
+  /** A `JSONB` column holding `A` as JSON (jsoniter-scala codecs from `modules/json`); a document that no longer
+    * decodes is a defect.
     */
-  def json[A](typeName: String)(using enc: Encoder[A], dec: Decoder[A]): Meta[A] =
+  def json[A](typeName: String)(using codec: JsonValueCodec[A]): Meta[A] =
     Meta.Advanced
       .other[PGobject]("jsonb")
       .imap[A] { pg =>
-        decode[A](pg.getValue)(using dec)
-          .fold(e => corrupt(typeName, pg.getValue.take(200), List(e.getMessage)), identity)
+        try readFromString[A](pg.getValue)(using codec)
+        catch case e: JsonReaderException => corrupt(typeName, pg.getValue.take(200), List(e.getMessage))
       } { a =>
         val pg = new PGobject()
         pg.setType("jsonb")
-        pg.setValue(a.asJson(using enc).noSpaces)
+        pg.setValue(writeToString(a)(using codec))
         pg
       }
 

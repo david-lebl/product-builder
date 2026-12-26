@@ -1,35 +1,34 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.artwork.*
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
+import mpbuilder.shared.*
 
 /** Codecs for the public `artwork` model. */
 object ArtworkCodecs:
-  given Codec[ArtworkOwner]          = ConfiguredCodec.derived
-  given Codec[ColorSpace]            = ConfiguredCodec.derived
-  given Codec[UploadId]              = stringOpaque("UploadId")(UploadId(_))(_.value)
-  given Codec[UploadOwner]           = ConfiguredCodec.derived
-  given Codec[UploadPurpose]         = ConfiguredCodec.derived
-  given Codec[PartNumber]            = intOpaque("PartNumber")(PartNumber(_))(_.value)
-  given Codec[UploadTarget]          = ConfiguredCodec.derived
-  given Codec[UploadTicket]          = ConfiguredCodec.derived
-  given Codec[ReceivedUpload]        = ConfiguredCodec.derived
-  given Codec[FileUpload]            = ConfiguredCodec.derived
-  given Codec[StoredFile]            = ConfiguredCodec.derived
-  given Codec[AssetFileMetadata]     = ConfiguredCodec.derived
-  given Codec[ExtractedFileSpecs]    = ConfiguredCodec.derived
-  given Codec[PreflightRequirement]  = ConfiguredCodec.derived
-  given Codec[PreflightCheckKind]    = ConfiguredCodec.derived
-  given Codec[CheckOutcome]          = ConfiguredCodec.derived
-  given Codec[PreflightCheckResult]  = ConfiguredCodec.derived
-  given Codec[PreflightReport]       = ConfiguredCodec.derived
-  given Codec[ArtworkStatus]         = ConfiguredCodec.derived
-  given Codec[ArtworkSource]         = ConfiguredCodec.derived
-  given Codec[ArtworkRevision]       = ConfiguredCodec.derived
-  given Codec[ArtworkSubmissionView] = ConfiguredCodec.derived
-  given Codec[ArtworkError]          = ConfiguredCodec.derived
+  given JsonValueCodec[ArtworkOwner]          = derived
+  given JsonValueCodec[ColorSpace]            = derived
+  given JsonValueCodec[UploadId]              = stringOpaque("UploadId")(UploadId(_))(_.value)
+  given JsonValueCodec[UploadOwner]           = derived
+  given JsonValueCodec[UploadPurpose]         = derived
+  given JsonValueCodec[PartNumber]            = intOpaque("PartNumber")(PartNumber(_))(_.value)
+  given JsonValueCodec[UploadTarget]          = derived
+  given JsonValueCodec[UploadTicket]          = derived
+  given JsonValueCodec[ReceivedUpload]        = derived
+  given JsonValueCodec[FileUpload]            = derived
+  given JsonValueCodec[StoredFile]            = derived
+  given JsonValueCodec[AssetFileMetadata]     = derived
+  given JsonValueCodec[ExtractedFileSpecs]    = derived
+  given JsonValueCodec[PreflightRequirement]  = derived
+  given JsonValueCodec[PreflightCheckKind]    = derived
+  given JsonValueCodec[CheckOutcome]          = derived
+  given JsonValueCodec[PreflightCheckResult]  = derived
+  given JsonValueCodec[PreflightReport]       = derived
+  given JsonValueCodec[ArtworkStatus]         = derived
+  given JsonValueCodec[ArtworkSource]         = derived
+  given JsonValueCodec[ArtworkRevision]       = derived
+  given JsonValueCodec[ArtworkSubmissionView] = derived
+  given JsonValueCodec[ArtworkError]          = derived
