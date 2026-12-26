@@ -1,5 +1,7 @@
 package mpbuilder.ui.kit.form
 
+import java.time.LocalDate
+
 /** Parses the raw value of a field, or says why it is not accepted. Validation and parsing are one step, so what a form
   * submits is exactly what was validated.
   *
@@ -76,6 +78,18 @@ object Rule:
 
   private def inRange(min: Option[BigDecimal], max: Option[BigDecimal]): Rule[BigDecimal, BigDecimal] =
     n => Either.cond(!min.exists(n < _) && !max.exists(n > _), n, FieldIssue.OutOfRange(min, max))
+
+  /** Required date: what a `DateField` gives, or any text [[Dates.parse]] understands. */
+  def date(min: Option[LocalDate] = None, max: Option[LocalDate] = None): Rule[String, LocalDate] =
+    required.to { s =>
+      Dates.parse(s).toRight(FieldIssue.InvalidDate).flatMap { day =>
+        Either.cond(!min.exists(day.isBefore) && !max.exists(day.isAfter), day, FieldIssue.DateOutOfRange(min, max))
+      }
+    }
+
+  /** Refuses single days, e.g. weekends: `Rule.date().to(Rule.day(isWorkingDay))`. */
+  def day(isAvailable: LocalDate => Boolean): Rule[LocalDate, LocalDate] =
+    day => Either.cond(isAvailable(day), day, FieldIssue.DateNotAvailable)
 
   /** Parses what [[decimal]] accepts. */
   def parseDecimal(raw: String): Option[BigDecimal] =

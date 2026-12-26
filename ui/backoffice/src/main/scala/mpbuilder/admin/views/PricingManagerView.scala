@@ -16,7 +16,16 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, Button, ButtonTone, ConfirmDialog, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{
+  ActionMenu,
+  Button,
+  ButtonTone,
+  ConfirmDialog,
+  DataTable,
+  TabBar,
+  TableSort,
+  TableState
+}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.Instant
@@ -49,11 +58,10 @@ object PricingManagerView:
     for
       dialog          <- ConfirmDialog.Handle.make
       actionMenu      <- ActionMenu.Handle.make
-      promoTableState <- DataTable.makeState[DiscountCodeId](defaultSort = None, pageSize = 10)
-      agrTableState   <- DataTable.makeState[String](defaultSort = None, pageSize = 10)
-      plTableState    <- DataTable
-        .makeState[String](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 25)
-      agrEditing <- Ref.init[Option[CustomerPriceAgreement]](None)
+      promoTableState <- TableState.init[DiscountCodeId](sort = None, pageSize = 10)
+      agrTableState   <- TableState.init[String](sort = None, pageSize = 10)
+      plTableState    <- TableState.init[String](sort = Some(TableSort("id", ascending = true)), pageSize = 25)
+      agrEditing      <- Ref.init[Option[CustomerPriceAgreement]](None)
     yield
       val simulator = MarginSimulator(state)
       val promoForm = PromoForm(state, onClose = promoTableState.update(_.copy(isCreating = false)))
@@ -180,7 +188,7 @@ object PricingManagerView:
   private def renderPromos(
       state: BackofficeState,
       promos: List[PromoCode],
-      tableState: Ref[DataTable.State[DiscountCodeId]],
+      tableState: Ref[TableState[DiscountCodeId]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
@@ -271,30 +279,24 @@ object PricingManagerView:
       )
     )
 
-    DataTable.render[PromoCode, DiscountCodeId](
-      tableId = "pricing.promoCodes",
-      title = Some(span(if isCs then "Slevové kódy" else "Promo Codes")),
-      rows = promos,
-      rowKey = _.id,
-      columns = columns,
-      state = tableState,
-      searchPlaceholder = if isCs then "Hledat kód nebo typ slevy..." else "Search promo code or benefit...",
-      matchesSearch = (p, q) =>
+    DataTable("pricing.promoCodes", promos)(_.id, columns, tableState)(
+      _.title(if isCs then "Slevové kódy" else "Promo Codes"),
+      _.search(if isCs then "Hledat kód nebo typ slevy..." else "Search promo code or benefit...")((p, q) =>
         p.code.value.toLowerCase.contains(q) || p.id.value.toLowerCase.contains(q) || benefitLabel(p).toLowerCase
-          .contains(q),
-      filterGroups = filterGroups,
-      detailTitle = Some(p => p.code.value),
-      createConfig =
-        if canManage then
-          Some(
-            DataTable.CreateConfig(
-              buttonLabel = state.i18n.t("adm-pri-promo-create"),
-              title = span(state.i18n.t("adm-pri-promo-create")),
-              renderForm = _ => promoForm.ui
-            )
+          .contains(q)
+      ),
+      _.filters(filterGroups*),
+      _.detailTitle(p => p.code.value),
+      if canManage then
+        _.create(
+          DataTable.CreateConfig(
+            buttonLabel = state.i18n.t("adm-pri-promo-create"),
+            title = state.i18n.t("adm-pri-promo-create"),
+            renderForm = _ => promoForm.ui
           )
-        else None,
-      renderDetail = Some { p =>
+        )
+      else UI.empty,
+      _.detail { p =>
         val promoMenuItems = List(
           ActionMenu.Item(
             label =
@@ -373,8 +375,8 @@ object PricingManagerView:
           )
         )
       },
-      emptyMessage =
-        if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter."
+      _.emptyText(if isCs then "Žádné slevové kódy neodpovídají filtru."
+      else "No promo codes match the current filter.")
     )(using state.i18n)
 
   private def renderAgreements(
@@ -383,7 +385,7 @@ object PricingManagerView:
       customers: List[CustomerView],
       catalog: Option[ProductCatalog],
       focusCustOpt: Option[CustomerId],
-      tableState: Ref[DataTable.State[String]],
+      tableState: Ref[TableState[String]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
@@ -526,30 +528,23 @@ object PricingManagerView:
           case None => UI.empty
         }
       ), // Agreements Universal DataTable (side-split detail & create-in-detail)
-      DataTable.render[CustomerPriceAgreement, String](
-        tableId = "pricing.agreements",
-        title = Some(span(if isCs then "B2B cenové smlouvy" else "B2B Price Agreements")),
-        rows = visibleAgreements,
-        rowKey = agreementKey,
-        columns = columns,
-        state = tableState,
-        searchPlaceholder =
-          if isCs then "Hledat zákazníka, hladinu nebo měnu..." else "Search customer, tier, or currency...",
-        matchesSearch =
-          (a, q) => targetDisplay(a.target).toLowerCase.contains(q) || a.currency.toString.toLowerCase.contains(q),
-        filterGroups = filterGroups,
-        detailTitle = Some(a => s"${targetDisplay(a.target)} (${a.currency})"),
-        createConfig =
-          if canManage then
-            Some(
-              DataTable.CreateConfig(
-                buttonLabel = state.i18n.t("adm-pri-agr-create"),
-                title = span(state.i18n.t("adm-pri-agr-create")),
-                renderForm = _ => createEditor.ui
-              )
+      DataTable("pricing.agreements", visibleAgreements)(agreementKey, columns, tableState)(
+        _.title(if isCs then "B2B cenové smlouvy" else "B2B Price Agreements"),
+        _.search(if isCs then "Hledat zákazníka, hladinu nebo měnu..." else "Search customer, tier, or currency...")(
+          (a, q) => targetDisplay(a.target).toLowerCase.contains(q) || a.currency.toString.toLowerCase.contains(q)
+        ),
+        _.filters(filterGroups*),
+        _.detailTitle(a => s"${targetDisplay(a.target)} (${a.currency})"),
+        if canManage then
+          _.create(
+            DataTable.CreateConfig(
+              buttonLabel = state.i18n.t("adm-pri-agr-create"),
+              title = state.i18n.t("adm-pri-agr-create"),
+              renderForm = _ => createEditor.ui
             )
-          else None,
-        renderDetail = Some { a =>
+          )
+        else UI.empty,
+        _.detail { a =>
           val key = agreementKey(a)
           editing.mapDistinct(_.exists(agreementKey(_) == key)).render { isOpen =>
             val isEditing                           = isOpen && canManage
@@ -640,15 +635,15 @@ object PricingManagerView:
             )
           }
         },
-        emptyMessage =
-          if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter."
+        _.emptyText(if isCs then "Žádné B2B smlouvy neodpovídají filtru."
+        else "No B2B agreements match the current filter.")
       )(using state.i18n)
     )
 
   private def renderPricelists(
       state: BackofficeState,
       pricelists: List[Pricelist],
-      tableState: Ref[DataTable.State[String]],
+      tableState: Ref[TableState[String]],
       canManage: Boolean,
       lang: Language
   ): UI =
@@ -751,23 +746,18 @@ object PricingManagerView:
           )
         }
       ), // Full Pricelist Rate Entries DataTable
-      DataTable.render[PricelistEntryRow, String](
-        tableId = "pricing.pricelistEntries",
-        title = Some(span(if isCs then "Položky ceníků" else "Pricelist Rate Entries")),
-        rows = allRows,
-        rowKey = _.rowId,
-        columns = columns,
-        state = tableState,
-        searchPlaceholder = if isCs then "Hledat ID sazby, materiál, metodu, zušlechtění nebo sazbu..."
-        else "Search rate ID, material, method, finish, or rate...",
-        matchesSearch = (r, q) =>
+      DataTable("pricing.pricelistEntries", allRows)(_.rowId, columns, tableState)(
+        _.title(if isCs then "Položky ceníků" else "Pricelist Rate Entries"),
+        _.search(if isCs then "Hledat ID sazby, materiál, metodu, zušlechtění nebo sazbu..."
+        else "Search rate ID, material, method, finish, or rate...")((r, q) =>
           r.entry.id.value.toLowerCase.contains(q) ||
             r.entry.target.toString.toLowerCase.contains(q) ||
             r.entry.rate.toString.toLowerCase.contains(q) ||
-            r.pricelistId.value.toLowerCase.contains(q),
-        filterGroups = filterGroups,
-        detailTitle = Some(r => s"${r.pricelistId.value} · ${r.entry.id.value}"),
-        renderDetail = Some { r =>
+            r.pricelistId.value.toLowerCase.contains(q)
+        ),
+        _.filters(filterGroups*),
+        _.detailTitle(r => s"${r.pricelistId.value} · ${r.entry.id.value}"),
+        _.detail { r =>
           div(
             cls := "mp-stack-md",
             div(
@@ -799,8 +789,8 @@ object PricingManagerView:
             )
           )
         },
-        emptyMessage =
-          if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter."
+        _.emptyText(if isCs then "Žádné sazby neodpovídají filtru."
+        else "No pricelist entries match the current filter.")
       )(using state.i18n)
     )
 

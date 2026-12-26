@@ -28,6 +28,8 @@ trait Tab:
   def typeText(text: String): Unit
   def press(key: String): Unit
   def clickAt(x: Double, y: Double): Unit
+  /** Presses at one place, moves in a few steps and lets go at another. */
+  def drag(from: (Double, Double), to: (Double, Double)): Unit
   /** Composes `steps` and commits `result`, as a dead key or an input method does. False when not supported. */
   def compose(steps: Seq[String], result: String): Boolean
   def sendsFocusEvents: Boolean
@@ -108,6 +110,17 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
       ujson.Obj("type" -> kind, "key" -> "Tab", "windowsVirtualKeyCode" -> 9, "modifiers" -> 8)
     )
   }
+  def drag(from: (Double, Double), to: (Double, Double)): Unit =
+    def mouse(kind: String, x: Double, y: Double, held: Int): Unit =
+      val _ = ws.call(
+        "Input.dispatchMouseEvent",
+        ujson.Obj("type" -> kind, "x" -> x, "y" -> y, "button" -> "left", "buttons" -> held, "clickCount" -> 1)
+      )
+    mouse("mousePressed", from._1, from._2, 1)
+    (1 to 5).foreach(i =>
+      mouse("mouseMoved", from._1 + (to._1 - from._1) * i / 5, from._2 + (to._2 - from._2) * i / 5, 1)
+    )
+    mouse("mouseReleased", to._1, to._2, 0)
   def sendsFocusEvents: Boolean = true
   def compose(steps: Seq[String], result: String): Boolean =
     steps.foreach(s =>
@@ -185,6 +198,18 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
         "actions" -> ujson.Arr(act("keyDown", shift), act("keyDown", tab), act("keyUp", tab), act("keyUp", shift))
       )
     )
+  def drag(from: (Double, Double), to: (Double, Double)): Unit = perform(
+    ujson.Obj(
+      "type"    -> "pointer",
+      "id"      -> "mouse",
+      "actions" -> ujson.Arr(
+        ujson.Obj("type" -> "pointerMove", "x" -> from._1.toInt, "y" -> from._2.toInt),
+        ujson.Obj("type" -> "pointerDown", "button" -> 0),
+        ujson.Obj("type" -> "pointerMove", "x" -> to._1.toInt, "y" -> to._2.toInt, "duration" -> 100),
+        ujson.Obj("type" -> "pointerUp", "button" -> 0)
+      )
+    )
+  )
   def compose(steps: Seq[String], result: String): Boolean = false
   def sendsFocusEvents: Boolean = eval("document.hasFocus()").bool
 
@@ -272,6 +297,8 @@ final class Checks(tab: Tab, base: String):
     choices()
     comboBoxes()
     layout()
+    data()
+    dates()
     looks()
     overlays()
 
@@ -588,6 +615,90 @@ final class Checks(tab: Tab, base: String):
       "steps are side by side",
       "(() => { const [a, b] = document.querySelectorAll('#steps li'); return b.getBoundingClientRect().left >= a.getBoundingClientRect().right })()"
     )
+
+  /** Enter on the focused button; a window that is never in front gets a click instead (see [[checkFocus]]). */
+  private def pressButton(): Unit =
+    if tab.sendsFocusEvents then tab.press("Enter")
+    else { val _ = tab.eval("(() => { document.activeElement.click(); return 1 })()") }
+
+  private def data(): Unit =
+    println("Data table")
+    page("table")
+    val rows = "[...document.querySelectorAll('#orders tbody tr')]"
+    val note = "document.querySelector('#orders section input')"
+    click("#orders tbody tr:nth-child(2) td:nth-child(2)")
+    click("#orders section input")
+    tab.typeText("Fragile")
+    tab.eval(s"(() => { window.note = $note; window.rowThree = $rows[2]; return 1 })()")
+    click("#catalog-orders-search")
+    tab.typeText("ord-2026-00")
+    check("a search narrows the rows", s"$rows.length === 9 && $rows[2] === window.rowThree", s"$rows.length")
+    check("the detail keeps its form", s"$note === window.note && $note.value === 'Fragile'", s"$note.value")
+    check("the search keeps the focus", s"$focused === 'catalog-orders-search'", focused)
+    click("#orders th:nth-child(4) button")
+    check("the header tells the order", "document.querySelector('#orders th:nth-child(4)').ariaSort === 'ascending'")
+    check("sorting does not disturb the detail either", s"$note === window.note && $note.value === 'Fragile'")
+
+    val handle = "document.querySelector('#orders [role=separator]')"
+    val list   = "document.querySelector('#orders .mp-dt-list-pane').getBoundingClientRect().width"
+    tab.eval(s"$handle.scrollIntoView({block: 'center', behavior: 'instant'})")
+    val spot = tab.eval(
+      s"(() => { const r = $handle.getBoundingClientRect(); window.before = $list; return [r.x + r.width / 2, r.y + r.height / 2] })()"
+    )
+    val (x, y) = (spot(0).num, spot(1).num)
+    tab.drag((x, y), (x - 80, y))
+    check("dragging the handle moves it", s"Math.abs(window.before - $list - 80) < 14", s"window.before - $list")
+    val ratio = s"$handle.getAttribute('aria-valuenow')"
+    tab.eval(s"(() => { $handle.focus(); window.ratio = +$ratio; return 1 })()")
+    tab.press("ArrowRight")
+    check("an arrow key moves it by 5 %", s"+$ratio === window.ratio + 5", ratio)
+    tab.press("Home")
+    check("Home puts it back", s"$ratio === '52'", ratio)
+
+    page("table")
+    tab.eval("document.querySelector('#orders tbody tr:nth-child(3) .mp-dt-open').focus()")
+    pressButton()
+    check("Enter on a row opens its detail", "document.querySelector('#orders section') !== null")
+    click("#orders .mp-dt-detail-actions .mp-icon-btn")
+    check("closing it gives the focus back", s"$focused === 'catalog-orders-row-ORD-2026-003'", focused)
+
+  private def dates(): Unit =
+    println("Dates")
+    page("date")
+    val day = "document.activeElement.textContent + ' ' + document.querySelector('.mp-cal-month').textContent"
+    click("#date-plain")
+    tab.press("ArrowDown")
+    check("Arrow Down opens the calendar on the day", s"$day === '24 December 2026'", day)
+    tab.press("ArrowDown")
+    check("the next week", s"$day === '31 December 2026'", day)
+    tab.press("ArrowRight")
+    check("over the end of the month", s"$day === '1 January 2027'", day)
+    tab.press("PageUp")
+    check("a month back", s"$day === '1 December 2026'", day)
+    pressButton()
+    check("Enter chooses it", s"${value("date-plain")} === '01/12/2026' && el('date-raw').textContent === '2026-12-01'")
+    check("the focus is back in the field", s"$focused === 'date-plain'", focused)
+    tab.press("ArrowDown")
+    tab.press("Escape")
+    check("Escape closes it", s"document.querySelector('.mp-cal') === null && $focused === 'date-plain'", focused)
+    tab.eval("(() => { el('date-plain').select(); return 1 })()")
+    tab.typeText("5.3.2027")
+    check("typed text stays as typed", s"${value("date-plain")} === '5.3.2027' && el('date-raw').textContent === '2027-03-05'")
+
+    click("#date-deadline ~ [aria-haspopup]")
+    tab.press("Escape")
+    checkFocus("a look into the calendar shows no error", s"${invalid("date-deadline")} !== 'true'")
+
+    click("#date-range-from ~ [aria-haspopup]")
+    click(".mp-cal-day[aria-label*='14 December']")
+    check("after the start comes the end", "document.querySelector('.mp-cal-caption').textContent === 'To'")
+    click(".mp-cal-day[aria-label*='16 December']")
+    check(
+      "both ends are chosen",
+      s"${value("date-range-from")} === '14/12/2026' && ${value("date-range-to")} === '16/12/2026'",
+      value("date-range-to")
+    )
+    check("and the calendar is closed", "document.querySelector('.mp-cal') === null")
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =

@@ -973,7 +973,7 @@ class StorefrontUiSpec extends CESpec:
     }
 
     "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters, and ActionMenu" in {
-      import mpbuilder.ui.kit.components.{ActionMenu, DataTable}
+      import mpbuilder.ui.kit.components.{ActionMenu, DataTable, TableSort, TableState}
       final case class Row(id: String, name: String, smallTag: String, bigTag: String)
       val sampleRows = List(
         Row("r1", "Alpha", "One", "G1"),
@@ -999,25 +999,17 @@ class StorefrontUiSpec extends CESpec:
       locally {
         for
           i18n    <- StorefrontTranslations.init(Language.En)
-          dtState <- DataTable.makeState[String]()
+          dtState <- TableState.init[String]()
           menu    <- ActionMenu.Handle.make
           fullRef <- Ref.init[Option[String]](None)
-          ui = DataTable.render[Row, String](
-            tableId = "test.demo",
-            title = Some(span("Demo Items")),
-            subtitle = Some(span("A long wrapping description that should stay next to controls")),
-            rows = sampleRows,
-            rowKey = _.id,
-            columns = cols,
-            state = dtState,
-            searchPlaceholder = "Search...",
-            matchesSearch = (r, q) => r.name.toLowerCase.contains(q),
-            filterGroups = filters,
-            renderDetail = Some(r => div(span(s"DETAIL:${r.name}"))),
-            onOpenFullScreen = Some(r => fullRef.set(Some(r.id))),
-            createConfig = Some(
-              DataTable.CreateConfig("Add Item", span("New Demo Item"), _ => div(span("CREATE_FORM_BODY")))
-            )
+          ui = DataTable("test.demo", sampleRows)(_.id, cols, dtState)(
+            _.title("Demo Items"),
+            _.subtitle("A long wrapping description that should stay next to controls"),
+            _.search("Search...")((r, q) => r.name.toLowerCase.contains(q)),
+            _.filters(filters*),
+            _.detail(r => div(span(s"DETAIL:${r.name}"))),
+            _.fullView(r => fullRef.set(Some(r.id))),
+            _.create(DataTable.CreateConfig("Add Item", "New Demo Item", _ => div(span("CREATE_FORM_BODY"))))
           )(using i18n)
           menuUi = menu.render(
             key = "demo-menu",
@@ -1047,7 +1039,7 @@ class StorefrontUiSpec extends CESpec:
           htmlNew <- renderHtml(ui, i18n)
           // 4. Multi-select checkbox OR filter (One OR Three) + open >5 dropdown
           _ <- dtState.updateAndGet(
-            _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")), openDropdown = Some("big"))
+            _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")))
           )
           htmlFilt <- renderHtml(ui, i18n)
           // 5. ActionMenu closed -> open -> closed
@@ -1062,15 +1054,14 @@ class StorefrontUiSpec extends CESpec:
           assert(htmlInit.contains("mp-dt-title-block"))
           assert(htmlInit.contains("mp-dt-controls"))
           assert(htmlInit.contains("mp-dt-header-filters"))
-          assert(htmlInit.contains("mp-dt-check"))
-          assert(htmlInit.contains("mp-dt-ms-wrap"))
+          assert(htmlInit.contains("id=\"test-demo-filter-small\""))
+          assert(htmlInit.contains("id=\"test-demo-filter-big\""))
           assert(!htmlInit.contains("One (1)"))
           assert(!htmlInit.contains("mp-dt-detail-pane"))
           assert(!htmlInit.contains("mp-dt-splitter"))
           assert(!htmlInit.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-splitter"))
-          assert(htmlSel.contains("data-mp-dt-splitter=\"test.demo\""))
           assert(htmlR63.contains("flex-basis: 63%") || htmlR63.contains("flex-basis:63%"), htmlR63)
           assert(htmlR63.contains("aria-valuenow=\"63\""))
           assert(htmlR63.contains("DETAIL:Alpha"))
@@ -1086,7 +1077,6 @@ class StorefrontUiSpec extends CESpec:
           assert(htmlFilt.contains("Alpha"))
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
-          assert(htmlFilt.contains("mp-dt-ms-menu"))
           assert(menuClosed.contains("mp-action-menu-wrap"))
           assert(!menuClosed.contains("mp-action-menu-panel"))
           assert(menuOpen.contains("mp-action-menu-panel"))
