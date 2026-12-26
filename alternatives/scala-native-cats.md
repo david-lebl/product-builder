@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Branches / PRs** | Stacked PRs on `cats`: [#344](https://github.com/david-lebl/product-builder/pull/344) → [#345](https://github.com/david-lebl/product-builder/pull/345) → [#347](https://github.com/david-lebl/product-builder/pull/347) → [#349](https://github.com/david-lebl/product-builder/pull/349) (based on `cats` @ `758f07f4`) |
+| **Branch** | [`cats-native`](https://github.com/david-lebl/product-builder/tree/cats-native) (stacked PRs [#344](https://github.com/david-lebl/product-builder/pull/344) → [#345](https://github.com/david-lebl/product-builder/pull/345) → [#347](https://github.com/david-lebl/product-builder/pull/347) → [#349](https://github.com/david-lebl/product-builder/pull/349), based on `cats` @ `758f07f4`) |
 | **Scope** | **Backend on Scala Native 0.5.14** (all 9 domain cores, BFFs, platform adapters, and `ProdMain`/`DevPostgresMain`/`MemoryMain` cross-compiled JVM + Scala Native; PDF pipeline stubbed on Native; unchanged Scala.js Laminar frontend) |
 | **Status** | Alternative (backend): **complete (PDF stubbed via `StubPdfRenderer`), all 8 Skunk PostgreSQL repository contract suites + live HTTP server tests + SMTP/blob/config/ARES tests green on Scala Native 0.5.14** |
 | **Library findings** | [findings/scala-native-ecosystem-findings.md](findings/scala-native-ecosystem-findings.md) |

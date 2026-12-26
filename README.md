@@ -74,9 +74,9 @@ All UI copy is available in **English and Czech**.
 
 `develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
 URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar**, **cats-effect + Laminar**,
-**Ox + Tapir + Laminar** and **TypeScript** on dedicated branches, plus a wire-compatible **Rust** backend port (unchanged
-Scala.js frontend). Full comparisons, benchmarks and upstream library findings live in
-**[alternatives/](alternatives/README.md)**.
+**Ox + Tapir + Laminar** and **TypeScript** on dedicated branches, plus wire-compatible **Rust** and **Scala Native
+(`cats-native`)** backend ports (unchanged Scala.js frontend). Full comparisons, benchmarks and upstream library
+findings live in **[alternatives/](alternatives/README.md)**.
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status |
 |---|---|---|---|---|
@@ -85,6 +85,7 @@ Scala.js frontend). Full comparisons, benchmarks and upstream library findings l
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit) | Laminar 17 + `IO`, Node + jsdom tests | alternative ([details](alternatives/cats.md)) |
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit) | Laminar 17 + `Future` (zero effect runtime in JS), Node + jsdom tests | alternative ([details](alternatives/ox.md)) |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) | Rust 1.100 (tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre; PDF stubbed) | Unchanged Scala.js frontend (`ui/` + `apps/web/`) | backend alternative ([details](alternatives/rust.md)) |
+| **Scala Native (`cats-native`)** | [`cats-native`](https://github.com/david-lebl/product-builder/tree/cats-native) | Scala 3.9.0 + Scala Native 0.5.14 (cats-effect 3.7, http4s Ember, Tapir, Skunk 2.0, fs2-io SMTP & GCS REST; PDF stubbed) | Unchanged Scala.js Laminar frontend (`ui/` + `apps/web/`, shared Scala cores) | backend alternative ([details](alternatives/scala-native-cats.md)) |
 | **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) | Node 24, `async`/`await` + `Result` (Fastify, Zod, postgres.js) | SolidJS 1.9, jsdom tests | alternative, PDF rendering is a stub ([details](alternatives/typescript.md)) |
 
 **Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3, Rust 1.100; server rows from a 5-way 3-round Gatling 3.16 session — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
@@ -109,6 +110,12 @@ session (see [alternatives/benchmarks.md](alternatives/benchmarks.md)).*
 **TypeScript** was measured in a separate session, side by side with `zio` (4–12 % faster there than above): catalog
 5.8 k vs 76.9 k req/s, quotes 23.0 k vs 110.2 k req/s (one Node process uses one core), start 0.25–0.48 s vs 2.35–2.44 s, idle
 RSS 0.18 vs 0.37 GB. Its six browser bundles total **1.33 MB** gzip.
+
+**Scala Native (`cats-native`)** was measured in a separate session side by side with JVM `cats` (`ReleaseFast`, Immix
+GC): start **0.03 s** vs 1.84 s (**61× faster**), idle RSS **29 MB** vs 348 MB (**12× less**), post-load RSS **394 MB**
+vs 1.92 GB (**4.9× less**), 16 MiB uploads **202** vs 218 MiB/s (93 % of JVM), prod binary **45.0 MB** (no JRE), and
+peak throughput 59.3 k / 6.3 k / 33.1 k vs 138.2 k / 18.1 k / 64.2 k req/s (0.35×–0.52× JVM) with 6×–8× lower max tail
+latency (10–14 ms vs 61–124 ms).
 
 ## Architecture
 
@@ -203,7 +210,7 @@ server environment variables, and demo logins.
 
 - **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
 - **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
-- **[alternatives/](alternatives/README.md)**: full-stack alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar, `ox` = Ox + Tapir + Laminar, `typescript` = Node + SolidJS), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
+- **[alternatives/](alternatives/README.md)**: full-stack and backend alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar, `cats-native` = Scala Native + cats-effect, `ox` = Ox + Tapir + Laminar, `rust` = Rust backend, `typescript` = Node + SolidJS), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
