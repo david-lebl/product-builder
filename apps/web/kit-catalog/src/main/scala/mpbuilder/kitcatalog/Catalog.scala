@@ -119,6 +119,7 @@ object Catalog:
       |.kit-section{gap:14px;padding:20px;border:1px solid var(--mp-border);border-radius:16px;background:var(--mp-surface)}
       |.kit-knobs{flex-direction:row;flex-wrap:wrap;gap:8px}
       |.kit-stage{max-width:460px;width:100%}
+      |.kit-stage-wide{max-width:680px;width:100%}
       |.kit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px 22px}
       |.kit-sample{gap:8px;min-width:0}
       |.kit-sample-name{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--mp-ink-muted)}

@@ -135,7 +135,14 @@ object FieldChrome:
   private[components] def control[Raw](port: FieldPort[Raw], o: FieldOptions)(
       build: ControlState[Raw] => UI
   ): UI =
+    controlWith(port, o, Signal.initConst(()))((s, _) => build(s))
+
+  /** [[control]] that also depends on `extra`, e.g. the options of a select. */
+  private[components] def controlWith[Raw, X](port: FieldPort[Raw], o: FieldOptions, extra: Signal[X])(
+      build: (ControlState[Raw], X) => UI
+  ): UI =
     given CanEqual[Raw, Raw] = CanEqual.derived
+    given CanEqual[X, X]     = CanEqual.derived
     KitDom.guardInputs()
     port.raw
       .combineLatest(port.issue)
@@ -147,8 +154,9 @@ object FieldChrome:
       .map { case ((((((value, issue), message), disabled), readOnly), placeholder), label) =>
         ControlState(value, issue, message.map(_.tone), disabled, readOnly, placeholder, label)
       }
+      .combineLatest(extra)
       .prompt
-      .render(build)
+      .render((s, x) => build(s, x))
 
   /** The id, class and ARIA attributes every control has. The box takes its colours from them (see `FieldTheme`). */
   private[components] def wire[E <: Ast.Element { type Self = E }](
@@ -168,6 +176,14 @@ object FieldChrome:
     s.tone match
       case Some(tone) => required.data("tone", tone.toString.toLowerCase)
       case None       => required
+
+  /** Handles keys of the control. kyo-ui submits the form itself for an Enter it sees, and the browser submits too, so
+    * the key must not reach the form.
+    */
+  private[components] def onKeys[E <: Ast.Interactive { type Self = E }](element: E)(
+      handler: PartialFunction[Keyboard, Unit < Async]
+  ): E =
+    element.onKeyDown(e => handler.applyOrElse(e.key, _ => Kyo.unit)).stopPropagation(true)
 
   /** The shell around `control`. `length` is the number of characters for the counter. */
   private[components] def shell(
@@ -235,7 +251,7 @@ object FieldChrome:
       }
     }
 
-  /** A small button in the box that acts on the value and leaves the focus in the input. */
+  /** A small button in the box. The input keeps the focus while it is clicked (see `KitDom.guardInputs`). */
   private[components] def boxButton(icon: Icon, label: String, onClick: => Unit < Async): UI =
     import kyo.mpkit.*
     button.notSubmit
@@ -243,6 +259,12 @@ object FieldChrome:
       .tabIndex(-1)
       .aria("label", label)
       .onClick(onClick)(Icons(icon, 14))
+
+  /** Text of a label pack that includes the field's label. */
+  private[components] def named(o: FieldOptions)(text: (KitLabels, String) => String)(using
+      i18n: AppI18n[?]
+  ): Signal[String] =
+    o.label.asSignal.combineLatest(i18n.locale).map((label, locale) => text(KitLabels.of(locale), label))
 
   /** The clear button: shown only while there is an editable value to clear. */
   private[components] def clearButton(port: FieldPort[String], o: FieldOptions)(using i18n: AppI18n[?]): UI =

@@ -168,6 +168,7 @@ final class Checks(tab: Tab, base: String):
     // A query string makes every visit a full load, so each group starts from fresh state in English.
     tab.open(s"$base/?${System.nanoTime}#/$id")
     waitFor(s"""document.querySelector('[data-page="$id"]') !== null""", s"page $id")
+    Thread.sleep(200) // kyo-ui paints first and listens to events a few milliseconds later; nothing tells when
     tab.eval("""(() => {
       window.el = id => document.getElementById(id);
       window.blurs = []; document.addEventListener('focusout', e => window.blurs.push(e.target.id));
@@ -231,6 +232,7 @@ final class Checks(tab: Tab, base: String):
     typing()
     forms()
     composition()
+    fields()
     looks()
 
   private def typing(): Unit =
@@ -320,6 +322,87 @@ final class Checks(tab: Tab, base: String):
     click("#tf-mask")
     tab.typeText("12000")
     check("a mask formats while typing", s"${value("tf-mask")} === '120 00'", value("tf-mask"))
+
+  /** What each of the other fields adds. */
+  private def fields(): Unit =
+    println("Other fields")
+    page("password-field")
+    click("#pw-new")
+    tab.typeText("abc")
+    tab.eval("window.node = el('pw-new')")
+    click("#pw-new ~ button")
+    check("the password shows", "el('pw-new').type === 'text' && el('pw-new').value === 'abc'", "el('pw-new').type")
+    stays(
+      "in the same input, which never lost the focus",
+      s"window.node === el('pw-new') && blurs.length === 0 && $focused === 'pw-new' && ${invalid("pw-new")} === 'false'",
+      "blurs"
+    )
+    tab.typeText("d")
+    check("typing goes on", s"${value("pw-new")} === 'abcd'", value("pw-new"))
+    check("for a new password", "el('pw-new').autocomplete === 'new-password'", "el('pw-new').autocomplete")
+
+    page("search-field")
+    click("#search-md")
+    tab.typeText("letak")
+    check("the page sees the query", "el('search-result').textContent.includes('letak')")
+    tab.press("Escape")
+    check("Escape clears the search", s"${value("search-md")} === '' && $focused === 'search-md'", value("search-md"))
+
+    page("text-area")
+    click("#area-note")
+    tab.typeText("prvni")
+    tab.press("Enter")
+    tab.typeText("druhy")
+    check("a text area takes lines", s"${value("area-note")} === 'prvni\\ndruhy'", value("area-note"))
+    tab.eval("(() => { window.node = el('area-note'); window.node.setSelectionRange(2, 2); return 1 })()")
+    tab.typeText("XY")
+    check(
+      "and keeps the caret",
+      "window.node === el('area-note') && window.node.value.startsWith('prXYvni') && window.node.selectionStart === 4",
+      "[el('area-note').value, el('area-note').selectionStart]"
+    )
+
+    page("number-field")
+    click("#num-width")
+    tab.press("ArrowUp")
+    check("an arrow key steps", s"/^210[.,]5$$/.test(${value("num-width")})", value("num-width"))
+    tab.typeText("x")
+    stays("letters are ignored", s"/^210[.,]5$$/.test(${value("num-width")})", value("num-width"))
+    click("#num-qty ~ .mp-input-steps button:last-child")
+    check("a button steps", s"${value("num-qty")} === '150'", value("num-qty"))
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    click("#num-qty ~ .mp-input-steps button:first-child")
+    check("and stops at the limit", s"${value("num-qty")} === '50'", value("num-qty"))
+
+    page("select-field")
+    choose("sel-optional", 2)
+    check("a select keeps the choice", s"${value("sel-optional")} === '2'", value("sel-optional"))
+    check("two controls of one value agree", s"${value("sel-small")} === ${value("sel-always")}")
+    choose("sel-small", 0)
+    check("also after a change", s"${value("sel-always")} === '0'", value("sel-always"))
+    click("#sel-reset")
+    check("a reset shows in the select", s"${value("sel-optional")} === '0'", value("sel-optional"))
+
+    page("form")
+    click("#long-save")
+    check("the summary lists all fields", "document.querySelectorAll('.mp-error-summary li').length === 5")
+    click(".mp-error-summary li:nth-child(5) button")
+    check("a click moves to the field", s"$focused === 'long-city'", focused)
+    for (id, text) <- List("name" -> "Jana", "email" -> "a@b.cz", "street" -> "Dlouha 1", "code" -> "11000", "city" -> "Praha")
+    do
+      click(s"#long-$id")
+      tab.typeText(text)
+    check("the summary goes away", "document.querySelector('.mp-error-summary') === null")
+    tab.press("Enter")
+    check("Enter submits", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+    stays("once", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+
+  /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
+  private def choose(id: String, index: Int): Unit =
+    tab.eval(
+      s"(() => { const e = el('$id'); e.focus(); e.selectedIndex = $index; e.dispatchEvent(new Event('change', {bubbles: true})); return 1 })()"
+    )
 
   private def looks(): Unit =
     println("Looks")

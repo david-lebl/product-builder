@@ -23,7 +23,12 @@ The [component catalog](ui-component-catalog.md) shows every field and form comp
 | Component | API / class | Use |
 |---|---|---|
 | Text field | `TextField(port, label)…ui` | Label, icon, clear button, help, inline error, counter, read-only, loading |
-| Form | `FormField`, `Rule`, `Form`, `FormLayout.form` | Typed validation and submit; errors show after leaving a field |
+| Password, search | `PasswordField`, `SearchField` | Show the password; Escape clears a search |
+| Text area | `TextArea` | Several lines, counter |
+| Number field | `NumberField` | Decimal comma or dot, unit, −/+ buttons and arrow keys |
+| Select | `SelectField`, `SelectField.optional` | Typed options, up to about ten; otherwise `ComboBox` |
+| Form | `FormField`, `Rule`, `Form` | Typed validation and submit; errors show after leaving a field |
+| Form layout | `FormLayout.form` / `section` / `row` / `cell` / `actions`, `ErrorSummary` | Structure of a form; the summary lists what to correct after a refused submit |
 | Tooltip | `Tooltip.hint(id, text)` | `(?)` with an explanation; hover, focus and tap |
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
 | Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |

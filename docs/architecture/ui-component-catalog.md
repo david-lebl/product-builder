@@ -71,7 +71,7 @@ The false `blur` matters most: it would mark a field as visited while the user i
 | An event in a region skips the handlers of static elements above it, up to the enclosing region | `EventRoot(element)`; `FormLayout.form` uses it |
 | `combineLatest` signals can show a change one second late | `SignalOps.prompt`, put after all combining |
 | The browser shows its own message for an invalid e-mail | `KitDom.silenceNativeValidation` for `.mp-form` |
-| `onKeyDown` above a button makes Enter click it twice | Open; to solve with the dialogs of wave 3 |
+| `onKeyDown` makes Enter run twice: a button clicks twice, an input submits twice | Inputs: `FieldChrome.onKeys` keeps the key from the form. Buttons: open, to solve with the dialogs of wave 3 |
 | No way to focus an element by id | `KitDom.focus(id)` in `ui/kit/src/main/scala-js`, a no-op in `scala-jvm` |
 
 The property workarounds use kyo-ui's `jsProp`, which is `private[kyo]`. The kit reaches it from one small file in a `kyo.*` package. That may break on a Kyo upgrade, so everything goes through that file and is covered by the browser check in section 4.7.
@@ -158,7 +158,7 @@ TextField(session.email, t("checkout-email")).required
 | `NumberField` | A text input with `InputFilter`, never `type="number"`. Accepts `,` and `.`; optional −/+ buttons and arrow keys; unit suffix. Keeps the typed text while it is invalid |
 | `SelectField[A]` | Native `<select>` with typed options; for about 10 options or fewer, otherwise `ComboBox` |
 | `Tooltip` | Replaces the `data-tooltip` CSS hint |
-| `FormLayout` | Responsive grid with column spans, section title, action bar |
+| `FormLayout` | `form`, `section`, `row` with weighted `cell`s that wrap where they do not fit, `actions` |
 | `ErrorSummary` | List of issues that focuses the field on click; for long forms |
 | `Button`, `IconButton`, `ButtonGroup` | `Primary` / `Secondary` / `Ghost` / `Danger` / `Success`, `Sm` / `Md` / `Lg`, icons, `busy`, `count`, `fullWidth`, `.submit`. `IconButton` requires an accessible label |
 

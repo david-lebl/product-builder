@@ -15,6 +15,8 @@ final class Form private (
     val fields: Seq[FormField[?, ?]],
     /** A submit is running. */
     val busy: SignalRef[Boolean],
+    /** The last submit was stopped by an invalid field. */
+    val refused: SignalRef[Boolean],
     loaders: Loaders,
     focus: String => Unit < Sync
 ):
@@ -30,8 +32,9 @@ final class Form private (
       case true  => Kyo.unit
       case false =>
         Kyo.foreachDiscard(fields)(_.reveal).andThen(Abort.run[FormInvalid](command)).map {
-          case Result.Success(c) => busy.set(true).andThen(loaders.spawn(Sync.ensure(busy.set(false))(run(c))))
-          case Result.Failure(FormInvalid(fieldId)) => focus(fieldId)
+          case Result.Success(c) =>
+            refused.set(false).andThen(busy.set(true)).andThen(loaders.spawn(Sync.ensure(busy.set(false))(run(c))))
+          case Result.Failure(FormInvalid(fieldId)) => refused.set(true).andThen(focus(fieldId))
           case Result.Panic(e)                      => Abort.panic(e)
         }
     }
@@ -48,7 +51,7 @@ final class Form private (
   val isDirty: Signal[Boolean] =
     fields.foldLeft[Signal[Boolean]](Signal.initConst(false))((acc, f) => acc.combineLatest(f.dirty).map(_ || _)).prompt
 
-  def reset: Unit < Sync = Kyo.foreachDiscard(fields)(_.reset)
+  def reset: Unit < Sync = Kyo.foreachDiscard(fields)(_.reset).andThen(refused.set(false))
 
 object Form:
 
@@ -56,4 +59,7 @@ object Form:
   def init(loaders: Loaders)(fields: FormField[?, ?]*): Form < Sync = make(loaders, KitDom.focus)(fields*)
 
   private[form] def make(loaders: Loaders, focus: String => Unit < Sync)(fields: FormField[?, ?]*): Form < Sync =
-    Signal.initRef(false).map(busy => new Form(fields, busy, loaders, focus))
+    for
+      busy    <- Signal.initRef(false)
+      refused <- Signal.initRef(false)
+    yield new Form(fields, busy, refused, loaders, focus)

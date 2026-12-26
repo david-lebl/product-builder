@@ -36,6 +36,12 @@ final case class KitLabels(
     fullView: String,
     clearField: String => String,
     help: String,
+    showPassword: String,
+    hidePassword: String,
+    increase: String => String,
+    decrease: String => String,
+    choose: String,
+    errorSummary: String,
     issue: FieldIssue => String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
@@ -74,6 +80,12 @@ object KitLabels:
     fullView = "⤢ Full View",
     clearField = label => s"Clear: $label",
     help = "Help",
+    showPassword = "Show password",
+    hidePassword = "Hide password",
+    increase = label => s"Increase: $label",
+    decrease = label => s"Decrease: $label",
+    choose = "Choose…",
+    errorSummary = "Please correct these fields",
     issue = {
       case FieldIssue.Required                         => "This field is required"
       case FieldIssue.InvalidEmail                     => "Enter an e-mail address, e.g. jan@example.com"
@@ -117,6 +129,12 @@ object KitLabels:
     fullView = "⤢ Celá stránka",
     clearField = label => s"Vymazat: $label",
     help = "Nápověda",
+    showPassword = "Zobrazit heslo",
+    hidePassword = "Skrýt heslo",
+    increase = label => s"Zvýšit: $label",
+    decrease = label => s"Snížit: $label",
+    choose = "Vyberte…",
+    errorSummary = "Opravte prosím tato pole",
     issue = {
       case FieldIssue.Required                         => "Toto pole je povinné"
       case FieldIssue.InvalidEmail                     => "Zadejte e-mailovou adresu, např. jan@example.com"
