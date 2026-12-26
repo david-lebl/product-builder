@@ -79,6 +79,8 @@ object KitTheme:
     val shadowMedium: String = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
     val shadowStrong: String = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
     val focusRing: String    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
+    val roseRing: String     = token("rose-ring", "rgba(220, 38, 38, 0.22)", "rgba(239, 68, 68, 0.36)")
+    val amberRing: String    = token("amber-ring", "rgba(217, 119, 6, 0.22)", "rgba(245, 158, 11, 0.36)")
     // Inverse surfaces (toasts, tooltips) stay dark-on-light in both themes
     val inverseBg: String  = token("inverse-bg", "#0F172A", "#1E293B")
     val inverseInk: String = token("inverse-ink", "#F8FAFC", "#F8FAFC")
@@ -326,12 +328,40 @@ object KitTheme:
       |.mp-btn-group > .mp-btn { border-radius: 0; margin: 0 0 0 -1px; }
       |.mp-btn-group > .mp-btn:first-child { border-radius: 10px 0 0 10px; margin: 0; }
       |.mp-btn-group > .mp-btn:last-child { border-radius: 0 10px 10px 0; }
+      |.mp-btn-on, .mp-btn-on:hover { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
+      |.mp-btn-group > .mp-btn-on { border-color: var(--mp-border-strong); }
+      |.mp-btn-on:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-warning { background-color: var(--mp-amber-soft); color: var(--mp-amber-ink); border-color: var(--mp-amber-border); }
+      |.mp-btn-warning:hover { border-color: var(--mp-amber); }
+      |.mp-btn-warning:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-light { background-color: #ffffff; color: #312E81; box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.35); }
+      |.mp-btn-light:hover { background-color: #EEF2FF; }
+      |.mp-btn-light:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-glass { background-color: rgba(255, 255, 255, 0.12); color: #ffffff; border-color: rgba(255, 255, 255, 0.32); }
+      |.mp-btn-glass:hover { background-color: rgba(255, 255, 255, 0.2); }
+      |.mp-btn-glass:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn[aria-disabled="true"], .mp-icon-btn[aria-disabled="true"] { opacity: 0.65; cursor: default; }
+      |.mp-btn-xs { padding: 3px 9px; font-size: 12px; border-radius: 7px; gap: 5px; }
+      |.mp-btn-block { width: 100%; }
+      |.mp-btn-group-full { width: 100%; }
+      |.mp-btn-group-full > .mp-btn { flex-grow: 1; flex-basis: 0; }
+      |.mp-btn-spin { width: 14px; height: 14px; border-radius: 999px; border-width: 2px; border-style: solid; border-color: currentColor; border-top-color: transparent; animation: mp-spin 650ms linear infinite; flex-shrink: 0; }
+      |.mp-btn-busy > .mp-btn-content { opacity: 0.85; }
       |.mp-icon-btn { flex-direction: row; position: relative; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; padding: 0; border-radius: 10px; background-color: transparent; border-width: 1px; border-style: solid; border-color: transparent; color: var(--mp-ink-secondary); cursor: pointer; transition: all 140ms ease-out; }
       |.mp-icon-btn:hover { background-color: var(--mp-surface-hover); color: var(--mp-ink); }
       |.mp-icon-btn:active { transform: translate(0, 1px); }
       |.mp-icon-btn-outline { background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); }
       |.mp-icon-btn-outline:hover { background-color: var(--mp-surface-alt); border-color: var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong) var(--mp-border-strong); color: var(--mp-ink); }
+      |.mp-icon-btn-danger { color: var(--mp-rose); }
+      |.mp-icon-btn-danger:hover { background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); }
+      |.mp-icon-btn-primary, .mp-icon-btn-primary:hover { background-color: var(--mp-brand); color: #ffffff; }
+      |.mp-icon-btn-primary:hover { background-color: var(--mp-brand-hover); }
+      |.mp-icon-btn-on, .mp-icon-btn-on:hover { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
+      |.mp-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
       |.mp-icon-btn-sm { width: 30px; height: 30px; border-radius: 8px; }
+      |.mp-contents { display: contents; }
+      |.mp-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      |@keyframes mp-spin { to { transform: rotate(360deg); } }
       |.mp-count-badge { flex-direction: row; position: absolute; top: -5px; right: -5px; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background-color: var(--mp-rose); color: #ffffff; border-width: 2px; border-style: solid; border-color: var(--mp-surface) var(--mp-surface) var(--mp-surface) var(--mp-surface); font-size: 10px; font-weight: 800; line-height: 1; animation: mp-rise-in 180ms ease-out both; }
       |.mp-count-pill { flex-direction: row; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.24); color: #ffffff; font-size: 11px; font-weight: 800; line-height: 1; }
       |.mp-avatar { flex-direction: row; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; font-size: 12px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
@@ -351,6 +381,9 @@ object KitTheme:
       |.mp-combo-trigger:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-action-menu-item:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-field-row > .mp-field { flex-grow: 1; flex-basis: 180px; }
+      |@media (max-width: 1200px) {
+      |.mp-hide-lg { display: none; }
+      |}
       |@media (max-width: 960px) {
       |.mp-hide-md { display: none; }
       |.mp-mobile-only { display: flex; flex-direction: row; align-items: center; gap: 6px; }
@@ -378,8 +411,9 @@ object KitTheme:
       |.mp-toast-close:hover { background-color: rgba(255, 255, 255, 0.12); color: white; }
       |""".stripMargin
 
-  /** Everything the kit renders: reset, tokens, motion and components. */
-  val css: String = baseCss + themeCss + motionCss + "\n" + componentsCss + "\n" + toastCss
+  /** Everything the kit renders: reset, tokens, motion, tones, components and fields. */
+  val css: String =
+    baseCss + themeCss + motionCss + "\n" + ToneTheme.css + "\n" + componentsCss + "\n" + toastCss + "\n" + FieldTheme.css
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
   val bodyCss: String =

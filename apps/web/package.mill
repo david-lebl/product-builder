@@ -4,7 +4,7 @@ import mill.*
 import build.*
 
 /** Scala.js web bundles (Laminar) — one module = one `main.js` = one (app × mode). `./scripts/dev.scala site` assembles the
-  * GitHub Pages set (`demo`, `demo-calculator`, `studio`), `site-prod` the Docker image set (`storefront`,
+  * GitHub Pages set (`demo`, `demo-calculator`, `kit-catalog`, `studio`), `site-prod` the Docker image set (`storefront`,
   * `backoffice`, `calculator`, `studio`).
   */
 object `package` extends Module {
@@ -28,6 +28,13 @@ object `package` extends Module {
     def baseDir = moduleDir
     def scalaJSUseMainModuleInitializer = false
     def moduleDeps = Seq(ui.calculator, apps.runtime.showcase.js)
+  }
+
+  /** Component catalog of `ui.kit` (developer reference) — Pages `/kit/`. Sees only `ui.kit`. */
+  object `kit-catalog` extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(ui.kit)
   }
 
   // Production (Docker image, staging / prod — HTTP only, never `apps.runtime.*`) -------------------------------------

@@ -1,8 +1,7 @@
 package mpbuilder.ui.kit.components
 
-import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import mpbuilder.ui.kit.dsl.*
 
 /** Crisp 24×24 stroke icon set rendered as inline SVG.
   *
@@ -14,7 +13,7 @@ object Icons:
 
   enum Icon:
     case Cart, User, Users, Menu, Close, Search, Check, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, ArrowRight,
-      ArrowLeft, Plus, Minus, Trash, Pencil, Copy, Upload, Download, Eye, Refresh, LogIn, LogOut, Dashboard,
+      ArrowLeft, Plus, Minus, Trash, Pencil, Copy, Upload, Download, Eye, EyeOff, Refresh, LogIn, LogOut, Dashboard,
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
@@ -62,6 +61,13 @@ object Icons:
       Seq(
         P("M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"),
         C(12, 12, 3)
+      )
+    case Icon.EyeOff =>
+      Seq(
+        P("M10.7 5.1a10.75 10.75 0 0 1 11.24 6.55 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"),
+        P("M14.08 14.16a3 3 0 0 1-4.24-4.24"),
+        P("M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"),
+        P("m2 2 20 20")
       )
     case Icon.Refresh =>
       Seq(
@@ -251,37 +257,37 @@ object Icons:
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
   def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): HtmlElement =
-    import svg.{fill, stroke, strokeWidth as sw, strokeLineCap, strokeLineJoin}
-    val nodes: Seq[SvgElement] = shapes(icon).map {
+    val sw    = strokeWidth.toString
+    val nodes = shapes(icon).map {
       case P(d) =>
         svg.path(
-          svg.d          := d,
-          fill           := "none",
-          stroke         := "currentColor",
-          sw             := strokeWidth.toString,
-          strokeLineCap  := "round",
-          strokeLineJoin := "round"
+          svg.d              := d,
+          svg.fill           := "none",
+          svg.stroke         := "currentColor",
+          svg.strokeWidth    := sw,
+          svg.strokeLineCap  := "round",
+          svg.strokeLineJoin := "round"
         )
       case C(cx, cy, r, filled) =>
         svg.circle(
-          svg.cx := cx.toString,
-          svg.cy := cy.toString,
-          svg.r  := r.toString,
-          fill   := (if filled then "currentColor" else "none"),
-          stroke := "currentColor",
-          sw     := strokeWidth.toString
+          svg.cx          := cx.toString,
+          svg.cy          := cy.toString,
+          svg.r           := r.toString,
+          svg.fill        := (if filled then "currentColor" else "none"),
+          svg.stroke      := "currentColor",
+          svg.strokeWidth := sw
         )
       case R(x, y, w, h, rx) =>
         svg.rect(
-          svg.x          := x.toString,
-          svg.y          := y.toString,
-          svg.width      := w.toString,
-          svg.height     := h.toString,
-          svg.rx         := rx.toString,
-          fill           := "none",
-          stroke         := "currentColor",
-          sw             := strokeWidth.toString,
-          strokeLineJoin := "round"
+          svg.x              := x.toString,
+          svg.y              := y.toString,
+          svg.width          := w.toString,
+          svg.height         := h.toString,
+          svg.rx             := rx.toString,
+          svg.fill           := "none",
+          svg.stroke         := "currentColor",
+          svg.strokeWidth    := sw,
+          svg.strokeLineJoin := "round"
         )
     }
     span(
@@ -293,5 +299,5 @@ object Icons:
     )
 
   /** Icon followed by a text label — the standard content of an icon button. */
-  def labeled(icon: Icon, label: Mod[HtmlElement], size: Int = 16): Mod[HtmlElement] =
-    Seq(apply(icon, size), span(label))
+  def labeled(icon: Icon, label: UI, size: Int = 16): UI =
+    UI.fragment(apply(icon, size), span(label))
