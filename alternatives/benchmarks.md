@@ -15,6 +15,7 @@ savings.
 | **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) (PR [#333](https://github.com/david-lebl/product-builder/pull/333)) | Ox 1.1.3 (JDK 25 Loom), Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Laminar 17 + `Future` |
 | **Rust (backend)** | [`rust`](https://github.com/david-lebl/product-builder/tree/rust) (PR [#341](https://github.com/david-lebl/product-builder/pull/341), [rust.md](rust.md)) | Rust 1.100 (ed. 2024), tokio 1.55, axum 0.8, sqlx 0.8, serde, lettre — **backend only** (PDF stubbed; unchanged Scala.js frontend) |
 | **Scala Native (`cats-native`)** | [`cats-native`](https://github.com/david-lebl/product-builder/tree/cats-native) (PRs [#362](https://github.com/david-lebl/product-builder/pull/362) → [#365](https://github.com/david-lebl/product-builder/pull/365), [scala-native-cats.md](scala-native-cats.md)) | Scala 3.9.0, Scala Native 0.5.14 (`ReleaseFast`), cats-effect 3.7.1, http4s Ember, Tapir, Skunk 2.0, fs2-io SMTP & GCS REST — **backend on Native** (PDF stubbed; unchanged Scala.js frontend) |
+| **Scala Native (`kyo-native`)** | [`kyo-native`](https://github.com/david-lebl/product-builder/tree/kyo-native) (PRs [#367](https://github.com/david-lebl/product-builder/pull/367) → [#368](https://github.com/david-lebl/product-builder/pull/368) → [#370](https://github.com/david-lebl/product-builder/pull/370), [scala-native-kyo.md](scala-native-kyo.md)) | Scala 3.9.0, Scala Native 0.5.14 (`ReleaseFast`), Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql-postgres`, `kyo-schema`, `kyo-ui` native tests) — **backend & UI tests on Native** (PDF/GCS/SMTP stubbed; unchanged Scala.js frontend) |
 | **TypeScript** | [`typescript`](https://github.com/david-lebl/product-builder/tree/typescript) (PR [#339](https://github.com/david-lebl/product-builder/pull/339)) | Node 24, TypeScript 7, Fastify 5, Zod 4, postgres.js, SolidJS 1.9, Vite 8, Vitest 5 |
 
 ---
@@ -271,6 +272,42 @@ against the other stacks in sections 1–2, treat it as approximate.
   throughput (202 vs 218 MiB/s)**.
 - **Zero-copy domain reuse:** unlike Rust or TypeScript, all 9 domain cores, JSON codecs, and Tapir endpoints remain
   100% shared with the Scala.js frontend (`ui/` + `apps/web/`).
+
+## 9. Scala Native (`kyo-native`), measured vs JVM Kyo
+
+Measured 2026-12-25 on the same 12-core Apple Silicon / 32 GB RAM macOS host with the same Gatling 3.16 runner and
+settings as section 1 (32 users, 8 s warm-up + 20 s measured, 0 KO on every load run). The server ran the exact same
+Kyo `1.0.0-RC7` (`kyo-http` + `kyo-schema-json` + `kyo-core`) codebase linked with Scala Native `0.5.14`
+(`ReleaseFast`, Immix GC, multithreading enabled, macOS `kqueue` via `platform/kyo-net-macos`).
+
+*(JVM Kyo reference numbers below are from the section 1–2 session on the same host; `cats-native` from section 8 is
+included for direct Scala Native comparison.)*
+
+| Metric | Scala Native (`kyo-native`, `ReleaseFast`) | JVM Kyo (`develop`, §1–2) | Scala Native (`cats-native`, §8) |
+|---|---:|---:|---:|
+| `GET /healthz` (req/s, p99 / max) | **122.0 k** (0.61 ms / 665 ms) | **153.2 k** (0.41 ms) | 59.3 k (2.00 ms / 11–14 ms) |
+| `GET /api/v1/storefront/catalog` (~66 KB JSON) | 1.52 k (38.0 ms / **15.5 s GC**) | **31.1 k** (3.10 ms) | 6.3 k (11.61 ms / 31–37 ms) |
+| `POST /api/v1/storefront/builder/preset-quote` | 10.3 k (9.47 ms / **9.4 s GC**) | **87.9 k** (0.84 ms) | 33.1 k (2.93 ms / 10–12 ms) |
+| 16 MiB upload over HTTP (best / median of 5) | 0.315 s / 0.372 s (51 MiB/s)\* | 0.184 s (87 MiB/s) | **0.079 s / 0.081 s (202 MiB/s)** |
+| Start → first `/healthz` 200 (3 runs) | **0.89–0.91 s** warm (1.49 s cold) | 1.79 s (1.73–1.98 s) | **0.03 s** (0.03–0.45 s) |
+| RSS 3 s after start (3 runs) | 1 120–1 121 MB | 951 MB | **29 MB** |
+| RSS right after load runs | 2 135 MB (after 5×16 MiB uploads) | 734 MB | **394 MB** |
+| Prod artifact (`apps.server.prod.nativeLink`) | **92 MB** binary (no JRE; 86 MB dev) | 124.9 MB fat jar + JRE | **45.0 MB** binary (no JRE) |
+| `ReleaseFast` link time (`apps.server.prod`) | 180 s (125 s LLVM `-O2`) | 37.3 s (`prod.assembly`) | **41.1 s** |
+| `/openapi.json` | 32.8 MB (inlined, 137 ops) | 32.8 MB (inlined, 137 ops) | **0.28 MB** (build-time embedded) |
+
+*\*`kyo-native` uploads were measured on a fresh server instance; running 16 MiB uploads after sustained catalog+quote
+load hit `OutOfMemoryError: Scala Native heap space` in Immix's `LargeAllocator_Alloc` → `kyo.net.internal.util.GrowableByteBuffer.ensureCapacity`
+([Kyo Native findings #4](findings/kyo-native-ecosystem-findings.md)).*
+
+- **Low-allocation HTTP shines:** `kyo-native` doubles `cats-native` on `/healthz` (**122.0 k** vs 59.3 k req/s,
+  0.61 ms p99), showing `kyo-http` + `kyo-net` has very low per-request overhead on Scala Native.
+- **Why JSON & startup trail `cats-native`:** `kyo-http` builds its 32.8 MB inlined OpenAPI string at startup (pushing
+  warm start to 0.89 s and idle RSS to 1.12 GB vs 0.03 s / 29 MB on `cats-native`), and `kyo-schema-json`'s heavy
+  per-request allocations trigger **9.4–15.5 s** stop-the-world Immix GC pauses under 32-user load.
+- **Minimal migration cost:** unlike `cats-native` (which replaced Doobie with Skunk and rewrote SMTP/GCS over
+  `fs2-io`), `kyo-native` required **zero domain or repository rewrites** because all 10 Kyo `1.0.0-RC7` artifacts
+  already publish `_native0.5_3`.
 
 ---
 
