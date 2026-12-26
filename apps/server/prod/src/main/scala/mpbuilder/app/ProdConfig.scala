@@ -9,7 +9,7 @@ import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.SmtpConfig
-import mpbuilder.platform.pdf.PdfRendererConfig
+import mpbuilder.shared.*
 
 /** Outbound mail delivery supported by the production binary (no file drop). */
 enum ProdMailMode:
@@ -30,7 +30,7 @@ final case class ProdConfig(
     blobs: BlobConfig,
     mail: MailConfig[ProdMailMode],
     branding: BrandingSettings,
-    pdf: PdfRendererConfig = PdfRendererConfig()
+    pdf: PlatformPdfWiring.PdfConfig = PlatformPdfWiring.defaultPdfConfig
 )
 
 object ProdConfig:

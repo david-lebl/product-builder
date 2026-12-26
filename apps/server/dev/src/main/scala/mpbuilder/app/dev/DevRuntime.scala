@@ -9,7 +9,6 @@ import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.demo.SampleCompanyRegistry
-import mpbuilder.design.pdf.ProductionPdfRenderer
 import mpbuilder.notifications.NotificationSender
 import mpbuilder.notifications.templates.EmailNotificationRenderer
 import mpbuilder.platform.db.DbError
@@ -43,7 +42,7 @@ object DevRuntime:
           companyRegistry = registry,
           notificationRenderer = new EmailNotificationRenderer(cfg.branding),
           notificationSender = notificationSender(cfg.mail),
-          pdfRenderer = blobs => new ProductionPdfRenderer(blobs, cfg.pdf)
+          pdfRenderer = blobs => PlatformPdfWiring.makeRenderer(blobs, cfg.pdf)
         )
       }
       .map { rt =>

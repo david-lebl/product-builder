@@ -53,40 +53,36 @@ object `package` extends Module {
     }
   }
 
-  /** Filesystem (`LocalFileBlobStorage`, cross-compiled via `fs2-io`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
+  /** Filesystem (`LocalFileBlobStorage`, via `fs2-io`) and Google Cloud Storage (`GcsBlobStorage`, via `http4s-ember-client`) blob storage adapters. */
   object blob extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(build.modules.shared.jvm)
-      def mvnDeps = backendCoreDeps ++ fs2IoDeps ++ gcsDeps
+      def mvnDeps = backendCoreDeps ++ fs2IoDeps ++ httpClientDeps ++ jsonDeps
+      object test extends CoreTests
+    }
+    object native extends BackendNativeModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.native)
+      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ fs2IoDeps ++ httpClientNativeDeps ++ jsonDeps
+      object test extends CoreTests
+    }
+  }
+
+  /** E-mail transport (`MailClient`, `SmtpClient` via `fs2-io`, `FileDropMailClient`, `FilteredMailClient`). */
+  object mail extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(build.modules.shared.jvm)
+      def mvnDeps = backendCoreDeps ++ fs2IoDeps
       object test extends CoreTests
     }
     object native extends BackendNativeModule {
       def baseDir = dir
       def moduleDeps = Seq(build.modules.shared.native)
       def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps ++ fs2IoDeps
-      object test extends CoreTests
-    }
-  }
-
-  /** E-mail transport (`MailClient`, `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
-  object mail extends Module {
-    private def dir = moduleDir
-    object jvm extends BackendJvmModule {
-      def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
-      def moduleDeps = Seq(build.modules.shared.jvm)
-      def mvnDeps = backendCoreDeps ++ smtpDeps
-      object test extends CoreTests {
-        def sources = Task.Sources(dir / "src" / "test" / "scala", dir / "src" / "test" / "scala-jvm")
-      }
-    }
-    object native extends BackendNativeModule {
-      def baseDir = dir
-      def moduleDeps = Seq(build.modules.shared.native)
-      def mvnDeps = backendCoreDeps ++ backendNativeExtraDeps
       object test extends CoreTests
     }
   }

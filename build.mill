@@ -149,7 +149,7 @@ val httpNativeDeps = Seq(
   mvn"org.typelevel::log4cats-core::${log4catsVersion}",
 )
 
-// Only the HTTP client: the JVM transports of `02-o-ares` and `ui/http-client`.
+// Cross-compiled (JVM + Scala Native) HTTP client for `02-o-ares`, `platform/blob` (GCS REST) and `ui/http-client`.
 val httpClientDeps = Seq(
   mvn"org.http4s::http4s-ember-client::${http4sVersion}",
   mvn"org.typelevel::log4cats-slf4j::${log4catsVersion}",
@@ -174,19 +174,9 @@ val dbDeps = Seq(
   mvn"co.fs2::fs2-io::${fs2Version}",
 )
 
-// JVM-only typed configuration from the environment (ciris: error-accumulating `ConfigValue`s).
+// Cross-compiled typed configuration from the environment (ciris: error-accumulating `ConfigValue`s).
 val configDeps = Seq(
   mvn"is.cir::ciris::${cirisVersion}",
-)
-
-// JVM-only SMTP infrastructure: Jakarta Mail API + Eclipse Angus implementation.
-val smtpDeps = Seq(
-  mvn"org.eclipse.angus:angus-mail:2.0.5",
-)
-
-// JVM-only Google Cloud Storage client for the GCS blob storage adapter.
-val gcsDeps = Seq(
-  mvn"com.google.cloud:google-cloud-storage:2.79.0",
 )
 
 // JVM-only Apache PDFBox 3.x for manufacturing PDF generation (spot /Separation layers, OCGs, boxes, PDF/X-4).

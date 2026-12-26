@@ -12,7 +12,6 @@ import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
 import mpbuilder.design.db.DesignDb
-import mpbuilder.design.pdf.ProductionPdfRenderer
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.notifications.{NotificationRenderer, NotificationSender}
 import mpbuilder.notifications.db.NotificationsDb
@@ -21,7 +20,6 @@ import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRen
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.platform.db.*
 import mpbuilder.platform.mail.SmtpClient
-import mpbuilder.platform.pdf.PdfRendererConfig
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
@@ -91,14 +89,14 @@ object PostgresRuntime:
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       notificationSender: NotificationSender = NotificationSender.logging,
-      pdfConfig: PdfRendererConfig = PdfRendererConfig()
+      pdfConfig: PlatformPdfWiring.PdfConfig = PlatformPdfWiring.defaultPdfConfig
   ): IO[PostgresServices] =
     AppAssembly
       .assemble(
         adapters = new PostgresAdapters(db),
         blobs = blobs,
         storagePolicy = storagePolicy,
-        pdfRenderer = new ProductionPdfRenderer(blobs, pdfConfig),
+        pdfRenderer = PlatformPdfWiring.makeRenderer(blobs, pdfConfig),
         companyRegistry = companyRegistry,
         notificationRenderer = notificationRenderer,
         notificationSender = notificationSender,
@@ -132,7 +130,7 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer,
       notificationSender: NotificationSender,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
-      pdfConfig: PdfRendererConfig = PdfRendererConfig()
+      pdfConfig: PlatformPdfWiring.PdfConfig = PlatformPdfWiring.defaultPdfConfig
   ): Resource[IO, PostgresServices] =
     for
       db          <- Database.init(dbConfig, migrationSets)

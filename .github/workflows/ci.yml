@@ -86,6 +86,12 @@ jobs:
       # keyed on build.mill / .mill-version.
       - uses: coursier/cache-action@v9
 
+      # Native C toolchain and libraries for Scala Native 0.5 (fs2-io TLS s2n, ip4s idn2, Skunk utf8proc, crypto).
+      - name: Install Scala Native system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libs2n-dev libidn2-dev libutf8proc-dev libssl-dev
+
       # Module-graph layering rules (docs/analysis/module-layout-restructure.md §4): no compilation, fails fast.
       - name: Verify module dependency rules
         run: ./mill verifyDeps
