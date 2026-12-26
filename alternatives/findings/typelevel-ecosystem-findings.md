@@ -202,6 +202,11 @@ omit `None` fields, so the catalog carries 259 `null`s (71 KB vs 66 KB) unless t
 `printToByteBuffer` to skip the `String` copy. Upstream: a streaming encoder that writes derived codecs straight to
 bytes, without the tree.
 
+**Update ([#380](https://github.com/david-lebl/product-builder/pull/380)):** migrating `modules/json` and Tapir
+endpoints to `jsoniter-scala` / `tapir-jsoniter-scala` raised catalog throughput 3.4× (11.7 k → 39.9 k req/s, p99
+6.77 → 2.15 ms, CPU 762 → 253 µs/req, payload 71 → 59 KB) and price quotes +34 % (59.7 k → 79.9 k req/s, CPU 163 →
+113 µs/req).
+
 ## 16. Running a handler's state change inside the DOM event — **DX**
 
 On Scala.js `io.unsafeRunAndForget()` schedules the fiber on the macrotask executor, so a click or keystroke handler
