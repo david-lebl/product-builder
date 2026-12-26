@@ -2,7 +2,7 @@ package mpbuilder.ui.kit.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Reusable compact dropdown action menu ("Actions ▾") for collapsing secondary
@@ -31,9 +31,8 @@ object ActionMenu:
 
     def render(
         key: String,
-        buttonLabel: UI,
-        items: List[Item],
-        buttonClass: String = "mp-btn mp-btn-secondary mp-btn-sm"
+        buttonLabel: Prop[String],
+        items: List[Item]
     ): UI =
       if items.isEmpty then UI.empty
       else
@@ -45,15 +44,7 @@ object ActionMenu:
                 .cssClass("mp-action-menu-backdrop")
                 .onClick(close)()
             else UI.empty,
-            button
-              .cssClass(buttonClass)
-              .style(Style.whiteSpace(WhiteSpace.noWrap))
-              .onClick(toggle(key))(
-                buttonLabel,
-                span.style(Style.row.transition(TransitionProperty.all, 140, Easing.easeOut).opacity(0.75))(
-                  Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
-                )
-              ),
+            Button(buttonLabel).small.iconEnd(Icons.Icon.ChevronDown).expanded(isOpen).onClick(toggle(key)).ui,
             if isOpen then
               div.cssClass("mp-action-menu-panel")(
                 UI.fragment(

@@ -70,6 +70,7 @@ The false `blur` matters most: it would mark a field as visited while the user i
 | A late render overwrites text typed since | `InputGuard` (in `scala-js`) ignores writes of values older than the typed text |
 | An event in a region skips the handlers of static elements above it, up to the enclosing region | `EventRoot(element)`; `FormLayout.form` uses it |
 | `combineLatest` signals can show a change one second late | `SignalOps.prompt`, put after all combining |
+| A click on the label or icon inside a submit button does not submit | `pointer-events: none` inside the kit's buttons |
 | The browser shows its own message for an invalid e-mail | `KitDom.silenceNativeValidation` for `.mp-form` |
 | `onKeyDown` makes Enter run twice: a button clicks twice, an input submits twice | Inputs: `FieldChrome.onKeys` keeps the key from the form. Buttons: open, to solve with the dialogs of wave 3 |
 | No way to focus an element by id | `KitDom.focus(id)` in `ui/kit/src/main/scala-js`, a no-op in `scala-jvm` |
@@ -231,4 +232,4 @@ Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of over
 2. **The catalog is published on GitHub Pages at `/kit/`**, as in the ZIO branch.
 3. **`Button` is part of wave 1.** Fields and forms need it, and it is the most duplicated control.
 
-The kyo-ui problems found on the way are #31–#38 in [kyo-ecosystem-findings.md](../../alternatives/findings/kyo-ecosystem-findings.md).
+The kyo-ui problems found on the way are #31–#39 in [kyo-ecosystem-findings.md](../../alternatives/findings/kyo-ecosystem-findings.md).

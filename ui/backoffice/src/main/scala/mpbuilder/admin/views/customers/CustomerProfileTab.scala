@@ -3,6 +3,7 @@ package mpbuilder.admin.views.customers
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.ui.kit.components.ButtonTone
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
@@ -59,7 +60,7 @@ private[views] object CustomerProfileTab:
           message = message,
           confirmLabel = confirmLabel,
           cancelLabel = if isCs then "Zrušit" else "Cancel",
-          tone = ConfirmDialog.DialogTone.Danger,
+          tone = ButtonTone.Danger,
           onConfirm = _ => state.updateCustomerProfile(cmd).unit
         )
       )

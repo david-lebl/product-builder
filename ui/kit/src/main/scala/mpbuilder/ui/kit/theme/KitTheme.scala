@@ -404,7 +404,7 @@ object KitTheme:
           .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       .rule(
-        "mp-btn-nav-active",
+        "mp-btn-on",
         Style.bg(brandSoft).color(brandDark).hover(Style.bg(brandSoft).color(brandDark))
       )
       .rule(
@@ -426,11 +426,23 @@ object KitTheme:
           .bg(emerald)
           .color(onBrand)
           .shadow(0.px, 6.px, 16.px, (-6).px, Color.rgba(5, 150, 105, 0.55))
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
           .animation("mp-fade-in", 160, Easing.easeOut)
       )
       .rule(
         "mp-btn-lg",
-        Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px).width(100.pct)
+        Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px)
+      )
+      .rule("mp-btn-full", Style.width(100.pct))
+      .rule("mp-btn-xs", Style.padding(3.px, 9.px).fontSize(12.px).rounded(7.px).gap(5.px))
+      .rule(
+        "mp-btn-warning",
+        Style
+          .bg(amberSoft)
+          .color(amberInk)
+          .border(1.px, amberBorder)
+          .hover(Style.borderColor(amber))
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       // Pills / Chips
       .rule(
@@ -1093,6 +1105,7 @@ object KitTheme:
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.bg(surfaceHover).color(ink))
+          .disabled(Style.opacity(0.4).cursor(Cursor.notAllowed))
           .active(Style.translate(0.px, 1.px))
       )
       .rule(

@@ -3,6 +3,7 @@ package mpbuilder.ui.configurator
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.ui.kit.i18n.KitLabels
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
@@ -339,6 +340,7 @@ object ConfiguratorView:
           emptyTrigger = i18n.t("cfg-material-choose"),
           noResults = i18n.t("cfg-material-no-results"),
           clearSearch = i18n.t("cfg-material-clear-search"),
+          close = i18n.locale.map(KitLabels.of(_).close),
           keyboardHint = i18n.t("cfg-material-keyboard-hint"),
           resultCount =
             (shown, total) => i18n.t("cfg-material-count", Dict("shown" -> shown.toString, "total" -> total.toString))
@@ -1521,12 +1523,12 @@ object ConfiguratorView:
     host match
       case sf: ConfiguratorHost.Storefront =>
         div.style(Style.column.gap(8.px))(
-          addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, sf.onAddToCart(d, res)),
-          quickOrderButton(ctrl, "mp-btn-lg", 17, sf.onQuickOrder(d, res))
+          addToCartButton(ctrl, feedback, "mp-btn-lg mp-btn-full", compactLabel = false, sf.onAddToCart(d, res)),
+          quickOrderButton(ctrl, "mp-btn-lg mp-btn-full", 17, sf.onQuickOrder(d, res))
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
         button
-          .cssClass("mp-btn mp-btn-primary mp-btn-lg")
+          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-btn-full")
           .onClick(onRequestEmailOrder(d, res))(Icons(Icons.Icon.Mail, 17), span(ctrl.i18n.t("cfg-btn-email-order")))
 
   // ── Mobile / Tablet Price Dock ───────────────────────────────────────────

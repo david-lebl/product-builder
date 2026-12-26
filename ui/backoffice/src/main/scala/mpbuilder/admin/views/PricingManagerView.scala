@@ -3,6 +3,7 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.ui.kit.components.ButtonTone
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.ProductCatalog
@@ -178,7 +179,7 @@ object PricingManagerView:
                   )
             )
         },
-        dialog.render
+        dialog.render(using state.i18n)
       )
 
   // Every `<select>` below marks its current `<option>` as `selected`: Kyo UI re-renders regions as HTML
@@ -521,7 +522,7 @@ object PricingManagerView:
         if canManage then
           Some(
             DataTable.CreateConfig(
-              buttonLabel = UI.fragment(span("+ "), state.i18n.t("adm-pri-promo-create")),
+              buttonLabel = state.i18n.t("adm-pri-promo-create"),
               title = span(state.i18n.t("adm-pri-promo-create")),
               renderForm = onClose =>
                 div.style(stackMd)(
@@ -644,7 +645,7 @@ object PricingManagerView:
                   else s"Delete promo code “${p.code.value}”?",
                   confirmLabel = if isCs then "Smazat" else "Delete",
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
-                  tone = ConfirmDialog.DialogTone.Danger,
+                  tone = ButtonTone.Danger,
                   onConfirm = _ => state.deletePromoCode(p.id)
                 )
               ),
@@ -660,7 +661,7 @@ object PricingManagerView:
               if canManage then
                 actionMenu.render(
                   key = s"promo-${p.id.value}",
-                  buttonLabel = span(if isCs then "Akce" else "Actions"),
+                  buttonLabel = if isCs then "Akce" else "Actions",
                   items = promoMenuItems
                 )
               else UI.empty
@@ -867,7 +868,7 @@ object PricingManagerView:
           if canManage then
             Some(
               DataTable.CreateConfig(
-                buttonLabel = UI.fragment(span("+ "), state.i18n.t("adm-pri-agr-create")),
+                buttonLabel = state.i18n.t("adm-pri-agr-create"),
                 title = span(state.i18n.t("adm-pri-agr-create")),
                 renderForm = onClose =>
                   AgreementEditorView.render(
@@ -921,7 +922,7 @@ object PricingManagerView:
                           else s"Delete agreement for ${targetDisplay(a.target)} (${a.currency})?",
                           confirmLabel = if isCs then "Smazat" else "Delete",
                           cancelLabel = if isCs then "Zrušit" else "Cancel",
-                          tone = ConfirmDialog.DialogTone.Danger,
+                          tone = ButtonTone.Danger,
                           onConfirm = _ => state.deleteAgreement(a.target, a.currency)
                         )
                       ),
@@ -939,7 +940,7 @@ object PricingManagerView:
                   if canManage then
                     actionMenu.render(
                       key = s"agr-$key",
-                      buttonLabel = span(if isCs then "Akce" else "Actions"),
+                      buttonLabel = if isCs then "Akce" else "Actions",
                       items = agrMenuItems
                     )
                   else UI.empty

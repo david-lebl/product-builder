@@ -34,8 +34,9 @@ final case class SearchField private (
         FieldChrome.onKeys(
           FieldChrome.wire(e.onInput(port.edit), port, options, s).role("searchbox").onBlur(port.blur)
         ) {
-          case Keyboard.Escape if s.value.nonEmpty && !s.readOnly => port.edit("")
-          case Keyboard.Enter                                     => enterAction
+          // Not `if s.value.nonEmpty`: that is the rendered value, which may be older than the typed one.
+          case Keyboard.Escape if !s.readOnly => port.edit("")
+          case Keyboard.Enter                 => enterAction
         }
       },
       trailing = FieldChrome.clearButton(port, options)

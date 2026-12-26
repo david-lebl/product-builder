@@ -31,6 +31,8 @@ trait Tab:
   /** Composes `steps` and commits `result`, as a dead key or an input method does. False when not supported. */
   def compose(steps: Seq[String], result: String): Boolean
   def sendsFocusEvents: Boolean
+  /** Runs the page `times` slower, as a busy machine does. Does nothing where that is not supported. */
+  def slowDown(times: Int): Unit
 
 /** JSON messages with ids over a WebSocket (Chrome DevTools Protocol and WebDriver BiDi share this shape). */
 final class JsonSocket(url: String):
@@ -66,6 +68,8 @@ final class ChromeTab(ws: JsonSocket) extends Tab:
     val r = ws.call("Runtime.evaluate", ujson.Obj("expression" -> js, "awaitPromise" -> true, "returnByValue" -> true))
     r.obj.get("exceptionDetails").foreach(e => sys.error(ujson.write(e)))
     r("result").obj.getOrElse("value", ujson.Null)
+  def slowDown(times: Int): Unit =
+    val _ = ws.call("Emulation.setCPUThrottlingRate", ujson.Obj("rate" -> times))
   private def key(kind: String, key: String, code: Int, text: String): Unit =
     val _ = ws.call(
       "Input.dispatchKeyEvent",
@@ -122,6 +126,7 @@ final class FirefoxTab(ws: JsonSocket) extends Tab:
     ujson.read(r("result")("value").str)
   private def perform(source: ujson.Obj): Unit =
     val _ = ws.call("input.performActions", ujson.Obj("context" -> context, "actions" -> ujson.Arr(source)))
+  def slowDown(times: Int): Unit = ()
   private def keys(values: Seq[String]): Unit = perform(
     ujson.Obj(
       "type"    -> "key",
@@ -196,10 +201,12 @@ final class Checks(tab: Tab, base: String):
       failures ::= name
       println(s"  FAIL  $name\n        $js\n        got $seen")
 
-  /** For what depends on focus and blur events: headless Firefox on macOS sends none, its page is never in front. */
+  /** For what needs a page in front: headless Firefox on macOS never is, so it sends no focus and blur events, and keys
+    * do not click buttons.
+    */
   private def checkFocus(name: String, js: String): Unit =
-    if tab.sendsFocusEvents then check(name, js)
-    else println(s"  skip  $name (this browser window gets no focus events)")
+    if tab.sendsFocusEvents then stays(name, js)
+    else println(s"  skip  $name (this browser window is never in front)")
 
   /** Passes when `js` is still true after a pause: for things that must NOT happen. */
   private def stays(name: String, js: String, actual: String = "null"): Unit =
@@ -233,6 +240,7 @@ final class Checks(tab: Tab, base: String):
     forms()
     composition()
     fields()
+    buttons()
     looks()
 
   private def typing(): Unit =
@@ -296,7 +304,7 @@ final class Checks(tab: Tab, base: String):
     click("#form-email")
     tab.typeText("eva@example.com")
     tab.press("Enter")
-    check("the button is disabled while saving", "el('form-save').disabled")
+    check("the button is busy while saving", "el('form-save').ariaBusy === 'true'")
     check("a server error lands on its field", "el('form-email-msg').textContent.includes('already has an account')")
     tab.typeText("x")
     check("and disappears on the next edit", s"${invalid("form-email")} === 'false'")
@@ -341,12 +349,37 @@ final class Checks(tab: Tab, base: String):
     check("typing goes on", s"${value("pw-new")} === 'abcd'", value("pw-new"))
     check("for a new password", "el('pw-new').autocomplete === 'new-password'", "el('pw-new').autocomplete")
 
+    click("#pw-region")
+    tab.typeText("abc")
+    click("#pw-region ~ button")
+    check("showing the password works inside a region", "el('pw-region').type === 'text'", "el('pw-region').type")
+    click("#pw-region ~ button")
+    check("and hiding it", "el('pw-region').type === 'password'", "el('pw-region').type")
+
     page("search-field")
     click("#search-md")
     tab.typeText("letak")
     check("the page sees the query", "el('search-result').textContent.includes('letak')")
     tab.press("Escape")
     check("Escape clears the search", s"${value("search-md")} === '' && $focused === 'search-md'", value("search-md"))
+
+    // Escape and the clear button must also clear what was typed but not rendered yet.
+    tab.slowDown(12)
+    (1 to 5).foreach { n =>
+      tab.typeText("rychle")
+      tab.press("Escape")
+      tab.typeText("x")
+      stays(s"Escape right after fast typing clears it ($n)", s"${value("search-md")} === 'x'", value("search-md"))
+      check(s"and the page agrees ($n)", "el('search-result').textContent.includes('x') && !el('search-result').textContent.includes('rychle')", "el('search-result').textContent")
+      tab.press("Escape")
+      stays(s"and it can be cleared again ($n)", s"${value("search-md")} === ''", value("search-md"))
+      tab.typeText("a")
+      waitFor("document.querySelector('#search-md ~ button') !== null", "the clear button")
+      tab.eval("""(() => { const e = el('search-md'); e.setRangeText('bc', 1, 1, 'end');
+        e.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('#search-md ~ button').click(); return 1 })()""")
+      stays(s"the clear button clears unrendered text ($n)", s"${value("search-md")} === ''", value("search-md"))
+    }
+    tab.slowDown(1)
 
     page("text-area")
     click("#area-note")
@@ -397,6 +430,18 @@ final class Checks(tab: Tab, base: String):
     tab.press("Enter")
     check("Enter submits", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
     stays("once", "el('long-result').textContent === 'Submitted 1×'", "el('long-result').textContent")
+
+  private def buttons(): Unit =
+    println("Buttons")
+    page("button")
+    click("#btn-save")
+    check("a click makes the button busy", "el('btn-save').ariaBusy === 'true'")
+    check("which keeps the focus", s"$focused === 'btn-save'", focused)
+    click("#btn-save")
+    stays("and ignores clicks", "el('btn-clicks').textContent === '1 clicks'", "el('btn-clicks').textContent")
+    check("then it is ready again", s"el('btn-save').ariaBusy === null && $focused === 'btn-save'", focused)
+    tab.press("Enter")
+    checkFocus("Enter clicks it once", "el('btn-clicks').textContent === '2 clicks'")
 
   /** Picks an option. The list of a native select opens outside the page, where no key or click can reach it. */
   private def choose(id: String, index: Int): Unit =

@@ -21,7 +21,13 @@ class FieldsSpec extends KitTest:
       password              <- FormField.text("pw", Rule.required)
       saved                 <- html(PasswordField(password, "Password").ui)
       fresh                 <- html(PasswordField(password, "Password").newPassword.ui)
+      _                     <- password.unmasked.set(true)
+      shown                 <- html(PasswordField(password, "Password").ui)
+      _                     <- password.reset
+      again                 <- html(PasswordField(password, "Password").ui)
     yield
+      assert(!tag(shown, "pw").contains("""type="password"""") && shown.contains("Hide password"))
+      assert(tag(again, "pw").contains("""type="password""""))
       assert(tag(saved, "pw").contains("""type="password""""))
       assert(tag(saved, "pw").contains("current-password") && tag(fresh, "pw").contains("new-password"))
       assert(saved.contains("Show password"))

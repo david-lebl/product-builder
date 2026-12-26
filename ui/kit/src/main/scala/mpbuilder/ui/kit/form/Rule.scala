@@ -15,6 +15,9 @@ extension [Raw, A](self: Rule[Raw, A])
   /** Feeds this rule's result to `next`; the first issue wins. */
   def to[B](next: Rule[A, B]): Rule[Raw, B] = raw => self(raw).flatMap(next)
 
+  /** Reports `issue` instead of this rule's own, for a more helpful text. */
+  def or(issue: FieldIssue): Rule[Raw, A] = raw => self(raw).mapFailure(_ => issue)
+
 object Rule:
 
   /** Any text, trimmed. */

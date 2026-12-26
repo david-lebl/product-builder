@@ -4,10 +4,11 @@ import kyo.*
 import kyo.UI.*
 import kyo.mpkit.*
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.form.FormField
 import mpbuilder.ui.kit.i18n.AppI18n
 
-/** Password field with a button that shows the typed text.
+/** Password field with a button that shows the typed text. It takes a [[FormField]], not any port: the field remembers
+  * whether the text is shown, because kyo-ui builds the content of a region again after every event in it.
   *
   * {{{
   * PasswordField(session.password, t("login-password")).required.ui
@@ -15,7 +16,7 @@ import mpbuilder.ui.kit.i18n.AppI18n
   * }}}
   */
 final case class PasswordField private (
-    port: FieldPort[String],
+    port: FormField[String, ?],
     options: FieldOptions,
     autofill: String
 ) extends FieldBuilder[PasswordField]:
@@ -26,8 +27,7 @@ final case class PasswordField private (
   def newPassword: PasswordField = copy(autofill = "new-password")
 
   def ui(using AppI18n[?]): UI =
-    // Shown or hidden is not state of the form: a new render of the page hides the password again.
-    val shown = LocalState(false)
+    val shown = port.unmasked
     FieldChrome.shell(
       port,
       options,
@@ -53,5 +53,5 @@ final case class PasswordField private (
 end PasswordField
 
 object PasswordField:
-  def apply(port: FieldPort[String], label: Prop[String]): PasswordField =
+  def apply(port: FormField[String, ?], label: Prop[String]): PasswordField =
     PasswordField(port, FieldOptions(label), "current-password")

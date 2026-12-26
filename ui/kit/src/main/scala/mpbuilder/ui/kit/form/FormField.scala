@@ -59,7 +59,9 @@ final class FormField[Raw, A] private (
     val active: Signal[Boolean],
     revealed: SignalRef[Boolean],
     external: SignalRef[Option[FieldIssue]],
-    baseline: SignalRef[Raw]
+    baseline: SignalRef[Raw],
+    /** Whether a password field shows its text now. */
+    private[kit] val unmasked: SignalRef[Boolean]
 )(using CanEqual[Raw, Raw])
     extends FieldPort[Raw]:
 
@@ -105,6 +107,7 @@ final class FormField[Raw, A] private (
       _ <- raw.set(value)
       _ <- revealed.set(false)
       _ <- external.set(None)
+      _ <- unmasked.set(false)
     yield ()
 
   /** Goes back to the initial or last loaded value. */
@@ -129,7 +132,8 @@ object FormField:
       revealed <- Signal.initRef(false)
       external <- Signal.initRef[Option[FieldIssue]](None)
       baseline <- Signal.initRef(initial)
-    yield new FormField(id, raw, rule, active, revealed, external, baseline)
+      unmasked <- Signal.initRef(false)
+    yield new FormField(id, raw, rule, active, revealed, external, baseline, unmasked)
 
   /** A text field. */
   def text[A](

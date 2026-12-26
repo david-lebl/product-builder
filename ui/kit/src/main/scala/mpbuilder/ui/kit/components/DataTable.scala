@@ -2,7 +2,7 @@ package mpbuilder.ui.kit.components
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.ui.kit.i18n.KitLabels
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -59,7 +59,7 @@ object DataTable:
 
   /** Configuration for creating a new item inside the DataTable side detail pane. */
   final case class CreateConfig(
-      buttonLabel: UI,
+      buttonLabel: Prop[String],
       title: UI,
       renderForm: (() => Unit < Async) => UI
   )
@@ -276,25 +276,19 @@ object DataTable:
                   ,
                   div.style(rowBetween.padding(6.px, 4.px, 2.px, 4.px).borderTop(1.px, Palette.border))(
                     if selectedIds.nonEmpty then
-                      button
-                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                        .style(Style.padding(2.px, 8.px).fontSize(11.px))
+                      Button(labels.clear).ghost.extraSmall
                         .onClick(
-                          state
-                            .updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
-                            .unit
-                        )(labels.clear)
+                          state.updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
+                        )
+                        .ui
                     else span(""),
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.padding(2.px, 10.px).fontSize(11.px))
+                    Button(labels.done).primary.extraSmall
                       .onClick(
-                        state
-                          .updateAndGet(cur =>
-                            cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
-                          )
-                          .unit
-                      )(labels.done)
+                        state.updateAndGet(cur =>
+                          cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
+                        )
+                      )
+                      .ui
                   )
                 )
               else UI.empty
@@ -407,16 +401,16 @@ object DataTable:
           headerExtra,
           createConfig match
             case Some(cfg) =>
-              button
-                .cssClass(if showCreatePane then "mp-btn mp-btn-secondary mp-btn-sm"
-                else "mp-btn mp-btn-primary mp-btn-sm")
-                .style(Style.whiteSpace(WhiteSpace.noWrap))
+              Button(cfg.buttonLabel).small
+                .icon(if showCreatePane then Icons.Icon.Close else Icons.Icon.Plus)
+                .tone(if showCreatePane then ButtonTone.Secondary else ButtonTone.Primary)
                 .onClick(
                   state.updateAndGet { cur =>
                     if cur.isCreating then cur.copy(isCreating = false)
                     else cur.copy(isCreating = true, selectedKey = None)
-                  }.unit
-                )(cfg.buttonLabel)
+                  }
+                )
+                .ui
             case None => UI.empty
         )
       )
@@ -427,16 +421,13 @@ object DataTable:
           div.cssClass("mp-dt-header-filters")(
             UI.fragment(filterGroups.map(renderFilterGroup)*),
             if anyFilterActive then
-              button
-                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                .style(Style.padding(3.px, 8.px).fontSize(12.px).color(brand))
+              Button(labels.clearFilters).ghost.extraSmall
                 .onClick(
-                  state
-                    .updateAndGet(
-                      _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
-                    )
-                    .unit
-                )(labels.clearFilters)
+                  state.updateAndGet(
+                    _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
+                  )
+                )
+                .ui
             else UI.empty
           )
         else UI.empty,
@@ -463,29 +454,24 @@ object DataTable:
                 span(labels.perPage).style(smallText),
                 UI.fragment(
                   List(10, 25, 50).map { ps =>
-                    button
-                      .cssClass(if pageSize == ps then "mp-btn mp-btn-primary mp-btn-sm"
-                      else "mp-btn mp-btn-ghost mp-btn-sm")
-                      .style(Style.padding(3.px, 8.px).fontSize(12.px))
-                      .onClick(state.updateAndGet(_.copy(pageSize = ps, page = 0)).unit)(ps.toString)
+                    Button(ps.toString).ghost.extraSmall
+                      .pressed(pageSize == ps)
+                      .onClick(state.updateAndGet(_.copy(pageSize = ps, page = 0)))
+                      .ui
                   }*
                 )
               ),
               if totalPages > 1 then
                 div.style(Style.row.align(Alignment.center).gap(6.px))(
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                  Button(labels.prev).small
                     .disabled(safePage <= 0)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))).unit)(
-                      labels.prev
-                    ),
+                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))))
+                    .ui,
                   span(s"${safePage + 1} / $totalPages").style(smallText.fontWeight(FontWeight.w700)),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                  Button(labels.next).small
                     .disabled(safePage >= totalPages - 1)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))).unit)(
-                      labels.next
-                    )
+                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))))
+                    .ui
                 )
               else UI.empty
             )
@@ -519,6 +505,10 @@ object DataTable:
           }
         else UI.empty
 
+      def backButton: UI =
+        Button(labels.back).small.icon(Icons.Icon.ArrowLeft).layout("mp-dt-mobile-back").onClick(closeSidePane).ui
+      def closeButton: UI = IconButton(Icons.Icon.Close, labels.close).small.onClick(closeSidePane).ui
+
       // Integrated Right Detail / Create Pane (scrollable single-column body on desktop; full-screen on mobile)
       val sidePane: UI =
         if showCreatePane then
@@ -529,15 +519,10 @@ object DataTable:
                 .data("mp-dt-detail", "true")(
                   div.cssClass("mp-dt-detail-header")(
                     div.style(rowSm)(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back")
-                        .onClick(closeSidePane)(Icons(Icons.Icon.ArrowLeft, 15), span(labels.back)),
+                      backButton,
                       h3(cfg.title).style(Style.margin(0.px).fontSize(15.px).fontWeight(FontWeight.w800).color(ink))
                     ),
-                    button
-                      .cssClass("mp-icon-btn mp-icon-btn-sm")
-                      .aria("label", labels.close)
-                      .onClick(closeSidePane)(Icons(Icons.Icon.Close, 16))
+                    closeButton
                   ),
                   div.cssClass("mp-dt-detail-body")(
                     cfg.renderForm(() => closeSidePane)
@@ -553,23 +538,15 @@ object DataTable:
                 .data("mp-dt-detail", "true")(
                   div.cssClass("mp-dt-detail-header")(
                     div.style(rowSm.minWidth(0.px))(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back")
-                        .onClick(closeSidePane)(Icons(Icons.Icon.ArrowLeft, 15), span(labels.back)),
+                      backButton,
                       span(paneHeading).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted))
                     ),
                     div.style(rowXs.flexShrink(0.0))(
                       onOpenFullScreen match
                         case Some(openFull) =>
-                          button
-                            .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                            .style(Style.padding(4.px, 9.px).fontSize(12.px).whiteSpace(WhiteSpace.noWrap))
-                            .onClick(openFull(row))(labels.fullView)
+                          Button(labels.fullView).ghost.small.onClick(openFull(row)).ui
                         case None => UI.empty,
-                      button
-                        .cssClass("mp-icon-btn mp-icon-btn-sm")
-                        .aria("label", labels.close)
-                        .onClick(closeSidePane)(Icons(Icons.Icon.Close, 16))
+                      closeButton
                     )
                   ),
                   div.cssClass("mp-dt-detail-body")(
