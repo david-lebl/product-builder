@@ -1,6 +1,10 @@
 package mpbuilder.ui.storefront.i18n
 
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
@@ -34,8 +38,10 @@ object StorefrontTranslations:
       |catalog-hero-title = Precision printing, instant live pricing.
       |catalog-hero-subtitle = Configure business cards, brochures, large-format banners, packaging, and promotional items with real press-sheet imposition and transparent B2B discounts.
       |catalog-hero-cta = Open Configurator
+      |catalog-search-label = Search products
       |catalog-search-placeholder = Search products, formats, or materials...
       |catalog-filter-all = All Products
+      |catalog-filter-label = Product groups
       |catalog-group-sheet = Sheet Print
       |catalog-group-largeformat = Large Format
       |catalog-group-bound = Bound & Books
@@ -105,6 +111,7 @@ object StorefrontTranslations:
       |detail-from-price-note = incl. VAT · final price follows your configuration
       |detail-quick-start-title = Quick start: ready-made presets
       |detail-quantity-label = Quantity
+      |detail-quantity-custom = Custom quantity
       |detail-quantity-reset = Reset to preset
       |detail-quick-start-desc = Not sure where to begin? Pick a popular configuration, set the quantity and order it right away.
       |detail-how-1 = Configure every parameter yourself — or start from a ready-made preset.
@@ -140,6 +147,8 @@ object StorefrontTranslations:
       |cart-empty-desc = Configure a product or pick a preset from our catalog to get started.
       |cart-browse-cta = Browse Products
       |cart-copies = Copies / Sets
+      |cart-copies-fewer = One set fewer
+      |cart-copies-more = One set more
       |cart-remove = Remove
       |cart-edit = Edit
       |cart-copy = Copy as alternative
@@ -152,6 +161,10 @@ object StorefrontTranslations:
       |cart-promo-apply = Apply
       |cart-promo-remove = Remove
       |cart-promo-try = Try demo codes:
+      |promo-error-unknown = We do not know the code { $code }.
+      |promo-error-expired = The code { $code } is no longer valid.
+      |promo-error-used-up = The code { $code } has already been used up.
+      |promo-error-not-eligible = The code { $code } does not apply to your order.
       |cart-subtotal-net = Items Net
       |cart-promo-discount = Promo Discount
       |cart-tax = VAT
@@ -169,6 +182,7 @@ object StorefrontTranslations:
       |checkout-login-cta = Sign In
       |checkout-logged-in-as = Signed in as { $name } — details filled from your account.
       |checkout-step-delivery = 2. Delivery Method
+      |checkout-options-loading = Loading delivery and payment options…
       |checkout-step-payment = 3. Payment Method
       |checkout-step-note = 4. Promo & Order Notes
       |checkout-full-name = Full Name
@@ -187,6 +201,7 @@ object StorefrontTranslations:
       |checkout-city = City
       |checkout-postal = Postal Code
       |checkout-country = Country Code
+      |address-country-invalid = Enter a two-letter country code, e.g. CZ.
       |checkout-same-shipping = Shipping address same as billing
       |checkout-shipping-title = Shipping Address
       |checkout-ship-to = Ship to
@@ -205,15 +220,18 @@ object StorefrontTranslations:
       |checkout-pay-invoice-desc = Deferred B2B invoice payment
       |checkout-pay-invoice-days = Net { $days } days credit terms approved
       |checkout-note-placeholder = Delivery instructions, artwork notes, or PO reference...
+      |checkout-note-label = Order Note
       |checkout-summary-title = Order Summary
       |checkout-shipping = Shipping (net)
       |checkout-place-order = Place Order
       |checkout-placing = Placing Order...
       |checkout-validation-error = Please complete all required contact and address fields.
+      |checkout-delivery-required = Choose a delivery method.
+      |checkout-failed = The order could not be placed. Please try again.
       |checkout-dock-toggle = Show order summary
       |checkout-dock-items-one = 1 item
       |checkout-dock-items-few = { $count } items
-      |checkout-dock-items-many = { $count } items
+      |checkout-dock-items-count = { $count } items
       |checkout-dock-free-shipping = Free shipping
       |
       |# Order Confirmation
@@ -247,11 +265,16 @@ object StorefrontTranslations:
       |auth-id-email = Email
       |auth-id-ico = Company Reg. No. (IČO)
       |auth-id-dic = VAT ID (DIČ)
-      |auth-id-placeholder = Enter Email, IČO (e.g. 12345601), or DIČ
       |auth-send-otp = Send 6-Digit Code
       |auth-otp-sent = We sent a 6-digit verification code to { $dest }.
       |auth-otp-code = 6-Digit Code
       |auth-otp-verify = Verify & Sign In
+      |auth-error-code-format = Enter all 6 digits of the code.
+      |auth-error-code-wrong = Wrong code. Attempts left: { $count }.
+      |auth-error-code-expired = This code is no longer valid. Request a new one.
+      |auth-error-no-account = We found no account with this identifier.
+      |auth-error-credentials = Wrong e-mail or password.
+      |auth-error-unexpected = Sign-in failed. Please try again.
       |auth-otp-back = Change Identifier
       |auth-otp-demo-title = Static Demo OTP Inbox
       |auth-otp-demo-hint = Generated code: { $code }
@@ -272,6 +295,9 @@ object StorefrontTranslations:
       |account-prepaid = Prepaid Only
       |account-net-invoice = Net { $days } Days (Limit: { $limit })
       |account-orders-title = Order History
+      |account-contact = Contact
+      |account-company = Company
+      |cart-promo-free-shipping = Free shipping
       |account-orders-empty = You haven't placed any orders in this session yet.
       |account-orders-cta = Start Configuring
       |account-not-signed-in = Sign in to view your B2B profile and order history.
@@ -281,9 +307,11 @@ object StorefrontTranslations:
       |account-cancel-edit = Cancel
       |account-billing-address = Billing Address
       |account-delivery-addresses = Delivery Addresses
+      |account-delivery-as-billing = Same as billing address
+      |account-delivery-none = No saved delivery addresses yet.
       |account-default-badge = Default
       |account-set-default = Set as Default
-      |account-add-delivery = + Add Delivery Address
+      |account-add-delivery = Add Delivery Address
       |account-remove-address = Remove
       |account-addresses-saved = Addresses updated successfully
       |account-view-payment = View Payment Options
@@ -296,7 +324,6 @@ object StorefrontTranslations:
       |account-artwork-replace-prompt = Replace artwork for { $component }
       |account-artwork-locked = Artwork uploads locked — order has already been accepted
       |account-artwork-no-files = No artwork attached to this item yet.
-      |account-close = Close
       |
       |# Guest order link
       |order-link-title = Order { $number }
@@ -330,6 +357,7 @@ object StorefrontTranslations:
       |assistant-gate-text = The assistant is available to registered customers. Sign in and it will help you put together the right product.
       |assistant-gate-sign-in = Sign in
       |assistant-input-placeholder = Describe what you need…
+      |assistant-send = Send
       |assistant-welcome = Hi! Tell me what you would like to print and I will put together a configuration with a real price. In this demo I know business cards, flyers and stickers.
       |assistant-example-shiny = I want nice shiny business cards
       |assistant-example-flyers = Matte flyers, 500 pieces
@@ -375,7 +403,7 @@ object StorefrontTranslations:
       |assistant-applied-toast = The proposal is in the configurator. Review it and add it to your basket.
       |
       |# Footer
-      |footer-static-note = Running 100% client-side with Laminar + ZIO modular Scala 3 sample runtime (no server required).
+      |footer-static-note = Running 100% client-side with Laminar + modular Scala 3 backend sample runtime (no server required).
       |""".stripMargin
 
   val csFtl: String =
@@ -396,8 +424,10 @@ object StorefrontTranslations:
       |catalog-hero-title = Precizní tisk, okamžitá kalkulace ceny.
       |catalog-hero-subtitle = Nakonfigurujte vizitky, brožury, velkoformátové bannery, obaly i reklamní předměty se skutečnou archovou montáží a transparentními B2B slevami.
       |catalog-hero-cta = Otevřít konfigurátor
+      |catalog-search-label = Hledat produkty
       |catalog-search-placeholder = Hledat produkty, formáty nebo materiály...
       |catalog-filter-all = Všechny produkty
+      |catalog-filter-label = Skupiny produktů
       |catalog-group-sheet = Archový tisk
       |catalog-group-largeformat = Velkoformát
       |catalog-group-bound = Vazby a brožury
@@ -467,6 +497,7 @@ object StorefrontTranslations:
       |detail-from-price-note = vč. DPH · konečná cena podle vaší konfigurace
       |detail-quick-start-title = Rychlý start: připravené konfigurace
       |detail-quantity-label = Počet kusů
+      |detail-quantity-custom = Vlastní počet kusů
       |detail-quantity-reset = Vrátit výchozí
       |detail-quick-start-desc = Nevíte, jak začít? Vyberte oblíbenou konfiguraci, nastavte počet kusů a objednejte ji rovnou.
       |detail-how-1 = Nastavte si každý parametr sami — nebo začněte z připravené konfigurace.
@@ -502,6 +533,8 @@ object StorefrontTranslations:
       |cart-empty-desc = Nakonfigurujte produkt nebo vyberte šablonu z katalogu.
       |cart-browse-cta = Prohlédnout produkty
       |cart-copies = Počet sad
+      |cart-copies-fewer = O sadu méně
+      |cart-copies-more = O sadu více
       |cart-remove = Odebrat
       |cart-edit = Upravit
       |cart-copy = Kopírovat jako variantu
@@ -514,6 +547,10 @@ object StorefrontTranslations:
       |cart-promo-apply = Použít
       |cart-promo-remove = Odebrat
       |cart-promo-try = Vyzkoušejte demo kódy:
+      |promo-error-unknown = Kód { $code } neznáme.
+      |promo-error-expired = Kód { $code } už neplatí.
+      |promo-error-used-up = Kód { $code } už byl vyčerpán.
+      |promo-error-not-eligible = Kód { $code } se na vaši objednávku nevztahuje.
       |cart-subtotal-net = Položky bez DPH
       |cart-promo-discount = Sleva (kód)
       |cart-tax = DPH
@@ -531,6 +568,7 @@ object StorefrontTranslations:
       |checkout-login-cta = Přihlásit se
       |checkout-logged-in-as = Přihlášen(a) jako { $name } — údaje jsme vyplnili z vašeho účtu.
       |checkout-step-delivery = 2. Způsob doručení
+      |checkout-options-loading = Načítám možnosti dopravy a platby…
       |checkout-step-payment = 3. Způsob platby
       |checkout-step-note = 4. Slevový kód a poznámka
       |checkout-full-name = Jméno a příjmení
@@ -549,6 +587,7 @@ object StorefrontTranslations:
       |checkout-city = Město
       |checkout-postal = PSČ
       |checkout-country = Kód země
+      |address-country-invalid = Zadejte dvoupísmenný kód země, např. CZ.
       |checkout-same-shipping = Doručovací adresa je stejná jako fakturační
       |checkout-shipping-title = Doručovací adresa
       |checkout-ship-to = Doručit na
@@ -567,15 +606,18 @@ object StorefrontTranslations:
       |checkout-pay-invoice-desc = B2B platba na fakturu
       |checkout-pay-invoice-days = Schválená splatnost { $days } dní
       |checkout-note-placeholder = Pokyny pro dopravce, poznámka k datům nebo číslo objednávky...
+      |checkout-note-label = Poznámka k objednávce
       |checkout-summary-title = Shrnutí objednávky
       |checkout-shipping = Doprava (bez DPH)
       |checkout-place-order = Odeslat objednávku
       |checkout-placing = Odesílám objednávku...
       |checkout-validation-error = Vyplňte prosím všechna povinná kontaktní a adresní pole.
+      |checkout-delivery-required = Zvolte způsob doručení.
+      |checkout-failed = Objednávku se nepodařilo odeslat. Zkuste to prosím znovu.
       |checkout-dock-toggle = Zobrazit shrnutí objednávky
       |checkout-dock-items-one = 1 položka
       |checkout-dock-items-few = { $count } položky
-      |checkout-dock-items-many = { $count } položek
+      |checkout-dock-items-count = { $count } položek
       |checkout-dock-free-shipping = Doprava zdarma
       |
       |# Potvrzení objednávky
@@ -609,11 +651,16 @@ object StorefrontTranslations:
       |auth-id-email = E-mail
       |auth-id-ico = IČO
       |auth-id-dic = DIČ
-      |auth-id-placeholder = Zadejte e-mail, IČO (např. 12345601) nebo DIČ
       |auth-send-otp = Poslat 6místný kód
       |auth-otp-sent = 6místný ověřovací kód jsme odeslali na { $dest }.
       |auth-otp-code = 6místný kód
       |auth-otp-verify = Ověřit a přihlásit
+      |auth-error-code-format = Zadejte všech 6 číslic kódu.
+      |auth-error-code-wrong = Nesprávný kód. Zbývající pokusy: { $count }.
+      |auth-error-code-expired = Tento kód už neplatí. Vyžádejte si nový.
+      |auth-error-no-account = Účet s tímto identifikátorem jsme nenašli.
+      |auth-error-credentials = Nesprávný e-mail nebo heslo.
+      |auth-error-unexpected = Přihlášení se nezdařilo. Zkuste to prosím znovu.
       |auth-otp-back = Změnit identifikátor
       |auth-otp-demo-title = Demo OTP schránka
       |auth-otp-demo-hint = Vygenerovaný kód: { $code }
@@ -634,6 +681,9 @@ object StorefrontTranslations:
       |account-prepaid = Platba předem
       |account-net-invoice = Faktura { $days } dní (Limit: { $limit })
       |account-orders-title = Historie objednávek
+      |account-contact = Kontakt
+      |account-company = Společnost
+      |cart-promo-free-shipping = Doprava zdarma
       |account-orders-empty = V této relaci jste zatím nevytvořil(a) žádnou objednávku.
       |account-orders-cta = Začít konfigurovat
       |account-not-signed-in = Přihlaste se pro zobrazení B2B profilu a historie objednávek.
@@ -643,9 +693,11 @@ object StorefrontTranslations:
       |account-cancel-edit = Zrušit
       |account-billing-address = Fakturační adresa
       |account-delivery-addresses = Doručovací adresy
+      |account-delivery-as-billing = Stejná jako fakturační adresa
+      |account-delivery-none = Žádné uložené doručovací adresy.
       |account-default-badge = Výchozí
       |account-set-default = Nastavit jako výchozí
-      |account-add-delivery = + Přidat doručovací adresu
+      |account-add-delivery = Přidat doručovací adresu
       |account-remove-address = Odebrat
       |account-addresses-saved = Adresy byly úspěšně uloženy
       |account-view-payment = Zobrazit možnosti platby
@@ -658,7 +710,6 @@ object StorefrontTranslations:
       |account-artwork-replace-prompt = Nahradit soubor pro { $component }
       |account-artwork-locked = Nahrávání tiskových dat uzamčeno — objednávka již byla přijata
       |account-artwork-no-files = K této položce zatím nejsou přiložena žádná tisková data.
-      |account-close = Zavřít
       |
       |# Guest order link
       |order-link-title = Objednávka { $number }
@@ -692,6 +743,7 @@ object StorefrontTranslations:
       |assistant-gate-text = Asistent je k dispozici registrovaným zákazníkům. Přihlaste se a pomůže vám sestavit správný produkt.
       |assistant-gate-sign-in = Přihlásit se
       |assistant-input-placeholder = Popište, co potřebujete…
+      |assistant-send = Odeslat
       |assistant-welcome = Dobrý den! Napište, co chcete tisknout, a sestavím konfiguraci se skutečnou cenou. V tomto demu umím vizitky, letáky a samolepky.
       |assistant-example-shiny = Chci lesklé vizitky
       |assistant-example-flyers = Matné letáky, 500 kusů
@@ -737,5 +789,5 @@ object StorefrontTranslations:
       |assistant-applied-toast = Návrh je v konfigurátoru. Zkontrolujte ho a vložte do košíku.
       |
       |# Patička
-      |footer-static-note = Běží 100 % na klientu v Laminaru + modulární Scala 3 ZIO sample runtime (bez backendu).
+      |footer-static-note = Běží 100 % na klientu v Laminaru + modulární Scala 3 sample runtime (bez backendu).
       |""".stripMargin

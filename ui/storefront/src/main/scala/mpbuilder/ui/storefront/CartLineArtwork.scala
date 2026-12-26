@@ -1,13 +1,13 @@
 package mpbuilder.ui.storefront
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Badge, Button, Icons, Tone}
 import mpbuilder.ui.shared.components.CommonComponents.*
 
 /** Artwork state of a cart line (cart drawer & checkout summary). A printed component without artwork gets an
@@ -19,26 +19,25 @@ object CartLineArtwork:
   def missing(line: CartLine): List[ComponentKey] =
     line.product.components.toList.filter(c => c.isPrinted && !line.artworkIds.contains(c.key)).map(_.key)
 
-  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[UIO[Unit]]): Node =
+  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[UIO[Unit]]): UI =
     val attached =
       if line.artworkIds.nonEmpty then
-        reactiveBadge(
-          state.i18n.t("cfg-artwork-attached-badge", Map("count" -> line.artworkIds.size.toString)),
-          BadgeTone.Emerald
+        Badge(state.i18n.t("cfg-artwork-attached-badge", Map("count" -> line.artworkIds.size.toString)))(
+          _.tone := Tone.Success
         )
-      else emptyNode
+      else UI.empty
     val gap =
-      if missing(line).isEmpty then emptyNode
+      if missing(line).isEmpty then UI.empty
       else
         onAddArtwork match
           case Some(open) =>
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork",
-              onClick.run(open),
-              Icons(Icons.Icon.Upload, 14),
-              span(child.text <-- state.i18n.t("cart-add-artwork"))
+            Button(state.i18n.t("cart-add-artwork"))(
+              _.small,
+              _.icon := Icons.Icon.Upload,
+              cls := "mp-cart-add-artwork",
+              onClick.run(open)
             )
           case None if line.artworkIds.isEmpty =>
-            reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral)
-          case None => reactiveBadge(state.i18n.t("cart-artwork-missing"), BadgeTone.Amber)
-    div(display.contents, attached, gap)
+            Badge(state.i18n.t("cfg-artwork-none-badge"))()
+          case None => Badge(state.i18n.t("cart-artwork-missing"))(_.tone := Tone.Warning)
+    UI.fragment(attached, gap)

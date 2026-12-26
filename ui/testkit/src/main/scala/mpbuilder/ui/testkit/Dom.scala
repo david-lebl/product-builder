@@ -2,7 +2,7 @@ package mpbuilder.ui.testkit
 
 import com.raquo.airstream.ownership.ManualOwner
 import com.raquo.laminar.api.L.{Node, Signal, div, render}
-import com.raquo.laminar.nodes.ReactiveElement
+import mpbuilder.ui.kit.dsl.UI
 import mpbuilder.ui.kit.reactive.UiRuntime
 import org.scalajs.dom
 import zio.*
@@ -72,7 +72,7 @@ object Dom:
     }
 
   /** Mounts `node` into a fresh container attached to the document; it is unmounted when the `Scope` closes. */
-  def mount(node: Node): URIO[Scope, Page] =
+  def mount(node: UI): URIO[Scope, Page] =
     ZIO
       .acquireRelease(ZIO.succeed {
         offlineFrames
@@ -89,12 +89,12 @@ object Dom:
       .map(_._1)
 
   /** The markup of `node`, rendered once (mounted, read, unmounted). */
-  def renderHtml(node: Node): UIO[String] = ZIO.scoped(mount(node).map(_.html))
+  def renderHtml(node: UI): UIO[String] = ZIO.scoped(mount(node).map(_.html))
 
   /** The current value of any signal (a derived one too), read through a short-lived observer. */
   def now[A](signal: Signal[A]): A =
     val owner = new ManualOwner
-    try signal.observe(owner).now()
+    try signal.observe(using owner).now()
     finally owner.killSubscriptions()
 
   /** [[now]], as a ZIO program. */

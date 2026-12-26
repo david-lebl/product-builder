@@ -1,22 +1,23 @@
 package mpbuilder.ui.shared.components
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, ZoneOffset}
 import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Domain formatting utilities (money, quantities, dimensions), localized domain-enum labels & status badges,
-  * catalog group glyphs and EN/CS plural keys. Generic badges live in the kit ([[Badges]]).
+  * catalog group glyphs and EN/CS plural keys. Generic badges live in the kit (`Badge`).
   */
 object CommonComponents:
 
@@ -252,20 +253,20 @@ object CommonComponents:
     case (OrderStatus.Cancelled(_), Language.Cs)     => "Zrušena"
     case (OrderStatus.Cancelled(_), _)               => "Cancelled"
 
-  def orderStatusTone(s: OrderStatus): BadgeTone = s match
+  def orderStatusTone(s: OrderStatus): Tone = s match
     case OrderStatus.Confirmed | OrderStatus.Accepted | OrderStatus.Completed | OrderStatus.Dispatched =>
-      BadgeTone.Emerald
+      Tone.Success
     case OrderStatus.AwaitingPayment | OrderStatus.OnHold(_) =>
-      BadgeTone.Amber
+      Tone.Warning
     case OrderStatus.Cancelled(_) =>
-      BadgeTone.Rose
+      Tone.Danger
     case OrderStatus.Placed | OrderStatus.InProduction | OrderStatus.ReadyForDispatch =>
-      BadgeTone.Brand
+      Tone.Info
 
   def tierLabel(t: CustomerTier): String = t.toString
 
-  /** Color-coded customer tier pill (Standard = Slate, Silver = Steel Blue, Gold = Warm Gold, Platinum = Royal Violet). */
-  def tierBadge(t: CustomerTier, compact: Boolean = false): Node =
+  /** String-coded customer tier pill (Standard = Slate, Silver = Steel Blue, Gold = Warm Gold, Platinum = Royal Violet). */
+  def tierBadge(t: CustomerTier, compact: Boolean = false): HtmlElement =
     val (bgColor, fgColor, bdColor, icon) = t match
       case CustomerTier.Standard => (surfaceAlt, inkSecondary, Palette.edge, "")
       case CustomerTier.Silver   => (silverBg, silverInk, silverBorder, "◆ ")
@@ -282,8 +283,8 @@ object CommonComponents:
       backgroundColor := bgColor,
       color           := fgColor,
       border          := s"1px solid ${bdColor}",
-      fontSize        := fSz,
-      fontWeight      := "700",
+      fontSize        := s"${fSz}",
+      fontWeight      := ("700"),
       lineHeight      := "1.2",
       s"$icon${tierLabel(t)}"
     )
@@ -296,12 +297,12 @@ object CommonComponents:
     case (OrderPriority.Economy, Language.Cs)  => "Ekonomická"
     case (OrderPriority.Economy, _)            => "Economy"
 
-  def priorityBadge(p: OrderPriority, lang: Language): Node =
+  def priorityBadge(p: OrderPriority, lang: Language): UI =
     val tone = p match
-      case OrderPriority.Urgent   => BadgeTone.Rose
-      case OrderPriority.Standard => BadgeTone.Brand
-      case OrderPriority.Economy  => BadgeTone.Neutral
-    badge(priorityLabel(p, lang), tone)
+      case OrderPriority.Urgent   => Tone.Danger
+      case OrderPriority.Standard => Tone.Info
+      case OrderPriority.Economy  => Tone.Neutral
+    Badge(priorityLabel(p, lang))(_.tone := tone)
 
   def paymentStatusLabel(s: PaymentStatus, lang: Language): String = (s, lang) match
     case (PaymentStatus.Confirmed, Language.Cs)  => "Zaplaceno"
@@ -323,14 +324,14 @@ object CommonComponents:
     case (PaymentMethod.InvoiceOnAccount, Language.Cs) => "Faktura na účet"
     case (PaymentMethod.InvoiceOnAccount, _)           => "Invoice on account"
 
-  def paymentStatusBadge(s: PaymentStatus, lang: Language): Node =
+  def paymentStatusBadge(s: PaymentStatus, lang: Language): UI =
     val tone = s match
-      case PaymentStatus.Confirmed  => BadgeTone.Emerald
-      case PaymentStatus.Pending    => BadgeTone.Amber
-      case PaymentStatus.Authorized => BadgeTone.Brand
-      case PaymentStatus.Failed     => BadgeTone.Rose
-      case PaymentStatus.Refunded   => BadgeTone.Neutral
-    badge(paymentStatusLabel(s, lang), tone)
+      case PaymentStatus.Confirmed  => Tone.Success
+      case PaymentStatus.Pending    => Tone.Warning
+      case PaymentStatus.Authorized => Tone.Info
+      case PaymentStatus.Failed     => Tone.Danger
+      case PaymentStatus.Refunded   => Tone.Neutral
+    Badge(paymentStatusLabel(s, lang))(_.tone := tone)
 
   def artworkStatusLabel(s: mpbuilder.artwork.ArtworkStatus, lang: Language): String =
     import mpbuilder.artwork.ArtworkStatus
@@ -348,136 +349,41 @@ object CommonComponents:
       case (ArtworkStatus.Rejected(_), Language.Cs)            => "Zamítnuto"
       case (ArtworkStatus.Rejected(_), _)                      => "Rejected"
 
-  def artworkStatusBadge(s: mpbuilder.artwork.ArtworkStatus, lang: Language): Node =
+  def artworkStatusBadge(s: mpbuilder.artwork.ArtworkStatus, lang: Language): UI =
     import mpbuilder.artwork.ArtworkStatus
     val tone = s match
-      case ArtworkStatus.OperatorApproved(_, _) | ArtworkStatus.PreflightPassed => BadgeTone.Emerald
-      case ArtworkStatus.ChangesRequested(_)                                    => BadgeTone.Amber
-      case ArtworkStatus.PreflightFailed | ArtworkStatus.Rejected(_)            => BadgeTone.Rose
-      case ArtworkStatus.Uploaded                                               => BadgeTone.Neutral
-    badge(artworkStatusLabel(s, lang), tone)
+      case ArtworkStatus.OperatorApproved(_, _) | ArtworkStatus.PreflightPassed => Tone.Success
+      case ArtworkStatus.ChangesRequested(_)                                    => Tone.Warning
+      case ArtworkStatus.PreflightFailed | ArtworkStatus.Rejected(_)            => Tone.Danger
+      case ArtworkStatus.Uploaded                                               => Tone.Neutral
+    Badge(artworkStatusLabel(s, lang))(_.tone := tone)
 
-  /** Visual 5-step customer-friendly order progress bar:
-    *   0: Placed -> 1: Quality Check -> 2: In Production -> 3: Packaged -> 4: Delivery / Completed
-    */
-  def orderProgressStepper(status: OrderStatus, lang: Language): Node =
-    val isCs  = lang == Language.Cs
-    val steps = List(
-      if isCs then "Objednáno" else "Placed",
-      if isCs then "Kontrola dat" else "Quality Check",
-      if isCs then "Ve výrobě" else "In Production",
-      if isCs then "Zabaleno" else "Packaged",
-      if isCs then "Doručení" else "Delivery"
-    )
-
-    val (activeStep, isHold, isCancelled, noteOpt) = status match
-      case OrderStatus.Placed | OrderStatus.AwaitingPayment => (0, false, false, None)
-      case OrderStatus.Confirmed | OrderStatus.Accepted     => (1, false, false, None)
-      case OrderStatus.InProduction                         => (2, false, false, None)
-      case OrderStatus.ReadyForDispatch                     => (3, false, false, None)
-      case OrderStatus.Dispatched | OrderStatus.Completed   => (4, false, false, None)
-      case OrderStatus.OnHold(reason)                       => (1, true, false, Some(reason.value))
-      case OrderStatus.Cancelled(reason)                    => (-1, false, true, Some(reason.value))
-
-    val isFullyComplete = status == OrderStatus.Completed
-
-    div(
-      stackSm,
-      width := "100%",
-      if isCancelled then
-        div(
-          padding         := "8px 12px",
-          borderRadius    := "10px",
-          backgroundColor := roseSoft,
-          color           := roseInk,
-          border          := s"1px solid ${roseBorder}",
-          fontSize        := "12px",
-          fontWeight      := "600",
-          s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
+  /** How far an order is, in five steps the customer understands; for a cancelled order, why. */
+  def orderProgress(status: OrderStatus)(using i18n: AppI18n[Language]): HtmlElement = status match
+    case OrderStatus.Cancelled(reason) =>
+      Alert(Tone.Danger, i18n.t("order-cancelled"))(_.text := reason.value)
+    case _ =>
+      val names  = List("placed", "checked", "produced", "packed", "delivered").map(step => i18n.t(s"order-step-$step"))
+      val active = status match
+        case OrderStatus.Confirmed | OrderStatus.Accepted | OrderStatus.OnHold(_) => 1
+        case OrderStatus.InProduction                                             => 2
+        case OrderStatus.ReadyForDispatch                                         => 3
+        case OrderStatus.Dispatched | OrderStatus.Completed                       => 4
+        case _                                                                    => 0
+      val (now, note) = status match
+        case OrderStatus.Completed      => (StepState.Done, None)
+        case OrderStatus.OnHold(reason) =>
+          val text: Live[String] = i18n.t("order-on-hold", Map("reason" -> reason.value))
+          (StepState.Waiting, Some(text))
+        case _ => (StepState.Current, None)
+      Stepper(
+        i18n.t("order-progress"),
+        names.zipWithIndex.map((name, i) =>
+          if i < active then Step(name, StepState.Done)
+          else if i == active then Step(name, now, note)
+          else Step(name, StepState.Upcoming)
         )
-      else
-        div(
-          cls := "mp-stepper",
-          steps.zipWithIndex.map { case (lbl, idx) =>
-            val done   = isFullyComplete || idx < activeStep
-            val active = !isFullyComplete && idx == activeStep
-            val dotBg  =
-              if done then emerald
-              else if active && isHold then amber
-              else if active then brand
-              else surface
-            val dotBorder =
-              if done then emerald
-              else if active && isHold then amber
-              else if active then brand
-              else edgeStrong
-            val dotColor =
-              if done || active then "white" else inkMuted
-            val dotSymbol =
-              if done then "✓"
-              else if active && isHold then "!"
-              else (idx + 1).toString
-            val textColor =
-              if done then emeraldInk
-              else if active && isHold then amberInk
-              else if active then brand
-              else inkMuted
-
-            div(
-              cls := "mp-stepper-step",
-              div(
-                flexDirection.row,
-                alignItems     := "center",
-                justifyContent := "center",
-                width          := "100%",
-                div(
-                  flexGrow        := 1.0,
-                  height          := "2px",
-                  backgroundColor := (if idx == 0 then "transparent"
-                                      else if idx <= activeStep || isFullyComplete then emerald
-                                      else Palette.edge)
-                ),
-                div(
-                  flexDirection.row,
-                  alignItems      := "center",
-                  justifyContent  := "center",
-                  width           := "24px",
-                  height          := "24px",
-                  borderRadius    := "999px",
-                  backgroundColor := dotBg,
-                  color           := dotColor,
-                  border          := s"2px solid ${dotBorder}",
-                  fontSize        := "11px",
-                  fontWeight      := "800",
-                  flexShrink      := 0.0,
-                  dotSymbol
-                ),
-                div(
-                  flexGrow        := 1.0,
-                  height          := "2px",
-                  backgroundColor := (if idx == steps.size - 1 then "transparent"
-                                      else if idx < activeStep || isFullyComplete then emerald
-                                      else Palette.edge)
-                )
-              ),
-              span(fontSize := "11px", fontWeight := (if active || done then "700" else "500"), color := textColor, lbl)
-            )
-          }
-        )
-      ,
-      if isHold then
-        div(
-          padding         := "6px 10px",
-          borderRadius    := "8px",
-          backgroundColor := amberSoft,
-          color           := amberInk,
-          border          := s"1px solid ${amberBorder}",
-          fontSize        := "12px",
-          fontWeight      := "600",
-          s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
-        )
-      else emptyNode
-    )
+      )()
 
   // ── Catalog Group Glyphs ───────────────────────────────────────────────────
 
@@ -497,7 +403,7 @@ object CommonComponents:
     case CatalogGroup.Promotional => Icons.Icon.Star
 
   /** Tinted rounded tile holding the group glyph (product lists, detail headers). */
-  def groupIcon(group: CatalogGroup, size: Int = 42): Node =
+  def groupIcon(group: CatalogGroup, size: Int = 42): UI =
     val (accent, soft) = groupAccent(group)
     div(
       flexDirection.row,
@@ -508,7 +414,7 @@ object CommonComponents:
       borderRadius    := s"${(size * 0.3).toInt}px",
       backgroundColor := soft,
       color           := accent,
-      flexShrink      := 0.0,
+      flexShrink      := "0",
       Icons(groupGlyph(group), (size * 0.5).toInt)
     )
 

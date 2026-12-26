@@ -1,9 +1,11 @@
 package mpbuilder.ui.shared.components
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -18,24 +20,28 @@ import mpbuilder.shared.Language
 object ProductionNoteEditor:
 
   /** The instructions box without any edit control. */
-  def readOnly(note: String, i18n: AppI18n[Language]): Node = box(note, i18n, emptyNode)
+  def readOnly(note: String, i18n: AppI18n[Language]): UI = box(note, i18n, UI.empty)
 
-  private def box(note: String, i18n: AppI18n[Language], action: Node): Node =
+  private def box(note: String, i18n: AppI18n[Language], action: UI): UI =
     div(
-      cls := "mp-production-note",
-      stackXs,
+      cls             := "mp-production-note",
+      cls             := "mp-stack-xs",
       padding         := "8px 10px",
       borderRadius    := "8px",
       backgroundColor := surface,
       border          := s"1px solid ${Palette.edge}",
-      div(rowBetween, span(smallText, fontWeight := "700", child.text <-- i18n.t("note-production-label")), action),
+      div(
+        cls := "mp-row-between",
+        span(cls := "mp-small", fontWeight := "700", i18n.t("note-production-label")),
+        action
+      ),
       span(fontSize := "13px", color := inkSecondary, whiteSpace := "pre-wrap", note)
     )
 
   final class Handle(val editingKey: VarRef[Option[String]], val text: VarRef[String]):
 
     def start(key: String, current: Option[String]): UIO[Unit] =
-      text.set(current.getOrElse("")) *> editingKey.set(Some(key))
+      text.set(current.getOrElse("")).flatMap(_ => editingKey.set(Some(key)))
 
     def cancel: UIO[Unit] = editingKey.set(None)
 
@@ -46,75 +52,65 @@ object ProductionNoteEditor:
         editable: Boolean,
         i18n: AppI18n[Language],
         onSave: Option[String] => UIO[Boolean]
-    ): Node =
-      div(
-        display.contents,
-        child <-- editingKey.map({ editing =>
-          if editable && editing.contains(key) then editor(i18n, onSave)
-          else noteView(key, current, editable, i18n)
-        })
-      )
+    ): UI =
+      editingKey.render { editing =>
+        if editable && editing.contains(key) then editor(i18n, onSave)
+        else display(key, current, editable, i18n)
+      }
 
-    private def editor(i18n: AppI18n[Language], onSave: Option[String] => UIO[Boolean]): Node =
+    private def editor(i18n: AppI18n[Language], onSave: Option[String] => UIO[Boolean]): UI =
       div(
-        cls := "mp-production-note-editor",
-        stackXs,
+        cls   := "mp-production-note-editor",
+        cls   := "mp-stack-xs",
         width := "100%",
-        label(labelStyle, child.text <-- i18n.t("note-production-label")),
-        textArea(
-          cls       := "mp-input",
-          minHeight := "64px",
-          placeholder <-- i18n.t("cfg-production-note-placeholder"),
-          value <-- text.signal,
-          onInput.mapToValue --> text.writer
-        ),
+        TextArea(FieldPort.over("production-note", text), i18n.t("note-production-label"))(
+          _.compact,
+          _.placeholder <-- i18n.t("cfg-production-note-placeholder")
+        )(using i18n),
         div(
-          rowSm,
+          cls      := "mp-row-sm",
           flexWrap := "wrap",
-          button(
-            cls := "mp-btn mp-btn-primary mp-btn-sm",
+          Button(i18n.t("note-production-save"))(
+            _.primary,
+            _.small,
             onClick.run({
               for
                 raw <- text.get
                 ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
                 _   <- if ok then cancel else ZIO.unit
               yield ()
-            }),
-            child.text <-- i18n.t("note-production-save")
+            })
           ),
-          button(
-            cls := "mp-btn mp-btn-ghost mp-btn-sm",
-            onClick.run(cancel),
-            child.text <-- i18n.t("note-production-cancel")
-          )
+          Button(i18n.t("note-production-cancel"))(_.ghost, _.small, onClick.run(cancel))
         )
       )
 
-    private def noteView(key: String, current: Option[String], editable: Boolean, i18n: AppI18n[Language]): Node =
+    private def display(key: String, current: Option[String], editable: Boolean, i18n: AppI18n[Language]): UI =
       current match
         case Some(note) =>
           box(
             note,
             i18n,
             if editable then
-              button(
-                cls     := "mp-btn mp-btn-ghost mp-btn-sm",
-                padding := "2px 8px",
-                onClick.run(start(key, current)),
-                child.text <-- i18n.t("note-production-edit")
-              )
-            else emptyNode
+              Button(i18n.t("note-production-edit"))(_.ghost, _.extraSmall, onClick.run(start(key, current)))
+            else UI.empty
           )
         case None if editable =>
-          button(
-            cls       := "mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add",
+          Button(i18n.t("note-production-add"))(
+            _.ghost,
+            _.small,
+            _.icon := Icons.Icon.Plus,
+            cls       := "mp-production-note-add",
             alignSelf := "flex-start",
-            onClick.run(start(key, None)),
-            child.text <-- i18n.t("note-production-add")
+            onClick.run(start(key, None))
           )
-        case None => emptyNode
+        case None => UI.empty
 
   object Handle:
-    def apply(): Handle = new Handle(VarRef(None), VarRef(""))
+    def apply(): Handle = UiRuntime.runNow(make)
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: UIO[Handle] =
+      for
+        keyRef  <- VarRef.make[Option[String]](None)
+        textRef <- VarRef.make("")
+      yield new Handle(keyRef, textRef)

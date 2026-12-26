@@ -120,7 +120,9 @@ object OrderIntakeView:
             id = "status",
             header = if isCs then "Stav příjmu" else "Intake Status",
             sortKey = Some(o => orderStatusLabel(o.status, lang)),
-            cell = ord => badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status))
+            cell = ord =>
+              mpbuilder.ui.kit.components
+                .Badge(orderStatusLabel(ord.status, lang))(_.tone := orderStatusTone(ord.status))
           ),
           DataTable.Column[OrderView](
             id = "payment",

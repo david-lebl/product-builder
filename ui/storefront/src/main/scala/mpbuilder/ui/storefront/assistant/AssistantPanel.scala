@@ -1,15 +1,15 @@
 package mpbuilder.ui.storefront.assistant
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Button, FormLayout, IconButton, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.i18n.AppI18n
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
@@ -26,37 +26,36 @@ object AssistantPanel:
     case AppRoute.Catalog | AppRoute.ProductDetail(_) | AppRoute.Builder(_, _) => true
     case _                                                                     => false
 
-  def render(state: StorefrontState, chat: AssistantController): Node =
-    div(
-      display.contents,
-      child <-- state.route.map(showsOn).combineLatest(chat.open.signal).distinct.map { case (shown, open) =>
-        if !shown then emptyNode
-        else div(display.contents, if open then window(state, chat) else emptyNode, launcher(state, chat, open))
+  def render(state: StorefrontState, chat: AssistantController): UI =
+    UI.fragment(
+      state.route.map(showsOn).combineLatest(chat.open).render { case (shown, open) =>
+        if !shown then UI.empty
+        else UI.fragment(if open then window(state, chat) else UI.empty, launcher(state, chat, open))
       },
       chat.confirm.render(using state.i18n)
     )
 
   /** The bubble: labelled while the chat is closed, a round close button while it is open. */
-  private def launcher(state: StorefrontState, chat: AssistantController, open: Boolean): Node =
+  private def launcher(state: StorefrontState, chat: AssistantController, open: Boolean): UI =
     if open then
       button(
-        cls                   := "mp-assistant-launcher mp-assistant-launcher-open",
-        attr("aria-expanded") := "true",
+        cls                  := "mp-assistant-launcher mp-assistant-launcher-open",
+        ariaAttr("expanded") := "true",
         aria.label <-- state.i18n.t("assistant-close"),
         onClick.run(chat.close),
         Icons(Icon.ChevronDown, 22)
       )
     else
       button(
-        cls                   := "mp-assistant-launcher",
-        attr("aria-haspopup") := "dialog",
-        attr("aria-expanded") := "false",
+        cls                  := "mp-assistant-launcher",
+        ariaAttr("haspopup") := "dialog",
+        ariaAttr("expanded") := "false",
         onClick.run(chat.toggle),
         Icons(Icon.Sparkles, 20),
-        span(cls := "mp-assistant-launcher-label", child.text <-- state.i18n.t("assistant-launcher"))
+        span(cls := "mp-assistant-launcher-label", state.i18n.t("assistant-launcher"))
       )
 
-  private def window(state: StorefrontState, chat: AssistantController): Node =
+  private def window(state: StorefrontState, chat: AssistantController): UI =
     div(
       cls  := "mp-assistant-window",
       role := "dialog",
@@ -64,74 +63,65 @@ object AssistantPanel:
       div(
         cls := "mp-assistant-header",
         div(
-          rowSm,
-          minWidth := "0",
+          cls      := "mp-row-sm",
+          minWidth := "0px",
           span(cls := "mp-assistant-avatar", Icons(Icon.Sparkles, 18)),
           div(
-            stackXs,
-            minWidth := "0",
-            h2(cls   := "mp-assistant-title", child.text <-- state.i18n.t("assistant-title")),
-            span(cls := "mp-assistant-badge", child.text <-- state.i18n.t("assistant-badge"))
+            cls      := "mp-stack-xs",
+            minWidth := "0px",
+            h2(cls   := "mp-assistant-title", state.i18n.t("assistant-title")),
+            span(cls := "mp-assistant-badge", state.i18n.t("assistant-badge"))
           )
         ),
-        button(
-          cls := "mp-icon-btn mp-icon-btn-sm mp-assistant-close",
-          aria.label <-- state.i18n.t("assistant-close"),
-          onClick.run(chat.close),
-          Icons(Icon.Close, 17)
-        )
+        IconButton(Icon.Close, state.i18n.t("assistant-close"))(_.small, onClick.run(chat.close))
       ),
-      div(cls := "mp-assistant-disclosure", child.text <-- state.i18n.t("assistant-disclosure")),
+      div(cls := "mp-assistant-disclosure", state.i18n.t("assistant-disclosure")),
       if !chat.requiresSignIn then conversation(state, chat)
       else
-        child <-- state.session.map(_.isSignedIn).distinct.map { signedIn =>
+        state.session.map(_.isSignedIn).render { signedIn =>
           if signedIn then conversation(state, chat) else signInGate(state)
         }
     )
 
-  private def signInGate(state: StorefrontState): Node =
+  private def signInGate(state: StorefrontState): UI =
     div(
       cls := "mp-assistant-gate",
       span(cls  := "mp-assistant-gate-icon", Icons(Icon.Lock, 22)),
-      h3(margin := "0", fontSize := "17px", color := ink, child.text <-- state.i18n.t("assistant-gate-title")),
-      p(mutedText, margin := "0", child.text <-- state.i18n.t("assistant-gate-text")),
-      button(
-        cls := "mp-btn mp-btn-primary mp-assistant-sign-in",
-        onClick.run(state.authModalOpen.set(true)),
-        Icons(Icon.LogIn, 16),
-        span(child.text <-- state.i18n.t("assistant-gate-sign-in"))
+      h3(margin := "0px", fontSize    := "17px", color := ink, state.i18n.t("assistant-gate-title")),
+      p(cls     := "mp-muted", margin := "0px", state.i18n.t("assistant-gate-text")),
+      Button(state.i18n.t("assistant-gate-sign-in"))(
+        _.primary,
+        _.icon := Icon.LogIn,
+        onClick.run(state.authModalOpen.set(true))
       )
     )
 
-  private def conversation(state: StorefrontState, chat: AssistantController): Node =
-    div(
-      display.contents,
+  private def conversation(state: StorefrontState, chat: AssistantController): UI =
+    UI.fragment(
       // `column-reverse` keeps the newest message in view as the thread grows.
       div(
         cls := "mp-assistant-body",
-        child <-- chat.transcript.signal.combineLatest(chat.status.signal).combineLatest(state.i18n.language).map {
+        chat.transcript.combineLatest(chat.status).combineLatest(state.i18n.language).render {
           case ((messages, status), lang) => thread(state, chat, messages, status, lang)
         }
       ),
       div(
         cls := "mp-assistant-footer",
-        form(
-          cls := "mp-assistant-compose",
-          onSubmit.preventDefault.run(chat.input.get.flatMap(chat.send)),
-          input(
-            cls := "mp-input mp-assistant-input",
-            placeholder <-- state.i18n.t("assistant-input-placeholder"),
-            aria.label <-- state.i18n.t("assistant-input-placeholder"),
-            value <-- chat.input.signal,
-            onInput.mapToValue --> chat.input.writer,
-            onMountCallback(ctx => ctx.thisNode.ref.focus())
-          ),
-          button(
-            cls := "mp-btn mp-btn-primary mp-assistant-send",
-            typ := "submit",
-            aria.label <-- state.i18n.t("assistant-input-placeholder"),
-            disabled <-- chat.status.signal.map(_ == AssistantStatus.Thinking),
-            Icons(Icon.ArrowRight, 18)
+        FormLayout.form(chat.input.get.flatMap(chat.send))(
+          div(
+            cls := "mp-assistant-compose",
+            TextField(FieldPort.over("assistant-input", chat.input), state.i18n.t("assistant-input-placeholder"))(
+              _.hideLabel,
+              _.compact,
+              _.placeholder <-- state.i18n.t("assistant-input-placeholder"),
+              autoComplete := "off",
+              onMountFocus
+            )(using state.i18n),
+            IconButton(Icon.ArrowRight, state.i18n.t("assistant-send"))(
+              _.primary,
+              _.submit,
+              _.disabled <-- chat.status.map(_ == AssistantStatus.Thinking)
+            )
           )
         )
       )
@@ -143,7 +133,7 @@ object AssistantPanel:
       messages: List[AssistantMessage],
       status: AssistantStatus,
       lang: Language
-  ): Node =
+  ): UI =
     val welcome = AssistantMessage(
       AssistantRole.Assistant,
       AssistantText.Localized("assistant-welcome"),
@@ -155,11 +145,11 @@ object AssistantPanel:
     val lastAt = shown.lastIndexWhere(_.role == AssistantRole.Assistant)
     div(
       cls := "mp-assistant-thread",
-      shown.zipWithIndex.map { (m, i) =>
+      UI.fragment(shown.zipWithIndex.map { (m, i) =>
         // Only the latest assistant message offers its quick replies, and not while the next reply is on its way.
         val chips = if i == lastAt && i == shown.size - 1 && status == AssistantStatus.Idle then m.quickReplies else Nil
         message(state, chat, m, chips, lang)
-      },
+      }*),
       status match
         case AssistantStatus.Thinking =>
           div(
@@ -172,14 +162,10 @@ object AssistantPanel:
         case AssistantStatus.Failed =>
           div(
             cls := "mp-assistant-failed",
-            span(child.text <-- state.i18n.t("assistant-failed")),
-            button(
-              cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(chat.retry),
-              child.text <-- state.i18n.t("assistant-retry")
-            )
+            span(state.i18n.t("assistant-failed")),
+            Button(state.i18n.t("assistant-retry"))(_.small, onClick.run(chat.retry))
           )
-        case AssistantStatus.Idle => emptyNode
+        case AssistantStatus.Idle => UI.empty
     )
 
   private def message(
@@ -188,34 +174,33 @@ object AssistantPanel:
       m: AssistantMessage,
       chips: List[QuickReply],
       lang: Language
-  ): Node =
+  ): UI =
     m.role match
       case AssistantRole.Shopper =>
         div(cls := "mp-assistant-msg mp-assistant-msg-shopper", textOf(state.i18n, m.text, lang))
       case AssistantRole.Assistant =>
-        div(
-          display.contents,
+        UI.fragment(
           div(
             cls := "mp-assistant-msg mp-assistant-msg-bot",
             span(textOf(state.i18n, m.text, lang)),
-            m.proposal.fold(emptyNode)(proposalCard(state, _, lang))
+            m.proposal.fold(UI.empty)(proposalCard(state, _, lang))
           ),
-          if chips.isEmpty then emptyNode
+          if chips.isEmpty then UI.empty
           else
             div(
               cls := "mp-assistant-chips",
-              chips.map { chip =>
+              UI.fragment(chips.map { chip =>
                 button(
                   cls := "mp-assistant-chip",
                   onClick.run(textNow(state.i18n, chip.label, lang).flatMap(chat.send)),
                   textOf(state.i18n, chip.label, lang)
                 )
-              }
+              }*)
             )
         )
 
   /** The proposal as the engine configured and priced it. */
-  private def proposalCard(state: StorefrontState, proposal: AssistantProposal, lang: Language): Node =
+  private def proposalCard(state: StorefrontState, proposal: AssistantProposal, lang: Language): UI =
     val product = proposal.quote.configuration.product
     val q       = proposal.quote.pricing.effectiveQuote
     val qty     = product.specs.quantity.value
@@ -237,30 +222,29 @@ object AssistantPanel:
         cls := "mp-assistant-proposal-head",
         span(fontWeight := "800", color := ink, product.categoryName(lang)),
         span(
-          smallText,
-          child.text <-- state.i18n.t("assistant-card-size-quantity", Map("size" -> size, "count" -> qty.toString))
+          cls := "mp-small",
+          state.i18n.t("assistant-card-size-quantity", Map("size" -> size, "count" -> qty.toString))
         )
       ),
-      ul(cls := "mp-assistant-proposal-specs", lines.map(l => li(l))),
+      ul(cls := "mp-assistant-proposal-specs", UI.fragment(lines.map(l => li(l))*)),
       div(
         cls := "mp-assistant-proposal-price",
         div(
-          stackXs,
+          cls := "mp-stack-xs",
           span(cls := "mp-assistant-proposal-total", formatMoney(q.grossTotal, q.currency, lang)),
           span(
-            smallText,
-            child.text <-- state.i18n
-              .t("assistant-card-excl-vat", Map("amount" -> formatMoney(q.netTotal, q.currency, lang)))
+            cls := "mp-small",
+            state.i18n.t("assistant-card-excl-vat", Map("amount" -> formatMoney(q.netTotal, q.currency, lang)))
           )
         ),
         span(cls := "mp-assistant-proposal-speed", speedLabel(proposal.speed, lang))
       ),
-      span(smallText, child.text <-- state.i18n.t("assistant-card-source")),
-      button(
-        cls := "mp-btn mp-btn-primary mp-assistant-apply",
-        onClick.run(state.applyAssistantProposal(proposal)),
-        Icons(Icon.Wand, 16),
-        span(child.text <-- state.i18n.t("assistant-card-apply"))
+      span(cls := "mp-small", state.i18n.t("assistant-card-source")),
+      Button(state.i18n.t("assistant-card-apply"))(
+        _.primary,
+        _.fullWidth,
+        _.icon := Icon.Wand,
+        onClick.run(state.applyAssistantProposal(proposal))
       )
     )
 
@@ -268,9 +252,9 @@ object AssistantPanel:
     text.args.map((k, v) => k -> v(lang))
 
   /** `text` in the UI's language, as a node (reacting to the bundle). */
-  private def textOf(i18n: AppI18n[Language], text: AssistantText, lang: Language): Node =
+  private def textOf(i18n: AppI18n[Language], text: AssistantText, lang: Language): UI =
     text match
-      case l: AssistantText.Localized => span(child.text <-- i18n.t(l.key, args(l, lang)))
+      case l: AssistantText.Localized => span(i18n.t(l.key, args(l, lang)))
       case AssistantText.Catalog(n)   => span(n(lang))
       case AssistantText.Literal(t)   => span(t)
 

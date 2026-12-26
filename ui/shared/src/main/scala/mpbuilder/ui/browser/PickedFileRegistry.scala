@@ -2,6 +2,7 @@ package mpbuilder.ui.browser
 
 import zio.*
 
+import mpbuilder.shared.ByteSize
 import mpbuilder.ui.files.*
 import org.scalajs.dom
 
@@ -20,6 +21,49 @@ object PickedFileRegistry:
 
   private val nextId = new AtomicLong(0L)
   private val byZone = mutable.HashMap.empty[String, Picked]
+
+  /** Describes `file`, picked in drop zone `zoneId`, for an [[UploadZone]]: a `blob:` preview URL and, for an image,
+    * its pixel size. The bytes stay in the file until the [[slicer]] reads them while uploading.
+    */
+  def describe(zoneId: String, file: dom.File): UIO[BrowserPickedFile] =
+    for
+      mime                 <- ZIO.succeed(mediaType(file))
+      (handle, previewUrl) <- ZIO.succeed(register(zoneId, file))
+      pixels               <- if mime.startsWith("image/") then pixelSize(previewUrl) else ZIO.none
+    yield BrowserPickedFile(
+      fileName = file.name,
+      size = ByteSize.fromBytes(file.size.toLong),
+      mediaTypeHint = Some(mime),
+      pixels = pixels,
+      localPreviewUrl = Some(previewUrl),
+      source = UploadSource.Picked(handle)
+    )
+
+  private def mediaType(file: dom.File): String =
+    Option(file.`type`).map(_.trim).filter(_.nonEmpty).getOrElse {
+      file.name.toLowerCase.split('.').lastOption.getOrElse("") match
+        case "pdf"          => "application/pdf"
+        case "png"          => "image/png"
+        case "jpg" | "jpeg" => "image/jpeg"
+        case "svg"          => "image/svg+xml"
+        case "tif" | "tiff" => "image/tiff"
+        case _              => "application/octet-stream"
+    }
+
+  private def pixelSize(url: String): UIO[Option[PixelSize]] =
+    ZIO.async[Any, Nothing, Option[PixelSize]] { cb =>
+      val probe = new dom.Image()
+      probe.onload = _ =>
+        cb(
+          ZIO.succeed(
+            Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(
+              PixelSize(probe.naturalWidth, probe.naturalHeight)
+            )
+          )
+        )
+      probe.addEventListener("error", (_: dom.Event) => cb(ZIO.none))
+      probe.src = url
+    }
 
   /** Registers `file` as `zoneId`'s current file; returns its handle and a `blob:` preview URL. */
   def register(zoneId: String, file: dom.File): (PickedFileHandle, String) =

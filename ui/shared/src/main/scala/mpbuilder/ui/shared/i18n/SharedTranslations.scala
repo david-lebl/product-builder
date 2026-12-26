@@ -1,11 +1,14 @@
 package mpbuilder.ui.shared.i18n
 
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.i18n.Locale
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles}
+import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles, Locale}
 
-/** Maps the domain [[Language]] onto Fluent locales and builds the app runtimes: every app's `AppI18n` is the
+/** Maps the domain [[Language]] onto the kit's Fluent locales and builds the app runtimes: every app's `AppI18n` is the
   * shared bundle ([[SharedTranslations]]) plus the bundles of the UI libraries it renders.
   */
 object Languages:
@@ -39,14 +42,13 @@ object SharedTranslations:
       |# Configurator
       |cfg-production-note-placeholder = e.g. which side is the front, colour to match, how to cut or pack…
       |note-production-label = Production instructions
-      |note-production-add = + Add production instructions
+      |note-production-add = Add production instructions
       |note-production-edit = Edit
       |note-production-save = Save
       |note-production-cancel = Cancel
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Checking file…
       |upload-cancel = Cancel
-      |upload-dismiss = Dismiss
       |upload-error-empty = The file is empty.
       |upload-error-format = This file type is not accepted. Please upload { $allowed }.
       |upload-error-size = The file is too large (maximum { $max }).
@@ -82,6 +84,16 @@ object SharedTranslations:
       |company-lookup-invalid = This is not a valid IČO — please check the digits.
       |company-lookup-person-dic = A sole trader's DIČ cannot be looked up — enter the IČO instead.
       |company-lookup-unavailable = ARES is not available right now — please fill in the details yourself.
+      |action-close = Close
+      |artwork-revisions = Revisions
+      |order-progress = Order progress
+      |order-step-placed = Placed
+      |order-step-checked = Quality check
+      |order-step-produced = In production
+      |order-step-packed = Packaged
+      |order-step-delivered = Delivery
+      |order-on-hold = On hold: { $reason }
+      |order-cancelled = Order cancelled
       |""".stripMargin
 
   val csFtl: String =
@@ -92,14 +104,13 @@ object SharedTranslations:
       |# Konfigurátor
       |cfg-production-note-placeholder = např. která strana je přední, barva ke shodě, jak řezat nebo balit…
       |note-production-label = Pokyny pro výrobu
-      |note-production-add = + Přidat pokyny pro výrobu
+      |note-production-add = Přidat pokyny pro výrobu
       |note-production-edit = Upravit
       |note-production-save = Uložit
       |note-production-cancel = Zrušit
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Kontrolujeme soubor…
       |upload-cancel = Zrušit
-      |upload-dismiss = Zavřít
       |upload-error-empty = Soubor je prázdný.
       |upload-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
       |upload-error-size = Soubor je příliš velký (maximum { $max }).
@@ -135,4 +146,14 @@ object SharedTranslations:
       |company-lookup-invalid = Toto není platné IČO — zkontrolujte prosím číslice.
       |company-lookup-person-dic = DIČ fyzické osoby nelze dohledat — zadejte prosím IČO.
       |company-lookup-unavailable = ARES je teď nedostupný — vyplňte prosím údaje ručně.
+      |action-close = Zavřít
+      |artwork-revisions = Revize
+      |order-progress = Průběh objednávky
+      |order-step-placed = Objednáno
+      |order-step-checked = Kontrola dat
+      |order-step-produced = Ve výrobě
+      |order-step-packed = Zabaleno
+      |order-step-delivered = Doručení
+      |order-on-hold = Pozastaveno: { $reason }
+      |order-cancelled = Objednávka zrušena
       |""".stripMargin

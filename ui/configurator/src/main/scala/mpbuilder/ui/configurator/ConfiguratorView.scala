@@ -1181,31 +1181,20 @@ object ConfiguratorView:
   // ── Quantity & Speed Price Matrix Popup Modal ──────────────────────────────
 
   private def renderPriceMatrixModal(ctrl: ConfiguratorController): Node =
+    val shown = ctrl.priceMatrix
+      .combineLatest(ctrl.draft)
+      .combineLatest(ctrl.quoteStatus)
+      .map { case ((matStatus, d), qStatus) =>
+        val speedOpts = qStatus match
+          case QuoteStatus.Ready(res) => res.speedOptions
+          case _                      => Nil
+        PriceMatrixView.Shown(matStatus, d.specs.quantity, d.speed, speedOpts)
+      }
     div(
       display.contents,
-      child <-- ctrl.priceMatrixOpen
-        .combineLatest(ctrl.priceMatrix)
-        .combineLatest(ctrl.draft)
-        .combineLatest(ctrl.quoteStatus)
-        .combineLatest(ctrl.i18n.language)
-        .map({ case ((((isOpen, matStatus), d), qStatus), lang) =>
-          if !isOpen then emptyNode
-          else
-            val speedOpts = qStatus match
-              case QuoteStatus.Ready(res) => res.speedOptions
-              case _                      => Nil
-            PriceMatrixView.renderModal(
-              status = matStatus,
-              selectedQuantity = d.specs.quantity,
-              selectedSpeed = d.speed,
-              i18n = ctrl.i18n,
-              lang = lang,
-              subtitle = ctrl.i18n.t("matrix-subtitle"),
-              onSelect = (qty, speed) => ctrl.selectQuantityAndSpeed(qty, speed),
-              onClose = ctrl.closePriceMatrix,
-              speedOptions = speedOpts
-            )
-        })
+      PriceMatrixView.dialog(ctrl.priceMatrixOpen.signal, ctrl.closePriceMatrix, shown)((qty, speed) =>
+        ctrl.selectQuantityAndSpeed(qty, speed)
+      )(using ctrl.i18n)
     )
 
   // ── Step 5: Print Artwork Upload (Storefront Mode) ─────────────────────────
@@ -1293,7 +1282,7 @@ object ConfiguratorView:
                           rev,
                           sf.blobLinks,
                           sizePx = 56,
-                          onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
+                          onOpen = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))
                         ),
                         div(
                           stackXs,
