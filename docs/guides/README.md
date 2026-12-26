@@ -7,5 +7,6 @@ Practical how-to guides for running, extending, deploying, and debugging the pla
 | [HOW_TO_RUN.md](../../HOW_TO_RUN.md) | Running locally with `scripts/dev.scala` or manual `./mill` commands, server env vars, demo logins, and test suites |
 | [style-and-lessons-learned.md](style-and-lessons-learned.md) | Preferred engineering style and recurring mistakes to avoid across ZIO, Laminar, Magnum, jsoniter-scala, and Mill |
 | [adding-new-product.md](adding-new-product.md) | Step-by-step checklist for adding a new product to the catalog, pricing engine, and UI |
-| [troubleshooting.md](troubleshooting.md) | Known build, Mill, Scala.js, Kyo, Docker/Podman, and CI issues with solutions |
 | [staging-deployment.md](../../deploy/staging/staging-deployment.md) | Staging deployment with Docker Compose, Caddy, GHCR CI/CD, and Cloudflare Tunnel / Access |
+
+For build, Mill, Scala.js, ZIO, Magnum, Laminar, Docker, and CI troubleshooting, see **[.dev/troubleshooting/](../../.dev/troubleshooting/README.md)**.
