@@ -23,6 +23,7 @@ enum Section(val id: String, val icon: Icon) derives CanEqual:
   case FormValidation extends Section("forms", Icon.CheckCircle)
   case Feedback       extends Section("feedback", Icon.Sparkles)
   case Selection      extends Section("selection", Icon.Sliders)
+  case LayoutNav      extends Section("layout-nav", Icon.Layers)
   case DataDisplay    extends Section("data", Icon.Grid)
 
   def title(loc: Locale): String = this match
@@ -31,13 +32,14 @@ enum Section(val id: String, val icon: Icon) derives CanEqual:
     case FormValidation => if loc.code == "cs" then "Formuláře a validace" else "Form Validation & Layout"
     case Feedback       => if loc.code == "cs" then "Zpětná vazba a překryvy" else "Feedback & Overlays"
     case Selection      => if loc.code == "cs" then "Výběr, tlačítka a navigace" else "Selection, Buttons & Nav"
+    case LayoutNav      => if loc.code == "cs" then "Rozvržení a navigace" else "Layout & Navigation"
     case DataDisplay    => if loc.code == "cs" then "Data a ikony" else "Data Display & Icons"
 
   def subtitle(loc: Locale): String = this match
     case Inputs =>
       if loc.code == "cs" then
-        "TextField, EmailField, PhoneField, PasswordField, SearchField, TextArea, NumberField a SelectField."
-      else "TextField, EmailField, PhoneField, PasswordField, SearchField, TextArea, NumberField, and SelectField."
+        "TextField, EmailField, PhoneField, PasswordField, SearchField, TextArea, NumberField, SelectField, DatePicker a DateRangePicker."
+      else "TextField, EmailField, PhoneField, PasswordField, SearchField, TextArea, NumberField, SelectField, DatePicker, and DateRangePicker."
     case ChoiceControls =>
       if loc.code == "cs" then
         "Checkbox, CheckboxGroup, RadioGroup, OptionCardGroup, Switch a MultiSelectComboBox."
@@ -46,11 +48,16 @@ enum Section(val id: String, val icon: Icon) derives CanEqual:
       if loc.code == "cs" then "Reaktivní FieldModel, skládací Validator, FormModel a responzivní FormLayout."
       else "Reactive FieldModel, composable Validator, FormModel, and responsive FormLayout."
     case Feedback =>
-      if loc.code == "cs" then "Tooltip, Badges, Alert bannery, víceúrovňový Toast, Dialog, Drawer, ConfirmDialog a LoadingIndicators."
-      else "Tooltip, Badges, Alert banners, stacked Toast, Dialog, Drawer, ConfirmDialog, and LoadingIndicators."
+      if loc.code == "cs" then
+        "Tooltip, Popover, Alert, Badges, ProgressBar & Meter, víceúrovňový Toast, Dialog, Drawer, ConfirmDialog a LoadingIndicators."
+      else
+        "Tooltip, Popover, Alert, Badges, ProgressBar & Meter, stacked Toast, Dialog, Drawer, ConfirmDialog, and LoadingIndicators."
     case Selection =>
       if loc.code == "cs" then "ComboBox & ComboBox.field, Button & ButtonGroup, TabBar, Segmented, ActionMenu, IconButton, Avatar a EmptyState."
       else "ComboBox & ComboBox.field, Button & ButtonGroup, TabBar, Segmented, ActionMenu, IconButton, Avatar, and EmptyState."
+    case LayoutNav =>
+      if loc.code == "cs" then "Accordion, Details, Card, SectionCard, Stepper, SplitLayout, Breadcrumbs a KeyValueList."
+      else "Accordion, Details, Card, SectionCard, Stepper, SplitLayout, Breadcrumbs, and KeyValueList."
     case DataDisplay =>
       if loc.code == "cs" then "Master-Detail DataTable a kompletní galerie vektorových ikon."
       else "Master-Detail DataTable and the complete vector Icons gallery."

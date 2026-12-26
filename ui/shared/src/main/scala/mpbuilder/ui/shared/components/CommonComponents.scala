@@ -385,96 +385,32 @@ object CommonComponents:
       stackSm,
       width := "100%",
       if isCancelled then
-        div(
-          padding         := "8px 12px",
-          borderRadius    := "10px",
-          backgroundColor := roseSoft,
-          color           := roseInk,
-          border          := s"1px solid ${roseBorder}",
-          fontSize        := "12px",
-          fontWeight      := "600",
-          s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
+        Alert.render(
+          tone = Alert.Tone.Danger,
+          body = span(
+            s"${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
+          ),
+          compact = true
         )
       else
-        div(
-          cls := "mp-stepper",
+        Stepper.render(
           steps.zipWithIndex.map { case (lbl, idx) =>
-            val done   = isFullyComplete || idx < activeStep
-            val active = !isFullyComplete && idx == activeStep
-            val dotBg  =
-              if done then emerald
-              else if active && isHold then amber
-              else if active then brand
-              else surface
-            val dotBorder =
-              if done then emerald
-              else if active && isHold then amber
-              else if active then brand
-              else edgeStrong
-            val dotColor =
-              if done || active then "white" else inkMuted
-            val dotSymbol =
-              if done then "✓"
-              else if active && isHold then "!"
-              else (idx + 1).toString
-            val textColor =
-              if done then emeraldInk
-              else if active && isHold then amberInk
-              else if active then brand
-              else inkMuted
-
-            div(
-              cls := "mp-stepper-step",
-              div(
-                flexDirection.row,
-                alignItems     := "center",
-                justifyContent := "center",
-                width          := "100%",
-                div(
-                  flexGrow        := 1.0,
-                  height          := "2px",
-                  backgroundColor := (if idx == 0 then "transparent"
-                                      else if idx <= activeStep || isFullyComplete then emerald
-                                      else Palette.edge)
-                ),
-                div(
-                  flexDirection.row,
-                  alignItems      := "center",
-                  justifyContent  := "center",
-                  width           := "24px",
-                  height          := "24px",
-                  borderRadius    := "999px",
-                  backgroundColor := dotBg,
-                  color           := dotColor,
-                  border          := s"2px solid ${dotBorder}",
-                  fontSize        := "11px",
-                  fontWeight      := "800",
-                  flexShrink      := 0.0,
-                  dotSymbol
-                ),
-                div(
-                  flexGrow        := 1.0,
-                  height          := "2px",
-                  backgroundColor := (if idx == steps.size - 1 then "transparent"
-                                      else if idx < activeStep || isFullyComplete then emerald
-                                      else Palette.edge)
-                )
-              ),
-              span(fontSize := "11px", fontWeight := (if active || done then "700" else "500"), color := textColor, lbl)
-            )
+            val stepStatus =
+              if isFullyComplete || idx < activeStep then Stepper.StepStatus.Done
+              else if idx == activeStep && isHold then Stepper.StepStatus.Warning
+              else if idx == activeStep then Stepper.StepStatus.Active
+              else Stepper.StepStatus.Upcoming
+            Stepper.Step(label = lbl, status = stepStatus)
           }
         )
       ,
       if isHold then
-        div(
-          padding         := "6px 10px",
-          borderRadius    := "8px",
-          backgroundColor := amberSoft,
-          color           := amberInk,
-          border          := s"1px solid ${amberBorder}",
-          fontSize        := "12px",
-          fontWeight      := "600",
-          s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
+        Alert.render(
+          tone = Alert.Tone.Warning,
+          body = span(
+            s"${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
+          ),
+          compact = true
         )
       else emptyNode
     )

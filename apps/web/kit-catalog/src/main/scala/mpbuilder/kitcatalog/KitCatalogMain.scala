@@ -186,6 +186,7 @@ object KitCatalogMain:
               case Section.FormValidation => FormValidationSection.render(env)
               case Section.Feedback       => FeedbackSection.render(env)
               case Section.Selection      => SelectionSection.render(env)
+              case Section.LayoutNav      => LayoutNavSection.render(env)
               case Section.DataDisplay    => DataDisplaySection.render(env)
             }
           )

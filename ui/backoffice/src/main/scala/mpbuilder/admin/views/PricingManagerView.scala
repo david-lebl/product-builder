@@ -15,7 +15,7 @@ import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, TabBar}
+import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, DatePicker, TabBar}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, LocalDate, ZoneOffset}
@@ -65,7 +65,7 @@ object PricingManagerView:
     val promoKindRef    = VarRef("percent")
     val promoValRef     = VarRef("15")
     val promoMaxRef     = VarRef("")
-    val promoExpiresRef = VarRef("")
+    val promoExpiresRef = VarRef[Option[LocalDate]](None)
     // B2B agreement editor sessions (create panel / detail panel) + key of the agreement being edited
     val agrCreate     = AgreementEditorView.Session.of(AgreementDraft())
     val agrEdit       = AgreementEditorView.Session.of(AgreementDraft())
@@ -469,7 +469,7 @@ object PricingManagerView:
       kindRef: VarRef[String],
       valRef: VarRef[String],
       maxRef: VarRef[String],
-      expiresRef: VarRef[String],
+      expiresRef: VarRef[Option[LocalDate]],
       lang: Language
   ): Node =
     val isCs = lang == Language.Cs
@@ -641,16 +641,12 @@ object PricingManagerView:
                         onInput.mapToValue.runWith(v => maxRef.set(v))
                       )
                     ),
-                    div(
-                      cls := "mp-field",
-                      label(labelStyle, if isCs then "Platnost do (YYYY-MM-DD)" else "Expires (YYYY-MM-DD)"),
-                      input(
-                        cls         := "mp-input",
-                        placeholder := "2026-12-31",
-                        value <-- expiresRef.signal,
-                        onInput.mapToValue --> expiresRef.writer,
-                        onInput.mapToValue.runWith(v => expiresRef.set(v))
-                      )
+                    DatePicker.of(
+                      ref = expiresRef,
+                      label = Some(span(if isCs then "Platnost do" else "Expires")),
+                      placeholder = Val("2026-12-31"),
+                      clearable = true,
+                      locale = state.i18n.locale
                     )
                   ),
                   div(
@@ -659,43 +655,35 @@ object PricingManagerView:
                       cls := "mp-btn mp-btn-primary mp-btn-sm",
                       onClick.run({
                         for
-                          rawCode <- codeRef.get.map(_.trim.toUpperCase)
-                          kind    <- kindRef.get
-                          vStr    <- valRef.get.map(_.trim)
-                          mStr    <- maxRef.get.map(_.trim)
-                          expStr  <- expiresRef.get.map(_.trim)
-                          _       <-
+                          rawCode   <- codeRef.get.map(_.trim.toUpperCase)
+                          kind      <- kindRef.get
+                          vStr      <- valRef.get.map(_.trim)
+                          mStr      <- maxRef.get.map(_.trim)
+                          expiresAt <- expiresRef.get
+                          _         <-
                             if rawCode.isEmpty then state.errorBanner.set(Some("Promo code must not be empty."))
                             else
                               val validUntilOpt: Option[Instant] =
-                                if expStr.isEmpty then None
-                                else
-                                  scala.util
-                                    .Try(LocalDate.parse(expStr).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
-                                    .toOption
-                              if expStr.nonEmpty && validUntilOpt.isEmpty then
-                                state.errorBanner
-                                  .set(Some("Expiration date must use YYYY-MM-DD format (e.g. 2026-12-31)."))
-                              else
-                                val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
-                                val benefit = kind match
-                                  case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
-                                  case "freeDelivery" => PromoBenefit.FreeDelivery
-                                  case _              =>
-                                    PromoBenefit
-                                      .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
-                                val promo = PromoCode(
-                                  id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
-                                  code = NonEmptyString.unsafe(rawCode),
-                                  benefit = benefit,
-                                  constraints = PromoConstraints(
-                                    validUntil = validUntilOpt,
-                                    maxUses = mStr.toIntOption.filter(_ > 0)
-                                  ),
-                                  isActive = true
-                                )
-                                ((state
-                                  .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set("")) *> onClose()
+                                expiresAt.map(_.atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
+                              val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
+                              val benefit = kind match
+                                case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
+                                case "freeDelivery" => PromoBenefit.FreeDelivery
+                                case _              =>
+                                  PromoBenefit
+                                    .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
+                              val promo = PromoCode(
+                                id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
+                                code = NonEmptyString.unsafe(rawCode),
+                                benefit = benefit,
+                                constraints = PromoConstraints(
+                                  validUntil = validUntilOpt,
+                                  maxUses = mStr.toIntOption.filter(_ > 0)
+                                ),
+                                isActive = true
+                              )
+                              ((state
+                                .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set(None)) *> onClose()
                         yield ()
                       }),
                       child.text <-- state.i18n.t("adm-pri-promo-create")
