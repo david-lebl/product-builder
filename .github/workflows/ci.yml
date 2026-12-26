@@ -91,6 +91,9 @@ jobs:
       - name: Verify module dependency rules
         run: ./mill verifyDeps
 
+      - name: No hand-written kit inputs or buttons
+        run: ./scripts/check-ui-kit-use.sh
+
       - name: Compile (JVM + Scala.js, incl. test sources)
         run: ./mill __.compile
 

@@ -30,7 +30,7 @@ description: >
 - **`Var.set` transaction delay in observers:** Inside an Airstream observer, `v.set(x)` schedules a new transaction, so `v.now()` on the next line still returns the old value. Compute the next value locally instead of reading `now()` right after `set`.
 - **`L.*` short-name clashes:** Qualify clashes explicitly (`L.label`, `L.title`, `L.span`).
 - **Flex column default:** Base CSS (`KitTheme.baseCss`) makes `div`, `header`, and `section` flex **columns**. Set `flex-direction: row` explicitly for horizontal layouts.
-- **Numeric inputs (`type="text"` + `InputFilter`):** Use filtered text inputs (`Digits`/`Decimal` `InputFilter`) rather than `type="number"` (preserves caret across re-renders and accepts `,` as decimal separator).
+- **Numeric inputs (`NumberField`):** Use the kit's `NumberField` (and `form.NumberBinding` when a controller owns the number) instead of raw `type="number"` inputs (preserves caret across re-renders and accepts `,` as decimal separator).
 - **Stable modal shells while typing:** Re-render modal shells only when dialog config changes; bind text/error signals inside child nodes and read the latest ref on confirm.
 - **Scoped widget CSS resets:** Wrap embedded calculator resets in zero-specificity `:where(.mp-calculator *)` (never `.mp-calculator *`, which overrides bare `button`/`input` padding).
 
