@@ -35,10 +35,16 @@ class CachedValueSpec extends Test[Any]:
     "a load overtaken by invalidate is not cached" in {
       val loads = new AtomicInteger(0)
       for
-        cache <- CachedValue.init(Async.sleep(50.millis).andThen(Sync.defer(loads.incrementAndGet())))
+        started <- Latch.init(1)
+        gate    <- Latch.init(1)
+        cache   <- CachedValue.init {
+          val n = loads.incrementAndGet()
+          if n == 1 then started.release.andThen(gate.await).andThen(n) else Sync.defer(n)
+        }
         fiber <- Fiber.initUnscoped(cache.get)
-        _     <- Async.sleep(10.millis)
+        _     <- started.await // the first load is in flight
         _     <- cache.invalidate
+        _     <- gate.release
         stale <- fiber.get
         fresh <- cache.get
       yield
