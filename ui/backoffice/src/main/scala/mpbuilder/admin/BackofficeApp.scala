@@ -1,17 +1,26 @@
 package mpbuilder.admin
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
-import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
+import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators, ToastStack}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Avatar,
+  Button,
+  Controls,
+  IconButton,
+  Icons,
+  LoadingIndicators,
+  ToastStack,
+  Tone
+}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -23,25 +32,23 @@ object BackofficeApp:
       state: BackofficeState,
       onBackToStorefront: Option[() => UIO[Unit]] = None,
       networkActivity: Option[Signal[Int]] = None
-  ): HtmlElement =
-    val loginUI       = AdminLoginView.render(state, onBackToStorefront)
-    val orderIntakeUI = OrderIntakeView.render(state)
-    val orderDetailUI = OrderDetailView.render(state)
-    val catalogMgrUI  = CatalogManagerView.render(state)
-    val pricingMgrUI  = PricingManagerView.render(state)
-    val customerMgrUI = CustomerManagerView.render(state)
-    val staffSetUI    = StaffSettingsView.render(state)
-    val shellUI       =
-      div(
-        display.contents,
-        child <-- state.auth.map({
+  ): HtmlElement = UiRuntime.runNow {
+    for
+      loginUI       <- AdminLoginView.render(state, onBackToStorefront)
+      orderIntakeUI <- OrderIntakeView.render(state)
+      orderDetailUI <- OrderDetailView.render(state)
+      catalogMgrUI  <- CatalogManagerView.render(state)
+      pricingMgrUI  <- PricingManagerView.render(state)
+      customerMgrUI <- CustomerManagerView.render(state)
+      staffSetUI    <- StaffSettingsView.render(state)
+    yield
+      val shellUI =
+        state.auth.render {
           case None            => loginUI
           case Some(staffAuth) =>
             div(
               cls := "mp-admin-shell", // Desktop Left Sidebar
-              renderSidebar(state, staffAuth, onBackToStorefront),
-
-              // Fluid Workspace
+              renderSidebar(state, staffAuth, onBackToStorefront), // Fluid Workspace
               div(
                 cls := "mp-admin-workspace", // Sticky wrapper so the mobile nav opens under the topbar at the current scroll position
                 div(
@@ -51,30 +58,12 @@ object BackofficeApp:
                 ),
                 mainTag(
                   cls := "mp-admin-content", // Dismissible error banner
-                  child <-- state.errorBanner.map({
-                    case None      => emptyNode: Node
-                    case Some(err) =>
-                      div(
-                        role := "alert",
-                        rowBetween,
-                        padding         := "10px 10px 10px 14px",
-                        borderRadius    := "12px",
-                        backgroundColor := roseSoft,
-                        border          := s"1px solid ${roseBorder}",
-                        color           := roseInk,
-                        div(rowSm, Icons(Icon.AlertTriangle, 17), span(fontSize := "13px", fontWeight := "600", err)),
-                        button(
-                          cls        := "mp-icon-btn mp-icon-btn-sm",
-                          color      := roseInk,
-                          aria.label := "Dismiss",
-                          onClick.run(state.dismissError),
-                          Icons(Icon.Close, 15)
-                        )
-                      )
-                  }),
-
-                  // Routed View
-                  child <-- state.route.map({
+                  state.errorBanner.render(
+                    _.fold(UI.empty)(message =>
+                      Alert(Tone.Danger, message)(_.announced, _.onDismiss(state.dismissError))(using state.i18n)
+                    )
+                  ), // Routed View
+                  state.route.render {
                     case AdminRoute.Dashboard        => DashboardView.render(state)
                     case AdminRoute.Orders           => orderIntakeUI
                     case AdminRoute.OrderDetail(_)   => orderDetailUI
@@ -82,20 +71,20 @@ object BackofficeApp:
                     case AdminRoute.Pricing          => pricingMgrUI
                     case AdminRoute.Customers        => customerMgrUI
                     case AdminRoute.StaffAndSettings => staffSetUI
-                  })
+                  }
                 )
               )
             )
-        })
-      )
+        }
 
-    div(
-      display.contents,
-      networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(emptyNode),
-      shellUI,
-      state.artworkPreview.render(url => state.notifyLinkCopied(url))(using state.i18n),
-      renderToast(state)
-    )
+      div(
+        display.contents,
+        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
+        shellUI,
+        state.artworkPreview.render(state.notifyLinkCopied)(using state.i18n),
+        ToastStack(state.toast)(using state.i18n)
+      )
+  }
 
   private final case class NavItem(route: AdminRoute, icon: Icon, labelKey: String)
 
@@ -122,7 +111,7 @@ object BackofficeApp:
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
       onBackToStorefront: Option[() => UIO[Unit]]
-  ): Node =
+  ): UI =
     val navSignal = state.route.combineLatest(state.dashboard)
 
     div(
@@ -136,60 +125,58 @@ object BackofficeApp:
         div(
           flexDirection.column,
           gap      := "1px",
-          minWidth := "0",
+          minWidth := "0px",
           span(
             fontSize      := "15px",
-            fontWeight    := "800",
+            fontWeight    := ("800"),
             letterSpacing := "-0.2px",
-            color         := "white",
-            child.text <-- state.i18n.t("brand-name")
+            color         := "#FFFFFF",
+            state.i18n.t("brand-name")
           ),
-          span(
-            fontSize   := "11px",
-            color      := sidebarMuted,
-            fontWeight := "600",
-            child.text <-- state.i18n.t("adm-brand-subtitle")
-          )
+          span(fontSize := "11px", color := sidebarMuted, fontWeight := ("600"), state.i18n.t("adm-brand-subtitle"))
         )
-      ),
-
-      // Navigation Links
-      child <-- navSignal.map({ case (activeRoute, dashOpt) =>
+      ), // Navigation Links
+      navSignal.render { case (activeRoute, dashOpt) =>
         navTag(
           flexDirection.column,
           gap        := "3px",
-          flexGrow   := 1.0,
+          flexGrow   := "1",
           aria.label := "Backoffice",
-          navItems.map { item =>
-            val active = isActive(item, activeRoute)
-            button(
-              cls          := (if active then "mp-admin-nav-btn-active" else "mp-admin-nav-btn"),
-              aria.current := (if active then "page" else "false"),
-              onClick.run(state.navigate(item.route)),
-              span(color := (if active then sidebarAccent else sidebarMuted), flexDirection.row, Icons(item.icon, 18)),
-              span(flexGrow := 1.0, minWidth := "0", child.text <-- state.i18n.t(item.labelKey)),
-              navCount(item, dashOpt) match
-                case Some(cnt) => span(cls := "mp-admin-nav-count", cnt.toString)
-                case None      => emptyNode
-            )
-          }
+          UI.fragment(
+            navItems.map { item =>
+              val active = isActive(item, activeRoute)
+              button(
+                cls          := (if active then "mp-admin-nav-btn-active" else "mp-admin-nav-btn"),
+                aria.current := (if active then "page" else "false"),
+                onClick.run(state.navigate(item.route)),
+                span(
+                  color := (if active then sidebarAccent else sidebarMuted),
+                  flexDirection.row,
+                  Icons(item.icon, 18)
+                ),
+                span(flexGrow := "1", minWidth := "0px", state.i18n.t(item.labelKey)),
+                (navCount(item, dashOpt) match
+                  case Some(cnt) => span(cls := "mp-admin-nav-count", cnt.toString)
+                  case None      => UI.empty
+                )
+              )
+            }*
+          )
         )
-      }),
-
-      // Staff Profile Card
+      }, // Staff Profile Card
       div(
         cls := "mp-admin-profile",
         div(
           flexDirection.row,
           alignItems := "center",
           gap        := "10px",
-          Controls.avatar(staffAuth.employee.displayName.value),
+          Avatar(staffAuth.employee.displayName.value)(),
           div(
             flexDirection.column,
             gap      := "1px",
-            minWidth := "0",
-            flexGrow := 1.0,
-            span(fontSize := "13px", fontWeight := "700", color := "white", staffAuth.employee.displayName.value),
+            minWidth := "0px",
+            flexGrow := "1",
+            span(fontSize := "13px", fontWeight := ("700"), color := "#FFFFFF", staffAuth.employee.displayName.value),
             span(
               fontSize     := "11px",
               color        := sidebarMuted,
@@ -201,7 +188,7 @@ object BackofficeApp:
           )
         ),
         div(
-          rowWrap,
+          cls := "mp-row-wrap",
           gap := "4px",
           staffAuth.employee.roles.toList.sortBy(_.ordinal).map { r =>
             span(
@@ -210,7 +197,7 @@ object BackofficeApp:
               backgroundColor := sidebarHover,
               color           := sidebarText,
               fontSize        := "10px",
-              fontWeight      := "700",
+              fontWeight      := ("700"),
               letterSpacing   := "0.3px",
               r.toString
             )
@@ -219,18 +206,19 @@ object BackofficeApp:
         div(
           flexDirection.row,
           gap := "6px",
-          onBackToStorefront match
+          (onBackToStorefront match
             case Some(goBack) =>
               button(
                 cls := "mp-admin-side-btn",
                 onClick.run(goBack()),
                 Icons(Icon.Store, 15),
-                span(child.text <-- state.i18n.t("adm-back-to-storefront"))
+                span(state.i18n.t("adm-back-to-storefront"))
               )
-            case None => emptyNode,
+            case None => UI.empty
+          ),
           button(
             cls        := "mp-admin-side-btn",
-            flexGrow   := 0.0,
+            flexGrow   := "0",
             aria.label := "Sign out",
             onClick.run(state.logout),
             Icons(Icon.LogOut, 15)
@@ -243,78 +231,85 @@ object BackofficeApp:
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
       onBackToStorefront: Option[() => UIO[Unit]]
-  ): Node =
+  ): UI =
     headerTag(
       cls := "mp-admin-topbar",
       div(
-        rowSm,
-        minWidth := "0",
+        cls      := "mp-row-sm",
+        minWidth := "0px",
         div(
           cls := "mp-mobile-only",
-          child <-- state.mobileNavOpen.map({ open =>
-            Controls.iconButton(
-              if open then Icon.Close else Icon.Menu,
-              "Menu",
-              state.mobileNavOpen.updateAndGet(!_).unit,
-              outlined = true
-            )
-          })
-        ),
-        // Breadcrumb: Backoffice / <Section>
-        child <-- state.route.map({ r =>
+          IconButton(state.mobileNavOpen.signal.map(if _ then Icon.Close else Icon.Menu), "Menu")(
+            _.outlined,
+            _.expanded <-- state.mobileNavOpen.signal,
+            onClick.run(state.mobileNavOpen.update(!_))
+          )
+        ), // Breadcrumb: Backoffice / <Section>
+        state.route.render { r =>
           val item = navItems.find(i => isActive(i, r)).getOrElse(navItems.head)
           div(
-            rowSm,
-            minWidth   := "0",
+            cls        := "mp-row-sm",
+            minWidth   := "0px",
             aria.label := "Breadcrumb",
             span(
               cls        := "mp-hide-sm",
               fontSize   := "14px",
-              fontWeight := "600",
+              fontWeight := ("600"),
               color      := inkMuted,
-              child.text <-- state.i18n.t("adm-brand-subtitle")
+              state.i18n.t("adm-brand-subtitle")
             ),
             span(cls   := "mp-hide-sm", color := edgeStrong, flexDirection.row, Icons(Icon.ChevronRight, 15)),
             span(color := brand, flexDirection.row, Icons(item.icon, 17)),
             span(
-              fontSize   := "15px",
-              fontWeight := "700",
-              color      := ink,
-              whiteSpace := "nowrap",
-              child.text <-- state.i18n.t(item.labelKey)
+              fontSize     := "15px",
+              fontWeight   := ("700"),
+              color        := ink,
+              minWidth     := "0px",
+              overflow     := "hidden",
+              textOverflow := "ellipsis",
+              whiteSpace   := "nowrap",
+              state.i18n.t(item.labelKey)
             )
           )
-        })
+        }
       ),
       div(
-        rowSm,
-        onBackToStorefront match
+        cls        := "mp-row-sm",
+        flexShrink := "0",
+        (onBackToStorefront match
           case Some(goBack) =>
-            button(
-              cls := "mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm",
-              onClick.run(goBack()),
-              Icons(Icon.Store, 15),
-              span(child.text <-- state.i18n.t("adm-back-to-storefront"))
+            Button(state.i18n.t("adm-back-to-storefront"))(
+              _.ghost,
+              _.small,
+              _.icon := Icon.Store,
+              cls := "mp-hide-sm",
+              onClick.run(goBack())
             )
-          case None => emptyNode,
+          case None => UI.empty
+        ),
         div(
           cls := "mp-hide-sm",
-          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+          Controls.languageSwitch("lang", state.i18n, Languages.switchOptions)(state.setLanguage)
         ),
         Controls.themeToggle(state.theme, state.i18n),
-        child <-- state.i18n.language.map({ lang =>
-          Controls
-            .iconButton(Icon.Refresh, if lang == Language.Cs then "Obnovit" else "Refresh", state.refreshCurrentRoute)
-        }),
-        div(width := "1px", height := "24px", backgroundColor := Palette.edge, margin := "0 4px", cls := "mp-hide-sm"),
-        button(
-          cls          := "mp-btn mp-btn-ghost mp-btn-sm",
-          padding      := "3px 10px 3px 3px",
-          borderRadius := "999px",
-          onClick.run(state.logout),
-          Controls.avatar(staffAuth.employee.displayName.value, "sm"),
-          span(cls := "mp-hide-sm", child.text <-- state.i18n.t("adm-sign-out")),
-          Icons(Icon.LogOut, 15)
+        IconButton(Icon.Refresh, state.i18n.language.map(l => if l == Language.Cs then "Obnovit" else "Refresh"))(
+          _.tooltip,
+          onClick.run(state.refreshCurrentRoute)
+        ),
+        div(
+          width           := "1px",
+          height          := "24px",
+          backgroundColor := Palette.edge,
+          margin          := "0px 4px",
+          cls             := "mp-hide-sm"
+        ),
+        Avatar(staffAuth.employee.displayName.value)(_.small),
+        Button(state.i18n.t("adm-sign-out"))(
+          _.ghost,
+          _.small,
+          _.icon := Icon.LogOut,
+          _.iconOnPhone,
+          onClick.run(state.logout)
         )
       )
     )
@@ -322,50 +317,41 @@ object BackofficeApp:
   private def renderMobileNav(
       state: BackofficeState,
       onBackToStorefront: Option[() => UIO[Unit]]
-  ): Node =
-    div(
-      display.contents,
-      child <-- state.mobileNavOpen.map(if _ then
+  ): UI =
+    UI.when(state.mobileNavOpen)(
+      state.route.render { activeRoute =>
         div(
-          display.contents,
-          child <-- state.route.map({ activeRoute =>
-            div(
-              cls := "mp-admin-mobile-nav",
-              navItems.map { item =>
-                val active = isActive(item, activeRoute)
-                button(
-                  cls            := (if active then "mp-btn mp-btn-nav-active" else "mp-btn mp-btn-ghost"),
-                  justifyContent := "flex-start",
-                  width          := "100%",
-                  padding        := "10px 12px",
-                  onClick.run(state.mobileNavOpen.set(false) *> state.navigate(item.route)),
-                  Icons(item.icon, 18),
-                  span(child.text <-- state.i18n.t(item.labelKey))
-                )
-              },
-              div(
-                flexDirection.row,
-                gap        := "8px",
-                alignItems := "center",
-                padding    := "10px 0 2px 0",
-                borderTop  := s"1px solid ${Palette.edge}",
-                Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
-                onBackToStorefront match
-                  case Some(goBack) =>
-                    button(
-                      cls      := "mp-btn mp-btn-secondary mp-btn-sm",
-                      flexGrow := 1.0,
-                      onClick.run(state.mobileNavOpen.set(false) *> goBack()),
-                      Icons(Icon.Store, 15),
-                      span(child.text <-- state.i18n.t("adm-back-to-storefront"))
-                    )
-                  case None => emptyNode
+          cls := "mp-admin-mobile-nav",
+          UI.fragment(
+            navItems.map { item =>
+              Button(state.i18n.t(item.labelKey))(
+                _.ghost,
+                _.fullWidth,
+                _.alignStart,
+                _.icon    := item.icon,
+                _.current := isActive(item, activeRoute),
+                onClick.run(state.mobileNavOpen.set(false).flatMap(_ => state.navigate(item.route)))
               )
+            }*
+          ),
+          div(
+            flexDirection.row,
+            gap        := "8px",
+            alignItems := "center",
+            padding    := "10px 0px 2px 0px",
+            borderTop  := s"1px solid ${Palette.edge}",
+            Controls.languageSwitch("menu-lang", state.i18n, Languages.switchOptions)(state.setLanguage),
+            (onBackToStorefront match
+              case Some(goBack) =>
+                Button(state.i18n.t("adm-back-to-storefront"))(
+                  _.small,
+                  _.fullWidth,
+                  _.icon := Icon.Store,
+                  onClick.run(state.mobileNavOpen.set(false).flatMap(_ => goBack()))
+                )
+              case None => UI.empty
             )
-          })
+          )
         )
-      else emptyNode)
+      }
     )
-
-  private def renderToast(state: BackofficeState): Node =
-    ToastStack(state.toast)(using state.i18n)
