@@ -43,6 +43,7 @@ jobs:
               - '!**/*.md'
               - '!docs/**'
               - '!alternatives/**'
+              - '!.agents/**'
               - '!.claude/**'
 
   # Formatting check (scalafmt, configured in .scalafmt.conf).
