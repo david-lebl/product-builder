@@ -78,44 +78,30 @@ object PriceMatrixView:
       onClose: => UIO[Unit],
       speedOptions: List[SpeedTierOption] = Nil
   ): Node =
-    div(
-      cls := "mp-modal-backdrop",
-      onClick.filter(e => e.target == e.currentTarget).run(onClose),
+    Dialog.render(
+      open = Val(true),
+      onClose = onClose,
+      title = span(child.text <-- i18n.t("matrix-title")),
+      headerLeading = Some(span(color := brand, flexDirection.row, alignItems := "center", Icons(Icon.Percent, 17))),
+      extraModalClass = "mp-matrix-modal mp-price-matrix",
+      locale = i18n.locale
+    )(
       div(
-        cls                := "mp-modal mp-matrix-modal mp-price-matrix",
-        role               := "dialog",
-        attr("aria-modal") := "true",
-        div(
-          rowBetween,
-          alignItems := "flex-start",
-          gap        := "12px",
-          div(
-            stackXs,
-            div(
-              rowSm,
-              span(color              := brand, flexDirection.row, alignItems := "center", Icons(Icon.Percent, 17)),
-              h2(sectionTitle, margin := "0", child.text <-- i18n.t("matrix-title"))
-            ),
-            p(smallText, margin := "0", child.text <-- subtitle)
-          ),
-          button(
-            cls        := "mp-icon-btn mp-icon-btn-sm",
-            aria.label := (if lang == Language.Cs then "Zavřít" else "Close"),
-            onClick.run(onClose),
-            Icons(Icon.Close, 16)
-          )
-        ),
-        div(rowBetween, flexWrap := "wrap", span(smallText, child.text <-- i18n.t("matrix-unit-note"))),
-        status match
-          case PriceMatrixStatus.Loading =>
-            loadingSkeleton(i18n, speedOptions)
-          case PriceMatrixStatus.Failed(err) =>
-            alertBanner(BadgeTone.Rose, span(child.text <-- i18n.t("cfg-errors-title")), List(err.message))
-          case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
-            span(mutedText, child.text <-- i18n.t("matrix-unavailable"))
-          case PriceMatrixStatus.Ready(matrix) =>
-            renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
-      )
+        rowBetween,
+        flexWrap := "wrap",
+        gap      := "8px",
+        p(smallText, margin := "0", child.text <-- subtitle),
+        span(smallText, child.text <-- i18n.t("matrix-unit-note"))
+      ),
+      status match
+        case PriceMatrixStatus.Loading =>
+          loadingSkeleton(i18n, speedOptions)
+        case PriceMatrixStatus.Failed(err) =>
+          alertBanner(BadgeTone.Rose, span(child.text <-- i18n.t("cfg-errors-title")), List(err.message))
+        case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
+          span(mutedText, child.text <-- i18n.t("matrix-unavailable"))
+        case PriceMatrixStatus.Ready(matrix) =>
+          renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions)
     )
 
   /** Default matrix shape before the tiers are known: a typical quantity ladder × every production speed. */

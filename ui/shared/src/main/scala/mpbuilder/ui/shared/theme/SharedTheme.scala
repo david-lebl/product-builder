@@ -12,8 +12,6 @@ object SharedTheme:
       |.mp-upload-fill { height: 100%; background-color: var(--mp-brand); border-radius: 999px; }
       |.mp-upload-fill-indeterminate { width: 40%; }
       |.mp-upload-preview { width: 40px; height: 40px; min-width: 40px; border-radius: 6px; border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); flex-shrink: 0; }
-      |.mp-option-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); border-radius: 12px; padding: 12px 14px; gap: 4px; flex-grow: 1; flex-basis: 200px; align-items: stretch; cursor: pointer; text-align: left; color: var(--mp-ink); transition: all 140ms ease-out; }
-      |.mp-option-card:hover { border-color: var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border) var(--mp-brand-border); background-color: var(--mp-surface-alt); }
       |.mp-lookup-row { flex-direction: row; align-items: center; gap: 8px; width: 100%; }
       |.mp-lookup-btn { flex-shrink: 0; white-space: nowrap; }
       |.mp-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; justify-content: flex-end; }
@@ -32,7 +30,6 @@ object SharedTheme:
       |.mp-art-preview-modal { max-width: 780px; width: 100%; }
       |.mp-art-preview-frame { flex-direction: row; align-items: center; justify-content: center; width: 100%; min-height: 240px; padding: 16px; border-radius: 12px; background-color: var(--mp-canvas); border-width: 1px; border-style: solid; border-color: var(--mp-border) var(--mp-border) var(--mp-border) var(--mp-border); }
       |.mp-logo-mark { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.45); }
-      |.mp-option-card:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-matrix-cell-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand) var(--mp-brand) var(--mp-brand) var(--mp-brand); }
       |.mp-matrix-modal { width: 680px; }
       |.mp-matrix-scroll { width: 100%; overflow-x: auto; }

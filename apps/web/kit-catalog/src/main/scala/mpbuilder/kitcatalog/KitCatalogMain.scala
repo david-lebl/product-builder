@@ -182,6 +182,7 @@ object KitCatalogMain:
             display.contents,
             child <-- env.section.signal.map {
               case Section.Inputs         => InputsSection.render(env)
+              case Section.ChoiceControls => ChoiceControlsSection.render(env)
               case Section.FormValidation => FormValidationSection.render(env)
               case Section.Feedback       => FeedbackSection.render(env)
               case Section.Selection      => SelectionSection.render(env)
@@ -191,16 +192,16 @@ object KitCatalogMain:
         )
       ),
 
-      // Toast overlay
-      env.toast.render {
-        case None => emptyNode
-        case Some(msg) =>
-          Controls.toast(
-            message = msg,
-            onDismiss = env.toast.dismiss,
-            dismissLabel = KitLabels.of(env.i18n.language.now().toLocale).close
+      // Stacked multi-tone toast overlay
+      div(
+        display.contents,
+        child <-- env.locale.map { loc =>
+          Controls.toastStack(
+            state = env.toast,
+            dismissLabel = KitLabels.of(loc).close
           )
-      },
+        }
+      ),
 
       // ConfirmDialog modal overlay
       env.confirmDialog.render

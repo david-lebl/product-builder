@@ -9,7 +9,18 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.customers.{CompanyLookupError, CzechBusinessIds, Ico, RegisteredCompany}
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, EmailField, FormLayout, Icons, PhoneField, QrCodeVisual, TextArea, TextField}
+import mpbuilder.ui.kit.components.{
+  Checkbox,
+  Controls,
+  EmailField,
+  FormLayout,
+  Icons,
+  OptionCardGroup,
+  PhoneField,
+  QrCodeVisual,
+  TextArea,
+  TextField
+}
 import mpbuilder.ui.kit.i18n.KitLabels
 import mpbuilder.ui.kit.validation.{FieldModel, Validator}
 import mpbuilder.ui.shared.components.CompanyLookup
@@ -662,27 +673,26 @@ object CheckoutView:
                       optsOpt match
                         case None       => span(mutedText, "Loading delivery options...")
                         case Some(opts) =>
-                          div(
-                            cls := "mp-option-grid",
-                            opts.deliveryOptions.map { dOpt =>
-                              val isSel = delOpt.exists(_.id == dOpt.id)
-                              button(
-                                cls      := (if isSel then "mp-option-card-active" else "mp-option-card"),
-                                disabled := !dOpt.available,
-                                onClick.run(session.selectedDeliv.set(Some(dOpt)) *> session.refreshPreview(state)),
-                                div(
-                                  rowBetween,
-                                  span(fontWeight := "700", fontSize := "14px", color := ink, dOpt.name(lang)),
+                          OptionCardGroup.controlled(
+                            current = delOpt.map(_.id),
+                            options = opts.deliveryOptions.map { dOpt =>
+                              OptionCardGroup.CardOption(
+                                value = dOpt.id,
+                                title = span(dOpt.name(lang)),
+                                description = Some(span(dOpt.description(lang))),
+                                trailing = Some(
                                   if dOpt.freeShippingApplied || dOpt.feeGross.value == BigDecimal(0) then
                                     reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
                                   else badge(formatMoney(dOpt.feeGross, dOpt.currency, lang), BadgeTone.Neutral)
                                 ),
-                                div(smallText, dOpt.description(lang)),
-                                dOpt.unavailableReason
-                                  .map(r => div(fontSize := "12px", color := roseInk, r))
-                                  .getOrElse(emptyNode)
+                                disabled = !dOpt.available,
+                                unavailableReason = dOpt.unavailableReason.map(r => span(r))
                               )
-                            }
+                            },
+                            onSelect = id =>
+                              ZIO.foreachDiscard(opts.deliveryOptions.find(_.id == id))(d =>
+                                session.selectedDeliv.set(Some(d)) *> session.refreshPreview(state)
+                              )
                           ),
                       if delOpt.exists(!_.isPickup) then
                         div(
@@ -692,20 +702,9 @@ object CheckoutView:
                           borderTop := s"1px solid ${Palette.edge}",
                           child <-- session.savedShipRef.map({ saved =>
                             if saved.isEmpty then
-                              div(
-                                flexDirection.row,
-                                alignItems := "center",
-                                gap        := "8px",
-                                input(
-                                  typ := "checkbox",
-                                  checked <-- session.sameShipRef.signal,
-                                  onChange.mapToChecked --> session.sameShipRef.writer
-                                ),
-                                span(
-                                  fontSize := "13px",
-                                  color    := inkSecondary,
-                                  child.text <-- state.i18n.t("checkout-same-shipping")
-                                )
+                              Checkbox.of(
+                                session.sameShipRef,
+                                span(child.text <-- state.i18n.t("checkout-same-shipping"))
                               )
                             else savedShippingPicker(state, session, saved, sameShip)
                           }),
@@ -761,39 +760,27 @@ object CheckoutView:
                       optsOpt match
                         case None       => span(mutedText, "Loading payment options...")
                         case Some(opts) =>
-                          div(
-                            cls := "mp-option-grid",
-                            opts.paymentOptions.map { pOpt =>
-                              val isSel               = payMethod == pOpt.method
+                          OptionCardGroup.controlled(
+                            current = Some(payMethod),
+                            options = opts.paymentOptions.map { pOpt =>
                               val (titleKey, descKey) = pOpt.method match
                                 case PaymentMethod.BankTransferQR   => ("checkout-pay-qr", "checkout-pay-qr-desc")
                                 case PaymentMethod.Card             => ("checkout-pay-card", "checkout-pay-card-desc")
                                 case PaymentMethod.InvoiceOnAccount =>
                                   ("checkout-pay-invoice", "checkout-pay-invoice-desc")
-                              button(
-                                cls      := (if isSel then "mp-option-card-active" else "mp-option-card"),
-                                disabled := !pOpt.available,
-                                onClick.run(session.selectedPay.set(pOpt.method)),
-                                div(
-                                  rowBetween,
-                                  span(
-                                    fontWeight := "700",
-                                    fontSize   := "14px",
-                                    color      := ink,
-                                    child.text <-- state.i18n.t(titleKey)
-                                  ),
+                              OptionCardGroup.CardOption(
+                                value = pOpt.method,
+                                title = span(child.text <-- state.i18n.t(titleKey)),
+                                description = Some(span(child.text <-- state.i18n.t(descKey))),
+                                trailing =
                                   if pOpt.method == PaymentMethod.InvoiceOnAccount && pOpt.available then
-                                    opts.prefill.invoiceDueDays
-                                      .map(d => badge(s"Net $d", BadgeTone.Emerald))
-                                      .getOrElse(emptyNode)
-                                  else emptyNode
-                                ),
-                                div(smallText, child.text <-- state.i18n.t(descKey)),
-                                pOpt.unavailableReason
-                                  .map(r => div(fontSize := "12px", color := roseInk, r))
-                                  .getOrElse(emptyNode)
+                                    opts.prefill.invoiceDueDays.map(d => badge(s"Net $d", BadgeTone.Emerald))
+                                  else None,
+                                disabled = !pOpt.available,
+                                unavailableReason = pOpt.unavailableReason.map(r => span(r))
                               )
-                            }
+                            },
+                            onSelect = session.selectedPay.set
                           )
                     ),
 

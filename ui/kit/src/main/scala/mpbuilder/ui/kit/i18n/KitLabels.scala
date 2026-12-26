@@ -46,7 +46,10 @@ final case class KitLabels(
     minLength: Int => String,
     maxLength: Int => String,
     fixErrorsTitle: String,
-    helpInfo: String
+    helpInfo: String,
+    selectPlaceholder: String,
+    removeItem: String,
+    loading: String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -93,7 +96,10 @@ object KitLabels:
     minLength = n => s"Must be at least $n characters",
     maxLength = n => s"Must be at most $n characters",
     fixErrorsTitle = "Please fix the highlighted fields:",
-    helpInfo = "More information"
+    helpInfo = "More information",
+    selectPlaceholder = "Select...",
+    removeItem = "Remove",
+    loading = "Loading..."
   )
 
   val cs: KitLabels = KitLabels(
@@ -134,7 +140,10 @@ object KitLabels:
     minLength = n => s"Alespoň $n znaků",
     maxLength = n => s"Nejvýše $n znaků",
     fixErrorsTitle = "Opravte prosím zvýrazněná pole:",
-    helpInfo = "Více informací"
+    helpInfo = "Více informací",
+    selectPlaceholder = "Vyberte...",
+    removeItem = "Odebrat",
+    loading = "Načítání..."
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en

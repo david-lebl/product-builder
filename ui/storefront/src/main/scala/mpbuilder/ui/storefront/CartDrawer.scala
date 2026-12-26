@@ -7,7 +7,7 @@ import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{Drawer, Icons}
 import mpbuilder.ui.shared.components.{LineSpecFormat, ProductionNoteEditor}
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -25,69 +25,52 @@ object CartDrawer:
         .combineLatest(state.cartError)
         .combineLatest(state.i18n.language)
 
-    div(
-      display.contents,
-      child <-- state.cartDrawerOpen.map(if _ then
+    Drawer.render(
+      open = state.cartDrawerOpen.signal,
+      onClose = state.cartDrawerOpen.set(false),
+      title = span(child.text <-- state.i18n.t("cart-title")),
+      headerLeading = Some(span(flexDirection.row, color := brand, Icons(Icons.Icon.Cart, 20))),
+      footer = Some(
         div(
-          cls := "mp-backdrop mp-cart-backdrop",
-          onClick.filter(e => e.target == e.currentTarget).run(state.cartDrawerOpen.set(false)),
-          div(
-            cls                := "mp-drawer",
-            role               := "dialog",
-            attr("aria-modal") := "true",
-            div(cls := "mp-drawer-grabber", aria.hidden := true),
-            // Pinned Drawer Header
-            div(
-              cls := "mp-drawer-header",
-              div(
-                rowSm,
-                span(flexDirection.row, color := brand, Icons(Icons.Icon.Cart, 20)),
-                h2(sectionTitle, margin       := "0", child.text <-- state.i18n.t("cart-title"))
-              ),
-              button(
-                cls        := "mp-icon-btn mp-icon-btn-sm",
-                aria.label := "Close",
-                onClick.run(state.cartDrawerOpen.set(false)),
-                Icons(Icons.Icon.Close, 17)
-              )
-            ),
-
-            // Scrollable Body + Pinned Footer
-            child <-- contentSignal.map({ case ((cartOpt, errOpt), lang) =>
-              cartOpt match
-                case Some(cart) if cart.lines.nonEmpty =>
-                  renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
-                case _ =>
-                  div(
-                    cls := "mp-drawer-body",
-                    div(
-                      flexDirection.column,
-                      alignItems := "center",
-                      textAlign  := "center",
-                      gap        := "10px",
-                      padding    := "40px 12px",
-                      h3(
-                        margin   := "0",
-                        fontSize := "17px",
-                        color    := ink,
-                        child.text <-- state.i18n.t("cart-empty-title")
-                      ),
-                      p(mutedText, margin := "0", child.text <-- state.i18n.t("cart-empty-desc")),
-                      button(
-                        cls := "mp-btn mp-btn-primary",
-                        onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog),
-                        child.text <-- state.i18n.t("cart-browse-cta")
-                      )
-                    )
-                  )
-            })
-          )
+          display.contents,
+          child <-- contentSignal.map {
+            case ((Some(cart), _), lang) if cart.lines.nonEmpty =>
+              renderCartFooter(state, cart, lang)
+            case _ => emptyNode
+          }
         )
-      else emptyNode)
+      ),
+      extraBackdropClass = "mp-cart-backdrop",
+      locale = state.i18n.locale
+    )(
+      child <-- contentSignal.map {
+        case ((Some(cart), errOpt), lang) if cart.lines.nonEmpty =>
+          renderNonEmptyCartBody(state, cart, errOpt, promoInput, lang)
+        case _ =>
+          div(
+            flexDirection.column,
+            alignItems := "center",
+            textAlign  := "center",
+            gap        := "10px",
+            padding    := "40px 12px",
+            h3(
+              margin   := "0",
+              fontSize := "17px",
+              color    := ink,
+              child.text <-- state.i18n.t("cart-empty-title")
+            ),
+            p(mutedText, margin := "0", child.text <-- state.i18n.t("cart-empty-desc")),
+            button(
+              cls := "mp-btn mp-btn-primary",
+              onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog),
+              child.text <-- state.i18n.t("cart-browse-cta")
+            )
+          )
+      }
     )
   }
 
-  private def renderNonEmptyCart(
+  private def renderNonEmptyCartBody(
       state: StorefrontState,
       cart: CartView,
       errOpt: Option[String],
@@ -98,8 +81,6 @@ object CartDrawer:
 
     div(
       display.contents,
-      div(
-        cls := "mp-drawer-body", // Cart Lines
         div(
           flexDirection.column,
           gap := "10px",
@@ -307,33 +288,35 @@ object CartDrawer:
           onClick.run(state.clearCart),
           child.text <-- state.i18n.t("cart-clear")
         )
-      ),
+    )
+
+  private def renderCartFooter(state: StorefrontState, cart: CartView, lang: Language): Node =
+    val cur = cart.currency
+    div(
+      display.contents,
       div(
-        cls := "mp-drawer-footer",
+        cls := "mp-num",
+        rowBetween,
         div(
-          cls := "mp-num",
-          rowBetween,
-          div(
-            flexDirection.column,
-            gap := "1px",
-            span(
-              fontWeight := "700",
-              fontSize   := "14px",
-              color      := ink,
-              child.text <-- state.i18n.t("cart-total-gross")
-            ),
-            span(
-              smallText,
-              child.text <-- state.i18n
-                .t("cart-excl-vat-summary", Map("amount" -> formatMoney(cart.netTotal, cur, lang)))
-            )
+          flexDirection.column,
+          gap := "1px",
+          span(
+            fontWeight := "700",
+            fontSize   := "14px",
+            color      := ink,
+            child.text <-- state.i18n.t("cart-total-gross")
           ),
-          span(fontWeight := "800", fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cur, lang))
+          span(
+            smallText,
+            child.text <-- state.i18n
+              .t("cart-excl-vat-summary", Map("amount" -> formatMoney(cart.netTotal, cur, lang)))
+          )
         ),
-        button(
-          cls := "mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta",
-          onClick.run(state.startCartCheckout),
-          child.text <-- state.i18n.t("cart-checkout-cta")
-        )
+        span(fontWeight := "800", fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cur, lang))
+      ),
+      button(
+        cls := "mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta",
+        onClick.run(state.startCartCheckout),
+        child.text <-- state.i18n.t("cart-checkout-cta")
       )
     )
