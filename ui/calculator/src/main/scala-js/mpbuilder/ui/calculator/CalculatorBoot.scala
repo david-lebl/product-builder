@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
+import mpbuilder.ui.kit.theme.FieldTheme
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
@@ -39,6 +40,13 @@ object CalculatorBoot:
       orderEmail = stringOption(options, "orderEmail")
     )
 
+  /** `FieldTheme.css`: what the typed stylesheet cannot express. It only touches the kit's own classes. */
+  private def injectKitCss(): Unit =
+    stylesheetInjected = true
+    val style = dom.document.createElement("style")
+    style.textContent = FieldTheme.css
+    val _ = dom.document.head.appendChild(style)
+
   private def copyToClipboard(text: String): Unit < Sync =
     Sync.defer {
       try
@@ -66,7 +74,7 @@ object CalculatorBoot:
           appI18n <- CalculatorTranslations.init(parsed.initialLanguage)
           _       <- {
             if !stylesheetInjected then
-              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(CalculatorTheme.widgetStylesheet))
+              Sync.defer(injectKitCss()).andThen(UI.runStylesheet(CalculatorTheme.widgetStylesheet))
             else Kyo.unit
           }
           _ <- I18n.let(appI18n.handle) {

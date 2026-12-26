@@ -18,8 +18,13 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 
 ## Components
 
+The [component catalog](ui-component-catalog.md) shows every field and form component live: `./scripts/dev.scala frontend --app kit`, or `/kit/` on GitHub Pages. Forms use kit fields, never a hand-written `<input>`; an option that is missing is added to the kit.
+
 | Component | API / class | Use |
 |---|---|---|
+| Text field | `TextField(port, label)…ui` | Label, icon, clear button, help, inline error, counter, read-only, loading |
+| Form | `FormField`, `Rule`, `Form`, `FormLayout.form` | Typed validation and submit; errors show after leaving a field |
+| Tooltip | `Tooltip.hint(id, text)` | `(?)` with an explanation; hover, focus and tap |
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
 | Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
 | Button group | `mp-btn-group` | Joined `mp-btn` buttons |
@@ -27,7 +32,7 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
 | Toast | `Controls.toast` | Status messages with dismiss |
 | Empty state | `Controls.emptyState` | No-results / empty lists |
-| Tooltip | `data-tooltip="…"` | Hover/focus hint |
+| CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
 | Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
 
 ## Responsive Behavior
