@@ -2,6 +2,7 @@ package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{Signal, StrictSignal}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -614,7 +615,7 @@ final class StorefrontState(
                 message = message,
                 confirmLabel = confirm,
                 cancelLabel = cancel,
-                tone = ConfirmDialog.DialogTone.Amber,
+                tone = mpbuilder.ui.kit.components.ButtonTone.Warning,
                 onConfirm = _ => loadAssistantProposal(proposal)
               )
             )
@@ -835,7 +836,7 @@ final class StorefrontState(
     toast.show(msg)
 
   def dismissToast: UIO[Unit] =
-    toast.dismiss
+    toast.dismissAll
 
 object StorefrontState:
 

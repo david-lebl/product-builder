@@ -2,6 +2,7 @@ package mpbuilder.admin
 
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -10,7 +11,7 @@ import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -367,10 +368,4 @@ object BackofficeApp:
     )
 
   private def renderToast(state: BackofficeState): Node =
-    div(
-      display.contents,
-      child <-- state.toast.signal.map({
-        case None      => emptyNode
-        case Some(msg) => Controls.toast(msg, state.dismissToast)
-      })
-    )
+    ToastStack(state.toast)(using state.i18n)

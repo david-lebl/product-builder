@@ -60,7 +60,7 @@ private[views] object CustomerProfileTab:
           message = message,
           confirmLabel = confirmLabel,
           cancelLabel = if isCs then "Zrušit" else "Cancel",
-          tone = ConfirmDialog.DialogTone.Danger,
+          tone = mpbuilder.ui.kit.components.ButtonTone.Danger,
           onConfirm = _ => state.updateCustomerProfile(cmd).unit
         )
       )

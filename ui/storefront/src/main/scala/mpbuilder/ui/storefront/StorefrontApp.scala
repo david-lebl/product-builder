@@ -3,13 +3,14 @@ package mpbuilder.ui.storefront
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators, ToastStack}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -407,10 +408,4 @@ object StorefrontApp:
     )
 
   private def renderToast(state: StorefrontState): Node =
-    div(
-      display.contents,
-      child <-- state.toast.signal.map({
-        case None      => emptyNode
-        case Some(msg) => Controls.toast(msg, state.dismissToast)
-      })
-    )
+    ToastStack(state.toast)(using state.i18n)

@@ -2,6 +2,7 @@ package mpbuilder.ui.configurator
 
 import com.raquo.laminar.api.L.{Signal, StrictSignal}
 import zio.*
+import mpbuilder.ui.kit.dsl.{combineLatest, mapDistinct}
 import mpbuilder.ui.kit.reactive.*
 
 import zio.NonEmptyChunk
@@ -132,7 +133,6 @@ final class ConfiguratorController(
     val compatibleFinishesMap: VarRef[Map[ComponentKey, List[Finish]]],
     val finishLimitsMap: VarRef[Map[ComponentKey, Map[FinishType, BigDecimal]]],
     private val seqRef: VarRef[Long],
-    val materialPicker: mpbuilder.ui.kit.components.ComboBox.Handle,
     /** Mobile/tablet price dock: expanded into the full price-detail sheet. */
     val dockExpanded: VarRef[Boolean],
     /** Add-to-cart button feedback shared by the desktop sidebar and the mobile dock. */
@@ -732,7 +732,6 @@ object ConfiguratorController:
       finMapRef   <- VarRef.make(Map.empty[ComponentKey, List[Finish]])
       limMapRef   <- VarRef.make(Map.empty[ComponentKey, Map[FinishType, BigDecimal]])
       seqRef      <- VarRef.make(0L)
-      matPicker   <- mpbuilder.ui.kit.components.ComboBox.Handle.make
       dockRef     <- VarRef.make(false)
       feedbackRef <- VarRef.make[CartFeedback](CartFeedback.Idle)
       noteRef     <- VarRef.make("")
@@ -755,7 +754,6 @@ object ConfiguratorController:
         finMapRef,
         limMapRef,
         seqRef,
-        matPicker,
         dockRef,
         feedbackRef,
         noteRef,
