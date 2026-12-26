@@ -8,9 +8,9 @@ Entry point to the PrintCraft Studio / Product Builder documentation.
 |---|---|
 | **[features/](features/README.md)** | Business & feature specifications — *what* the platform does for customers and print-shop staff |
 | **[architecture/](architecture/README.md)** | Cross-cutting technical architecture — module layout, persistence, HTTP API, UI design system, multi-tenancy |
-| **[guides/](guides/README.md)** | Practical developer guides & troubleshooting |
-| **[changelog/](changelog/)** | Session-by-session work logs (browse directory directly) |
-| **[archive/](archive/README.md)** | Completed implementation plans & historical analyses (read-only) |
+| **[guides/](guides/README.md)** | Practical developer how-tos & engineering style rules |
+
+High-churn developer memory (troubleshooting, tactical backlog, session changelogs, archived plans) lives in **[.dev/](../.dev/README.md)** to keep `docs/` focused on evergreen system truth.
 
 ## Component & Root Documentation
 
