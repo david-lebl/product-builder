@@ -16,4 +16,4 @@ Detailed capabilities, boundaries, and internal pipelines for individual bounded
 - **[modules/design/README.md](../../modules/design/README.md)** — Design Studio editor, print document model, die-cut stickers, sync & 3-stage manufacturing PDF renderer
 - **[modules/artwork/README.md](../../modules/artwork/README.md)** — Artwork lifecycle, preflight, `ArtworkStoragePolicy` & staged streaming upload protocol
 - **[modules/notifications/README.md](../../modules/notifications/README.md)** — Channel-agnostic outbox, templates, `EventBus` ACL & mail delivery
-- **[.claude/skills/platform-and-adapters/SKILL.md](../../.claude/skills/platform-and-adapters/SKILL.md)** — Backend layering checklist (`01-c-core` vs `02-*` adapters vs `platform`)
+- **[.agents/skills/platform-and-adapters/SKILL.md](../../.agents/skills/platform-and-adapters/SKILL.md)** — Backend layering checklist (`01-c-core` vs `02-*` adapters vs `platform`)

@@ -20,9 +20,10 @@ For notable features, architectural changes, or refactors, add a concise entry a
 
 Do **not** list individual changelog files in `docs/README.md`.
 
-## 2. Troubleshooting Updates
+## 2. Troubleshooting & Lessons Learned
 
-If you encountered and resolved a non-obvious issue during the session, add it to `docs/guides/troubleshooting.md`.
+- If you encountered and resolved a non-obvious issue during the session, add a detailed entry to `docs/guides/troubleshooting.md`.
+- If a bugfix or review uncovered a **repeatable mistake or style rule** that future sessions should avoid, add a concise row to `docs/guides/style-and-lessons-learned.md` (and to the relevant `.agents/skills/*/SKILL.md` if area-specific).
 
 ## 3. Feature, Architecture & Module Docs
 
