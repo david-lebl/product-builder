@@ -1,0 +1,20 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/me/orders/ord-42",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "97",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "This requires signing in with a customer account",
+    "error" : {
+      "NotACustomerSession" : {}
+    }
+  }
+}

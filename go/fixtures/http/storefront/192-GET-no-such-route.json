@@ -1,0 +1,14 @@
+{
+  "note" : "an unknown route",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/no-such-route",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "0"
+  },
+  "responseBody" : null
+}

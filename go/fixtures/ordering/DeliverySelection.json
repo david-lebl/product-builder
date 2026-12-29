@@ -1,0 +1,10 @@
+[
+{"Courier":{"serviceId":"courier-standard","shippingAddress":{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"},"shippingFeeNet":"0","shippingTaxRate":"21"}},
+{"ShopPickup":{"locationId":"shop-prague"}},
+{"Courier":{"serviceId":"courier-express","shippingAddress":{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"},"shippingFeeNet":"249.00","shippingTaxRate":"21"}},
+{"Courier":{"serviceId":"courier-standard","shippingAddress":{"street":"Národní 5","city":"Praha","postalCode":"11000","countryCode":"CZ"},"shippingFeeNet":"0","shippingTaxRate":"21"}},
+{"ShopPickup":{"locationId":"Příliš žluťoučký kůň"}},
+{"ShopPickup":{"locationId":"Line 1\nLine \"2\""}},
+{"Courier":{"serviceId":"Příliš žluťoučký kůň","shippingAddress":{"street":"Příliš žluťoučký kůň","city":"Příliš žluťoučký kůň","postalCode":"Příliš žluťoučký kůň","countryCode":"Příliš žluťoučký kůň"},"shippingFeeNet":"1234.50","shippingTaxRate":"21"}},
+{"Courier":{"serviceId":"Line 1\nLine \"2\"","shippingAddress":{"street":"Line 1\nLine \"2\"","city":"Line 1\nLine \"2\"","postalCode":"Line 1\nLine \"2\"","countryCode":"Line 1\nLine \"2\""},"shippingFeeNet":"0","shippingTaxRate":"12.00"}}
+]

@@ -1,0 +1,218 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/artwork/drafts",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "componentKey" : "main",
+    "expectedTrimSize" : {
+      "width" : "148",
+      "height" : "210"
+    },
+    "expectedPageCount" : 2,
+    "payload" : {
+      "file" : {
+        "original" : "upl_54ff453046c94626b12c77d89f3ce174",
+        "preview" : "upl_62218652a6a04391af411cc1a81c8eee"
+      },
+      "resolutionDpi" : 300,
+      "bleedMm" : 3,
+      "colorSpace" : "CMYK",
+      "pageCount" : 2,
+      "fontsEmbedded" : true,
+      "hasUnflattenedTransparency" : false,
+      "trimSizeOverride" : {
+        "width" : "148",
+        "height" : "210"
+      }
+    }
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2320",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "art-34",
+    "owner" : {
+      "Draft" : {
+        "shopper" : {
+          "Guest" : {
+            "guestId" : "guest-1027"
+          }
+        }
+      }
+    },
+    "componentKey" : "main",
+    "versionIndex" : 1,
+    "status" : {
+      "PreflightPassed" : {}
+    },
+    "latestRevision" : {
+      "revisionNumber" : 1,
+      "file" : {
+        "fileName" : "flyers-draft-press.pdf",
+        "original" : {
+          "key" : "artwork/art-34/r1-upl_54ff453046c94626b12c77d89f3ce174",
+          "format" : "pdf",
+          "size" : 9015,
+          "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+        },
+        "preview" : {
+          "key" : "artwork/art-34/r1-upl_62218652a6a04391af411cc1a81c8eee",
+          "format" : "svg",
+          "size" : 64,
+          "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"
+        }
+      },
+      "extractedSpecs" : {
+        "resolutionDpi" : 300,
+        "trimSize" : {
+          "width" : "148",
+          "height" : "210"
+        },
+        "bleed" : "3",
+        "colorSpace" : "CMYK",
+        "pageCount" : 2,
+        "fontsEmbedded" : true,
+        "hasUnflattenedTransparency" : false
+      },
+      "preflight" : {
+        "checks" : [
+          {
+            "kind" : "Resolution",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Bleed",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "TrimDimensions",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "ColorSpace",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "FontEmbedding",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Transparency",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "PageCount",
+            "outcome" : {
+              "Passed" : {}
+            }
+          }
+        ],
+        "evaluatedAt" : "2025-06-15T12:01:34Z"
+      },
+      "uploadedAt" : "2025-06-15T12:01:34Z"
+    },
+    "revisionCount" : 1,
+    "revisions" : [
+      {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "flyers-draft-press.pdf",
+          "original" : {
+            "key" : "artwork/art-34/r1-upl_54ff453046c94626b12c77d89f3ce174",
+            "format" : "pdf",
+            "size" : 9015,
+            "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+          },
+          "preview" : {
+            "key" : "artwork/art-34/r1-upl_62218652a6a04391af411cc1a81c8eee",
+            "format" : "svg",
+            "size" : 64,
+            "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "148",
+            "height" : "210"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-06-15T12:01:34Z"
+        },
+        "uploadedAt" : "2025-06-15T12:01:34Z"
+      }
+    ],
+    "createdAt" : "2025-06-15T12:01:34Z",
+    "source" : {
+      "CustomerUpload" : {}
+    }
+  }
+}

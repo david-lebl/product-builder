@@ -1,0 +1,110 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/orders/ord-57/design-snapshots",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "1224",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "dsnap-59",
+      "designId" : "design-e2e-sticker",
+      "sourceRevision" : 3,
+      "name" : "Die-Cut Logo Sticker",
+      "document" : {
+        "formatVersion" : 1,
+        "product" : {
+          "kind" : "Sticker"
+        },
+        "format" : {
+          "trimWidthMm" : 80.0,
+          "trimHeightMm" : 80.0,
+          "bleedMm" : 2.0,
+          "safeMarginMm" : 3.0,
+          "cut" : {
+            "kind" : "ThruCut",
+            "shape" : {
+              "Ellipse" : {}
+            },
+            "borderFill" : {
+              "Material" : {}
+            },
+            "backingPaddingMm" : 4.0
+          }
+        },
+        "pagePolicy" : {
+          "minPages" : 1,
+          "maxPages" : 1,
+          "step" : 1
+        },
+        "pages" : [
+          {
+            "id" : "page-1",
+            "role" : {
+              "Single" : {}
+            },
+            "background" : {
+              "Solid" : {
+                "color" : "#ffffff"
+              }
+            },
+            "elements" : [
+              {
+                "id" : "el-1",
+                "frame" : {
+                  "x" : 10.0,
+                  "y" : 10.0,
+                  "width" : 60.0,
+                  "height" : 60.0,
+                  "rotation" : 0.0
+                },
+                "content" : {
+                  "Image" : {
+                    "asset" : "img-3220fc7838ccdab0a3a21b5d",
+                    "crop" : {
+                      "fit" : "Cover",
+                      "zoom" : 1.0,
+                      "focusX" : 0.5,
+                      "focusY" : 0.5
+                    },
+                    "cornerRadiusMm" : 0.0,
+                    "filter" : "Original"
+                  }
+                },
+                "opacity" : 1.0,
+                "locked" : false
+              }
+            ]
+          }
+        ],
+        "assets" : [
+          {
+            "id" : "img-3220fc7838ccdab0a3a21b5d",
+            "fileName" : "logo.png",
+            "mimeType" : "image/png",
+            "pixelWidth" : 1000,
+            "pixelHeight" : 1000,
+            "sizeBytes" : 69,
+            "sha256" : "3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+            "storage" : {
+              "Uploaded" : {
+                "storageKey" : "designs/assets/3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd"
+              }
+            }
+          }
+        ]
+      },
+      "orderId" : "ord-57",
+      "lineIndex" : 0,
+      "componentKey" : "main",
+      "artworkId" : "art-50",
+      "createdAt" : "2025-06-15T12:02:49Z"
+    }
+  ]
+}

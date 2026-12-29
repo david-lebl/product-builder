@@ -1,0 +1,31 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/line-edits",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "orderId" : "ord-seed-0902",
+    "lineId" : "line-missing"
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "177",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Line 'line-missing' not found in order 'ord-seed-0902'",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "OrderLineNotFound" : {
+            "orderId" : "ord-seed-0902",
+            "lineId" : "line-missing"
+          }
+        }
+      }
+    }
+  }
+}

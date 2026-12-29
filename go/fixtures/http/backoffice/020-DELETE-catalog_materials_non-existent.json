@@ -1,0 +1,28 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/catalog/materials/non-existent",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "175",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Access denied: requires one of [Manager, Admin], but caller has [Prepress]",
+    "error" : {
+      "Forbidden" : {
+        "requiredRoles" : [
+          "Manager",
+          "Admin"
+        ],
+        "actualRoles" : [
+          "Prepress"
+        ]
+      }
+    }
+  }
+}

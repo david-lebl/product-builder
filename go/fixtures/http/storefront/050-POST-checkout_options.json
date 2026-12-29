@@ -1,0 +1,152 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout/options",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "FromCart" : {}
+    },
+    "currency" : "CZK"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2208",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "prefill" : {
+      "shippingAddresses" : [],
+      "invoiceApproved" : false
+    },
+    "deliveryOptions" : [
+      {
+        "id" : "shop-prague",
+        "isPickup" : true,
+        "name" : {
+          "En" : "Prague — Wenceslas Square 1",
+          "Cs" : "Praha — Václavské náměstí 1"
+        },
+        "description" : {
+          "En" : "Wenceslas Square 1, 110 00 Prague 1",
+          "Cs" : "Václavské náměstí 1, 110 00 Praha 1"
+        },
+        "feeNet" : "0",
+        "taxRate" : "0",
+        "feeGross" : "0",
+        "currency" : "CZK",
+        "freeShippingApplied" : false,
+        "available" : true
+      },
+      {
+        "id" : "shop-brno",
+        "isPickup" : true,
+        "name" : {
+          "En" : "Brno — Freedom Square 5",
+          "Cs" : "Brno — náměstí Svobody 5"
+        },
+        "description" : {
+          "En" : "Freedom Square 5, 602 00 Brno",
+          "Cs" : "náměstí Svobody 5, 602 00 Brno"
+        },
+        "feeNet" : "0",
+        "taxRate" : "0",
+        "feeGross" : "0",
+        "currency" : "CZK",
+        "freeShippingApplied" : false,
+        "available" : true
+      },
+      {
+        "id" : "shop-ostrava",
+        "isPickup" : true,
+        "name" : {
+          "En" : "Ostrava — Masaryk Square 3",
+          "Cs" : "Ostrava — Masarykovo náměstí 3"
+        },
+        "description" : {
+          "En" : "Masaryk Square 3, 702 00 Ostrava",
+          "Cs" : "Masarykovo náměstí 3, 702 00 Ostrava"
+        },
+        "feeNet" : "0",
+        "taxRate" : "0",
+        "feeGross" : "0",
+        "currency" : "CZK",
+        "freeShippingApplied" : false,
+        "available" : true
+      },
+      {
+        "id" : "courier-standard",
+        "isPickup" : false,
+        "name" : {
+          "En" : "Standard Delivery",
+          "Cs" : "Standardní doručení"
+        },
+        "description" : {
+          "En" : "3–5 business days",
+          "Cs" : "3–5 pracovních dní"
+        },
+        "feeNet" : "0",
+        "taxRate" : "21",
+        "feeGross" : "0.00",
+        "currency" : "CZK",
+        "freeShippingApplied" : true,
+        "available" : true
+      },
+      {
+        "id" : "courier-express",
+        "isPickup" : false,
+        "name" : {
+          "En" : "Express Delivery",
+          "Cs" : "Expresní doručení"
+        },
+        "description" : {
+          "En" : "1–2 business days",
+          "Cs" : "1–2 pracovní dny"
+        },
+        "feeNet" : "0",
+        "taxRate" : "21",
+        "feeGross" : "0.00",
+        "currency" : "CZK",
+        "freeShippingApplied" : true,
+        "available" : true
+      },
+      {
+        "id" : "courier-economy",
+        "isPickup" : false,
+        "name" : {
+          "En" : "Economy Delivery",
+          "Cs" : "Ekonomické doručení"
+        },
+        "description" : {
+          "En" : "5–10 business days",
+          "Cs" : "5–10 pracovních dní"
+        },
+        "feeNet" : "0",
+        "taxRate" : "21",
+        "feeGross" : "0.00",
+        "currency" : "CZK",
+        "freeShippingApplied" : true,
+        "available" : true
+      }
+    ],
+    "paymentOptions" : [
+      {
+        "method" : "BankTransferQR",
+        "available" : true
+      },
+      {
+        "method" : "Card",
+        "available" : false,
+        "unavailableReason" : "Online card payment coming soon"
+      },
+      {
+        "method" : "InvoiceOnAccount",
+        "available" : false,
+        "unavailableReason" : "Available only for approved corporate accounts with NetInvoice terms"
+      }
+    ]
+  }
+}

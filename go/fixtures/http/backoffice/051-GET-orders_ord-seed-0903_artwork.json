@@ -1,0 +1,196 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/orders/ord-seed-0903/artwork",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2347",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "art-seed-0903",
+      "owner" : {
+        "OrderLineRef" : {
+          "orderId" : "ord-seed-0903",
+          "lineIndex" : 0
+        }
+      },
+      "componentKey" : "main",
+      "versionIndex" : 1,
+      "status" : {
+        "OperatorApproved" : {
+          "approvedBy" : "emp-prepress",
+          "approvedAt" : "2025-02-19T23:50:00Z"
+        }
+      },
+      "latestRevision" : {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "megacorp-brochure-final-cmyk.pdf",
+          "original" : {
+            "key" : "artwork/art-seed-0903/r1-original.pdf",
+            "format" : "pdf",
+            "size" : 736,
+            "sha256" : "0e341675fb7d7d0c62e6924fff6e4e191cc9ee7d3b29e5c1f7d4369dc2824b72"
+          },
+          "preview" : {
+            "key" : "artwork/art-seed-0903/r1-preview.svg",
+            "format" : "svg",
+            "size" : 2192,
+            "sha256" : "d11dfb08d952b0d1169a82efb5be942ad9eb5a8b659bc0c5f6559a7d0e693020"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "210",
+            "height" : "297"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 4,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-02-19T23:20:00Z"
+        },
+        "uploadedAt" : "2025-02-19T23:20:00Z"
+      },
+      "revisionCount" : 1,
+      "revisions" : [
+        {
+          "revisionNumber" : 1,
+          "file" : {
+            "fileName" : "megacorp-brochure-final-cmyk.pdf",
+            "original" : {
+              "key" : "artwork/art-seed-0903/r1-original.pdf",
+              "format" : "pdf",
+              "size" : 736,
+              "sha256" : "0e341675fb7d7d0c62e6924fff6e4e191cc9ee7d3b29e5c1f7d4369dc2824b72"
+            },
+            "preview" : {
+              "key" : "artwork/art-seed-0903/r1-preview.svg",
+              "format" : "svg",
+              "size" : 2192,
+              "sha256" : "d11dfb08d952b0d1169a82efb5be942ad9eb5a8b659bc0c5f6559a7d0e693020"
+            }
+          },
+          "extractedSpecs" : {
+            "resolutionDpi" : 300,
+            "trimSize" : {
+              "width" : "210",
+              "height" : "297"
+            },
+            "bleed" : "3",
+            "colorSpace" : "CMYK",
+            "pageCount" : 4,
+            "fontsEmbedded" : true,
+            "hasUnflattenedTransparency" : false
+          },
+          "preflight" : {
+            "checks" : [
+              {
+                "kind" : "Resolution",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "Bleed",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "TrimDimensions",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "ColorSpace",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "FontEmbedding",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "Transparency",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "PageCount",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              }
+            ],
+            "evaluatedAt" : "2025-02-19T23:20:00Z"
+          },
+          "uploadedAt" : "2025-02-19T23:20:00Z"
+        }
+      ],
+      "createdAt" : "2025-02-19T23:20:00Z",
+      "source" : {
+        "CustomerUpload" : {}
+      }
+    }
+  ]
+}

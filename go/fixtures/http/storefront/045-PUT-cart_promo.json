@@ -1,0 +1,29 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/cart/promo",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "code" : "NO-SUCH-CODE"
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "132",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Promo code 'NO-SUCH-CODE' not found",
+    "error" : {
+      "PricingFailure" : {
+        "error" : {
+          "PromoCodeNotFound" : {
+            "code" : "NO-SUCH-CODE"
+          }
+        }
+      }
+    }
+  }
+}

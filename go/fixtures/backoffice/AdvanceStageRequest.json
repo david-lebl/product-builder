@@ -1,0 +1,9 @@
+[
+{"target":{"InProduction":{}}},
+{"target":{"ReadyForDispatch":{}}},
+{"target":{"Dispatched":{}}},
+{"target":{"Completed":{}},"note":"Picked up"},
+{"target":{"Placed":{}},"note":"Příliš žluťoučký kůň"},
+{"target":{"AwaitingPayment":{}}},
+{"target":{"Confirmed":{}},"note":"Line 1\nLine \"2\""}
+]

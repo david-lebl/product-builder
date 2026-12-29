@@ -1,0 +1,238 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "QuickSingleLine" : {
+        "item" : {
+          "cmd" : {
+            "configurationId" : "cfg-flyers-500",
+            "categoryId" : "cat-flyers",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-glossy-170gsm",
+                "printingMethodId" : "pm-digital",
+                "inkConfiguration" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : []
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "148",
+                    "height" : "210"
+                  }
+                }
+              },
+              "quantity" : 500,
+              "versionCount" : 1,
+              "orientation" : "Portrait",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "currency" : "CZK",
+          "speed" : "Standard",
+          "copies" : 1,
+          "artworkIds" : {},
+          "productionNote" : "Matte look"
+        }
+      }
+    },
+    "customer" : {
+      "segment" : "Individual",
+      "fullName" : "Anna Nová",
+      "email" : "guest.link@example.com",
+      "phone" : "+420 600 111 222",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "paymentMethod" : "BankTransferQR"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2207",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "order" : {
+      "id" : "ord-42",
+      "orderNumber" : "ORD-2025-0043",
+      "customer" : {
+        "segment" : "Individual",
+        "fullName" : "Anna Nová",
+        "email" : "guest.link@example.com",
+        "phone" : "+420 600 111 222",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-41",
+          "product" : {
+            "categoryId" : "cat-flyers",
+            "categoryName" : {
+              "En" : "Flyers",
+              "Cs" : "Letáky"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-glossy-170gsm",
+                "materialName" : {
+                  "En" : "Coated Art Paper Glossy 170gsm",
+                  "Cs" : "Křídový papír lesklý 170g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [],
+                "flatSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "finishedSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "sheetsUsed" : 125
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "148",
+                    "height" : "210"
+                  }
+                }
+              },
+              "orientation" : "Portrait",
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 500,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-40",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "1583.75",
+            "taxRate" : "21",
+            "taxAmount" : "332.59",
+            "grossAmount" : "1916.34"
+          },
+          "artworkIds" : {},
+          "copies" : 1,
+          "weightGrams" : "2640.00",
+          "productionNote" : "Matte look"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "1583.75",
+        "shippingNet" : "0",
+        "taxTotal" : "332.59",
+        "grandTotalGross" : "1916.34",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "placedAt" : "2025-06-15T12:01:53Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "name" : "Anna Nová"
+            }
+          },
+          "occurredAt" : "2025-06-15T12:01:53Z"
+        }
+      ],
+      "internalNotes" : [],
+      "accessKey" : "6891954eb23c48c1b14aae644b6c0bdf44c1537c75064887a757fa63a3468822"
+    },
+    "paymentInstructions" : {
+      "BankTransferQR" : {
+        "iban" : "CZ6508000000192000145399",
+        "bic" : "GIBACZPX",
+        "accountHolder" : "MP PrintShop s.r.o.",
+        "variableSymbol" : "20250043",
+        "amount" : "1916.34",
+        "currency" : "CZK",
+        "qrPayload" : "SPD*1.0*ACC:CZ6508000000192000145399*AM:1916.34*CC:CZK*X-VS:20250043*MSG:Order ORD-2025-0043"
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "cover-spot-uv.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "245",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_7fcbda9fde76444485b099cf8527c72a",
+    "url" : "/api/v1/admin/uploads/upl_7fcbda9fde76444485b099cf8527c72a/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:03:55Z"
+  }
+}

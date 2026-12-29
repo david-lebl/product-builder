@@ -1,0 +1,66 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/settings/couriers/CZK/courier-test",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "846",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "courier-standard",
+      "name" : {
+        "En" : "Standard Delivery",
+        "Cs" : "Standardní doručení"
+      },
+      "estimatedDelivery" : {
+        "En" : "3–5 business days",
+        "Cs" : "3–5 pracovních dní"
+      },
+      "feeNet" : "99.00",
+      "currency" : "CZK",
+      "taxRate" : "21",
+      "freeShippingThresholdNet" : "5000.00",
+      "maxWeightGrams" : "30000",
+      "isActive" : true
+    },
+    {
+      "id" : "courier-express",
+      "name" : {
+        "En" : "Express Delivery",
+        "Cs" : "Expresní doručení"
+      },
+      "estimatedDelivery" : {
+        "En" : "1–2 business days",
+        "Cs" : "1–2 pracovní dny"
+      },
+      "feeNet" : "249.00",
+      "currency" : "CZK",
+      "taxRate" : "21",
+      "maxWeightGrams" : "15000",
+      "isActive" : true
+    },
+    {
+      "id" : "courier-economy",
+      "name" : {
+        "En" : "Economy Delivery",
+        "Cs" : "Ekonomické doručení"
+      },
+      "estimatedDelivery" : {
+        "En" : "5–10 business days",
+        "Cs" : "5–10 pracovních dní"
+      },
+      "feeNet" : "49.00",
+      "currency" : "CZK",
+      "taxRate" : "21",
+      "freeShippingThresholdNet" : "3000.00",
+      "maxWeightGrams" : "20000",
+      "isActive" : true
+    }
+  ]
+}

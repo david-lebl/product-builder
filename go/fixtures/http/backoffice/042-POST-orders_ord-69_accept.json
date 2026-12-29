@@ -1,0 +1,35 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-69/accept",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {},
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "245",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Cannot transition order 'ord-69' from Cancelled(Duplicate order) to Accepted",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "InvalidStatusTransition" : {
+            "orderId" : "ord-69",
+            "from" : {
+              "Cancelled" : {
+                "reason" : "Duplicate order"
+              }
+            },
+            "to" : {
+              "Accepted" : {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

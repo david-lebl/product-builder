@@ -1,0 +1,23 @@
+{
+  "note" : "a decimal sent as a JSON number instead of a string",
+  "method" : "PUT",
+  "path" : "/api/v1/admin/settings/bank-accounts/EUR",
+  "requestHeaders" : {
+    "Content-Type" : "application/json",
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "iban" : "DE89370400440532013000",
+    "accountHolder" : 7
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "701",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedBody",
+    "message" : "Malformed request body failed to decode: expected '\"', offset: 0x00000034, buf:\n+----------+-------------------------------------------------+------------------+\n|          |  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f | 0123456789abcdef |\n+----------+-------------------------------------------------+------------------+\n| 00000010 | 30 34 30 30 34 34 30 35 33 32 30 31 33 30 30 30 | 0400440532013000 |\n| 00000020 | 22 2c 20 22 61 63 63 6f 75 6e 74 48 6f 6c 64 65 | \", \"accountHolde |\n| 00000030 | 72 22 3a 20 37 7d                               | r\": 7}           |\n+----------+-------------------------------------------------+------------------+"
+  }
+}

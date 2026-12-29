@@ -1,0 +1,46 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/staff",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "403",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "employeeId" : "emp-1",
+      "displayName" : "Admin Operator",
+      "email" : "admin@printshop.cz",
+      "roles" : [
+        "Admin",
+        "Manager",
+        "Operator"
+      ],
+      "isActive" : true
+    },
+    {
+      "employeeId" : "emp-2",
+      "displayName" : "Prepress Specialist",
+      "email" : "prepress@printshop.cz",
+      "roles" : [
+        "Prepress"
+      ],
+      "isActive" : true
+    },
+    {
+      "employeeId" : "emp-3",
+      "displayName" : "Operations Manager",
+      "email" : "manager@printshop.cz",
+      "roles" : [
+        "Manager",
+        "Operator"
+      ],
+      "isActive" : true
+    }
+  ]
+}

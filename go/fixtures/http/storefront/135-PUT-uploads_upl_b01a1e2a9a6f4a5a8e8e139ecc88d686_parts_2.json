@@ -1,0 +1,28 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_b01a1e2a9a6f4a5a8e8e139ecc88d686/parts/2",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 823,
+    "sha256" : "58a02883a91b140ed920402c209c7ce75b20d9af433b79116a37c4b2e22b1818",
+    "base64" : "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eAolJUVPRg=="
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "209",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "complete",
+    "uploadId" : "upl_b01a1e2a9a6f4a5a8e8e139ecc88d686",
+    "fileName" : "guest-flyer-v2.pdf",
+    "sizeBytes" : 9015,
+    "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d",
+    "format" : "pdf"
+  }
+}

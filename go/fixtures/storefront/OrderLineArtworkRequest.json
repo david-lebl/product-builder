@@ -1,0 +1,7 @@
+[
+{"lineIndex":0,"componentKey":"main","payload":{"file":{"original":"upl_cbb79a263a2d41f1a123e59c8512c0f9"},"resolutionDpi":300,"bleedMm":3,"colorSpace":"CMYK","pageCount":1,"fontsEmbedded":true,"hasUnflattenedTransparency":false}},
+{"lineIndex":0,"componentKey":"main","payload":{"file":{"original":"upl_2e3e20cd529f4ecebad8aeda065103b6"},"resolutionDpi":300,"bleedMm":3,"colorSpace":"CMYK","pageCount":2,"fontsEmbedded":true,"hasUnflattenedTransparency":false}},
+{"lineIndex":2,"componentKey":"main","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef","preview":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":2,"bleedMm":2,"colorSpace":"CMYK","pageCount":2,"fontsEmbedded":true,"hasUnflattenedTransparency":true,"trimSizeOverride":{"width":"90","height":"90"},"designId":"design-e2e-sticker"}},
+{"lineIndex":1,"componentKey":"cover","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":1,"bleedMm":1,"colorSpace":"RGB","fontsEmbedded":false,"hasUnflattenedTransparency":false}},
+{"lineIndex":2,"componentKey":"main","payload":{"file":{"original":"upl_0123456789abcdef0123456789abcdef","preview":"upl_0123456789abcdef0123456789abcdef"},"resolutionDpi":2,"bleedMm":2,"colorSpace":"Grayscale","pageCount":1,"fontsEmbedded":true,"hasUnflattenedTransparency":true,"trimSizeOverride":{"width":"210.5","height":"210.5"},"designId":"design-e2e-sticker"}}
+]

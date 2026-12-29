@@ -1,0 +1,32 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/staff",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "employeeId" : "emp-10",
+    "displayName" : "Jana Novotná",
+    "email" : "jana@printshop.cz",
+    "roles" : [
+      "Operator"
+    ],
+    "initialPassword" : "newpass123"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "118",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "employeeId" : "emp-10",
+    "displayName" : "Jana Novotná",
+    "email" : "jana@printshop.cz",
+    "roles" : [
+      "Operator"
+    ],
+    "isActive" : true
+  }
+}

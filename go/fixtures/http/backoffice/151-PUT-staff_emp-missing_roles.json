@@ -1,0 +1,31 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/admin/staff/emp-missing/roles",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "roles" : [
+      "Admin"
+    ]
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "135",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Staff member 'emp-missing' not found",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "StaffNotFound" : {
+            "employeeId" : "emp-missing"
+          }
+        }
+      }
+    }
+  }
+}

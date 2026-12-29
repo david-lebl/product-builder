@@ -1,0 +1,114 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/pricing/margin-simulation",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "categoryId" : "cat-business-cards",
+    "presetId" : "preset-bc-basic",
+    "quantity" : 500,
+    "currency" : "CZK",
+    "speed" : "Standard"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "1330",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "quote" : {
+      "quoteId" : "sim-q-preset-bc-basic",
+      "pricelistId" : "pl-czk-sheet",
+      "pricelistVersion" : "2.0.0-czk-sheet",
+      "currency" : "CZK",
+      "quantity" : 500,
+      "versionCount" : 1,
+      "componentQuotes" : [
+        {
+          "key" : "main",
+          "materialLine" : {
+            "kind" : {
+              "MaterialCharge" : {
+                "materialId" : "mat-coated-300gsm",
+                "stockFormatId" : "fmt-sra3"
+              }
+            },
+            "componentKey" : "main",
+            "unitPrice" : "14.00",
+            "quantity" : "24",
+            "total" : "336.00"
+          },
+          "cuttingLine" : {
+            "kind" : {
+              "CuttingCharge" : {
+                "cutsPerSheet" : 20
+              }
+            },
+            "componentKey" : "main",
+            "unitPrice" : "2.00",
+            "quantity" : "24",
+            "total" : "48.00"
+          },
+          "inkLine" : {
+            "kind" : {
+              "InkCharge" : {
+                "printingMethodId" : "pm-digital",
+                "inkKey" : {
+                  "frontNotation" : "4",
+                  "backNotation" : "0"
+                }
+              }
+            },
+            "componentKey" : "main",
+            "unitPrice" : "2.00",
+            "quantity" : "24",
+            "total" : "48.00"
+          },
+          "finishLines" : [],
+          "sheetsUsed" : 24
+        }
+      ],
+      "orderCharges" : [],
+      "variableSubtotalNet" : "432.00",
+      "volumeMultiplier" : "1.00",
+      "discountedSubtotalNet" : "432.00",
+      "setupFees" : [
+        {
+          "kind" : {
+            "SetupFee" : {
+              "target" : {
+                "PrintingMethodRate" : {
+                  "printingMethodId" : "pm-digital"
+                }
+              }
+            }
+          },
+          "unitPrice" : "200.00",
+          "quantity" : "1",
+          "total" : "200.00"
+        }
+      ],
+      "tax" : {
+        "rate" : "21",
+        "netAmount" : "632.00",
+        "taxAmount" : "132.72",
+        "grossAmount" : "764.72"
+      },
+      "netTotal" : "632.00",
+      "grossTotal" : "764.72",
+      "calculatedAt" : "2025-06-15T12:04:46Z"
+    },
+    "margin" : {
+      "productionCostNet" : "165.60",
+      "sellingPriceNet" : "632.00",
+      "marginNet" : "466.40",
+      "marginPercent" : "281.64",
+      "isBelowCost" : false,
+      "warnings" : []
+    },
+    "sheetsUsedTotal" : 24
+  }
+}

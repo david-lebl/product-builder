@@ -1,0 +1,13 @@
+[
+{"UnsupportedFormat":{"allowed":["tiff","png","pdf","jpeg","svg"]}},
+{"SizeMismatch":{"declared":54,"received":44}},
+{"Empty":{}},
+{"TooLarge":{"max":2048}},
+{"TooLarge":{"max":8388608}},
+{"SizeMismatch":{"declared":2048,"received":2048}},
+{"SizeMismatch":{"declared":8388608,"received":8388608}},
+{"UnsupportedFormat":{"detected":"pdf","allowed":["pdf","tiff"]}},
+{"UnsupportedFormat":{"allowed":[]}},
+{"UnsafeContent":{"reason":"Příliš žluťoučký kůň \"úpěl\""}},
+{"UnsafeContent":{"reason":"plain text"}}
+]

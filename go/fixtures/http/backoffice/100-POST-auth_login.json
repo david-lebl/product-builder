@@ -1,0 +1,49 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/auth/login",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "email" : "manager@printshop.cz",
+    "password" : "staff1234"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "434",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "session" : {
+      "token" : "sess-token-1048",
+      "subject" : {
+        "Authenticated" : {
+          "principal" : {
+            "Employee" : {
+              "employeeId" : "emp-3",
+              "displayName" : "Operations Manager",
+              "email" : "manager@printshop.cz",
+              "roles" : [
+                "Manager",
+                "Operator"
+              ]
+            }
+          },
+          "method" : "Password"
+        }
+      },
+      "issuedAt" : "2025-06-15T12:04:31Z",
+      "expiresAt" : "2025-06-16T12:04:31Z"
+    },
+    "employee" : {
+      "employeeId" : "emp-3",
+      "displayName" : "Operations Manager",
+      "email" : "manager@printshop.cz",
+      "roles" : [
+        "Manager",
+        "Operator"
+      ]
+    }
+  }
+}

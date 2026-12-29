@@ -1,0 +1,211 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/me/orders/ord-seed-0902/artwork",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2871",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "art-seed-0902",
+      "owner" : {
+        "OrderLineRef" : {
+          "orderId" : "ord-seed-0902",
+          "lineIndex" : 0
+        }
+      },
+      "componentKey" : "main",
+      "versionIndex" : 1,
+      "status" : {
+        "ChangesRequested" : {
+          "notes" : "Please re-export at 300 DPI with 3 mm bleed and CMYK color profile."
+        }
+      },
+      "latestRevision" : {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "printshoppro-a5-flyers-spring.pdf",
+          "original" : {
+            "key" : "artwork/art-seed-0902/r1-original.pdf",
+            "format" : "pdf",
+            "size" : 733,
+            "sha256" : "e6d1a60c835abc5870260c60610339d9d6617260e1d450491cc5586a2ccd44ff"
+          },
+          "preview" : {
+            "key" : "artwork/art-seed-0902/r1-preview.svg",
+            "format" : "svg",
+            "size" : 2188,
+            "sha256" : "98a2188391576ca79fe71be26682fc8d0ee235da91fb5e86bc85bf518f786e88"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 180,
+          "trimSize" : {
+            "width" : "148",
+            "height" : "210"
+          },
+          "bleed" : "1",
+          "colorSpace" : "RGB",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : true
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Failed" : {
+                  "detail" : "Resolution 180 DPI is below minimum 300 DPI"
+                }
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Failed" : {
+                  "detail" : "Bleed 1mm is less than required 3mm"
+                }
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Warning" : {
+                  "detail" : "RGB artwork will be auto-converted to CMYK; minor color shift possible"
+                }
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Warning" : {
+                  "detail" : "Unflattened transparency detected — verify overprint preview"
+                }
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-02-19T22:20:00Z"
+        },
+        "uploadedAt" : "2025-02-19T22:20:00Z"
+      },
+      "revisionCount" : 1,
+      "revisions" : [
+        {
+          "revisionNumber" : 1,
+          "file" : {
+            "fileName" : "printshoppro-a5-flyers-spring.pdf",
+            "original" : {
+              "key" : "artwork/art-seed-0902/r1-original.pdf",
+              "format" : "pdf",
+              "size" : 733,
+              "sha256" : "e6d1a60c835abc5870260c60610339d9d6617260e1d450491cc5586a2ccd44ff"
+            },
+            "preview" : {
+              "key" : "artwork/art-seed-0902/r1-preview.svg",
+              "format" : "svg",
+              "size" : 2188,
+              "sha256" : "98a2188391576ca79fe71be26682fc8d0ee235da91fb5e86bc85bf518f786e88"
+            }
+          },
+          "extractedSpecs" : {
+            "resolutionDpi" : 180,
+            "trimSize" : {
+              "width" : "148",
+              "height" : "210"
+            },
+            "bleed" : "1",
+            "colorSpace" : "RGB",
+            "pageCount" : 2,
+            "fontsEmbedded" : true,
+            "hasUnflattenedTransparency" : true
+          },
+          "preflight" : {
+            "checks" : [
+              {
+                "kind" : "Resolution",
+                "outcome" : {
+                  "Failed" : {
+                    "detail" : "Resolution 180 DPI is below minimum 300 DPI"
+                  }
+                }
+              },
+              {
+                "kind" : "Bleed",
+                "outcome" : {
+                  "Failed" : {
+                    "detail" : "Bleed 1mm is less than required 3mm"
+                  }
+                }
+              },
+              {
+                "kind" : "TrimDimensions",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "ColorSpace",
+                "outcome" : {
+                  "Warning" : {
+                    "detail" : "RGB artwork will be auto-converted to CMYK; minor color shift possible"
+                  }
+                }
+              },
+              {
+                "kind" : "FontEmbedding",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "Transparency",
+                "outcome" : {
+                  "Warning" : {
+                    "detail" : "Unflattened transparency detected — verify overprint preview"
+                  }
+                }
+              },
+              {
+                "kind" : "PageCount",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              }
+            ],
+            "evaluatedAt" : "2025-02-19T22:20:00Z"
+          },
+          "uploadedAt" : "2025-02-19T22:20:00Z"
+        }
+      ],
+      "createdAt" : "2025-02-19T22:20:00Z",
+      "source" : {
+        "CustomerUpload" : {}
+      }
+    }
+  ]
+}

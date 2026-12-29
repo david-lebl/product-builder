@@ -1,0 +1,10 @@
+[
+{"kind":"Sticker"},
+{"kind":"Custom"},
+{"kind":"BusinessCard"},
+{"kind":"Flyer"},
+{"kind":"Poster"},
+{"kind":"Postcard"},
+{"kind":"BusinessCard","categoryId":"cat-business-cards","componentKey":"main","label":"Příliš žluťoučký kůň \"úpěl\""},
+{"kind":"Poster","categoryId":"cat-flyers","componentKey":"cover","label":"plain text"}
+]

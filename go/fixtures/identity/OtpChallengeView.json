@@ -1,0 +1,7 @@
+[
+{"challengeId":"otp-ch-1010","principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"}},"maskedDestination":"ja***@printshoppro.cz","expiresAt":"2025-06-15T12:05:17Z"},
+{"challengeId":"otp-ch-1016","principal":{"Customer":{"customerId":"cust-graphic-design-co","displayName":"Graphic Design Co.","email":"marie@graphicdesign.cz"}},"maskedDestination":"ma***@graphicdesign.cz","expiresAt":"2025-06-15T12:05:22Z"},
+{"challengeId":"otp-1","principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz"}},"maskedDestination":"Příliš žluťoučký kůň \"úpěl\"","expiresAt":"2025-06-15T12:00:00Z"},
+{"challengeId":"otp-1","principal":{"Customer":{"customerId":"cust-mega-corp","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com"}},"maskedDestination":"plain text","expiresAt":"2025-06-15T12:34:56.789Z"},
+{"challengeId":"otp-1","principal":{"Employee":{"employeeId":"emp-1","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz","roles":["Operator","Prepress"]}},"maskedDestination":"Příliš žluťoučký kůň \"úpěl\"","expiresAt":"2025-06-15T12:00:00Z"}
+]

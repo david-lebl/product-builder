@@ -1,0 +1,42 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_3ca6bbfb4d2f4cc9846d4e3bd571f2ff/parts/0",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 38,
+    "sha256" : "1e88fe5a73e9700a27597a02ed7ec3c4cc1eb8e0d6ca580cd4473a5e7e6dc194",
+    "base64" : "PGh0bWw+PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjwvaHRtbD4="
+  },
+  "status" : 415,
+  "responseHeaders" : {
+    "content-length" : "217",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "File type unknown is not accepted (allowed: jpeg, pdf, png, svg, tiff)",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "FileRejected" : {
+            "reason" : {
+              "UnsupportedFormat" : {
+                "allowed" : [
+                  "tiff",
+                  "png",
+                  "pdf",
+                  "jpeg",
+                  "svg"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

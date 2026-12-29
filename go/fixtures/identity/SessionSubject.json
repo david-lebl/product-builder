@@ -1,0 +1,12 @@
+[
+{"Guest":{"guestId":"guest-1008"}},
+{"Guest":{"guestId":"guest-1013"}},
+{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"}},"method":"Otp"}},
+{"Guest":{"guestId":"guest-1019"}},
+{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"}},"method":"Password"}},
+{"Guest":{"guestId":"guest-1023"}},
+{"Authenticated":{"principal":{"Employee":{"employeeId":"emp-1","displayName":"Admin Operator","email":"admin@printshop.cz","roles":["Admin","Manager","Operator"]}},"method":"Password"}},
+{"Guest":{"guestId":"guest-7"}},
+{"Authenticated":{"principal":{"Customer":{"customerId":"cust-print-shop-pro","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz"}},"method":"Password"}},
+{"Authenticated":{"principal":{"Customer":{"customerId":"cust-mega-corp","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com"}},"method":"Otp"}}
+]

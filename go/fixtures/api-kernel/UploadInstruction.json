@@ -1,0 +1,12 @@
+[
+{"kind":"parts","uploadId":"upl_cb35d86db74c453796e0e057794f022f","url":"/api/v1/storefront/uploads/upl_cb35d86db74c453796e0e057794f022f/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:13Z"},
+{"kind":"parts","uploadId":"upl_977ee14f4a344e7e8abaadcc913a2556","url":"/api/v1/storefront/uploads/upl_977ee14f4a344e7e8abaadcc913a2556/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:19Z"},
+{"kind":"parts","uploadId":"upl_30d15ade65fb46ac8d32d77a3bce2fcc","url":"/api/v1/storefront/uploads/upl_30d15ade65fb46ac8d32d77a3bce2fcc/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:28Z"},
+{"kind":"parts","uploadId":"upl_891850011a294f47afe4e9eb1e77cd24","url":"/api/v1/storefront/uploads/upl_891850011a294f47afe4e9eb1e77cd24/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:32Z"},
+{"kind":"parts","uploadId":"upl_7ef0e6e10bf9462b98f446b5ed317399","url":"/api/v1/storefront/uploads/upl_7ef0e6e10bf9462b98f446b5ed317399/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:35Z"},
+{"kind":"parts","uploadId":"upl_bde083acd85d436387dabd60397e7116","url":"/api/v1/storefront/uploads/upl_bde083acd85d436387dabd60397e7116/parts/","partSize":4096,"headers":{"Content-Type":"application/octet-stream"},"expiresAt":"2025-06-16T12:01:42Z"},
+{"kind":"parts","uploadId":"upl_0123456789abcdef0123456789abcdef","url":"Příliš žluťoučký kůň \"úpěl\"","partSize":2048,"headers":{"Příliš žluťoučký kůň \"úpěl\"":"Příliš žluťoučký kůň \"úpěl\"","plain text":"plain text"},"expiresAt":"2025-06-15T12:00:00Z"},
+{"kind":"parts","uploadId":"upl_0123456789abcdef0123456789abcdef","url":"plain text","partSize":8388608,"headers":{},"expiresAt":"2025-06-15T12:34:56.789Z"},
+{"kind":"single","uploadId":"upl_0123456789abcdef0123456789abcdef","method":"PUT","url":"Příliš žluťoučký kůň \"úpěl\"","headers":{"Příliš žluťoučký kůň \"úpěl\"":"Příliš žluťoučký kůň \"úpěl\"","plain text":"plain text"},"expiresAt":"2025-06-15T12:00:00Z"},
+{"kind":"single","uploadId":"upl_0123456789abcdef0123456789abcdef","method":"POST","url":"plain text","headers":{},"expiresAt":"2025-06-15T12:34:56.789Z"}
+]

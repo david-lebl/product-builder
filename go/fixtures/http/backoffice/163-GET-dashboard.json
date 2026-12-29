@@ -1,0 +1,22 @@
+{
+  "note" : "backoffice route without a token",
+  "method" : "GET",
+  "path" : "/api/v1/admin/dashboard",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "102",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Authentication required",
+    "error" : {
+      "Unauthenticated" : {
+        "reason" : "Authentication required"
+      }
+    }
+  }
+}

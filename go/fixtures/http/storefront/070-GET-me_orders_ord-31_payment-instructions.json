@@ -1,0 +1,20 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/me/orders/ord-31/payment-instructions",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "70",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "InvoiceScheduled" : {
+      "dueDays" : 14,
+      "invoiceReference" : "ORD-2025-0032"
+    }
+  }
+}

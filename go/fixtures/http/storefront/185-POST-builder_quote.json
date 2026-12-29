@@ -1,0 +1,19 @@
+{
+  "note" : "malformed JSON body",
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/quote",
+  "requestHeaders" : {
+    "Content-Type" : "application/json",
+    "Accept" : "application/json"
+  },
+  "requestBody" : "{\"cmd\": {\"configurationId\": ",
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "629",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedBody",
+    "message" : "Malformed request body failed to decode: unexpected end of input, offset: 0x0000001c, buf:\n+----------+-------------------------------------------------+------------------+\n|          |  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f | 0123456789abcdef |\n+----------+-------------------------------------------------+------------------+\n| 00000000 | 7b 22 63 6d 64 22 3a 20 7b 22 63 6f 6e 66 69 67 | {\"cmd\": {\"config |\n| 00000010 | 75 72 61 74 69 6f 6e 49 64 22 3a 20             | urationId\":      |\n+----------+-------------------------------------------------+------------------+"
+  }
+}

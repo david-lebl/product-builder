@@ -1,0 +1,27 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/staff/emp-10/active",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "active" : true
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "129",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "employeeId" : "emp-10",
+    "displayName" : "Jana Novotná",
+    "email" : "jana@printshop.cz",
+    "roles" : [
+      "Operator",
+      "Prepress"
+    ],
+    "isActive" : true
+  }
+}

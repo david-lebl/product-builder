@@ -1,0 +1,55 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/checkout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "source" : {
+      "FromCart" : {}
+    },
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "deliveryChoice" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "paymentMethod" : "InvoiceOnAccount",
+    "promoCode" : "ONEUSE"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "147",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Promo code 'ONEUSE' has reached its usage limit",
+    "error" : {
+      "PricingFailure" : {
+        "error" : {
+          "PromoCodeUsageLimitReached" : {
+            "code" : "ONEUSE"
+          }
+        }
+      }
+    }
+  }
+}

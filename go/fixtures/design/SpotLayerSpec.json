@@ -1,0 +1,10 @@
+[
+{"spotColorName":"White","layerName":"White","previewCmyk":{"c":0.15,"m":0.0,"y":0.0,"k":0.0},"strokeWidthPt":0.0,"overprint":true,"chokeMm":0.15},
+{"spotColorName":"Varnish","layerName":"Varnish","previewCmyk":{"c":0.0,"m":0.15,"y":0.35,"k":0.0},"strokeWidthPt":0.0,"overprint":true,"chokeMm":0.0},
+{"spotColorName":"CutContourThru","layerName":"CutContourThru","previewCmyk":{"c":1.0,"m":0.0,"y":0.0,"k":0.0},"strokeWidthPt":0.25,"overprint":true,"chokeMm":0.0},
+{"spotColorName":"CutContourPerf","layerName":"CutContourPerf","previewCmyk":{"c":0.0,"m":0.65,"y":1.0,"k":0.0},"strokeWidthPt":0.25,"overprint":true,"chokeMm":0.0},
+{"spotColorName":"CutContourCrease","layerName":"CutContourCrease","previewCmyk":{"c":1.0,"m":0.0,"y":1.0,"k":0.0},"strokeWidthPt":0.25,"overprint":true,"chokeMm":0.0},
+{"spotColorName":"CutContour","layerName":"CutContour","previewCmyk":{"c":0.0,"m":1.0,"y":0.0,"k":0.0},"strokeWidthPt":0.25,"overprint":true,"chokeMm":0.0},
+{"spotColorName":"Příliš žluťoučký kůň \"úpěl\"","layerName":"Příliš žluťoučký kůň \"úpěl\"","previewCmyk":{"c":12.5,"m":12.5,"y":12.5,"k":12.5},"strokeWidthPt":12.5,"overprint":true,"chokeMm":12.5},
+{"spotColorName":"plain text","layerName":"plain text","previewCmyk":{"c":0.25,"m":0.25,"y":0.25,"k":0.25},"strokeWidthPt":0.25,"overprint":false,"chokeMm":0.25}
+]

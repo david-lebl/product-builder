@@ -1,0 +1,12 @@
+[
+{"Solid":{"color":"#ffffff"}},
+{"Solid":{"color":"#4f46e5"}},
+{"Solid":{"color":"#f5efe6"}},
+{"Gradient":{"from":"#1e1b4b","to":"#4f46e5","angleDeg":35.0}},
+{"Solid":{"color":"#1f2937"}},
+{"Solid":{"color":"#f97316"}},
+{"NoFill":{}},
+{"Solid":{"color":"#1a2b3c"}},
+{"Gradient":{"from":"#1a2b3c","to":"#1a2b3c","angleDeg":12.5}},
+{"Gradient":{"from":"#ffffff","to":"#ffffff","angleDeg":0.25}}
+]

@@ -1,0 +1,17 @@
+{
+  "note" : "readiness probe",
+  "method" : "GET",
+  "path" : "/readyz",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "55",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "status" : "ready",
+    "storage" : "memory",
+    "version" : "1.0.0"
+  }
+}

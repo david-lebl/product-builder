@@ -1,0 +1,13 @@
+{
+  "note" : "Swagger UI page",
+  "method" : "GET",
+  "path" : "/docs",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "539",
+    "content-type" : "text/html; charset=utf-8"
+  },
+  "responseBody" : "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n  <title>PrintCraft Platform API</title>\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css\"/>\n</head>\n<body>\n  <div id=\"swagger-ui\"></div>\n  <script src=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js\"></script>\n  <script>window.ui = SwaggerUIBundle({ url: \"/openapi.json\", dom_id: \"#swagger-ui\" });</script>\n</body>\n</html>\n"
+}

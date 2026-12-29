@@ -1,0 +1,172 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/me/orders/ord-31/lines/line-20/production-note",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "note" : "Cut tight to trim"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2182",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "ord-31",
+    "orderNumber" : "ORD-2025-0032",
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "delivery" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "payment" : {
+      "method" : "InvoiceOnAccount",
+      "status" : "Authorized"
+    },
+    "status" : {
+      "Confirmed" : {}
+    },
+    "lines" : [
+      {
+        "lineId" : "line-20",
+        "product" : {
+          "categoryId" : "cat-flyers",
+          "categoryName" : {
+            "En" : "Flyers",
+            "Cs" : "Letáky"
+          },
+          "catalogVersion" : "2026.1",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-glossy-170gsm",
+              "materialName" : {
+                "En" : "Coated Art Paper Glossy 170gsm",
+                "Cs" : "Křídový papír lesklý 170g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "sheetsUsed" : 125
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "148",
+                  "height" : "210"
+                }
+              }
+            },
+            "orientation" : "Portrait",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 500,
+        "versionCount" : 1,
+        "speed" : "Standard",
+        "price" : {
+          "quoteId" : "q-18",
+          "pricelistId" : "pl-czk-sheet",
+          "pricelistVersion" : "2.0.0-czk-sheet",
+          "currency" : "CZK",
+          "netAmount" : "1445.38",
+          "taxRate" : "21",
+          "taxAmount" : "303.53",
+          "grossAmount" : "1748.91"
+        },
+        "artworkIds" : {},
+        "copies" : 1,
+        "weightGrams" : "2640.00",
+        "productionNote" : "Cut tight to trim"
+      }
+    ],
+    "totals" : {
+      "linesNetTotal" : "1445.38",
+      "shippingNet" : "0",
+      "taxTotal" : "303.53",
+      "grandTotalGross" : "1748.91",
+      "currency" : "CZK",
+      "promoDiscountNet" : "0.00"
+    },
+    "placedAt" : "2025-06-15T12:01:05Z",
+    "statusHistory" : [
+      {
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "customerId" : "cust-print-shop-pro",
+            "name" : "Jan Novák"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:01:05Z"
+      },
+      {
+        "from" : {
+          "Confirmed" : {}
+        },
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "customerId" : "cust-print-shop-pro",
+            "name" : "Jan Novák"
+          }
+        },
+        "note" : "Production instructions updated for line Flyers",
+        "occurredAt" : "2025-06-15T12:01:18Z"
+      }
+    ],
+    "internalNotes" : []
+  }
+}

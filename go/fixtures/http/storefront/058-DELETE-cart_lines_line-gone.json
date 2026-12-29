@@ -1,0 +1,26 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/storefront/cart/lines/line-gone",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "128",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Line 'line-gone' is not in the cart",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "CartLineNotFound" : {
+            "lineId" : "line-gone"
+          }
+        }
+      }
+    }
+  }
+}

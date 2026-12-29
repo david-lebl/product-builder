@@ -1,0 +1,8 @@
+[
+{"Selectable":{"allowed":["Front","Both"],"default":"Front"}},
+{"NotApplicable":{}},
+{"Fixed":{"side":"Front"}},
+{"Fixed":{"side":"Back"}},
+{"Selectable":{"allowed":["Front","Back"],"default":"Front"}},
+{"Selectable":{"allowed":[],"default":"Back"}}
+]

@@ -1,0 +1,15 @@
+[
+{"kind":"partStored","uploadId":"upl_eb1df8ec43cf4894beb2058d3df2aed4","nextPart":1},
+{"kind":"partStored","uploadId":"upl_eb1df8ec43cf4894beb2058d3df2aed4","nextPart":2},
+{"kind":"complete","uploadId":"upl_eb1df8ec43cf4894beb2058d3df2aed4","fileName":"prepress-fixed-v3.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"},
+{"kind":"complete","uploadId":"upl_9e98a8fbd7dd4a8ebe75a422262c8ace","fileName":"preview.svg","sizeBytes":64,"sha256":"b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c","format":"svg"},
+{"kind":"partStored","uploadId":"upl_1befc24cc508495e88b89d7d4f627b7e","nextPart":1},
+{"kind":"partStored","uploadId":"upl_1befc24cc508495e88b89d7d4f627b7e","nextPart":2},
+{"kind":"complete","uploadId":"upl_1befc24cc508495e88b89d7d4f627b7e","fileName":"cover-spot-uv.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"},
+{"kind":"partStored","uploadId":"upl_f5e902be41bb481f9dfa5edc89322e03","nextPart":1},
+{"kind":"partStored","uploadId":"upl_f5e902be41bb481f9dfa5edc89322e03","nextPart":2},
+{"kind":"complete","uploadId":"upl_f5e902be41bb481f9dfa5edc89322e03","fileName":"prepress.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"},
+{"kind":"partStored","uploadId":"upl_c94a5839b7ca4089b5eef41ccd301e94","nextPart":1},
+{"kind":"partStored","uploadId":"upl_c94a5839b7ca4089b5eef41ccd301e94","nextPart":2},
+{"kind":"complete","uploadId":"upl_c94a5839b7ca4089b5eef41ccd301e94","fileName":"to-reject.pdf","sizeBytes":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d","format":"pdf"}
+]

@@ -1,0 +1,7 @@
+[
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","quantity":500,"currency":"CZK","speed":"Standard"},
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","quantity":1000,"currency":"CZK","speed":"Express","customerTier":"Gold","promoCode":"SAVE10"},
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","quantity":500,"currency":"CZK","speed":"Express","customerId":"cust-print-shop-pro","customerTier":"Standard","promoCode":"Příliš žluťoučký kůň \"úpěl\""},
+{"categoryId":"cat-flyers","presetId":"preset-bc-basic","quantity":1,"currency":"EUR","speed":"Standard"},
+{"categoryId":"cat-business-cards","presetId":"preset-bc-basic","quantity":500,"currency":"USD","speed":"Economy","customerId":"cust-mega-corp","customerTier":"Silver","promoCode":"plain text"}
+]

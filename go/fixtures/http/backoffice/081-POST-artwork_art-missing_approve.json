@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/artwork/art-missing/approve",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "overrideFailures" : false
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "116",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Artwork 'art-missing' not found",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "NotFound" : {
+            "id" : "art-missing"
+          }
+        }
+      }
+    }
+  }
+}

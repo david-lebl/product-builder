@@ -1,0 +1,7 @@
+[
+{"Courier":{"serviceId":"courier-standard","shippingAddress":{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"}}},
+{"ShopPickup":{"locationId":"shop-prague"}},
+{"ShopPickup":{"locationId":"courier-standard"}},
+{"Courier":{"serviceId":"shop-prague","shippingAddress":{"street":"Příliš žluťoučký kůň","city":"Příliš žluťoučký kůň","postalCode":"Příliš žluťoučký kůň","countryCode":"Příliš žluťoučký kůň"}}},
+{"Courier":{"serviceId":"courier-standard","shippingAddress":{"street":"Line 1\nLine \"2\"","city":"Line 1\nLine \"2\"","postalCode":"Line 1\nLine \"2\"","countryCode":"Line 1\nLine \"2\""}}}
+]

@@ -1,0 +1,25 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/session",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "153",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "session" : {
+      "token" : "sess-token-1026",
+      "subject" : {
+        "Guest" : {
+          "guestId" : "guest-1025"
+        }
+      },
+      "issuedAt" : "2025-06-15T12:00:35Z",
+      "expiresAt" : "2025-07-15T12:00:35Z"
+    }
+  }
+}

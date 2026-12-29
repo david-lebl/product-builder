@@ -1,0 +1,13 @@
+[
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"piecesPerSheet":4,"sheetsNeeded":125,"guillotineCutsPerSheet":3,"wasteRatio":"0.1367"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"piecesPerSheet":4,"sheetsNeeded":63,"guillotineCutsPerSheet":3,"wasteRatio":"0.1367"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"piecesPerSheet":21,"sheetsNeeded":5,"guillotineCutsPerSheet":20,"wasteRatio":"0.3182"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"piecesPerSheet":1,"sheetsNeeded":100,"guillotineCutsPerSheet":0,"wasteRatio":"0.1338"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"piecesPerSheet":1,"sheetsNeeded":300,"guillotineCutsPerSheet":0,"wasteRatio":"0.1338"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"90","height":"90"},"piecesPerSheet":2,"sheetsNeeded":2,"guillotineCutsPerSheet":2,"wasteRatio":"12.50"}},
+{"SheetImposition":{"stockFormatId":"fmt-sra3","sheetSize":{"width":"210.5","height":"210.5"},"piecesPerSheet":1,"sheetsNeeded":1,"guillotineCutsPerSheet":1,"wasteRatio":"0.0425"}},
+{"RollImposition":{"stockFormatId":"fmt-sra3","rollWidth":"90","piecesAcrossRoll":2,"linearMetersUsed":"12.50","totalAreaSqM":"0.0045"}},
+{"RollImposition":{"stockFormatId":"fmt-sra3","rollWidth":"210.5","piecesAcrossRoll":1,"linearMetersUsed":"0.0425","totalAreaSqM":"0.0045"}},
+{"DiscreteUnit":{"totalUnits":2}},
+{"DiscreteUnit":{"totalUnits":1}}
+]

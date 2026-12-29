@@ -1,0 +1,182 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/order-link/artwork",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Order-Key" : "6891954eb23c48c1b14aae644b6c0bdf44c1537c75064887a757fa63a3468822"
+  },
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "1951",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "art-44",
+      "owner" : {
+        "OrderLineRef" : {
+          "orderId" : "ord-42",
+          "lineIndex" : 0
+        }
+      },
+      "componentKey" : "main",
+      "versionIndex" : 1,
+      "status" : {
+        "PreflightPassed" : {}
+      },
+      "latestRevision" : {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "guest-flyer.pdf",
+          "original" : {
+            "key" : "artwork/art-44/r1-upl_2e3e20cd529f4ecebad8aeda065103b6",
+            "format" : "pdf",
+            "size" : 9015,
+            "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "148",
+            "height" : "210"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-06-15T12:02:01Z"
+        },
+        "uploadedAt" : "2025-06-15T12:02:01Z"
+      },
+      "revisionCount" : 1,
+      "revisions" : [
+        {
+          "revisionNumber" : 1,
+          "file" : {
+            "fileName" : "guest-flyer.pdf",
+            "original" : {
+              "key" : "artwork/art-44/r1-upl_2e3e20cd529f4ecebad8aeda065103b6",
+              "format" : "pdf",
+              "size" : 9015,
+              "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+            }
+          },
+          "extractedSpecs" : {
+            "resolutionDpi" : 300,
+            "trimSize" : {
+              "width" : "148",
+              "height" : "210"
+            },
+            "bleed" : "3",
+            "colorSpace" : "CMYK",
+            "pageCount" : 2,
+            "fontsEmbedded" : true,
+            "hasUnflattenedTransparency" : false
+          },
+          "preflight" : {
+            "checks" : [
+              {
+                "kind" : "Resolution",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "Bleed",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "TrimDimensions",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "ColorSpace",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "FontEmbedding",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "Transparency",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              },
+              {
+                "kind" : "PageCount",
+                "outcome" : {
+                  "Passed" : {}
+                }
+              }
+            ],
+            "evaluatedAt" : "2025-06-15T12:02:01Z"
+          },
+          "uploadedAt" : "2025-06-15T12:02:01Z"
+        }
+      ],
+      "createdAt" : "2025-06-15T12:02:01Z",
+      "source" : {
+        "CustomerUpload" : {}
+      }
+    }
+  ]
+}

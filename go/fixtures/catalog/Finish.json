@@ -1,0 +1,16 @@
+[
+{"id":"fin-soft-touch","name":{"En":"Soft-Touch Lamination","Cs":"Soft-Touch laminace"},"finishType":"SoftTouchCoating","sidePolicy":{"Selectable":{"allowed":["Front","Both"],"default":"Front"}},"paramSchema":{"NoParams":{}},"enabled":true},
+{"id":"fin-varnish","name":{"En":"Spot Varnish","Cs":"Parciální lak"},"finishType":"Varnish","sidePolicy":{"Selectable":{"allowed":["Front","Both"],"default":"Front"}},"paramSchema":{"NoParams":{}},"enabled":true},
+{"id":"fin-round-corners","name":{"En":"Rounded Corners","Cs":"Zaoblené rohy"},"finishType":"RoundCorners","sidePolicy":{"NotApplicable":{}},"paramSchema":{"RoundCornersSchema":{"allowedCornerCounts":[1,2,3,4],"minRadiusMm":1,"maxRadiusMm":20}},"enabled":true},
+{"id":"fin-magnet-back","name":{"En":"Magnetic Back","Cs":"Magnetická zadní strana"},"finishType":"HardwareAttachment","sidePolicy":{"NotApplicable":{}},"paramSchema":{"NoParams":{}},"enabled":true},
+{"id":"fin-dishwasher-coat","name":{"En":"Dishwasher-Safe Polymer Coat","Cs":"Ochranná vrstva do myčky"},"finishType":"UVCoating","sidePolicy":{"NotApplicable":{}},"paramSchema":{"NoParams":{}},"enabled":true},
+{"id":"fin-mylar-overlay","name":{"En":"Protective Mylar Film","Cs":"Ochranná mylarová fólie"},"finishType":"Overlamination","sidePolicy":{"Fixed":{"side":"Front"}},"paramSchema":{"NoParams":{}},"enabled":true},
+{"id":"fin-grommets","name":{"En":"Metal Grommets / Eyelets","Cs":"Kovová oka"},"finishType":"Grommets","sidePolicy":{"NotApplicable":{}},"paramSchema":{"GrommetSpacingSchema":{"allowedSpacingsMm":[250,300,500,1000]}},"enabled":true},
+{"id":"fin-gum-rope","name":{"En":"Elastic Bungee Rope","Cs":"Gumolano"},"finishType":"RopeAccessory","sidePolicy":{"NotApplicable":{}},"paramSchema":{"LinearLengthSchema":{"minMeters":"0.5","maxMeters":"50"}},"enabled":true},
+{"id":"fin-scoring","name":{"En":"Scoring / Creasing","Cs":"Bigování (rylování)"},"finishType":"Scoring","sidePolicy":{"NotApplicable":{}},"paramSchema":{"CreaseCountSchema":{"minCreases":1,"maxCreases":8}},"enabled":true},
+{"id":"fin-perforation","name":{"En":"Perforation","Cs":"Perforace"},"finishType":"Perforation","sidePolicy":{"NotApplicable":{}},"paramSchema":{"PerforationSchema":{"minPitchMm":1,"maxPitchMm":100}},"enabled":true},
+{"id":"fin-foil-stamping","name":{"En":"Hot Foil Stamping","Cs":"Ražba fólií"},"finishType":"FoilStamping","sidePolicy":{"Fixed":{"side":"Front"}},"paramSchema":{"FoilColorSchema":{"allowedColors":["RoseGold","Holographic","Gold","Copper","Silver"]}},"enabled":true},
+{"id":"fin-matte-lamination","name":{"En":"Business cards","Cs":"Vizitky"},"finishType":"Lamination","sidePolicy":{"NotApplicable":{}},"paramSchema":{"NoParams":{}},"description":{"En":"Business cards","Cs":"Vizitky"},"enabled":true},
+{"id":"fin-scoring","name":{"En":"English only"},"finishType":"Overlamination","sidePolicy":{"Fixed":{"side":"Front"}},"paramSchema":{"RoundCornersSchema":{"allowedCornerCounts":[2,1],"minRadiusMm":2,"maxRadiusMm":2}},"enabled":false},
+{"id":"fin-matte-lamination","name":{"En":"Business cards","Cs":"Vizitky"},"finishType":"UVCoating","sidePolicy":{"Fixed":{"side":"Back"}},"paramSchema":{"RoundCornersSchema":{"allowedCornerCounts":[],"minRadiusMm":1,"maxRadiusMm":1}},"description":{"En":"English only"},"enabled":true}
+]

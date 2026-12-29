@@ -1,0 +1,14 @@
+{
+  "note" : "a known path with an unsupported method",
+  "method" : "DELETE",
+  "path" : "/api/v1/storefront/catalog",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "0"
+  },
+  "responseBody" : null
+}
