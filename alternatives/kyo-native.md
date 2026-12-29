@@ -16,15 +16,15 @@ The same code and the same Kyo 1.0.0-RC7 libraries as [`develop`](kyo.md), compi
 ## Strengths
 
 - Almost no code changes: every Kyo library already ships for Scala Native, so domain, repositories and routes are untouched.
-- 140 k requests/s on `/healthz`, close to Kyo on the JVM and more than twice `cats-native`.
+- 139 k requests/s on `/healthz`, close to Kyo on the JVM and more than twice `cats-native`.
 - Starts in 0.9 s, half the time of Kyo on the JVM.
-- A 96 MB binary, no Java runtime.
+- A 90 MB binary, no Java runtime.
 
 ## Not usable under load yet
 
-- **Memory grows without limit:** 13–14 GB after the load test ([#3](findings/kyo-native-ecosystem-findings.md)).
-- **Pauses of up to 5.5 s** for garbage collection. The catalog reaches 2 k requests/s, against 34 k on the JVM.
-- **Uploads hang** after load, and once also on a fresh server ([#4](findings/kyo-native-ecosystem-findings.md)).
+- **Memory grows without limit:** 10–14 GB after the load test ([#3](findings/kyo-native-ecosystem-findings.md)).
+- **Pauses of up to 7.2 s** for garbage collection. The catalog reaches 3 k requests/s, against 36 k on the JVM.
+- **Uploads hang** after load, and often also on a fresh server ([#4](findings/kyo-native-ecosystem-findings.md)).
 
 ## Other weaknesses
 

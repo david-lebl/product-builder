@@ -28,7 +28,7 @@ Everything runs on Kyo 1.0.0-RC7, backend and frontend.
 
 ## Weaknesses
 
-- Browser bundles are about twice the size of the Laminar stacks', and linking them takes 2.5 times as long.
+- Browser bundles are 1.7 to 2.1 times the size of the Laminar stacks', and linking them takes 2.5 times as long.
 - UI code is compiled twice (JVM and JavaScript), so recompiling it is about eight times slower.
 - All UI events of a page run on one queue: a handler that waits for the network freezes the page
   ([#23](findings/kyo-ecosystem-findings.md)).

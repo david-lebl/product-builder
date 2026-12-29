@@ -12,6 +12,7 @@ issues. Each entry has a kind, its impact, a workaround and a suggestion. Every 
 | [Laminar](laminar-ecosystem-findings.md) | 9 | Laminar, Airstream, Scala.js tests on jsdom |
 | [TypeScript](typescript-ecosystem-findings.md) | 10 | Node, Fastify, Zod, SolidJS, Vite, pnpm |
 | [Rust](rust-ecosystem-findings.md) | 8 | sqlx, axum, serde, testcontainers, PDF libraries |
+| [Go](go-ecosystem-findings.md) | 9 | encoding/json/v2, net/http, pgx, apd, garbage collector |
 | [Scala Native + cats-effect](cats-native-ecosystem-findings.md) | 8 | Scala Native 0.5, Skunk, Tapir, Mill |
 | [Scala Native + Kyo](kyo-native-ecosystem-findings.md) | 10 | Scala Native 0.5, Immix GC, kyo-net, Mill, Coursier |
 

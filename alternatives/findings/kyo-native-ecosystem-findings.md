@@ -39,8 +39,8 @@ and an upstream suggestion.
 
 ### 3. [Perf] Unbounded heap growth and multi-second Immix stop-the-world GC pauses under heavy `kyo-schema-json` allocation (`scala-native` GC + `kyo-schema`)
 
-- **Impact:** under 32 concurrent users the 66 KB catalog reaches only 1.2–3.0 k req/s (34 k on JVM Kyo) with pauses of
-  3.0–5.5 s, quotes 20–24 k req/s (89 k on the JVM) with pauses of 1.8–3.0 s, and resident memory grows to 13–14 GB.
+- **Impact:** under 32 concurrent users the 66 KB catalog reaches only 1.2–3.3 k req/s (34–36 k on JVM Kyo) with pauses
+  of 2–7 s, quotes 8–24 k req/s (88 k on the JVM) with pauses of 1.6–5 s, and resident memory grows to 10–14 GB.
   Runs of a few seconds look much better (about 9 k and 45 k), so short benchmarks hide the problem. `/healthz`, which
   allocates little, serves 140 k req/s ([benchmarks](../benchmarks.md)).
 - **Root cause:** `kyo-schema-json` allocates heavily per request when serializing a 66 KB object graph; Scala Native's

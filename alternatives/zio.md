@@ -22,7 +22,7 @@
 
 - Highest catalog throughput of the JVM stacks, more than twice Kyo's, and the lowest JVM memory.
 - Fastest clean server build and smallest jar of the JVM stacks.
-- Browser bundles half the size of Kyo's.
+- Browser bundles little more than half the size of Kyo's.
 - Laminar updates only the DOM nodes that change, so there is no shared event queue and no lost focus or selection. UI
   tests run the real JavaScript build.
 
