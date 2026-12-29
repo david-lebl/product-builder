@@ -9,7 +9,18 @@ import mpbuilder.backoffice.StoreDeliverySettingsView
 import mpbuilder.identity.EmployeeRole
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Alert, Badge, Button, ButtonTone, Card, CheckboxGroup, EmptyState, Tabs, Tone}
+import mpbuilder.ui.kit.components.{
+  Alert,
+  Badge,
+  Button,
+  ButtonTone,
+  Card,
+  CheckboxGroup,
+  ConfirmDialog,
+  EmptyState,
+  Tabs,
+  Tone
+}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.form.FieldPort
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -28,7 +39,7 @@ object StaffSettingsView:
 
   private val tabsId = "adm-set-tab"
 
-  def render(state: BackofficeState): UIO[UI] = ZIO.succeed {
+  def render(state: BackofficeState): UIO[UI] = ConfirmDialog.Handle.make.map { dialog =>
     val tabRef  = VarRef[Tab](Tab.Staff)
     val staff   = StaffForm(state)
     val pickup  = PickupForm(state)
@@ -49,10 +60,10 @@ object StaffSettingsView:
       case Tab.Bank     => delivery.mapDistinct(_.map(_.bankAccounts.size))
 
     /** What `ui` shows once the settings are loaded; `loading` before. */
-    def loaded(loading: String)(ui: => UI): UI =
+    def loaded(loading: Signal[String])(ui: => UI): UI =
       delivery
         .mapDistinct(_.isDefined)
-        .render(if _ then ui else Card()(span(cls := "mp-muted", loading)))
+        .render(if _ then ui else LoadingViews.list(loading))
 
     def settingsList(rows: (StoreDeliverySettingsView, Boolean, Language) => List[UI]): UI =
       delivery.combineLatest(canManage).combineLatest(lang).render { case ((settings, manage), l) =>
@@ -72,10 +83,10 @@ object StaffSettingsView:
               )(using state.i18n)
             )
         },
-        Card()(staffList(state, isAdmin))
+        Card()(staffList(state, dialog, isAdmin))
       )
 
-    val deliveryTab: UI = loaded("Loading settings...")(
+    val deliveryTab: UI = loaded(t("adm-loading-settings"))(
       div(
         cls := "mp-stack-md",
         Card(_.title(localized("Shop Pickup Locations", "Odběrná místa")))(
@@ -89,7 +100,17 @@ object StaffSettingsView:
                   Badge(loc.id.value)()
                 ),
                 span(cls := "mp-small", loc.address(l))
-              )(if manage then deleteButton(state, state.deletePickupLocation(loc.id)) else UI.empty)
+              )(
+                if manage then
+                  deleteButton(
+                    state,
+                    dialog,
+                    t("adm-set-pickup-delete-title"),
+                    state.i18n.t("adm-set-pickup-delete-text", Map("name" -> loc.name(l))),
+                    state.deletePickupLocation(loc.id)
+                  )
+                else UI.empty
+              )
             )
           )
         ),
@@ -110,7 +131,17 @@ object StaffSettingsView:
                       .getOrElse(UI.empty)
                   ),
                   span(cls := "mp-small", s"${o.id.value} · ${o.estimatedDelivery(l)}")
-                )(if manage then deleteButton(state, state.deleteCourierOption(cur, o.id)) else UI.empty)
+                )(
+                  if manage then
+                    deleteButton(
+                      state,
+                      dialog,
+                      t("adm-set-courier-delete-title"),
+                      state.i18n.t("adm-set-courier-delete-text", Map("name" -> o.name(l), "currency" -> cur)),
+                      state.deleteCourierOption(cur, o.id)
+                    )
+                  else UI.empty
+                )
               )
             }
           )
@@ -118,7 +149,7 @@ object StaffSettingsView:
       )
     )
 
-    val bankTab: UI = loaded("Loading bank accounts...")(
+    val bankTab: UI = loaded(t("adm-loading-bank"))(
       div(
         cls := "mp-stack-md",
         UI.when(canManage)(Card(_.title(t("adm-set-bank-save")))(bank.ui)),
@@ -162,7 +193,8 @@ object StaffSettingsView:
           case Tab.Delivery => deliveryTab
           case Tab.Bank     => bankTab
         }
-      )
+      ),
+      dialog.render(using state.i18n)
     )
   }
 
@@ -178,10 +210,37 @@ object StaffSettingsView:
       action
     )
 
-  private def deleteButton(state: BackofficeState, delete: UIO[Unit]): UI =
-    Button(state.i18n.t("adm-cat-delete"))(_.danger, _.small, onClick.run(delete))
+  /** Asks before `run`, which takes something away from customers or staff. */
+  private def confirm(
+      state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
+      title: Signal[String],
+      message: Signal[String],
+      action: Signal[String],
+      run: UIO[Unit]
+  ): UIO[Unit] =
+    dialog.open(
+      ConfirmDialog.Config(
+        title = title,
+        message = message,
+        confirmLabel = action,
+        cancelLabel = state.i18n.t("adm-cat-cancel"),
+        tone = ButtonTone.Danger,
+        onConfirm = _ => run
+      )
+    )
 
-  private def staffList(state: BackofficeState, isAdminNow: Signal[Boolean]): UI =
+  private def deleteButton(
+      state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
+      title: Signal[String],
+      message: Signal[String],
+      delete: UIO[Unit]
+  ): UI =
+    val label = state.i18n.t("adm-cat-delete")
+    Button(label)(_.danger, _.small, onClick.run(confirm(state, dialog, title, message, label, delete)))
+
+  private def staffList(state: BackofficeState, dialog: ConfirmDialog.Handle, isAdminNow: Signal[Boolean]): UI =
     state.staffMembers.combineLatest(isAdminNow).combineLatest(state.i18n.language).render {
       case ((Nil, _), lang) =>
         EmptyState(
@@ -217,11 +276,28 @@ object StaffSettingsView:
                 )
             )(
               if isAdmin then
-                Button(state.i18n.t(if emp.isActive then "adm-set-staff-deactivate" else "adm-set-staff-activate"))(
-                  _.small,
-                  _.tone := (if emp.isActive then ButtonTone.Danger else ButtonTone.Primary),
-                  onClick.run(state.setStaffActive(emp.employeeId, !emp.isActive))
-                )
+                if emp.isActive then
+                  val label = state.i18n.t("adm-set-staff-deactivate")
+                  Button(label)(
+                    _.small,
+                    _.danger,
+                    onClick.run(
+                      confirm(
+                        state,
+                        dialog,
+                        state.i18n.t("adm-set-staff-deactivate-title"),
+                        state.i18n.t("adm-set-staff-deactivate-text", Map("name" -> emp.displayName.value)),
+                        label,
+                        state.setStaffActive(emp.employeeId, false)
+                      )
+                    )
+                  )
+                else
+                  Button(state.i18n.t("adm-set-staff-activate"))(
+                    _.small,
+                    _.primary,
+                    onClick.run(state.setStaffActive(emp.employeeId, true))
+                  )
               else UI.empty
             )
           }

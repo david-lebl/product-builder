@@ -15,6 +15,7 @@ import mpbuilder.ui.kit.components.{
   Button,
   ButtonTone,
   Card,
+  ConfirmDialog,
   DataTable,
   Fact,
   Facts,
@@ -64,22 +65,40 @@ object CatalogManagerView:
       )
     )
 
+  /** What disabling changes for customers, in words. */
+  private enum Disabling(val titleKey: String, val messageKey: String):
+    case Item extends Disabling("adm-cat-disable-title", "adm-cat-disable-item")
+    case Rule extends Disabling("adm-cat-disable-rule-title", "adm-cat-disable-rule")
+
+  /** Disabling changes the live shop, so it asks first; enabling does not. */
   private def availabilityToggleButton(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
+      name: String,
       enabled: Boolean,
       canManage: Boolean,
-      onToggle: () => UIO[Unit]
+      onToggle: UIO[Unit],
+      disabling: Disabling = Disabling.Item
   ): UI =
+    val t = state.i18n.t(_: String)
     if !canManage then UI.empty
-    else
-      Button(if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable"))(
-        _.tone := (if enabled then ButtonTone.Danger else ButtonTone.Primary),
-        _.small,
-        onClick.run(onToggle())
+    else if enabled then
+      val confirmDisable = dialog.open(
+        ConfirmDialog.Config(
+          title = t(disabling.titleKey),
+          message = state.i18n.t(disabling.messageKey, Map("name" -> name)),
+          confirmLabel = t("adm-cat-disable"),
+          cancelLabel = t("adm-cat-cancel"),
+          tone = ButtonTone.Danger,
+          onConfirm = _ => onToggle
+        )
       )
+      Button(t("adm-cat-disable"))(_.danger, _.small, onClick.run(confirmDisable))
+    else Button(t("adm-cat-enable"))(_.primary, _.small, onClick.run(onToggle))
 
   def render(state: BackofficeState): UIO[UI] =
     for
+      dialog    <- ConfirmDialog.Handle.make
       tabRef    <- VarRef.make[Tab](Tab.Categories)
       catTable  <- TableState.init[CategoryId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
       matTable  <- TableState.init[MaterialId](sort = Some(TableSort("name", ascending = true)), pageSize = 10)
@@ -102,27 +121,25 @@ object CatalogManagerView:
 
           (catOpt, activeTab) match
             case (None, _) =>
-              Card()(
-                span(cls := "mp-muted", if lang == Language.Cs then "Načítání katalogu..." else "Loading catalog...")
-              )
+              LoadingViews.list(state.i18n.t("adm-loading-catalog"))
 
             case (Some(cat), Tab.Categories) =>
-              renderCategoriesTable(state, cat, catTable, canManage, lang)
+              renderCategoriesTable(state, dialog, cat, catTable, canManage, lang)
 
             case (Some(cat), Tab.Materials) =>
-              renderMaterialsTable(state, cat, matTable, canManage, lang)
+              renderMaterialsTable(state, dialog, cat, matTable, canManage, lang)
 
             case (Some(cat), Tab.Finishes) =>
-              renderFinishesTable(state, cat, finTable, canManage, lang)
+              renderFinishesTable(state, dialog, cat, finTable, canManage, lang)
 
             case (Some(cat), Tab.Methods) =>
-              renderMethodsTable(state, cat, pmTable, canManage, lang)
+              renderMethodsTable(state, dialog, cat, pmTable, canManage, lang)
 
             case (Some(_), Tab.Rules) =>
-              renderRulesTable(state, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
+              renderRulesTable(state, dialog, rulesOpt.map(_.rules).getOrElse(Nil), ruleTable, canManage, lang)
 
             case (Some(cat), Tab.Showcases) =>
-              renderShowcasesTable(state, cat, scTable, canManage, lang)
+              renderShowcasesTable(state, dialog, cat, scTable, canManage, lang)
         }
 
       val t = state.i18n.t(_: String)
@@ -158,7 +175,8 @@ object CatalogManagerView:
         ),
         Alert(Tone.Neutral, t("adm-cat-inspect-note"))(_.text <-- t("adm-cat-inspect-future"))(using state.i18n),
         Tabs(FieldPort.over(tabsId, tabRef), t("adm-cat-title"))(Tab.values.toSeq, tab => t(tab.key))(_.count(count)),
-        div(Tabs.panel(tabsId), content)
+        div(Tabs.panel(tabsId), content),
+        dialog.render(using state.i18n)
       )
 
   private def ids(all: Set[String]): String =
@@ -166,6 +184,7 @@ object CatalogManagerView:
 
   private def renderCategoriesTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       cat: ProductCatalog,
       tableState: VarRef[TableState[CategoryId]],
       canManage: Boolean,
@@ -246,9 +265,11 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, pc.name(lang)),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = pc.name(lang),
                 enabled = pc.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertCategory(pc.copy(enabled = !pc.enabled))
+                onToggle = state.upsertCategory(pc.copy(enabled = !pc.enabled))
               )
             ),
             div(
@@ -324,6 +345,7 @@ object CatalogManagerView:
 
   private def renderMaterialsTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       cat: ProductCatalog,
       tableState: VarRef[TableState[MaterialId]],
       canManage: Boolean,
@@ -404,9 +426,11 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, m.name(lang)),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = m.name(lang),
                 enabled = m.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertMaterial(m.copy(enabled = !m.enabled))
+                onToggle = state.upsertMaterial(m.copy(enabled = !m.enabled))
               )
             ),
             div(
@@ -448,6 +472,7 @@ object CatalogManagerView:
 
   private def renderFinishesTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       cat: ProductCatalog,
       tableState: VarRef[TableState[FinishId]],
       canManage: Boolean,
@@ -521,9 +546,11 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, f.name(lang)),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = f.name(lang),
                 enabled = f.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertFinish(f.copy(enabled = !f.enabled))
+                onToggle = state.upsertFinish(f.copy(enabled = !f.enabled))
               )
             ),
             div(
@@ -543,6 +570,7 @@ object CatalogManagerView:
 
   private def renderMethodsTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       cat: ProductCatalog,
       tableState: VarRef[TableState[PrintingMethodId]],
       canManage: Boolean,
@@ -628,9 +656,11 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, pm.name(lang)),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = pm.name(lang),
                 enabled = pm.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertPrintingMethod(pm.copy(enabled = !pm.enabled))
+                onToggle = state.upsertPrintingMethod(pm.copy(enabled = !pm.enabled))
               )
             ),
             div(
@@ -652,6 +682,7 @@ object CatalogManagerView:
 
   private def renderRulesTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       rules: List[CompatibilityRule],
       tableState: VarRef[TableState[RuleId]],
       canManage: Boolean,
@@ -717,9 +748,12 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, r.id.value),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = r.id.value,
                 enabled = r.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertRule(r.copy(enabled = !r.enabled))
+                onToggle = state.upsertRule(r.copy(enabled = !r.enabled)),
+                disabling = Disabling.Rule
               )
             ),
             div(
@@ -746,6 +780,7 @@ object CatalogManagerView:
 
   private def renderShowcasesTable(
       state: BackofficeState,
+      dialog: ConfirmDialog.Handle,
       cat: ProductCatalog,
       tableState: VarRef[TableState[CategoryId]],
       canManage: Boolean,
@@ -824,9 +859,11 @@ object CatalogManagerView:
               h3(margin := "0px", fontSize := "17px", fontWeight := ("800"), color := ink, catName(sc)),
               availabilityToggleButton(
                 state = state,
+                dialog = dialog,
+                name = catName(sc),
                 enabled = sc.enabled,
                 canManage = canManage,
-                onToggle = () => state.upsertShowcaseListing(sc.copy(enabled = !sc.enabled))
+                onToggle = state.upsertShowcaseListing(sc.copy(enabled = !sc.enabled))
               )
             ),
             div(

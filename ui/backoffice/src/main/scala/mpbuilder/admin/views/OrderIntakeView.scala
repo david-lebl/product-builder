@@ -7,10 +7,10 @@ import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
-import mpbuilder.shared.{Language, OrderId}
+import mpbuilder.shared.Language
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.{Badge, Button, DataTable, TableSort, TableState, Tone}
+import mpbuilder.ui.kit.components.{Badge, Button, DataTable, Tone}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -26,6 +26,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object OrderIntakeView:
 
   private val queueStatuses: List[OrderStatusKind] = List(
+    OrderStatusKind.Placed,
     OrderStatusKind.AwaitingPayment,
     OrderStatusKind.Confirmed,
     OrderStatusKind.Accepted,
@@ -55,12 +56,7 @@ object OrderIntakeView:
   private def linesWithInstructions(ord: OrderView): Int = ord.lines.count(_.productionNote.nonEmpty)
 
   def render(state: BackofficeState): UIO[UI] =
-    for
-      tableState <- TableState.init[OrderId](
-        sort = Some(TableSort("number", ascending = false)),
-        pageSize = 10
-      )
-      embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
+    for embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
     yield
       val combined = state.orders.combineLatest(state.i18n.language)
 
@@ -168,7 +164,7 @@ object OrderIntakeView:
 
         val filterGroups: List[DataTable.FilterGroup[OrderView]] = List(
           DataTable.FilterGroup[OrderView](
-            id = "status",
+            id = BackofficeState.StatusFilter,
             label = if isCs then "Stav příjmu" else "Intake Status",
             options = queueStatuses.map { kind =>
               DataTable.FilterOption[OrderView](kind.toString, statusKindLabel(kind, lang), _.status.kind == kind)
@@ -220,7 +216,7 @@ object OrderIntakeView:
           )
         )
 
-        DataTable("orders.intake", allOrders)(_.id, columns, tableState)(
+        DataTable("orders.intake", allOrders)(_.id, columns, state.ordersTable)(
           _.title(state.i18n.t("adm-orders-title")),
           _.subtitle(state.i18n.t("adm-orders-subtitle")),
           _.search(if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."

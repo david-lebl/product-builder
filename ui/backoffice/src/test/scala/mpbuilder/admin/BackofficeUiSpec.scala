@@ -200,7 +200,7 @@ object BackofficeUiSpec extends ZSpec:
           // Customers
           _        <- (boState.navigate(AdminRoute.Customers))
           custs    <- boState.customers.get
-          _        <- (boState.selectCustomer(custs.head.id))
+          _        <- (boState.openCustomer(custs.head.id))
           custHtml <- renderHtml(boUi, i18n)
 
           // Staff & Store Settings
@@ -452,8 +452,7 @@ object BackofficeUiSpec extends ZSpec:
           rerun = arts2.find(_.id == art0.id).get
 
           // 4. Open Customers -> select Print Shop Pro -> verify CustomerDetail loads artworks with order link & createdAt
-          _      <- (bo.navigate(AdminRoute.Customers))
-          _      <- (bo.selectCustomer(SampleCustomers.printShopProId))
+          _      <- (bo.openCustomer(SampleCustomers.printShopProId))
           selDet <- bo.selectedCustomer.get
           custEn <- renderHtml(boUi, i18n)
           _      <- (bo.setLanguage(Language.Cs))
@@ -464,9 +463,6 @@ object BackofficeUiSpec extends ZSpec:
           assert(odEn0.contains("mp-art-thumb"))
           assert(odEn0.contains("data-mp-download-url"))
           assert(odEn0.contains("data-mp-copy-url"))
-          assert(odEn0.contains("Upload Prepress Fix"))
-          assert(odEn0.contains("Revision History ("))
-          assert(odEn0.contains("Re-run Preflight"))
           assert(odEn0.contains("Preview"))
           assert(fixed == UploadState.Done)
           assert(updated.revisionCount == art0.revisionCount + 1)

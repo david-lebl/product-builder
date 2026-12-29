@@ -30,7 +30,7 @@ object AgreementEditorSpec extends ZSpec:
     yield res
 
   private def editor(state: BackofficeState, form: AgreementForm, original: Option[CustomerPriceAgreement]): UI =
-    AgreementEditor(state, form, ZIO.succeed(original), ZIO.unit).ui
+    AgreementEditor(state, form, ZIO.succeed(original), state.i18n.t("adm-pri-agr-save"), ZIO.unit).ui
 
   /** Submits and says whether it was saved. */
   private def submit(form: AgreementForm, original: Option[CustomerPriceAgreement]): UIO[Boolean] =

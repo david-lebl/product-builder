@@ -13,8 +13,10 @@ import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.{
   Alert,
   Avatar,
+  Breadcrumbs,
   Button,
   Controls,
+  Crumb,
   IconButton,
   Icons,
   LoadingIndicators,
@@ -243,32 +245,13 @@ object BackofficeApp:
             _.expanded <-- state.mobileNavOpen.signal,
             onClick.run(state.mobileNavOpen.update(!_))
           )
-        ), // Breadcrumb: Backoffice / <Section>
+        ),
         state.route.render { r =>
           val item = navItems.find(i => isActive(i, r)).getOrElse(navItems.head)
-          div(
-            cls        := "mp-row-sm",
-            minWidth   := "0px",
-            aria.label := "Breadcrumb",
-            span(
-              cls        := "mp-hide-sm",
-              fontSize   := "14px",
-              fontWeight := ("600"),
-              color      := inkMuted,
-              state.i18n.t("adm-brand-subtitle")
-            ),
-            span(cls   := "mp-hide-sm", color := edgeStrong, flexDirection.row, Icons(Icon.ChevronRight, 15)),
-            span(color := brand, flexDirection.row, Icons(item.icon, 17)),
-            span(
-              fontSize     := "15px",
-              fontWeight   := ("700"),
-              color        := ink,
-              minWidth     := "0px",
-              overflow     := "hidden",
-              textOverflow := "ellipsis",
-              whiteSpace   := "nowrap",
-              state.i18n.t(item.labelKey)
-            )
+          UI.fragment(
+            span(cls := "mp-hide-sm", color := brand, flexDirection.row, flexShrink := "0", Icons(item.icon, 17)),
+            // An order number stays on one line
+            div(whiteSpace.nowrap, Breadcrumbs(crumbs(state, r, item)*)(using state.i18n))
           )
         }
       ),
@@ -312,6 +295,17 @@ object BackofficeApp:
         )
       )
     )
+
+  /** The page, or the way to an order from the queue. */
+  private def crumbs(state: BackofficeState, route: AdminRoute, item: NavItem): Seq[Crumb] = route match
+    case AdminRoute.OrderDetail(id) =>
+      // Until the order is loaded, the state still holds the previous one
+      val number = state.selectedOrder.map(_.filter(_.id == id).fold("…")(o => s"#${o.orderNumber.value}"))
+      Seq(
+        Crumb(state.i18n.t("adm-nav-orders-short"))(onClick.run(state.navigate(AdminRoute.Orders))),
+        Crumb(number)()
+      )
+    case _ => Seq(Crumb(state.i18n.t(item.labelKey))())
 
   private def renderMobileNav(
       state: BackofficeState,

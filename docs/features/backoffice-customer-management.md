@@ -8,7 +8,9 @@
 - Master-detail table: Customer / Company, Segment, Tier, Status, Payment Terms, Contacts.
 - Search: contact names & emails (primary and additional), company name, IČO, customer ID, tags.
 - Filters: Status, Tier, Segment.
-- Arriving from the dashboard's pending-approval list ("Open") opens that customer's detail directly.
+- Arriving from the dashboard's pending-approval list ("Open") or from the customer's name on an order opens that
+  customer's detail directly. The dashboard's pending B2B card opens the list filtered to *Pending approval*.
+- *Full View* shows the detail on the whole page; *Back to list* returns to the table.
 
 ## Creating a customer (`+ New Customer`)
 

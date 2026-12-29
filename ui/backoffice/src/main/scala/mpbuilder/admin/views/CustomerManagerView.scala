@@ -27,9 +27,6 @@ import mpbuilder.ui.kit.components.{
   Menu,
   MenuDivider,
   MenuItem,
-  Paging,
-  TableSort,
-  TableState,
   Tabs,
   Tone
 }
@@ -62,22 +59,17 @@ object CustomerManagerView:
 
   def render(state: BackofficeState): UIO[UI] =
     for
-      // Open the already-selected customer (e.g. arriving from the dashboard approval queue).
-      initialSel <- state.selectedCustomer.get
-      tableState <- VarRef.make(
-        TableState[CustomerId](
-          sort = Some(TableSort("name", ascending = true)),
-          paging = Paging(size = 10),
-          selectedKey = initialSel.map(_.customer.id)
-        )
-      )
       dialog       <- ConfirmDialog.Handle.make
       detailTabRef <- VarRef.make[DetailTab](DetailTab.Profile)
       editor = ProfileEditor(state)
       terms  = PaymentTermsForm(state)
       pendingTier <- VarRef.make[Option[(CustomerId, CustomerTier)]](None)
-      _           <- ZIO.foreachDiscard(initialSel)(d => terms.load(d.customer.id, d.customer.paymentTerms))
+      shownRef    <- VarRef.make[Option[CustomerId]](None)
     yield
+      // The dashboard, an order or a click on a row opens a customer
+      val tableState = state.customersTable
+      val fullView   = FullView(state, "adm-cust", tableState)
+
       val note = NoteForm(
         state.i18n,
         "cust-note",
@@ -89,10 +81,23 @@ object CustomerManagerView:
       val resetDetailState: UIO[Unit] =
         editor.close *> pendingTier.set(None) *> note.form.reset
 
+      /** What is typed for one customer must not end up on another, wherever that one was opened from. */
+      def showDetailOf(open: Option[CustomerId]): UIO[Unit] =
+        shownRef.getAndSet(open).flatMap { before =>
+          val load = ZIO.foreachDiscard(open)(id =>
+            for
+              listed   <- state.customers.get.map(_.find(_.id == id))
+              selected <- state.selectedCustomer.get.map(_.map(_.customer).filter(_.id == id))
+              _        <- ZIO.foreachDiscard(selected.orElse(listed))(c => terms.load(c.id, c.paymentTerms))
+            yield ()
+          )
+          (resetDetailState *> load).when(before != open).unit
+        }
+
       val createForm = CustomerCreateForm(
         state,
         onCreated = id =>
-          resetDetailState *> detailTabRef.set(DetailTab.Profile) *>
+          detailTabRef.set(DetailTab.Profile) *>
             tableState.update(_.copy(isCreating = false, selectedKey = Some(id))),
         onCancel = tableState.update(_.copy(isCreating = false, selectedKey = None))
       )
@@ -107,6 +112,7 @@ object CustomerManagerView:
           .combineLatest(state.i18n.language)
 
       UI.fragment(
+        tableState.mapDistinct(_.selectedKey) --> (open => UiRuntime.run(showDetailOf(open))),
         combined.render {
           case (
                 (((((allCustomers, allAgreements), allOrders), selectedDetailOpt), editingOpt), authOpt),
@@ -174,7 +180,7 @@ object CustomerManagerView:
 
             val filterGroups: List[DataTable.FilterGroup[CustomerView]] = List(
               DataTable.FilterGroup[CustomerView](
-                id = "status",
+                id = BackofficeState.StatusFilter,
                 label = if isCs then "Stav účtu" else "Status",
                 options = CustomerStatus.values.toList.map(st =>
                   DataTable.FilterOption[CustomerView](st.toString, statusLabel(st, lang), _.status == st)
@@ -481,37 +487,40 @@ object CustomerManagerView:
                 )
               )
 
-            DataTable("customers", allCustomers)(_.id, columns, tableState)(
-              _.title(state.i18n.t("adm-cust-title")),
-              _.subtitle(state.i18n.t("adm-cust-subtitle")),
-              _.search(if isCs then "Hledat jméno, e-mail, firmu, IČO nebo kontaktní osobu..."
-              else "Search name, email, company, IČO, or contact person...")((c, q) =>
-                (c.contact :: c.additionalContacts).exists(cp =>
-                  cp.firstName.value.toLowerCase.contains(q) || cp.lastName.value.toLowerCase
-                    .contains(q) || cp.email.value.toLowerCase.contains(q)
-                ) ||
-                  c.id.value.toLowerCase.contains(q) ||
-                  c.company.exists(co =>
-                    co.legalName.value.toLowerCase.contains(q) || co.registrationNumber.value.toLowerCase.contains(q)
+            fullView.over(allCustomers, _.id)(renderCustomerDetail)(
+              DataTable("customers", allCustomers)(_.id, columns, tableState)(
+                _.title(state.i18n.t("adm-cust-title")),
+                _.subtitle(state.i18n.t("adm-cust-subtitle")),
+                _.search(if isCs then "Hledat jméno, e-mail, firmu, IČO nebo kontaktní osobu..."
+                else "Search name, email, company, IČO, or contact person...")((c, q) =>
+                  (c.contact :: c.additionalContacts).exists(cp =>
+                    cp.firstName.value.toLowerCase.contains(q) || cp.lastName.value.toLowerCase
+                      .contains(q) || cp.email.value.toLowerCase.contains(q)
                   ) ||
-                  c.tags.exists(_.toLowerCase.contains(q))
-              ),
-              _.filters(filterGroups*),
-              _.onSelect(c => resetDetailState *> terms.load(c.id, c.paymentTerms) *> state.selectCustomer(c.id)),
-              _.detail(renderCustomerDetail),
-              _.detailTitle(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
-              if canManage then
-                _.create(
-                  DataTable.CreateConfig(
-                    buttonLabel = state.i18n.t("adm-cust-register-new"),
-                    title = state.i18n.t("adm-cust-register-title"),
-                    renderForm = _ => createForm.ui
+                    c.id.value.toLowerCase.contains(q) ||
+                    c.company.exists(co =>
+                      co.legalName.value.toLowerCase.contains(q) || co.registrationNumber.value.toLowerCase.contains(q)
+                    ) ||
+                    c.tags.exists(_.toLowerCase.contains(q))
+                ),
+                _.filters(filterGroups*),
+                _.onSelect(c => state.selectCustomer(c.id)),
+                _.detail(renderCustomerDetail),
+                _.fullView(c => fullView.open(c.id)),
+                _.detailTitle(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
+                if canManage then
+                  _.create(
+                    DataTable.CreateConfig(
+                      buttonLabel = state.i18n.t("adm-cust-register-new"),
+                      title = state.i18n.t("adm-cust-register-title"),
+                      renderForm = _ => createForm.ui
+                    )
                   )
-                )
-              else UI.empty,
-              _.emptyText(if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
-              else "No customers match the current filters.")
-            )(using state.i18n)
+                else UI.empty,
+                _.emptyText(if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
+                else "No customers match the current filters.")
+              )(using state.i18n)
+            )
         },
         dialog.render(using state.i18n)
       )

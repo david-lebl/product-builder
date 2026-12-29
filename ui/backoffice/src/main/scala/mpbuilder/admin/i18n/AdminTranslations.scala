@@ -27,6 +27,13 @@ object AdminTranslations:
       |adm-nav-pricing = Pricing & Margin
       |adm-nav-customers = Customers
       |adm-nav-settings = Staff & Store Settings
+      |adm-nav-orders-short = Orders
+      |adm-back-to-list = Back to list
+      |adm-loading-dashboard = Loading dashboard…
+      |adm-loading-order = Loading order…
+      |adm-loading-catalog = Loading catalog…
+      |adm-loading-settings = Loading settings…
+      |adm-loading-bank = Loading bank accounts…
       |adm-back-to-storefront = Storefront
       |adm-refresh = Refresh
       |adm-sign-out = Sign Out
@@ -135,6 +142,10 @@ object AdminTranslations:
       |adm-od-artwork-uploaded-toast = Staff artwork uploaded and preflighted.
       |adm-od-artwork-preflight-toast = Preflight re-run completed.
       |adm-od-artwork-link-copied = Artwork URL copied to clipboard.
+      |adm-od-progress = Order progress
+      |adm-od-artwork-more = More actions
+      |adm-od-artwork-upload-fix-hide = Hide Prepress Fix Upload
+      |adm-od-artwork-revisions-hide = Hide Revision History
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Manufacturing PDF (RIP)
       |adm-od-pdf-profile = Target RIP / Press Format
@@ -191,6 +202,10 @@ object AdminTranslations:
       |adm-cat-disabled = Disabled
       |adm-cat-enable = Enable
       |adm-cat-disable = Disable
+      |adm-cat-disable-title = Disable catalog item
+      |adm-cat-disable-item = Disable “{ $name }”? It takes effect at once: customers can no longer choose it.
+      |adm-cat-disable-rule-title = Disable compatibility rule
+      |adm-cat-disable-rule = Disable the rule “{ $name }”? It takes effect at once: configurations are no longer checked against it.
       |adm-cat-category-disabled-hint = Parent product category is disabled — this showcase panel is hidden on the storefront.
       |adm-cat-rule-disabled-hint = This rule is disabled and skipped during product configuration validation.
       |
@@ -232,7 +247,8 @@ object AdminTranslations:
       |adm-pri-promo-expired = Expired
       |adm-pri-promo-exhausted = Exhausted
       |adm-pri-promo-inactive = Inactive
-      |adm-pri-agr-create = Save Agreement
+      |adm-pri-agr-create = Create Agreement
+      |adm-pri-agr-save = Save Agreement
       |adm-pri-agr-edit = Edit Agreement
       |adm-pri-agr-edit-json = Edit as JSON
       |adm-pri-agr-rules = Agreement Rules
@@ -364,6 +380,12 @@ object AdminTranslations:
       |adm-set-staff-add = Add Staff Member
       |adm-set-staff-activate = Activate
       |adm-set-staff-deactivate = Deactivate
+      |adm-set-staff-deactivate-title = Deactivate Staff Member
+      |adm-set-staff-deactivate-text = Deactivate { $name }? They will no longer be able to sign in to the backoffice.
+      |adm-set-pickup-delete-title = Delete Pickup Location
+      |adm-set-pickup-delete-text = Delete “{ $name }”? Customers will no longer be able to choose it at checkout.
+      |adm-set-courier-delete-title = Delete Courier Option
+      |adm-set-courier-delete-text = Delete “{ $name }” ({ $currency })? Customers will no longer be able to choose it at checkout.
       |adm-set-pickup-add = Save Pickup Location
       |adm-set-courier-add = Save Courier Option
       |adm-set-bank-save = Save Bank Account
@@ -401,6 +423,13 @@ object AdminTranslations:
       |adm-nav-pricing = Ceníky a marže
       |adm-nav-customers = Zákazníci
       |adm-nav-settings = Zaměstnanci a nastavení
+      |adm-nav-orders-short = Objednávky
+      |adm-back-to-list = Zpět na seznam
+      |adm-loading-dashboard = Načítání přehledu…
+      |adm-loading-order = Načítání objednávky…
+      |adm-loading-catalog = Načítání katalogu…
+      |adm-loading-settings = Načítání nastavení…
+      |adm-loading-bank = Načítání bankovních účtů…
       |adm-back-to-storefront = E-shop
       |adm-refresh = Obnovit
       |adm-sign-out = Odhlásit se
@@ -509,6 +538,10 @@ object AdminTranslations:
       |adm-od-artwork-uploaded-toast = Tisková data byla nahrána a zkontrolována.
       |adm-od-artwork-preflight-toast = Kontrola preflight dokončena.
       |adm-od-artwork-link-copied = Odkaz na soubor zkopírován do schránky.
+      |adm-od-progress = Průběh objednávky
+      |adm-od-artwork-more = Další akce
+      |adm-od-artwork-upload-fix-hide = Skrýt nahrání opravených dat
+      |adm-od-artwork-revisions-hide = Skrýt historii revizí
       |adm-od-design-badge = Design Studio
       |adm-od-pdf-title = Výrobní PDF (RIP)
       |adm-od-pdf-profile = Cílový RIP / formát tisku
@@ -565,6 +598,10 @@ object AdminTranslations:
       |adm-cat-disabled = Neaktivní
       |adm-cat-enable = Povolit
       |adm-cat-disable = Zakázat
+      |adm-cat-disable-title = Zakázat položku katalogu
+      |adm-cat-disable-item = Zakázat „{ $name }“? Změna platí ihned: zákazníci už položku nebudou moci vybrat.
+      |adm-cat-disable-rule-title = Zakázat pravidlo kompatibility
+      |adm-cat-disable-rule = Zakázat pravidlo „{ $name }“? Změna platí ihned: konfigurace se podle něj přestanou kontrolovat.
       |adm-cat-category-disabled-hint = Nadřazená produktová kategorie je zakázána — tento panel výlohy se v e-shopu nezobrazuje.
       |adm-cat-rule-disabled-hint = Toto pravidlo je zakázáno a při validaci konfigurace produktu se přeskakuje.
       |
@@ -606,7 +643,8 @@ object AdminTranslations:
       |adm-pri-promo-expired = Expirované
       |adm-pri-promo-exhausted = Vyčerpané
       |adm-pri-promo-inactive = Neaktivní
-      |adm-pri-agr-create = Uložit smlouvu
+      |adm-pri-agr-create = Vytvořit smlouvu
+      |adm-pri-agr-save = Uložit smlouvu
       |adm-pri-agr-edit = Upravit smlouvu
       |adm-pri-agr-edit-json = Upravit jako JSON
       |adm-pri-agr-rules = Pravidla smlouvy
@@ -738,6 +776,12 @@ object AdminTranslations:
       |adm-set-staff-add = Přidat zaměstnance
       |adm-set-staff-activate = Aktivovat
       |adm-set-staff-deactivate = Deaktivovat
+      |adm-set-staff-deactivate-title = Deaktivovat zaměstnance
+      |adm-set-staff-deactivate-text = Deaktivovat účet { $name }? Do administrace se už nebude možné přihlásit.
+      |adm-set-pickup-delete-title = Smazat odběrné místo
+      |adm-set-pickup-delete-text = Smazat „{ $name }“? Zákazníci ho už nebudou moci vybrat v pokladně.
+      |adm-set-courier-delete-title = Smazat dopravce
+      |adm-set-courier-delete-text = Smazat „{ $name }“ ({ $currency })? Zákazníci ho už nebudou moci vybrat v pokladně.
       |adm-set-pickup-add = Uložit odběrné místo
       |adm-set-courier-add = Uložit dopravce
       |adm-set-bank-save = Uložit bankovní účet

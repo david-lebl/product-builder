@@ -2,10 +2,12 @@ package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
+import zio.*
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
-import mpbuilder.ordering.OrderStatus
+import mpbuilder.customers.CustomerStatus
+import mpbuilder.ordering.{OrderStatus, OrderStatusKind}
 import mpbuilder.shared.Language
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.components.{Avatar, Badge, Button, Card, CountBadge, EmptyState, Kpi, Tone}
@@ -25,18 +27,12 @@ object DashboardView:
       val canIntake = state.canIntake(authOpt)
       val canManage = state.canManage(authOpt)
 
-      def kpi(key: String, value: Int | String, icon: Icon, tone: Tone, details: AdminRoute): UI =
-        Kpi(state.i18n.t(key), value.toString)(
-          _.icon := icon,
-          _.tone := tone,
-          _.action(state.navigate(details))
-        )
+      def kpi(key: String, value: Int | String, icon: Icon, tone: Tone)(open: => UIO[Unit]): UI =
+        Kpi(state.i18n.t(key), value.toString)(_.icon := icon, _.tone := tone, _.action(open))
 
       dashOpt match
         case None =>
-          Card()(
-            span(cls := "mp-muted", if lang == Language.Cs then "Načítání přehledu..." else "Loading dashboard...")
-          )
+          LoadingViews.dashboard(state.i18n.t("adm-loading-dashboard"))
 
         case Some(d) =>
           div(
@@ -54,43 +50,47 @@ object DashboardView:
                 _.primary,
                 _.small,
                 _.icon := Icon.Inbox,
-                onClick.run(state.navigate(AdminRoute.Orders))
+                onClick.run(state.openOrders())
               )
-            ), // KPI Stat Grids — order pipeline, then business health
+            ), // KPI Stat Grids — order pipeline, then business health; a click shows what the number counts
             Kpi.row(
-              kpi("adm-kpi-awaiting-intake", d.ordersAwaitingIntake, Icon.Inbox, Tone.Warning, AdminRoute.Orders),
-              kpi(
-                "adm-kpi-awaiting-payment",
-                d.ordersAwaitingPayment,
-                Icon.CreditCard,
-                Tone.Warning,
-                AdminRoute.Orders
+              // The statuses of `BackofficeDashboardSummary.ordersAwaitingIntake`
+              kpi("adm-kpi-awaiting-intake", d.ordersAwaitingIntake, Icon.Inbox, Tone.Warning)(
+                state.openOrders(OrderStatusKind.Placed, OrderStatusKind.AwaitingPayment, OrderStatusKind.Confirmed)
               ),
-              kpi("adm-kpi-accepted", d.ordersAccepted, Icon.CheckCircle, Tone.Success, AdminRoute.Orders),
-              kpi("adm-kpi-in-production", d.ordersInProduction, Icon.Printer, Tone.Info, AdminRoute.Orders),
-              kpi("adm-kpi-ready-dispatch", d.ordersReadyForDispatch, Icon.Truck, Tone.Info, AdminRoute.Orders),
+              kpi("adm-kpi-awaiting-payment", d.ordersAwaitingPayment, Icon.CreditCard, Tone.Warning)(
+                state.openOrders(OrderStatusKind.AwaitingPayment)
+              ),
+              kpi("adm-kpi-accepted", d.ordersAccepted, Icon.CheckCircle, Tone.Success)(
+                state.openOrders(OrderStatusKind.Accepted)
+              ),
+              kpi("adm-kpi-in-production", d.ordersInProduction, Icon.Printer, Tone.Info)(
+                state.openOrders(OrderStatusKind.InProduction)
+              ),
+              kpi("adm-kpi-ready-dispatch", d.ordersReadyForDispatch, Icon.Truck, Tone.Info)(
+                state.openOrders(OrderStatusKind.ReadyForDispatch)
+              ),
               kpi(
                 "adm-kpi-on-hold",
                 d.ordersOnHold,
                 Icon.Pause,
-                if d.ordersOnHold > 0 then Tone.Danger else Tone.Neutral,
-                AdminRoute.Orders
-              ),
+                if d.ordersOnHold > 0 then Tone.Danger else Tone.Neutral
+              )(state.openOrders(OrderStatusKind.OnHold)),
               kpi(
                 "adm-kpi-pending-b2b",
                 d.pendingB2BCustomers,
                 Icon.Building,
-                if d.pendingB2BCustomers > 0 then Tone.Warning else Tone.Success,
-                AdminRoute.Customers
+                if d.pendingB2BCustomers > 0 then Tone.Warning else Tone.Success
+              )(state.openCustomers(CustomerStatus.PendingApproval)),
+              kpi("adm-kpi-active-promos", d.activePromoCodes, Icon.Percent, Tone.Info)(
+                state.navigate(AdminRoute.Pricing)
               ),
-              kpi("adm-kpi-active-promos", d.activePromoCodes, Icon.Percent, Tone.Info, AdminRoute.Pricing),
               kpi(
                 "adm-kpi-catalog",
                 s"${d.catalogCategoryCount} / ${d.catalogMaterialCount}",
                 Icon.Layers,
-                Tone.Neutral,
-                AdminRoute.Catalog
-              )
+                Tone.Neutral
+              )(state.navigate(AdminRoute.Catalog))
             ), // Two-column operational lists
             div(
               cls := "mp-admin-split", // Left: Recent & Awaiting Intake Orders

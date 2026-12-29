@@ -338,13 +338,13 @@ object CustomerManagerSpec extends ZSpec:
     "opens the selected customer with KPI tiles, status-aware actions and per-section edit buttons (EN & CS)" in {
       withState { state =>
         for
-          _      <- state.selectCustomer(SampleCustomers.printShopProId)
+          _      <- state.openCustomer(SampleCustomers.printShopProId)
           ui     <- CustomerManagerView.render(state)
           en     <- HtmlSnapshot.html(ui)
           _      <- state.setLanguage(Language.Cs)
           cs     <- HtmlSnapshot.html(ui)
           _      <- state.setLanguage(Language.En)
-          _      <- state.selectCustomer(SampleCustomers.pendingCoId)
+          _      <- state.openCustomer(SampleCustomers.pendingCoId)
           pendUi <- CustomerManagerView.render(state)
           pend   <- HtmlSnapshot.html(pendUi)
         yield
