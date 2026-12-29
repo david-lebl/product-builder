@@ -9,7 +9,7 @@ import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
   * follow a language switch and tests compare values.
   */
 enum FieldIssue derives CanEqual:
-  case Required, InvalidEmail, InvalidPhone, NotANumber, NotAWholeNumber
+  case Required, InvalidEmail, InvalidPhone, NotANumber, NotAWholeNumber, InvalidColor
   case TooShort(min: Int)
   case TooLong(max: Int)
   case OutOfRange(min: Option[BigDecimal], max: Option[BigDecimal])

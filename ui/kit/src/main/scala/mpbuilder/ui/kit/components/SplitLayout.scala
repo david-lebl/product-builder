@@ -90,7 +90,7 @@ object SplitLayout:
 end SplitLayout
 
 /** The detail in a [[SplitLayout]]: a title row with a close button (and a back button on small screens) over content
-  * that scrolls. `close` must take the pane away.
+  * that scrolls. `close` must take the pane away. Escape closes it too, after any dialog or menu that is open.
   */
 object DetailPane:
 
@@ -142,6 +142,7 @@ object DetailPane:
         )
       ),
       div(cls := "mp-dt-detail-body", content),
+      Overlay.escapable(closeAndReturn),
       extra
     )
   end apply

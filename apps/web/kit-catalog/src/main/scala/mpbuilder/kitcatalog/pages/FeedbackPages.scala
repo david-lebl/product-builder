@@ -8,7 +8,7 @@ import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.i18n.{AppI18n, Locale}
 import mpbuilder.ui.kit.reactive.*
-import mpbuilder.ui.kit.reactive.*
+import zio.*
 
 /** What the page tells the user: outcomes, problems and waiting. */
 object FeedbackPages:
@@ -190,5 +190,46 @@ object FeedbackPages:
     )
   end progressContent
 
-  val all: Seq[CatalogPage] = Seq(toast, alert, progress)
+  // ── Error state ────────────────────────────────────────────────────────────
+
+  private val failed = CatalogPage(
+    "error-state",
+    "Error state",
+    Icon.XCircle,
+    "In place of content that could not be loaded. For a problem next to content that is there, use an alert.",
+    failedContent(using _)
+  )
+
+  private def failedContent(using i18n: AppI18n[Locale]): UI =
+    import i18n.t
+    val busy  = VarRef(false)
+    val tries = VarRef(1)
+    val retry = tries.update(_ + 1) *> busy.set(true) *> ZIO.sleep(1.second) *> busy.set(false)
+    UI.fragment(
+      block("With everything", "While it loads again, the button ignores clicks and keeps the focus.")(
+        ErrorState(t("orders-failed"))(
+          _.text <-- t("orders-failed-note"),
+          _.detail <-- tries.signal.map(n => s"HTTP 503 Service Unavailable, attempt $n"),
+          _.onRetry(retry),
+          _.busy <-- busy,
+          idAttr := "error-full"
+        )
+      ),
+      block("In a card")(
+        stage(Card(_.title(t("orders")))(ErrorState(t("orders-failed"))(_.compact, _.onRetry(retry), _.busy <-- busy)))
+      ),
+      block("Code")(
+        snippet(
+          """ErrorState(t("orders-failed"))(
+            |  _.text <-- t("orders-failed-note"),
+            |  _.detail := error.message,
+            |  _.onRetry(state.reload),
+            |  _.busy <-- state.isLoading
+            |)""".stripMargin
+        )
+      )
+    )
+  end failedContent
+
+  val all: Seq[CatalogPage] = Seq(toast, alert, failed, progress)
 end FeedbackPages

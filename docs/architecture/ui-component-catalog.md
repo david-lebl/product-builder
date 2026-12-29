@@ -218,7 +218,9 @@ Buttons come before the remaining fields (the Kyo stack had them the other way r
 | Data table, pagination, split layout | Extend `DataTable`; split it into parts | 4 |
 | Date and date-range picker | Text input for the promo expiry | 4 |
 | File drop zone | In `ui/shared`; the visual part moves to the kit | 4 |
+| Slider, color picker, inline edit | Raw inputs in `EditorWidgets` | later |
+| Copy button, error state | Hand-written in the apps | later |
 
 Order: wave 2 completes forms, wave 3 fixes keyboard and focus behaviour of overlays, wave 4 is mostly consolidation. Each wave gets its own detailed plan when it starts. Move a component up if a feature needs it.
 
-**Not planned** until something needs them: rich text editor, tree, carousel, colour picker, time picker, charts.
+**Not planned** until something needs them: rich text editor, tree, carousel, time picker, charts.

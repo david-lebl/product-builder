@@ -167,12 +167,16 @@ private[components] object FieldChrome:
         box,
         if c.leading.isEmpty then UI.empty else span(cls := "mp-input-addon", UI.fragment(c.leading*)),
         control,
-        child.maybe <-- c.loading.distinct.map(Option.when(_)(span(cls := "mp-spinner", aria.hidden := true))),
+        spinner(c),
         trailing,
         UI.fragment(c.trailing*)
       ),
       foot(port, c, length)
     )
+
+  /** Shows inside the box of the field while it is `loading`. */
+  def spinner(c: FieldConfig): UI =
+    child.maybe <-- c.loading.distinct.map(Option.when(_)(span(cls := "mp-spinner", aria.hidden := true)))
 
   /** The line under the control: error, message or help, and the counter. */
   private def foot(port: FieldPort[?], c: FieldConfig, length: Signal[Int] = Val(0))(using AppI18n[?]): HtmlElement =

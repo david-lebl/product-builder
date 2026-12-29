@@ -21,7 +21,7 @@ object FieldTheme:
       |.mp-input-box:has([data-tone="warning"]):focus-within { box-shadow: 0 0 0 3px var(--mp-amber-ring); }
       |.mp-input-box:has([aria-invalid="true"]) { border-color: var(--mp-rose); }
       |.mp-input-box:has([aria-invalid="true"]):focus-within { box-shadow: 0 0 0 3px var(--mp-rose-ring); }
-      |.mp-input-box:has(.mp-input-native:read-only:not(select)) { border-style: dashed; background-color: var(--mp-surface-alt); }
+      |.mp-input-box:has(.mp-input-native:read-only:not(select, [type="range"]), .mp-slider[aria-readonly="true"]) { border-style: dashed; background-color: var(--mp-surface-alt); }
       |.mp-input-box:has(.mp-input-native:disabled) { border-style: solid; border-color: var(--mp-border); background-color: var(--mp-surface-alt); opacity: 0.65; cursor: not-allowed; }
       |.mp-input-native { flex: 1 1 0; min-width: 0; padding: 9px 0; border: 0 none transparent; outline: none; background-color: transparent; color: var(--mp-ink); font-family: inherit; font-size: 14px; line-height: 1.4; }
       |.mp-input-native:disabled { cursor: not-allowed; }

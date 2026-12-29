@@ -109,6 +109,15 @@ object CatalogTranslations:
       |validity = Validity
       |artwork = Artwork
       |artwork-hint = PDF with 3 mm bleed
+      |opacity = Opacity
+      |zoom = Zoom
+      |color = Color
+      |color-red = Red
+      |color-blue = Blue
+      |note-add = Add a note
+      |copy-number = Copy the order number
+      |orders-failed = The orders could not be loaded
+      |orders-failed-note = Check your connection and try again.
       |""".stripMargin
 
   private val czech =
@@ -212,6 +221,15 @@ object CatalogTranslations:
       |validity = Platnost
       |artwork = Tisková data
       |artwork-hint = PDF se spadávkou 3 mm
+      |opacity = Krytí
+      |zoom = Přiblížení
+      |color = Barva
+      |color-red = Červená
+      |color-blue = Modrá
+      |note-add = Přidat poznámku
+      |copy-number = Kopírovat číslo objednávky
+      |orders-failed = Objednávky se nepodařilo načíst
+      |orders-failed-note = Zkontrolujte připojení a zkuste to znovu.
       |""".stripMargin
 
   def make(initial: Locale): AppI18n[Locale] =

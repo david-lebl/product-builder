@@ -158,4 +158,39 @@ object LayoutSpec extends ZSpec:
       assert(clicked.now())
     }
   }
+
+  "an error state says what failed and loads again" in {
+    val (loads, busy, detail) = (VarRef(0), VarRef(false), VarRef(""))
+    HtmlSnapshot.mounted(
+      ErrorState("Orders did not load")(
+        _.text := "Check the connection",
+        _.detail <-- detail,
+        _.onRetry(loads.update(_ + 1)),
+        _.busy <-- busy,
+        idAttr := "e"
+      )
+    ) { root =>
+      assert(root.has("#e.mp-empty[role=alert]") && root.textOf("h3") == "Orders did not load")
+      assert(root.textOf("p") == "Check the connection" && !root.has("code"))
+      detail.unsafeSet("HTTP 503")
+      assert(root.textOf("code") == "HTTP 503" && root.textOf("button") == "Try again")
+      root.click("button")
+      busy.unsafeSet(true)
+      root.click("button")
+      assert(loads.now() == 1 && attr(root, "button", "aria-busy") == "true")
+      busy.unsafeSet(false)
+      root.click("button")
+      assert(loads.now() == 2)
+      inCzech(assert(root.textOf("button") == "Zkusit znovu"))
+    }
+    HtmlSnapshot.mounted(ErrorState("x")(_.compact)) { root =>
+      assert(root.has(".mp-error-state.mp-empty-compact") && !root.has("button"))
+    }
+  }
+
+  "every icon draws something of its own" in {
+    val drawn = Icon.values.toList.map(icon => HtmlSnapshot(Icons(icon)))
+    assert(drawn.forall(html => html.contains("<path") || html.contains("<circle") || html.contains("<rect")))
+    assert(drawn.distinct.size == drawn.size)
+  }
 end LayoutSpec

@@ -65,7 +65,17 @@ final case class KitLabels(
     comboHint: String,
     errorSummary: String,
     issue: FieldIssue => String,
-    percent: Int => String
+    percent: Int => String,
+    copy: String,
+    copied: String,
+    copyFailed: String,
+    retry: String,
+    editField: String => String,
+    notSet: String,
+    colorCode: String => String,
+    openColorPicker: String => String,
+    swatches: String,
+    recentColors: String
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -160,10 +170,21 @@ object KitLabels:
       case FieldIssue.DateOutOfRange(min, max)         => dateRange(min, max, Locale("en"))
       case FieldIssue.DateNotAvailable                 => "This day is not available"
       case FieldIssue.EndBeforeStart                   => "The end must not be before the start"
+      case FieldIssue.InvalidColor                     => "Enter a colour code, e.g. #1A2B3C"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
     },
-    percent = n => s"$n%"
+    percent = n => s"$n%",
+    copy = "Copy",
+    copied = "Copied",
+    copyFailed = "Could not copy",
+    retry = "Try again",
+    editField = label => s"Edit: $label",
+    notSet = "Not set",
+    colorCode = label => s"Colour code: $label",
+    openColorPicker = label => s"Choose a colour: $label",
+    swatches = "Colours",
+    recentColors = "Recent"
   )
 
   val cs: KitLabels = KitLabels(
@@ -240,10 +261,21 @@ object KitLabels:
       case FieldIssue.DateOutOfRange(min, max)         => dateRange(min, max, Locale("cs"))
       case FieldIssue.DateNotAvailable                 => "Tento den není k dispozici"
       case FieldIssue.EndBeforeStart                   => "Konec nesmí být před začátkem"
+      case FieldIssue.InvalidColor                     => "Zadejte kód barvy, např. #1A2B3C"
       case FieldIssue.App(key, _)                      => key
       case FieldIssue.Message(text)                    => text
     },
-    percent = n => s"$n\u00a0%"
+    percent = n => s"$n\u00a0%",
+    copy = "Kopírovat",
+    copied = "Zkopírováno",
+    copyFailed = "Nepodařilo se zkopírovat",
+    retry = "Zkusit znovu",
+    editField = label => s"Upravit: $label",
+    notSet = "Nevyplněno",
+    colorCode = label => s"Kód barvy: $label",
+    openColorPicker = label => s"Vybrat barvu: $label",
+    swatches = "Barvy",
+    recentColors = "Naposledy použité"
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en
