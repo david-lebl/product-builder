@@ -144,7 +144,7 @@ func (s *service) CurrentCapacity(ctx context.Context) (manufacturing.CapacitySn
 	if err != nil {
 		return manufacturing.CapacitySnapshot{}, err
 	}
-	stations := map[manufacturing.StationType]manufacturing.StationUtilisation{}
+	stations := make(map[manufacturing.StationType]manufacturing.StationUtilisation, len(manufacturing.StationTypes))
 	for _, t := range manufacturing.StationTypes {
 		stations[t] = manufacturing.StationUtilisation{StationType: t}
 	}
