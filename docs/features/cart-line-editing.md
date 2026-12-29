@@ -52,6 +52,10 @@ orders keep their own inline editor in *My orders* until the order is accepted.
 - **Configurator:** a banner says which mode is active (editing / alternative) with *Cancel*. While editing, the
   main button reads *Save changes* and saving opens the cart again; *Quick Order* is hidden for re-opened lines.
   Switching preset or category keeps uploaded artworks of components that still exist.
+  Once an option differs from what was loaded, *Reset to preset* (or *Undo my changes* for a cart line, an assistant
+  proposal or a category without presets) takes the options back; artworks and production instructions stay.
+- **Losing a line by accident:** the copies stepper stops at 1 (only *Remove* removes a line), and *Clear Cart* asks
+  first.
 - **Checkout (cart):** lines without artwork offer *Add artwork*; saving returns to the same checkout with the
   details already filled in. Quick orders show a passive badge.
 - Removing a line that is being edited turns the edit into a new product.

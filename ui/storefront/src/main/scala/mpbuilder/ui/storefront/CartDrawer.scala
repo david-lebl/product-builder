@@ -25,11 +25,15 @@ object CartDrawer:
   def render(state: StorefrontState, promo: FormField[String, String]): UI =
     given i18n: AppI18n[Language] = state.i18n
     val hasLines                  = state.cart.mapDistinct(_.exists(_.lines.nonEmpty))
-    Drawer("cart", i18n.t("cart-title"), state.cartDrawerOpen)(
-      _.icon := Icon.Cart,
-      _.bottomOnPhone,
-      _.body(hasLines.render(if _ then lines(state, promo) else empty(state))),
-      _.footer(hasLines.render(if _ then checkout(state) else UI.empty))
+    val confirm                   = ConfirmDialog.Handle()
+    UI.fragment(
+      Drawer("cart", i18n.t("cart-title"), state.cartDrawerOpen)(
+        _.icon := Icon.Cart,
+        _.bottomOnPhone,
+        _.body(hasLines.render(if _ then lines(state, promo, confirm) else empty(state))),
+        _.footer(hasLines.render(if _ then checkout(state) else UI.empty))
+      ),
+      confirm.render
     )
 
   private def empty(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
@@ -54,7 +58,9 @@ object CartDrawer:
       case (None, _)          => UI.empty
     }
 
-  private def lines(state: StorefrontState, promo: FormField[String, String])(using i18n: AppI18n[Language]): UI =
+  private def lines(state: StorefrontState, promo: FormField[String, String], confirm: ConfirmDialog.Handle)(using
+      i18n: AppI18n[Language]
+  ): UI =
     UI.fragment(
       withCart(state)((cart, lang) => div(cls := "mp-stack-sm", cart.lines.map(cartLine(state, cart, _, lang)))),
       promoSection(state, promo),
@@ -66,8 +72,18 @@ object CartDrawer:
         _.small,
         _.fullWidth,
         _.icon := Icon.Trash,
-        onClick.run(state.clearCart)
+        onClick.run(confirm.open(clearConfirmation(state)))
       )
+    )
+
+  private def clearConfirmation(state: StorefrontState)(using i18n: AppI18n[Language]): ConfirmDialog.Config =
+    ConfirmDialog.Config(
+      title = i18n.t("cart-clear-title"),
+      message = i18n.t("cart-clear-message"),
+      confirmLabel = i18n.t("cart-clear"),
+      cancelLabel = i18n.t("cart-clear-cancel"),
+      tone = ButtonTone.Danger,
+      onConfirm = _ => state.clearCart
     )
 
   private def checkout(state: StorefrontState)(using i18n: AppI18n[Language]): UI =
@@ -133,7 +149,9 @@ object CartDrawer:
           IconButton(Icon.Minus, state.i18n.t("cart-copies-fewer"))(
             _.outlined,
             _.small,
-            onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value - 1))
+            // The last set goes only with the Remove button: a step too many must not lose the line and its artwork.
+            _.disabled := line.copies.value <= 1,
+            onClick.run(stepCopies(state, line, -1))
           ),
           span(
             fontWeight := ("700"),
@@ -145,7 +163,7 @@ object CartDrawer:
           IconButton(Icon.Plus, state.i18n.t("cart-copies-more"))(
             _.outlined,
             _.small,
-            onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value + 1))
+            onClick.run(stepCopies(state, line, 1))
           )
         ),
         span(
@@ -158,6 +176,9 @@ object CartDrawer:
       line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(UI.empty)
     )
 
+  private def stepCopies(state: StorefrontState, line: CartLine, by: Int): UIO[Unit] =
+    ZIO.foreachDiscard(Quantity(line.copies.value + by).toOption)(state.updateCartLineCopies(line.lineId, _))
+
   private def promoSection(state: StorefrontState, promo: FormField[String, String])(using
       i18n: AppI18n[Language]
   ): UI =
@@ -168,16 +189,7 @@ object CartDrawer:
     Card(_.section)(
       applied.render {
         case Some((code, currency)) =>
-          UI.fragment(
-            span(cls := "mp-label", i18n.t("cart-promo-label")),
-            Alert(Tone.Success, code.code.value)(
-              _.text <-- i18n.language.flatMapSwitch { lang =>
-                if code.freeDelivery then i18n.t("cart-promo-free-shipping")
-                else Val(s"−${formatMoney(code.discountNet, currency, lang)}")
-              },
-              _.action(Button(i18n.t("cart-promo-remove"))(_.ghost, _.small, onClick.run(state.removeCartPromo)))
-            )
-          )
+          appliedPromo(code, currency)(onClick.run(state.removeCartPromo))
         case None =>
           UI.fragment(
             TextField(promo, i18n.t("cart-promo-label"))(
@@ -198,6 +210,22 @@ object CartDrawer:
             )
           )
       }
+    )
+
+  /** A promo code in use, with what it brings and a button to remove it. Also shown at the checkout. */
+  private[storefront] def appliedPromo(promo: AppliedPromoSnapshot, currency: Currency)(
+      remove: KitMod[Button.Options]*
+  )(using i18n: AppI18n[Language]): UI =
+    val look: Seq[KitMod[Button.Options]] = Seq(_.ghost, _.small)
+    UI.fragment(
+      span(cls := "mp-label", i18n.t("cart-promo-label")),
+      Alert(Tone.Success, promo.code.value)(
+        _.text <-- i18n.language.flatMapSwitch { lang =>
+          if promo.freeDelivery then i18n.t("cart-promo-free-shipping")
+          else Val(s"−${formatMoney(promo.discountNet, currency, lang)}")
+        },
+        _.action(Button(i18n.t("cart-promo-remove"))((look ++ remove)*))
+      )
     )
 
   private def totals(cart: CartView, lang: Language)(using i18n: AppI18n[Language]): UI =

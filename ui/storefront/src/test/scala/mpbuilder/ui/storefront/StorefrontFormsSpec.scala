@@ -114,7 +114,7 @@ object StorefrontFormsSpec extends ZSpec:
       withCheckout { (state, sess, i18n) =>
         for
           line <- state.cart.get.map(_.get.lines.head)
-          _    <- state.updateCartLineCopies(line.lineId, 5)
+          _    <- state.updateCartLineCopies(line.lineId, Quantity.unsafe(5))
           _    <- sess.refreshPreview
           en   <- html(CheckoutView.render(state, sess))
           _    <- i18n.setLanguage(Language.Cs)

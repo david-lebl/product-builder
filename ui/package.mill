@@ -78,6 +78,9 @@ object `package` extends Module {
   /** Configurator — the product configurator (state, view, CSS, Fluent keys), shared by storefront & calculator. */
   object configurator extends UiJsModule {
     def moduleDeps = Seq(shared)
+    object test extends UiTests {
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.js)
+    }
   }
 
   /** Storefront — storefront state, views, boot (hash routing, persistence, Design Studio iframe), CSS & Fluent bundle. */

@@ -19,6 +19,7 @@ import mpbuilder.ui.shared.form.DomainRules
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.configurator.ConfiguratorController.{isSquare, resize, sizeOf}
 
 enum ConfiguratorHost:
   case Storefront(
@@ -178,12 +179,27 @@ object ConfiguratorView:
 
     Card(
       _.title(ctrl.i18n.t("cfg-section-product")),
-      _.actions(forCategory { cat =>
-        catalog.showcases
-          .get(cat.id)
-          .map(sc => Badge(catalogGroupLabel(sc.group, lang))(_.tone := Tone.Info))
-          .getOrElse(UI.empty)
-      })
+      _.actions(
+        UI.fragment(
+          ctrl.hasOptionEdits.combineLatest(ctrl.resetsToPreset).render { (edited, toPreset) =>
+            if !edited then UI.empty
+            else
+              Button(ctrl.i18n.t(if toPreset then "cfg-reset-preset" else "cfg-reset-changes"))(
+                _.ghost,
+                _.small,
+                _.icon := Icons.Icon.Refresh,
+                cls := "mp-cfg-reset",
+                onClick.run(ctrl.reset)
+              )
+          },
+          forCategory { cat =>
+            catalog.showcases
+              .get(cat.id)
+              .map(sc => Badge(catalogGroupLabel(sc.group, lang))(_.tone := Tone.Info))
+              .getOrElse(UI.empty)
+          }
+        )
+      )
     )(
       SelectField(
         FieldPort.of("mp-cfg-category", ctrl.draft.mapDistinct(_.categoryId))(ctrl.selectCategory),
@@ -716,19 +732,6 @@ object ConfiguratorView:
       case _                                             => dims
   end Measure
 
-  /** The finished size of everything flat. */
-  private def sizeOf(dims: ProductDimensions): Option[Dimension2D] = dims match
-    case ProductDimensions.Flat2D(size)       => Some(size)
-    case ProductDimensions.Folded2D(size, _)  => Some(size)
-    case ProductDimensions.PrintArea(size, _) => Some(size)
-    case _                                    => None
-
-  private def resize(dims: ProductDimensions)(f: Dimension2D => Dimension2D): ProductDimensions = dims match
-    case ProductDimensions.Flat2D(size)          => ProductDimensions.Flat2D(f(size))
-    case ProductDimensions.Folded2D(size, fold)  => ProductDimensions.Folded2D(f(size), fold)
-    case ProductDimensions.PrintArea(size, name) => ProductDimensions.PrintArea(f(size), name)
-    case other                                   => other
-
   private val positiveMm: Rule[String, PositiveMm] =
     Rule.decimal().to(DomainRules.of(PositiveMm(_), FieldIssue.App("cfg-error-positive")))
 
@@ -745,8 +748,8 @@ object ConfiguratorView:
         case _: ProductDimensions.Flat2D   => standardSizes
         case _: ProductDimensions.Folded2D => standardSizes.filter(e => e._1.startsWith("A") || e._1 == "DL")
         case _                             => Nil
-      (Measure.values.toList.filter(_.of(dims).isDefined), presets, dims.foldTypeOpt.isDefined)
-    } { (measures, presets, isFolded) =>
+      (Measure.values.toList.filter(_.of(dims).isDefined), presets, dims.foldTypeOpt.isDefined, sizeOf(dims).isDefined)
+    } { (measures, presets, isFolded, isFlat) =>
       val fields = measures.map { m =>
         // The fallback is never seen: without this measure the fields around it are replaced.
         val value = ctrl.draft.map(d => m.of(d.specs.dimensions).getOrElse(PositiveMm.unsafe(1)))
@@ -770,10 +773,24 @@ object ConfiguratorView:
             presets.map((name, dim) => dim -> name)
           )(dim => ZIO.foreachDiscard(fields)(_._2.reset) *> update(resize(_)(_ => dim)))(_.hideLabel, _.small)
         ,
-        FormLayout.row(
-          fields.map((m, port) =>
-            NumberField(port, ctrl.i18n.t(m.key))(_.compact, _.arrowStep(1, min = 1), _.suffix := "mm")
-          )
+        div(
+          flexDirection.row,
+          alignItems := "flex-end",
+          gap        := "8px",
+          FormLayout.row(
+            fields.map((m, port) =>
+              NumberField(port, ctrl.i18n.t(m.key))(_.compact, _.arrowStep(1, min = 1), _.suffix := "mm")
+            )
+          ),
+          if !isFlat then UI.empty
+          else
+            IconButton(Icons.Icon.Swap, ctrl.i18n.t("cfg-swap-sides"))(
+              _.outlined,
+              _.tooltip,
+              _.disabled <-- ctrl.draft.mapDistinct(d => sizeOf(d.specs.dimensions).forall(isSquare)),
+              cls := "mp-cfg-swap",
+              onClick.run(ZIO.foreachDiscard(fields)(_._2.reset) *> ctrl.swapSides)
+            )
         ),
         if !isFolded then UI.empty
         else

@@ -31,7 +31,7 @@ This platform is under active development and **has never been deployed to produ
 
 # Targeted test suites
 ./mill apps.runtime.showcase.jvm.test    # full-graph StorefrontFacade / BackofficeFacade specs
-./mill ui.kit.test                       # also: ui.shared, ui.storefront, ui.calculator, ui.backoffice, ui.studio (.test)
+./mill ui.kit.test                       # also: ui.shared, ui.configurator, ui.storefront, ui.calculator, ui.backoffice, ui.studio (.test)
 ./mill ui.e2e.test                       # storefront → backoffice flows + EN/CS Fluent bundle parity
 ./mill 'modules.pricing.01-c-core.jvm.test'
 ./mill 'modules.ordering.02-o-db.test'   # in-memory vs Postgres persistence contract tests

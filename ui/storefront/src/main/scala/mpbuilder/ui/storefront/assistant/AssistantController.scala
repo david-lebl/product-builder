@@ -72,7 +72,7 @@ final class AssistantController private (
       case _                      => ZIO.unit
     }
 
-  /** Forgets the conversation (sign-out), interrupting a reply still on its way. */
+  /** Forgets the conversation ("Clear chat", sign-out), interrupting a reply still on its way. */
   def clear: UIO[Unit] =
     for
       _ <- outgoing.set(None)

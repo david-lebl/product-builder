@@ -18,8 +18,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object CatalogView:
 
   def render(state: StorefrontState, designStudioHref: Option[String] = None): UI =
-    val searchRef = VarRef("")
-    val groupRef  = VarRef[Option[CatalogGroup]](None)
+    val searchRef = state.catalogSearch
+    val groupRef  = state.catalogGroup
     val combined  =
       searchRef
         .combineLatest(groupRef)

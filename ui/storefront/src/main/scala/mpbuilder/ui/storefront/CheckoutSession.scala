@@ -75,6 +75,9 @@ final class CheckoutSession private (
 
   val previewRef: VarRef[Option[CheckoutPreview]] = VarRef(None)
 
+  /** The promo code the shown prices include, with their currency; `None` once the server refuses it. */
+  val appliedPromo: VarRef[Option[(AppliedPromoSnapshot, Currency)]] = VarRef(None)
+
   private val promoBusyRef       = VarRef(false)
   val promoBusy: Signal[Boolean] = promoBusyRef.signal
 
@@ -162,8 +165,12 @@ final class CheckoutSession private (
         }
         priced <- state.client.previewCheckout(tok, source, cur, choice, code).either
         _      <- priced match
-          case Right(preview) => ifLatest(previewRef.set(Some(preview)) *> errorRef.set(None))
-          case Left(err)      => ifLatest(report(err))
+          case Right(preview) =>
+            ifLatest(
+              previewRef.set(Some(preview)) *> appliedPromo.set(preview.appliedPromo.map(_ -> preview.currency)) *>
+                errorRef.set(None)
+            )
+          case Left(err) => ifLatest(report(err))
       yield ()
     }
 
@@ -175,14 +182,19 @@ final class CheckoutSession private (
       case CheckoutSource.FromCart =>
         promoCode.flatMap {
           case None       => state.removeCartPromo *> refreshPreview
-          case Some(code) => state.applyCartPromo(code).flatMap(_.fold(refreshPreview)(promo.fail))
+          case Some(code) => state.applyCartPromo(code).flatMap(_.fold(refreshPreview)(refusePromo))
         }
       case _ => refreshPreview
     promoBusyRef.set(true) *> apply.ensuring(promoBusyRef.set(false))
 
+  def removePromo: UIO[Unit] = promo.load("") *> applyPromo
+
+  /** The promo field, which an applied code replaces, comes back to show the issue. */
+  private def refusePromo(issue: FieldIssue): UIO[Unit] = appliedPromo.set(None) *> promo.fail(issue)
+
   /** Shows a server error at the field it is about, else in the alert. */
   private def report(error: StorefrontError): UIO[Unit] =
-    ServerIssues.promo(error).fold(errorRef.set(Some(ServerIssues.general(error))))(promo.fail)
+    ServerIssues.promo(error).fold(errorRef.set(Some(ServerIssues.general(error))))(refusePromo)
 
   // ── Submit ─────────────────────────────────────────────────────────────────
 
