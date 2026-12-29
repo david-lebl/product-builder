@@ -117,6 +117,15 @@ func simpleRate(rate pricing.RateModelCase) shared.Money {
 	return shared.Money{}
 }
 
+// flatAmount is simpleRate as a billed amount: rounded, except that a model without one stays a bare "0".
+func flatAmount(rate pricing.RateModelCase) shared.Money {
+	switch rate.(type) {
+	case pricing.PerUnit, pricing.PerSheet, pricing.FlatFee:
+		return simpleRate(rate).Rounded()
+	}
+	return shared.Money{}
+}
+
 // orderLine bills qty at an order-level rate. Unlike component lines, the total uses the unrounded rate.
 func orderLine(rate pricing.RateModelCase, kind pricing.ChargeKindCase, qty shared.Decimal) pricing.ChargeLine {
 	line := pricing.ChargeLine{Kind: pricing.ChargeKind{V: kind}, Quantity: qty}

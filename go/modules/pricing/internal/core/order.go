@@ -71,7 +71,7 @@ func (o offer) setupFees(s *pricing.Subject, method *shared.PrintingMethodId) []
 	}
 	if extra := s.VersionCount.ExtraVersions(); extra > 0 {
 		if p, ok := o.find(pricing.PhaseSetup, method, pricing.VersionChange{}); ok {
-			unit := simpleRate(p.rate).Rounded()
+			unit := flatAmount(p.rate)
 			lines = append(lines, pricing.ChargeLine{
 				Kind:      pricing.ChargeKind{V: pricing.VersionChangeCharge{ExtraVersions: extra}},
 				UnitPrice: unit,
@@ -124,5 +124,5 @@ func (o offer) finishSetupFees(s *pricing.Subject, method *shared.PrintingMethod
 }
 
 func setupFee(p price) pricing.ChargeLine {
-	return singleLine(pricing.SetupFee{Target: p.target}, simpleRate(p.rate).Rounded())
+	return singleLine(pricing.SetupFee{Target: p.target}, flatAmount(p.rate))
 }

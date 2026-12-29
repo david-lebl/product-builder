@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -185,13 +186,14 @@ func postForm(ctx context.Context, target string, form url.Values) (*http.Reques
 type tokenSource struct {
 	http    *http.Client
 	fetcher tokenFetcher
+	retries *retries
 	turn    chan struct{} // held while reading or fetching; a mutex that respects ctx
 	token   string
 	expires shared.Instant
 }
 
-func newTokenSource(client *http.Client, fetcher tokenFetcher) *tokenSource {
-	return &tokenSource{http: client, fetcher: fetcher, turn: make(chan struct{}, 1)}
+func newTokenSource(client *http.Client, fetcher tokenFetcher, retries *retries) *tokenSource {
+	return &tokenSource{http: client, fetcher: fetcher, retries: retries, turn: make(chan struct{}, 1)}
 }
 
 func (s *tokenSource) get(ctx context.Context) (string, error) {
@@ -205,25 +207,37 @@ func (s *tokenSource) get(ctx context.Context) (string, error) {
 	if s.token != "" && now.Plus(time.Minute).Before(s.expires) {
 		return s.token, nil
 	}
+	if err := s.retries.do(ctx, func() (bool, error) { return s.fetch(ctx, now) }); err != nil {
+		return "", err
+	}
+	return s.token, nil
+}
+
+// fetch is one attempt to replace the token; again tells whether another one may succeed.
+func (s *tokenSource) fetch(ctx context.Context, now shared.Instant) (again bool, _ error) {
 	req, err := s.fetcher.request(ctx)
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("Failed to obtain an access token: %w", err)
+		return ctx.Err() == nil, fmt.Errorf("Failed to obtain an access token: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Failed to obtain an access token: HTTP %d: %s", resp.StatusCode, failureText(resp))
+		return transient(resp.StatusCode), fmt.Errorf("Failed to obtain an access token: HTTP %d: %s", resp.StatusCode, failureText(resp))
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ctx.Err() == nil, fmt.Errorf("Failed to obtain an access token: %w", err)
 	}
 	var answer struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int64  `json:"expires_in"`
 	}
-	if err := json.UnmarshalRead(resp.Body, &answer); err != nil || answer.AccessToken == "" {
-		return "", errors.New("Invalid token response")
+	if err := json.Unmarshal(raw, &answer); err != nil || answer.AccessToken == "" {
+		return false, errors.New("Invalid token response")
 	}
 	s.token, s.expires = answer.AccessToken, now.Plus(time.Duration(cmp.Or(answer.ExpiresIn, 3600))*time.Second)
-	return s.token, nil
+	return false, nil
 }

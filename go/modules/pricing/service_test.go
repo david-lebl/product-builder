@@ -1,6 +1,7 @@
 package pricing_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
 	"slices"
@@ -102,11 +103,22 @@ func TestQuotesEqualRecordedOnes(t *testing.T) {
 	flyer.StockFormatId = shared.Ptr(shared.StockFormatId("fmt-sra3"))
 	flyer.PrintingMethodId, flyer.PrintingProcessKey, flyer.InkKey = &digital, shared.Ptr("Digital"), inks("4", "4")
 	flyer.SheetsUsed, flyer.GuillotineCutsPerSheet = 125, 3
+	cover := component(shared.ComponentCover, "mat-coated-300gsm", 100, shared.SizeA3)
+	body := component(shared.ComponentBody, "mat-coated-glossy-130gsm", 300, shared.SizeA3)
+	for _, c := range []*pricing.Component{&cover, &body} {
+		c.StockFormatId = shared.Ptr(shared.StockFormatId("fmt-sra3"))
+		c.PrintingMethodId, c.PrintingProcessKey, c.InkKey = &digital, shared.Ptr("Digital"), inks("4", "4")
+		c.SheetsUsed = c.TotalFlatUnits
+	}
+	cover.Finishes = []pricing.Finish{{FinishId: "fin-matte-lamination", FinishTypeKey: "Lamination", SideMultiplier: 1}}
+	booklet := subject("cat-booklets", 100, cover, body)
+	booklet.BindingKey, booklet.Speed = shared.Ptr("SaddleStitch"), shared.SpeedEconomy
 	silver := command(cards(100, 5, "mat-coated-300gsm", "0"))
 	silver.CustomerId = shared.Ptr(shared.CustomerId("cust-print-shop-pro"))
 	recorded := map[string]pricing.PriceQuoteCmd{
 		"q-1":  command(subject("cat-flyers", 500, flyer)),
 		"q-4":  command(cards(100, 5, "mat-coated-300gsm", "0")),
+		"q-6":  command(booklet),
 		"q-21": silver,
 	}
 	s := seeded(t, idle)
@@ -130,6 +142,33 @@ func TestQuotesEqualRecordedOnes(t *testing.T) {
 	}
 	if len(recorded) > 0 {
 		t.Errorf("not recorded: %v", recorded)
+	}
+}
+
+// The expected quotes in testdata were computed by an independent implementation from the same seed data.
+func TestQuotesOfFoldedBoundMultiComponentAndRollProducts(t *testing.T) {
+	b, err := os.ReadFile("testdata/quotes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name    string          `json:"name"`
+		Subject pricing.Subject `json:"subject"`
+		Quote   jsontext.Value  `json:"quote"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	s := seeded(t, idle)
+	ctx, _ := shared.WithManualClock(t.Context(), shared.MustInstant("2026-06-01T10:00:00Z"))
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			got, err := s.Quote(ctx, command(c.Subject))
+			if err != nil {
+				t.Fatal(err)
+			}
+			testkit.EqualJSON(t, "quote", c.Quote, testkit.Encode(t, got))
+		})
 	}
 }
 
@@ -316,7 +355,7 @@ func TestEvaluatePromoCodeReportsEveryProblem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cmd := pricing.EvaluatePromoCmd{Code: " strict ", OrderNetTotal: money("30"), Currency: shared.CZK, CategoryIds: []shared.CategoryId{"cat-a", "cat-b"}}
+	cmd := pricing.EvaluatePromoCmd{Code: " strict ", OrderNetTotal: money("30"), Currency: shared.CZK, CategoryIds: []shared.CategoryId{"cat-b", "cat-a", "cat-b"}}
 	save()
 	_, err := s.EvaluatePromoCode(t.Context(), cmd)
 	notEligible := func(reason string) wire.Sum[pricing.Error] {
@@ -326,7 +365,7 @@ func TestEvaluatePromoCodeReportsEveryProblem(t *testing.T) {
 		{V: pricing.PromoCodeInactive{Code: "STRICT"}},
 		{V: pricing.PromoCodeUsageLimitReached{Code: "STRICT"}},
 		notEligible("Order net total below minimum"),
-		notEligible("Categories 'cat-a, cat-b' not eligible"),
+		notEligible("Categories 'cat-b, cat-a' not eligible"),
 		notEligible("Customer segment not eligible"),
 	}}), err)
 

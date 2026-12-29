@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,9 +61,11 @@ func (c GcsConfig) credentials() (tokenFetcher, error) {
 //   - Put streams into a resumable upload session and finalises it only once the body has ended. An abandoned session
 //     never becomes an object.
 //   - Copy and Move are server-side rewrites; Move then deletes the source.
+//   - Every call has the same effect when repeated, so all are retried on 408, 429, 5xx and network errors.
 type Gcs struct {
 	http      *http.Client
 	tokens    *tokenSource // nil: anonymous
+	retries   *retries
 	endpoint  string
 	bucket    string
 	prefix    string // "" or ends with "/"
@@ -85,6 +88,7 @@ func NewGcs(c GcsConfig) (*Gcs, error) {
 	}
 	g := &Gcs{
 		http:      client,
+		retries:   &retries{sleep},
 		endpoint:  strings.TrimRight(cmp.Or(c.Endpoint, "https://storage.googleapis.com"), "/"),
 		bucket:    c.Bucket,
 		chunkSize: uploadChunkSize,
@@ -93,7 +97,7 @@ func NewGcs(c GcsConfig) (*Gcs, error) {
 		g.prefix = prefix + "/"
 	}
 	if fetch != nil {
-		g.tokens = newTokenSource(client, fetch)
+		g.tokens = newTokenSource(client, fetch, g.retries)
 	}
 	return g, nil
 }
@@ -128,33 +132,42 @@ type gcsError struct {
 
 func (e gcsError) Error() string { return fmt.Sprintf("GCS (%d): %s", e.Code, e.Message) }
 
-// do sends a request and returns the response if its status is in accept, with the caller closing the body.
+// do sends a request, repeatedly if need be, and returns the response if its status is in accept, with the caller
+// closing the body.
 func (g *Gcs) do(ctx context.Context, method, target string, header http.Header, body []byte, accept ...int) (*http.Response, error) {
+	var resp *http.Response
+	err := g.retries.do(ctx, func() (again bool, err error) {
+		resp, again, err = g.send(ctx, method, target, header, body, accept...)
+		return again, err
+	})
+	return resp, err
+}
+
+// send is one attempt of do; again tells whether another one may succeed.
+func (g *Gcs) send(ctx context.Context, method, target string, header http.Header, body []byte, accept ...int) (_ *http.Response, again bool, _ error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for name, values := range header {
 		req.Header[name] = values
 	}
 	if g.tokens != nil {
 		token, err := g.tokens.get(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("GCS (401): %w", err)
+		if err != nil { // after its own retries
+			return nil, false, fmt.Errorf("GCS (401): %w", err)
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := g.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("GCS (0): %w", err)
+		return nil, ctx.Err() == nil, fmt.Errorf("GCS (0): %w", err)
 	}
-	for _, status := range accept {
-		if resp.StatusCode == status {
-			return resp, nil
-		}
+	if slices.Contains(accept, resp.StatusCode) {
+		return resp, false, nil
 	}
 	defer resp.Body.Close()
-	return nil, gcsError{resp.StatusCode, failureText(resp)}
+	return nil, transient(resp.StatusCode), gcsError{resp.StatusCode, failureText(resp)}
 }
 
 // failureText is the API's error.message, else the body, else the status text.
@@ -173,15 +186,21 @@ func failureText(resp *http.Response) string {
 
 // call is do for a JSON answer.
 func (g *Gcs) call(ctx context.Context, method, target string, body []byte, out any) error {
-	resp, err := g.do(ctx, method, target, jsonHeader, body, http.StatusOK)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if err := json.UnmarshalRead(resp.Body, out); err != nil {
-		return fmt.Errorf("GCS (200): %w", err)
-	}
-	return nil
+	return g.retries.do(ctx, func() (again bool, _ error) {
+		resp, again, err := g.send(ctx, method, target, jsonHeader, body, http.StatusOK)
+		if err != nil {
+			return again, err
+		}
+		defer resp.Body.Close()
+		answer, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return ctx.Err() == nil, fmt.Errorf("GCS (200): %w", err)
+		}
+		if err := json.Unmarshal(answer, out); err != nil {
+			return false, fmt.Errorf("GCS (200): %w", err)
+		}
+		return false, nil
+	})
 }
 
 var jsonHeader = http.Header{"Content-Type": {"application/json"}}
@@ -278,9 +297,8 @@ func (g *Gcs) Put(ctx context.Context, key shared.BlobKey, contentType shared.Me
 			g.cancelUpload(ctx, session)
 		}
 	}()
-	var chunk bytes.Buffer
-	for offset := int64(0); ; offset += int64(chunk.Len()) {
-		chunk.Reset()
+	for offset := int64(0); ; offset += g.chunkSize {
+		var chunk bytes.Buffer // not reused: the transport may still be reading that of a failed request
 		_, err := io.CopyN(&chunk, body, g.chunkSize)
 		last := err == io.EOF
 		if err != nil && !last {
@@ -316,37 +334,82 @@ func (g *Gcs) startUpload(ctx context.Context, key shared.BlobKey, contentType s
 	return session, nil
 }
 
+// sendChunk stores the chunk that starts at offset, and makes the upload an object if it is the last. After a failure it
+// asks how much has arrived and continues from there.
 func (g *Gcs) sendChunk(ctx context.Context, session string, offset int64, chunk []byte, last bool) error {
 	end := offset + int64(len(chunk))
-	total, accept := "*", http.StatusPermanentRedirect
+	total := "*" // only the last chunk may name the total, which is what commits the object
 	if last {
-		total, accept = strconv.FormatInt(end, 10), http.StatusOK
+		total = strconv.FormatInt(end, 10)
 	}
-	span := "*"
-	if len(chunk) > 0 {
-		span = fmt.Sprintf("%d-%d", offset, end-1)
+	stored, failures, asking := offset, 0, false
+	for {
+		rest := chunk[stored-offset:]
+		if asking {
+			rest = nil
+		}
+		now, done, again, err := g.sendRange(ctx, session, stored, rest, total)
+		switch {
+		case err != nil && !again:
+			return err
+		case err != nil:
+		case done && last:
+			return nil
+		case done, now < stored, now > end:
+			return gcsError{http.StatusPermanentRedirect, fmt.Sprintf("the upload holds %d bytes, want %d to %d", now, stored, end)}
+		case now == end && !last:
+			return nil
+		case now > stored:
+			stored, failures, asking = now, 0, false
+			continue
+		case asking:
+			asking = false
+			continue
+		default:
+			err = gcsError{http.StatusPermanentRedirect, fmt.Sprintf("the upload did not get past byte %d", stored)}
+		}
+		failures++
+		if err := g.retries.pause(ctx, failures, err); err != nil {
+			return err
+		}
+		asking = true
 	}
-	header := http.Header{"Content-Range": {"bytes " + span + "/" + total}}
-	resp, err := g.do(ctx, http.MethodPut, session, header, chunk, accept, http.StatusCreated)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if last {
-		return nil
-	}
-	if want := fmt.Sprintf("bytes=0-%d", end-1); resp.Header.Get("Range") != want {
-		return gcsError{resp.StatusCode, fmt.Sprintf("the upload stored %q, want %q", resp.Header.Get("Range"), want)}
-	}
-	return nil
 }
 
-// cancelUpload tells GCS to forget the session. It would expire by itself, so a failure does not matter.
+// sendRange sends data as the bytes from start on; without data it only asks for the state of the upload, or commits it
+// if it holds total bytes. It returns how many bytes the upload holds, or done once it is an object.
+func (g *Gcs) sendRange(ctx context.Context, session string, start int64, data []byte, total string) (stored int64, done, again bool, _ error) {
+	span := "*"
+	if len(data) > 0 {
+		span = fmt.Sprintf("%d-%d", start, start+int64(len(data))-1)
+	}
+	header := http.Header{"Content-Range": {"bytes " + span + "/" + total}}
+	resp, again, err := g.send(ctx, http.MethodPut, session, header, data, http.StatusOK, http.StatusCreated, http.StatusPermanentRedirect)
+	if err != nil {
+		return 0, false, again, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusPermanentRedirect {
+		return 0, true, false, nil
+	}
+	held := resp.Header.Get("Range")
+	if held == "" { // nothing yet
+		return 0, false, false, nil
+	}
+	lastByte, err := strconv.ParseInt(strings.TrimPrefix(held, "bytes=0-"), 10, 64)
+	if err != nil {
+		return 0, false, false, gcsError{resp.StatusCode, fmt.Sprintf("unexpected Range %q", held)}
+	}
+	return lastByte + 1, false, false, nil
+}
+
+// cancelUpload tells GCS to forget the session. It would expire by itself, so a failure does not matter and is not
+// retried.
 func (g *Gcs) cancelUpload(ctx context.Context, session string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	const clientClosedRequest = 499 // the documented answer
-	if resp, err := g.do(ctx, http.MethodDelete, session, nil, nil, http.StatusNoContent, clientClosedRequest); err == nil {
+	if resp, _, err := g.send(ctx, http.MethodDelete, session, nil, nil, http.StatusNoContent, clientClosedRequest); err == nil {
 		resp.Body.Close()
 	}
 }

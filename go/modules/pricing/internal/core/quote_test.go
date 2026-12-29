@@ -1,6 +1,8 @@
 package core
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -257,11 +259,111 @@ func TestSetupFeeOfAFinishCoversItsType(t *testing.T) {
 	cover.Finishes, body.Finishes = finishes, finishes
 	r := request(&pricing.Subject{CategoryId: "flyers", Quantity: 1, Components: []pricing.Component{cover, body}})
 	r.book = newPriceBook(p)
-	var got []string
-	for _, l := range mustQuote(t, r).SetupFees {
-		got = append(got, l.Kind.V.(pricing.SetupFee).Target.V.String()+" "+l.Total.String())
+	testkit.Equal(t, []string{"FinishRate(matte-lam,false) 300.00", "FinishTypeRate(Scoring,false) 50.00"}, setupTotals(mustQuote(t, r)))
+}
+
+func TestOrderPricesAreLookedUpByThePrimaryMethod(t *testing.T) {
+	scoped := func(e pricing.PriceEntry, method string) pricing.PriceEntry {
+		e.Scope.PrintingMethodId = id(shared.PrintingMethodId(method))
+		return e
 	}
-	testkit.Equal(t, []string{"FinishRate(matte-lam,false) 300.00", "FinishTypeRate(Scoring,false) 50.00"}, got)
+	fold, binding := pricing.FoldRate{FoldKey: "Half"}, pricing.BindingRate{BindingKey: "Wire"}
+	p := basePricelist()
+	p.Entries = append(p.Entries,
+		scoped(variable(fold, pricing.PerUnit{Rate: czk("1.005")}), "digital"), scoped(variable(fold, pricing.PerUnit{Rate: czk("9")}), "offset"),
+		scoped(variable(binding, pricing.FlatFee{Amount: czk("7")}), "digital"), scoped(variable(binding, pricing.FlatFee{Amount: czk("9")}), "offset"),
+		scoped(setup(fold, pricing.FlatFee{Amount: czk("80")}), "digital"), scoped(setup(fold, pricing.FlatFee{Amount: czk("9")}), "offset"),
+		scoped(setup(binding, pricing.PerSheet{Rate: czk("50")}), "digital"), scoped(setup(binding, pricing.FlatFee{Amount: czk("9")}), "offset"),
+	)
+	stand := pricing.Component{Key: "stand", MaterialId: "art-300", TotalFlatUnits: 1}
+	r := request(&pricing.Subject{
+		CategoryId: "flyers", Quantity: 10, VersionCount: 1, FoldKey: shared.Ptr("Half"), BindingKey: shared.Ptr("Wire"),
+		Components: []pricing.Component{stand, sheetComponent("digital", 10, 5, 0), sheetComponent("offset", 10, 5, 0)},
+	})
+	r.book = newPriceBook(p)
+	q := mustQuote(t, r)
+	// The unit price is rounded for display only: 10 × 1.005, not 10 × 1.01.
+	testkit.Equal(t, []string{"FoldCharge 1.01 10 10.05", "BindingCharge 7.00 1 7.00"}, describe(q.OrderCharges))
+	testkit.Equal(t, []string{"PrintingMethodRate(offset) 1200.00", "FoldRate(Half) 80.00", "BindingRate(Wire) 50.00"}, setupTotals(q))
+}
+
+func TestEveryProcessAndMethodIsChargedOnce(t *testing.T) {
+	digitalSetup := setup(pricing.PrintingMethodRate{PrintingMethodId: "digital"}, pricing.FlatFee{Amount: czk("200")})
+	digitalSetup.Scope.PrintingMethodId = id("digital") // looked up by its own method, not by the primary one
+	p := basePricelist()
+	p.Entries = append(p.Entries, digitalSetup,
+		variable(pricing.PrintingProcessRate{ProcessKey: "Offset"}, pricing.PerUnit{Rate: czk("2")}),
+		variable(pricing.PrintingProcessRate{ProcessKey: "Digital"}, pricing.PerSheet{Rate: czk("3")}),
+		variable(pricing.VersionChange{}, pricing.PerUnit{Rate: czk("25")}),
+	)
+	part := func(method shared.PrintingMethodId, process string) pricing.Component {
+		c := sheetComponent(method, 10, 5, 0)
+		c.PrintingProcessKey = &process
+		return c
+	}
+	r := request(&pricing.Subject{CategoryId: "flyers", Quantity: 10, VersionCount: 3, Components: []pricing.Component{
+		part("offset", "Offset"), part("digital", "Digital"), part("offset", "Offset"),
+	}})
+	r.book = newPriceBook(p)
+	q := mustQuote(t, r)
+	testkit.Equal(t, []string{
+		"PrintingProcessCharge 2.00 10 20.00", "PrintingProcessCharge 3.00 10 30.00", "VersionChangeCharge 25.00 2 50.00",
+	}, describe(q.OrderCharges))
+	testkit.Equal(t, []string{"SetupFee 1200.00 1 1200.00", "SetupFee 200.00 1 200.00", "VersionChangeCharge 150.00 2 300.00"}, describe(q.SetupFees))
+}
+
+func TestSetupFeeOfARateWithoutAnAmountIsABareZero(t *testing.T) {
+	p := basePricelist()
+	p.Entries = []pricing.PriceEntry{
+		p.Entries[0],
+		setup(pricing.FoldRate{FoldKey: "Half"}, pricing.PerSqMeter{Rate: czk("5.00")}),
+		setup(pricing.BindingRate{BindingKey: "Wire"}, pricing.FlatFee{Amount: czk("0")}),
+		setup(pricing.VersionChange{}, pricing.PerLinearMeter{Rate: czk("5.00")}),
+	}
+	r := request(&pricing.Subject{
+		CategoryId: "flyers", Quantity: 1, VersionCount: 3, FoldKey: shared.Ptr("Half"), BindingKey: shared.Ptr("Wire"),
+		Components: []pricing.Component{sheetComponent("digital", 1, 1, 0)},
+	})
+	r.book = newPriceBook(p)
+	testkit.Equal(t, []string{"SetupFee 0 1 0", "SetupFee 0.00 1 0.00", "VersionChangeCharge 0 2 0.00"}, describe(mustQuote(t, r).SetupFees))
+}
+
+// describe renders lines as "kind unit-price quantity total", with scales.
+func describe(lines []pricing.ChargeLine) (out []string) {
+	for _, l := range lines {
+		out = append(out, l.Kind.CaseName()+" "+l.UnitPrice.String()+" "+l.Quantity.String()+" "+l.Total.String())
+	}
+	return out
+}
+
+func setupTotals(q *pricing.PriceQuote) (out []string) {
+	for _, l := range q.SetupFees {
+		out = append(out, l.Kind.V.(pricing.SetupFee).Target.V.String()+" "+l.Total.String())
+	}
+	return out
+}
+
+func TestCategoriesOfARefusedPromoAreListedOnceInSetOrder(t *testing.T) {
+	for want, categories := range map[string][]shared.CategoryId{
+		"":           nil,
+		"b, a":       {"b", "a", "b"},
+		"d, c, b, a": {"d", "d", "c", "b", "a", "a"},
+		"cat-flyers": {"cat-flyers", "cat-flyers", "cat-flyers", "cat-flyers", "cat-flyers"},
+	} {
+		if got := categoryNames(categories); got != want {
+			t.Errorf("want %q, got %q", want, got)
+		}
+	}
+	// Five or more follow their hashes, in whatever order they are given.
+	five := []shared.CategoryId{"cat-cups", "cat-flyers", "cat-tshirts", "cat-stickers", "cat-banners"}
+	reversed := slices.Clone(five)
+	slices.Reverse(reversed)
+	want := strings.Join(shared.HashOrder([]string{"cat-cups", "cat-flyers", "cat-tshirts", "cat-stickers", "cat-banners"}), ", ")
+	for _, given := range [][]shared.CategoryId{five, reversed, append(five, five...)} {
+		if got := categoryNames(given); got != want {
+			t.Errorf("want %q, got %q", want, got)
+		}
+	}
 }
 
 func TestMostSpecificScopeWins(t *testing.T) {

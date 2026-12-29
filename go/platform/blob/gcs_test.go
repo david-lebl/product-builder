@@ -42,6 +42,11 @@ type fakeGcs struct {
 	issued   int
 	tokenReq *http.Request
 	fail     int // status answered to every storage request, if any
+
+	finished  map[string]fakeObject                                  // by finalised upload session
+	keep      int                                                    // the next chunk is stored only up to this length, if set
+	ranges    []string                                               // the Content-Range of every upload request
+	intercept func(http.ResponseWriter, *http.Request, http.Handler) // instead of the handler, if set
 }
 
 func (f *fakeGcs) handler() http.Handler {
@@ -97,6 +102,7 @@ func (f *fakeGcs) handler() http.Handler {
 	})
 	mux.HandleFunc("POST /upload/storage/v1/b/bucket/o", func(w http.ResponseWriter, r *http.Request) {
 		name := r.FormValue("name")
+		delete(f.finished, name)
 		f.sessions[name] = &fakeObject{contentType: r.Header.Get("X-Upload-Content-Type")}
 		w.Header().Set("Location", "http://"+r.Host+"/session?name="+strings.ReplaceAll(name, "/", "%2F"))
 	})
@@ -119,6 +125,8 @@ func (f *fakeGcs) handler() http.Handler {
 			f.refuse(w, f.fail, "Backend Error")
 		case !isToken && f.token != "" && r.Header.Get("Authorization") != "Bearer "+f.token:
 			f.refuse(w, http.StatusUnauthorized, "Invalid Credentials")
+		case f.intercept != nil:
+			f.intercept(w, r, mux)
 		default:
 			mux.ServeHTTP(w, r)
 		}
@@ -126,29 +134,37 @@ func (f *fakeGcs) handler() http.Handler {
 }
 
 func (f *fakeGcs) receive(w http.ResponseWriter, r *http.Request) {
-	o := f.sessions[r.FormValue("name")]
+	name, contentRange := r.FormValue("name"), r.Header.Get("Content-Range")
+	f.ranges = append(f.ranges, contentRange)
+	if o, ok := f.finished[name]; ok {
+		f.describe(w, o)
+		return
+	}
+	o := f.sessions[name]
 	if o == nil {
 		f.refuse(w, http.StatusNotFound, "no session")
 		return
 	}
 	chunk, _ := io.ReadAll(r.Body)
-	start := len(o.data)
+	span, total, _ := strings.Cut(strings.TrimPrefix(contentRange, "bytes "), "/")
+	if want := fmt.Sprintf("%d-%d", len(o.data), len(o.data)+len(chunk)-1); span != want && (span != "*" || len(chunk) > 0) {
+		f.refuse(w, http.StatusBadRequest, "bad range "+contentRange)
+		return
+	}
+	if f.keep > 0 && len(chunk) > 0 {
+		chunk, f.keep = chunk[:f.keep], 0
+	}
 	o.data = append(o.data, chunk...)
-	span := "*"
-	if len(chunk) > 0 {
-		span = fmt.Sprintf("%d-%d", start, len(o.data)-1)
-	}
-	switch r.Header.Get("Content-Range") {
-	case "bytes " + span + "/*":
-		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(o.data)-1))
-		w.WriteHeader(http.StatusPermanentRedirect)
-	case fmt.Sprintf("bytes %s/%d", span, len(o.data)):
-		f.objects[r.FormValue("name")] = *o
-		delete(f.sessions, r.FormValue("name"))
+	if total == fmt.Sprint(len(o.data)) {
+		f.objects[name], f.finished[name] = *o, *o
+		delete(f.sessions, name)
 		f.describe(w, *o)
-	default:
-		f.refuse(w, http.StatusBadRequest, "bad range "+r.Header.Get("Content-Range"))
+		return
 	}
+	if len(o.data) > 0 {
+		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(o.data)-1))
+	}
+	w.WriteHeader(http.StatusPermanentRedirect)
 }
 
 func (f *fakeGcs) issue(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +185,7 @@ func (f *fakeGcs) refuse(w http.ResponseWriter, status int, message string) {
 }
 
 func startFakeGcs(t *testing.T) (*fakeGcs, *httptest.Server) {
-	f := &fakeGcs{objects: map[string]fakeObject{}, sessions: map[string]*fakeObject{}}
+	f := &fakeGcs{objects: map[string]fakeObject{}, sessions: map[string]*fakeObject{}, finished: map[string]fakeObject{}}
 	server := httptest.NewServer(f.handler())
 	t.Cleanup(server.Close)
 	return f, server
@@ -183,6 +199,7 @@ func gcsStore(t *testing.T) (store, *fakeGcs) {
 		t.Fatal(err)
 	}
 	g.chunkSize = 4096
+	g.retries.sleep = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 	return store{g, func() []string {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -348,7 +365,7 @@ func TestGcsRefusesBadCredentials(t *testing.T) {
 }
 
 func TestGcsTokenWaitRespectsCancellation(t *testing.T) {
-	s := newTokenSource(http.DefaultClient, metadataServer{"unused"})
+	s := newTokenSource(http.DefaultClient, metadataServer{"unused"}, &retries{sleep})
 	s.turn <- struct{}{} // another caller is fetching
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

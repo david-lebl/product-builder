@@ -73,6 +73,26 @@ func TestRollImposition(t *testing.T) {
 	}
 }
 
+func TestRollChoiceUsesTheLeastMaterialLength(t *testing.T) {
+	// 100 pieces of 500×300 mm: 2 across need 25 m, 4 across 12.5 m.
+	narrow, wide, sameLength := roll("narrow", 700), roll("wide", 1350), roll("same", 1400)
+	for _, c := range []struct {
+		formats []catalog.MediaFormat
+		want    shared.StockFormatId
+	}{
+		{[]catalog.MediaFormat{narrow, wide}, "wide"},
+		{[]catalog.MediaFormat{wide, narrow}, "wide"},
+		{[]catalog.MediaFormat{wide, sameLength}, "wide"}, // the first of equals
+		{[]catalog.MediaFormat{sameLength, wide}, "same"},
+		{[]catalog.MediaFormat{roll("too-narrow", 200), narrow}, "narrow"},
+	} {
+		got := imposed(t, shared.Dim(500, 300), 100, nil, c.formats...).(catalog.RollImposition)
+		if got.StockFormatId != c.want {
+			t.Errorf("want %s, got %+v", c.want, got)
+		}
+	}
+}
+
 func TestSheetsPerBody(t *testing.T) {
 	for _, c := range []struct {
 		binding catalog.BindingSpec

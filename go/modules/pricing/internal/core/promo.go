@@ -60,11 +60,7 @@ func promoProblems(promo *pricing.PromoCode, categories []shared.CategoryId, net
 	}
 	allowed := func(id shared.CategoryId) bool { return slices.Contains(c.AllowedCategories, id) }
 	if len(c.AllowedCategories) > 0 && !slices.ContainsFunc(categories, allowed) {
-		names := make([]string, len(categories))
-		for i, id := range categories {
-			names[i] = string(id)
-		}
-		notEligible(fmt.Sprintf("Categories '%s' not eligible", strings.Join(names, ", ")))
+		notEligible(fmt.Sprintf("Categories '%s' not eligible", categoryNames(categories)))
 	}
 	if len(c.AllowedSegments) > 0 && (pc.segment == nil || !slices.Contains(c.AllowedSegments, *pc.segment)) {
 		notEligible("Customer segment not eligible")
@@ -73,6 +69,20 @@ func promoProblems(promo *pricing.PromoCode, categories []shared.CategoryId, net
 		notEligible("Customer not eligible")
 	}
 	return errs
+}
+
+// categoryNames lists each category once, in the iteration order of a Scala set.
+func categoryNames(categories []shared.CategoryId) string {
+	var names []string
+	for _, id := range categories {
+		if !slices.Contains(names, string(id)) {
+			names = append(names, string(id))
+		}
+	}
+	if len(names) > 4 {
+		names = shared.HashOrder(names)
+	}
+	return strings.Join(names, ", ")
 }
 
 // promoDiscount returns the discount line, or nil when the promo takes nothing off the price.
