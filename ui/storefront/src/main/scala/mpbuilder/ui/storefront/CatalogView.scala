@@ -18,8 +18,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 object CatalogView:
 
   def render(state: StorefrontState, designStudioHref: Option[String] = None): UI =
-    val searchRef = VarRef("")
-    val groupRef  = VarRef[Option[CatalogGroup]](None)
+    val searchRef = state.catalogSearch
+    val groupRef  = state.catalogGroup
     val combined  =
       searchRef
         .combineLatest(groupRef)
@@ -214,7 +214,11 @@ object CatalogView:
               div(
                 cls                         := "mp-card-product",
                 dataAttr("mp-product-card") := listing.categoryId.value,
+                role                        := "button",
+                tabIndex                    := 0,
+                aria.label                  := title,
                 onClick.run(state.openProductDetail(listing.categoryId)),
+                onCardKey.run(state.openProductDetail(listing.categoryId)),
                 visualHeader,
                 div(
                   cls := "mp-product-body",
@@ -288,6 +292,12 @@ object CatalogView:
           case None => UI.empty
       )
     )
+
+  /** Enter or Space on the card itself; on the buttons inside it, the keys belong to the buttons. */
+  private def onCardKey =
+    onKeyDown
+      .filter(e => e.target == e.currentTarget && Set(Keyboard.Enter, Keyboard.Space).contains(Keyboard.of(e)))
+      .preventDefault // Space would scroll the page
 
   private def matches(catalog: ProductCatalog, listing: ShowcaseListing, q: String, lang: Language): Boolean =
     if q.isEmpty then true

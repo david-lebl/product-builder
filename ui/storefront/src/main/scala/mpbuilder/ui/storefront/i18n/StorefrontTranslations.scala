@@ -156,6 +156,9 @@ object StorefrontTranslations:
       |cart-artwork-missing = Artwork missing
       |cart-line-updated-toast = Cart item updated
       |cart-clear = Clear Cart
+      |cart-clear-title = Clear the cart?
+      |cart-clear-message = All items will be removed, including their configuration and attached artwork. This cannot be undone.
+      |cart-clear-cancel = Keep items
       |cart-promo-label = Promo Code
       |cart-promo-placeholder = Enter code (e.g. SAVE10, FREESHIP)
       |cart-promo-apply = Apply
@@ -250,6 +253,7 @@ object StorefrontTranslations:
       |confirm-invoice-title = B2B Invoice Scheduled
       |confirm-invoice-desc = Your order is confirmed for production. An invoice (ref. { $ref }) is payable within { $days } days.
       |confirm-card-title = Online Card Payment
+      |confirm-card-pay = Pay by card
       |confirm-items-title = Ordered Items
       |confirm-btn-orders = View My Orders
       |confirm-btn-order-link = View Order
@@ -351,6 +355,7 @@ object StorefrontTranslations:
       |assistant-launcher = Ask the assistant
       |assistant-title = Print assistant
       |assistant-close = Close chat
+      |assistant-clear = Clear chat
       |assistant-badge = AI assistant · demo
       |assistant-disclosure = Answers can be imperfect. Prices and availability always come from our catalog and price list.
       |assistant-gate-title = Sign in to chat with the assistant
@@ -542,6 +547,9 @@ object StorefrontTranslations:
       |cart-artwork-missing = Chybí tisková data
       |cart-line-updated-toast = Položka v košíku byla upravena
       |cart-clear = Vyprázdnit košík
+      |cart-clear-title = Vyprázdnit košík?
+      |cart-clear-message = Odeberou se všechny položky včetně konfigurace a přiložených tiskových dat. Tuto akci nelze vrátit.
+      |cart-clear-cancel = Ponechat položky
       |cart-promo-label = Slevový kód
       |cart-promo-placeholder = Zadejte kód (např. SAVE10, FREESHIP)
       |cart-promo-apply = Použít
@@ -636,6 +644,7 @@ object StorefrontTranslations:
       |confirm-invoice-title = Faktura na splatnost naplánována
       |confirm-invoice-desc = Objednávka je potvrzena do výroby. Faktura (č. { $ref }) má splatnost { $days } dní.
       |confirm-card-title = Online platba kartou
+      |confirm-card-pay = Zaplatit kartou
       |confirm-items-title = Objednané položky
       |confirm-btn-orders = Zobrazit moje objednávky
       |confirm-btn-order-link = Zobrazit objednávku
@@ -737,6 +746,7 @@ object StorefrontTranslations:
       |assistant-launcher = Zeptat se asistenta
       |assistant-title = Tiskový asistent
       |assistant-close = Zavřít chat
+      |assistant-clear = Vymazat chat
       |assistant-badge = AI asistent · demo
       |assistant-disclosure = Odpovědi nemusí být dokonalé. Ceny a dostupnost vždy pocházejí z našeho katalogu a ceníku.
       |assistant-gate-title = Pro chat s asistentem se přihlaste

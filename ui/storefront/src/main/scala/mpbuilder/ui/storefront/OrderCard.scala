@@ -352,8 +352,11 @@ object OrderCard:
       Alert(Tone.Success, i18n.t("confirm-invoice-title"))(
         _.text <-- i18n.t("confirm-invoice-desc", Map("ref" -> invoice.value, "days" -> dueDays.toString))
       )
-    case PaymentInstructions.CardPending(_, message) =>
-      Alert(Tone.Info, i18n.t("confirm-card-title"))(_.text := message)
+    case PaymentInstructions.CardPending(checkoutUrl, message) =>
+      val pay = checkoutUrl.filter(_.trim.nonEmpty).map { url =>
+        Button(i18n.t("confirm-card-pay"))(_.primary, _.small, _.icon := Icons.Icon.CreditCard, _.href := url)
+      }
+      Alert(Tone.Info, i18n.t("confirm-card-title"))(_.text := message, _.action(pay.toList*))
 
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"

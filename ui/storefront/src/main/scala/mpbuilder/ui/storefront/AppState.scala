@@ -138,6 +138,10 @@ final class StorefrontState(
     val assistant: Option[AssistantController]
 ):
 
+  /** What the catalog page shows: the text searched for and the chosen product group (`None` = all). */
+  val catalogSearch: VarRef[String]              = VarRef("")
+  val catalogGroup: VarRef[Option[CatalogGroup]] = VarRef(None)
+
   /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
   def settled: UIO[Unit] = loaders.settled
 
@@ -189,6 +193,10 @@ final class StorefrontState(
     yield ()
 
   def openCatalog: UIO[Unit] = navigate(AppRoute.Catalog)
+
+  /** The catalog with all products of `group`: an earlier search must not hide some of them. */
+  def openCatalogGroup(group: CatalogGroup): UIO[Unit] =
+    catalogSearch.set("") *> catalogGroup.set(Some(group)) *> openCatalog
 
   def openProductDetail(categoryId: CategoryId): UIO[Unit] =
     navigate(AppRoute.ProductDetail(categoryId))
@@ -788,9 +796,8 @@ final class StorefrontState(
       case _ => ZIO.unit
     }
 
-  def updateCartLineCopies(lineId: OrderLineId, copies: Int): UIO[Unit] =
-    if copies < 1 then removeCartLine(lineId)
-    else cartOp(t => client.updateCartLineCopies(t, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
+  def updateCartLineCopies(lineId: OrderLineId, copies: Quantity): UIO[Unit] =
+    cartOp(t => client.updateCartLineCopies(t, lineId, copies).map(Some(_))).unit
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(access: OrderAccess, lineId: OrderLineId, note: Option[String]): UIO[Boolean] =

@@ -978,7 +978,7 @@ object StorefrontUiSpec extends ZSpec:
           assert(htmlFilt.contains("Gamma"))
           assert(!htmlFilt.contains("Beta"))
 
-          assert(css.contains(".mp-tab-active"))
+          assert(css.contains(""".mp-tab[aria-selected="true"]"""))
           assert(css.contains(".mp-tabs-sm"))
           assert(css.contains(".mp-dt-splitter"))
           assert(css.contains(".mp-detail-head-row"))

@@ -9,7 +9,7 @@
 | Delivery order | **Phase 1 is only the UI demo chat**, driven by a scripted assistant in the browser, to see how the experience works. The backend, the real model, limits and everything else come later. |
 | GitHub Pages demo | A **scripted demo assistant** is enough. No real model is reachable from the public demo. |
 | Placement | The chat is available **only on the catalog, product and builder pages** (`AppRoute.Catalog`, `AppRoute.ProductDetail`, `AppRoute.Builder`). |
-| Conversation storage | **In memory** for now: kept in the page's state and lost on reload or sign-out. Not persisted server-side. |
+| Conversation storage | **In memory** for now: kept in the page's state and lost on reload, sign-out or *Clear chat*. Not persisted server-side. |
 | Who can use it | **Configurable per deployment** (`AssistantSetup.requiresSignIn`, default `false`). The Phase 1 demo is **open to guests** so anyone can try it. Once a real model answers (Phase 2), production turns on **signed-in (registered / corporate) customers only** to limit spend: guests then see the launcher with a sign-in prompt, and the server enforces it too. |
 | Adding to basket | Always an **explicit button** click by the shopper in the configurator. The assistant only proposes a configuration. |
 

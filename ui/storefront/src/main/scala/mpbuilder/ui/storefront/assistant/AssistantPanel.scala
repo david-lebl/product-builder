@@ -1,11 +1,13 @@
 package mpbuilder.ui.storefront.assistant
 
 import com.raquo.laminar.api.L.{Span as _, *, given}
+import org.scalajs.dom
 import zio.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.{Button, FormLayout, IconButton, Icons, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.dom.KitDom
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.form.FieldPort
@@ -20,6 +22,9 @@ import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
   * configurator's own button.
   */
 object AssistantPanel:
+
+  private val LauncherId = "assistant-launcher"
+  private val InputId    = "assistant-input"
 
   /** The pages that offer the assistant. */
   def showsOn(route: AppRoute): Boolean = route match
@@ -47,6 +52,7 @@ object AssistantPanel:
       )
     else
       button(
+        idAttr               := LauncherId,
         cls                  := "mp-assistant-launcher",
         ariaAttr("haspopup") := "dialog",
         ariaAttr("expanded") := "false",
@@ -60,6 +66,7 @@ object AssistantPanel:
       cls  := "mp-assistant-window",
       role := "dialog",
       aria.label <-- state.i18n.t("assistant-title"),
+      closeOnEscape(chat),
       div(
         cls := "mp-assistant-header",
         div(
@@ -73,7 +80,17 @@ object AssistantPanel:
             span(cls := "mp-assistant-badge", state.i18n.t("assistant-badge"))
           )
         ),
-        IconButton(Icon.Close, state.i18n.t("assistant-close"))(_.small, onClick.run(chat.close))
+        div(
+          cls        := "mp-row-sm",
+          flexShrink := 0,
+          IconButton(Icon.Trash, state.i18n.t("assistant-clear"))(
+            _.small,
+            _.tooltip,
+            _.disabled <-- chat.transcript.mapDistinct(_.isEmpty),
+            onClick.run(chat.clear *> KitDom.focus(InputId))
+          ),
+          IconButton(Icon.Close, state.i18n.t("assistant-close"))(_.small, onClick.run(chat.close))
+        )
       ),
       div(cls := "mp-assistant-disclosure", state.i18n.t("assistant-disclosure")),
       if !chat.requiresSignIn then conversation(state, chat)
@@ -82,6 +99,18 @@ object AssistantPanel:
           if signedIn then conversation(state, chat) else signInGate(state)
         }
     )
+
+  /** Escape closes the chat from anywhere on the page, which stays usable beside it. It listens on the browser window,
+    * after everything on the page: a dialog, menu or field that uses the key itself comes first.
+    */
+  private def closeOnEscape(chat: AssistantController): UI = inContext[HtmlElement] { panel =>
+    windowEvents(_.onKeyDown)
+      .filter(e => e.key == "Escape" && !e.defaultPrevented && !isComposing(e)) --> { _ =>
+      // The launcher takes the focus only from the chat, and once it is back on the page.
+      val hadFocus = panel.ref.contains(dom.document.activeElement)
+      UiRuntime.run(chat.close *> ZIO.when(hadFocus)(ZIO.yieldNow *> KitDom.focus(LauncherId)))
+    }
+  }
 
   private def signInGate(state: StorefrontState): UI =
     div(
@@ -110,7 +139,7 @@ object AssistantPanel:
         FormLayout.form(chat.input.get.flatMap(chat.send))(
           div(
             cls := "mp-assistant-compose",
-            TextField(FieldPort.over("assistant-input", chat.input), state.i18n.t("assistant-input-placeholder"))(
+            TextField(FieldPort.over(InputId, chat.input), state.i18n.t("assistant-input-placeholder"))(
               _.hideLabel,
               _.compact,
               _.placeholder <-- state.i18n.t("assistant-input-placeholder"),

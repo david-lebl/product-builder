@@ -50,6 +50,14 @@ object Dom:
           .click()
       } *> idle
 
+    /** Presses `key` in the element matching `selector`; returns whether the page let the browser act on it. */
+    def press(selector: String, key: String): UIO[Boolean] =
+      ZIO.succeed {
+        val init = new dom.KeyboardEventInit { bubbles = true; cancelable = true }
+        init.key = key
+        get(selector).dispatchEvent(new dom.KeyboardEvent("keydown", init))
+      } <* idle
+
     /** Types `value` into the field matching `selector` (an `input` event, then `change`). */
     def fill(selector: String, value: String): UIO[Unit] =
       ZIO.succeed {

@@ -351,18 +351,23 @@ object CheckoutView:
 
   private def noteCard(session: CheckoutSession)(using i18n: AppI18n[Language]): UI =
     Card(_.title(i18n.t("checkout-step-note")))(
-      TextField(session.promo, i18n.t("cart-promo-label"))(
-        _.placeholder <-- i18n.t("cart-promo-placeholder"),
-        _.action(
-          Button(i18n.t("cart-promo-apply"))(
-            _.ghost,
-            _.extraSmall,
-            _.busy <-- session.promoBusy,
-            onClick.run(session.applyPromo)
+      session.appliedPromo.render {
+        case Some((code, currency)) =>
+          CartDrawer.appliedPromo(code, currency)(_.busy <-- session.promoBusy, onClick.run(session.removePromo))
+        case None =>
+          TextField(session.promo, i18n.t("cart-promo-label"))(
+            _.placeholder <-- i18n.t("cart-promo-placeholder"),
+            _.action(
+              Button(i18n.t("cart-promo-apply"))(
+                _.ghost,
+                _.extraSmall,
+                _.busy <-- session.promoBusy,
+                onClick.run(session.applyPromo)
+              )
+            ),
+            onEnter.run(session.applyPromo)
           )
-        ),
-        onEnter.run(session.applyPromo)
-      ),
+      },
       TextArea(session.note, i18n.t("checkout-note-label"))(_.placeholder <-- i18n.t("checkout-note-placeholder"))
     )
 
@@ -424,11 +429,17 @@ object CheckoutView:
           Card(_.section)(
             Facts(_.inline)(
               Fact(state.i18n.t("cart-subtotal-net"))(formatMoney(prev.itemsNetTotal, pCur, lang)),
-              if prev.promoDiscountNet.value > BigDecimal(0) then
-                Fact(state.i18n.t("cart-promo-discount"))(
-                  span(color := emeraldInk, s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}")
+              prev.appliedPromo.fold(UI.empty) { promo =>
+                // A free-shipping code takes nothing off the items: it shows in the shipping price.
+                val onlyShipping = promo.freeDelivery && prev.promoDiscountNet.value == BigDecimal(0)
+                Fact(state.i18n.t("cart-promo-discount").map(label => s"$label (${promo.code.value})"))(
+                  span(
+                    color := emeraldInk,
+                    if onlyShipping then state.i18n.t("cart-promo-free-shipping")
+                    else s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}"
+                  )
                 )
-              else UI.empty,
+              },
               Fact(state.i18n.t("checkout-shipping"))(formatMoney(prev.shippingNet, pCur, lang)),
               Fact(state.i18n.t("cart-tax"))(formatMoney(prev.taxTotal, pCur, lang))
             ),

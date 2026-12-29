@@ -130,9 +130,10 @@ object ProductDetailView:
   // ── Breadcrumb ─────────────────────────────────────────────────────────────
 
   private def renderBreadcrumb(c: Ctx): UI =
-    val crumbs = List(Crumb(c.t("nav-catalog"))(onClick.run(c.state.openCatalog))) ++
-      c.group.map(g => Crumb(catalogGroupLabel(g, c.lang))()) :+ Crumb(c.cat.name(c.lang))()
-    Breadcrumbs(crumbs*)(using c.state.i18n)
+    val catalog = Crumb(c.t("nav-catalog"))(onClick.run(c.state.openCatalog))
+    val group   = c.group.map(g => Crumb(catalogGroupLabel(g, c.lang))(onClick.run(c.state.openCatalogGroup(g))))
+    val here    = Crumb(c.cat.name(c.lang))()
+    Breadcrumbs((catalog +: group.toList :+ here)*)(using c.state.i18n)
 
   // ── Left: Gallery ──────────────────────────────────────────────────────────
 
