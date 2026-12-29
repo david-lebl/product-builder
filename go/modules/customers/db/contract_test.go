@@ -256,3 +256,18 @@ func TestServiceOverPostgres(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestSeedIfEmpty(t *testing.T) {
+	d := testkit.Database(t, Migrations)
+	demo := demoCustomers(t)
+	for _, want := range []bool{true, false} {
+		seeded, err := SeedIfEmpty(t.Context(), d, demo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		testkit.Equal(t, want, seeded)
+	}
+	for _, c := range demo {
+		same(t, c, get[*customers.View](t)(repository{d}.FindById(t.Context(), c.Id)))
+	}
+}

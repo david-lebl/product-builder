@@ -239,8 +239,8 @@ type DirectUploads interface {
 }
 
 type memoryBlob struct {
-	info  BlobInfo
-	bytes []byte
+	info   BlobInfo
+	chunks [][]byte
 }
 
 // MemoryBlobs keeps objects in process memory (demo runtime, tests).
@@ -252,18 +252,38 @@ type MemoryBlobs struct {
 func NewMemoryBlobs() *MemoryBlobs { return &MemoryBlobs{entries: map[BlobKey]memoryBlob{}} }
 
 func (s *MemoryBlobs) Put(ctx context.Context, key BlobKey, contentType MediaType, body io.Reader) (BlobInfo, error) {
-	data, err := io.ReadAll(body)
+	chunks, size, err := readChunks(body)
 	if err != nil {
 		return BlobInfo{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return BlobInfo{}, err
 	}
-	info := BlobInfo{key, contentType, ByteSize(len(data))}
+	info := BlobInfo{key, contentType, size}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entries[key] = memoryBlob{info, data}
+	s.entries[key] = memoryBlob{info, chunks}
 	return info, nil
+}
+
+// readChunks reads r to its end. Unlike [io.ReadAll] it never moves what it has read, which matters for uploads.
+func readChunks(r io.Reader) (chunks [][]byte, size ByteSize, err error) {
+	chunk := make([]byte, 0, 4*KiB)
+	for {
+		n, err := r.Read(chunk[len(chunk):cap(chunk)])
+		chunk = chunk[:len(chunk)+n]
+		size += ByteSize(n)
+		if err == io.EOF {
+			return append(chunks, chunk), size, nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(chunk) == cap(chunk) {
+			chunks = append(chunks, chunk)
+			chunk = make([]byte, 0, min(2*cap(chunk), int(MiB)))
+		}
+	}
 }
 
 func (s *MemoryBlobs) get(key BlobKey) (memoryBlob, bool) {
@@ -281,10 +301,15 @@ func (s *MemoryBlobs) Stat(_ context.Context, key BlobKey) (*BlobInfo, error) {
 }
 
 func (s *MemoryBlobs) Open(_ context.Context, key BlobKey) (*BlobContent, error) {
-	if e, ok := s.get(key); ok {
-		return &BlobContent{e.info, io.NopCloser(bytes.NewReader(e.bytes))}, nil
+	e, ok := s.get(key)
+	if !ok {
+		return nil, nil
 	}
-	return nil, nil
+	readers := make([]io.Reader, len(e.chunks))
+	for i, chunk := range e.chunks {
+		readers[i] = bytes.NewReader(chunk)
+	}
+	return &BlobContent{e.info, io.NopCloser(io.MultiReader(readers...))}, nil
 }
 
 func (s *MemoryBlobs) Copy(_ context.Context, from, to BlobKey) (BlobInfo, error) {

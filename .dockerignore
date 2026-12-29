@@ -1,5 +1,6 @@
 # Keep Docker build contexts small and clean.
-# Only pre-built runtime artifacts (assembly JAR, out/site-prod, deploy/) are needed by the Dockerfiles.
+# Only pre-built runtime artifacts (assembly JAR, out/site-prod, deploy/) are needed by the Dockerfiles —
+# plus the Go sources, which deploy/Dockerfile.backend-go compiles.
 *
 !deploy/
 !deploy/**
@@ -16,4 +17,6 @@ out/apps/server/prod/*
 !out/apps/server/prod/assembly.dest/
 out/apps/server/prod/assembly.dest/*
 !out/apps/server/prod/assembly.dest/out.jar
+!go/
+go/fixtures
 deploy/**/.env

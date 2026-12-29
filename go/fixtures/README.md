@@ -1,6 +1,10 @@
 # Golden fixtures (exported from the Scala codecs)
 
-Everything under `rust/fixtures/`, `rust/crates/seed/data/` and `rust/crates/demo-data/data/` is **generated** by the
+> The exporter lives on the `rust` branch only and writes the `rust/` tree there (`rust/fixtures`, `rust/crates/seed/data`,
+> `rust/crates/demo-data/data`). The files here are copies: after a change of the Scala wire format, run the exporter on
+> that branch and copy its output.
+
+Everything under `go/fixtures/`, `go/seed/data/` and `go/demodata/data/` is **generated** by the
 Scala exporter from the *existing* jsoniter-scala codecs (`modules/json`, `modules/api-kernel` `ApiKernelCodecs`,
 `modules/*/01-i-http-api` `*ApiCodecs`) and the real zio-http server. Don't edit it by hand — regenerate it.
 
@@ -11,8 +15,8 @@ Scala exporter from the *existing* jsoniter-scala codecs (`modules/json`, `modul
 ```
 
 (run from the repository root; the argument is the `rust/` directory; ~10 s after compilation, no Docker needed).
-The exporter first deletes its previous output (everything in `rust/fixtures/` except this README, and
-`rust/crates/{seed,demo-data}/data/`). Each run ends with `rust/fixtures/EXPORT_REPORT.md` (what could not be produced).
+The exporter first deletes its previous output (everything in `go/fixtures/` except this README, and
+`go/{seed,demodata}/data/`). Each run ends with `go/fixtures/EXPORT_REPORT.md` (what could not be produced).
 
 The exporter lives in the `apps.server.dev` **test** sources — the one classpath holding every context, the seed &
 demo data, all codecs, the zio-http server and the HTTP client facades — so no build change was needed:
@@ -39,7 +43,7 @@ runs.
 
 ## What each folder holds
 
-### `rust/crates/seed/data/` — `apps/runtime/seed` (every runtime, production included; pretty-printed)
+### `go/seed/data/` — `apps/runtime/seed` (every runtime, production included; pretty-printed)
 
 | File | Scala value | JSON type |
 |---|---|---|
@@ -52,7 +56,7 @@ runs.
 | `cost-sheets.json` | `List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)` | `List[ProductionCostSheet]` |
 | `speed-policies.json` | `SampleSpeedPolicies.all` (→ `ManufacturingMemory.service`) | `List[SpeedAvailabilityPolicy]` (*exporter codec*) |
 
-### `rust/crates/demo-data/data/` — `apps/runtime/demo-data` (demo runtimes only; pretty-printed)
+### `go/demodata/data/` — `apps/runtime/demo-data` (demo runtimes only; pretty-printed)
 
 | File | Scala value | JSON type |
 |---|---|---|
@@ -69,7 +73,7 @@ runs.
 | `artwork-submissions.json` | `SampleArtworks.submissions` | `List[ArtworkSubmission]` (*exporter codec*) |
 | `artwork-files.json` + `artwork-files/<blob key>` | the bytes `SampleArtworks.seedFiles` puts into the blob store: `{key, contentType, size, sha256, path}` per file | manifest + raw files |
 
-### `rust/fixtures/<context>/<Type>.json` — one file per type with a `JsonValueCodec` given
+### `go/fixtures/<context>/<Type>.json` — one file per type with a `JsonValueCodec` given
 
 Contexts: `shared`, `catalog`, `pricing`, `customers`, `identity`, `artwork`, `ordering`, `manufacturing`, `design`,
 `notifications` (the `modules/json` codec objects), `api-kernel` (`ApiKernelCodecs`), `storefront` / `backoffice`
@@ -97,7 +101,7 @@ Extra files:
 - `storefront/ApiError-StorefrontError.json`, `backoffice/ApiError-BackofficeError.json`: the error envelope
   `{"message", "error"}` for every BFF error value.
 
-### `rust/fixtures/{storefront,backoffice}/facade/<method>.json` — facade results as sent on the wire
+### `go/fixtures/{storefront,backoffice}/facade/<method>.json` — facade results as sent on the wire
 
 For each facade method the scenario calls, the distinct results of the **in-process** run, encoded the way the HTTP
 route answers (`WireTables.scala`): `getCart` / `removeCartLine` / `removeCartPromo` → `CartResponse`,
@@ -110,7 +114,7 @@ Methods without a file: those answering `204 No Content` (`clearCart`, `deleteDr
 (`openDesignAsset`, `downloadProductionFile` — see the HTTP transcripts for their headers/bytes; their metadata values
 are in `design/DesignAssetRecord.json` / `design/ProductionFile.json`).
 
-### `rust/fixtures/http/<bff>/<nnn>-<METHOD>-<path>.json` — HTTP transcripts of the real zio-http server
+### `go/fixtures/http/<bff>/<nnn>-<METHOD>-<path>.json` — HTTP transcripts of the real zio-http server
 
 The same scenario run again through the HTTP client facades (`HttpStorefrontFacade` / `HttpBackofficeFacade` over a
 recording JDK transport) against `ApiHttpServer.routes(…)` + `ApiHttpServer.start` on a fresh `SampleShowcaseRuntime`
@@ -130,7 +134,7 @@ bodies are re-printed (pretty) from the wire bytes — compare as JSON values. T
 
 ## Types without a Scala codec (codecs derived by the exporter)
 
-All with `JsonSupport.derived` (the `modules/json` conventions); the Rust side mirrors these derived shapes:
+All with `JsonSupport.derived` (the `modules/json` conventions); the Go side mirrors these derived shapes:
 `Customer` (customers), `Order` (ordering), `ArtworkSubmission` (artwork) — the `private[ctx]` aggregates the
 in-memory adapters are seeded with — and `SpeedAvailabilityPolicy`, `Employee`, `Machine`, `WorkingHours`,
 `RegisterPasswordCmd` (+ their `List` codecs). Every JSONB column of the `02-o-db` adapters already uses a public
@@ -142,9 +146,9 @@ see the list in `EXPORT_REPORT.md` (mostly manufacturing internals, notification
 `PricingSubject` / `DynamicPricingContext`, `PlaceOrderCmd`, `UploadOwner`, `PresignedRequest` / `TransferMethod` —
 no direct-to-store upload mode exists yet). Opaque ids & scalars are always generated (`shared/CustomerId.json`, …).
 
-## Wire-format quirks the Rust side must reproduce
+## Wire-format quirks the Go side must reproduce
 
-Beyond `rust/CONVENTIONS.md` § Wire format (all confirmed by these fixtures):
+Beyond `rust/CONVENTIONS.md` § Wire format (on the `rust` branch) (all confirmed by these fixtures):
 
 1. **`Option[Option[A]]` is a wrapped ADT**, not `null`: `EditOrderLineCmd.specNote` is `{"Some":{"value":"…"}}`
    (set), `{"None":{}}` (clear) or absent (keep). (Inner `Option` is derived inline as a sum type.)

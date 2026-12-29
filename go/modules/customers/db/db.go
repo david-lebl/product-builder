@@ -26,6 +26,20 @@ func New(d *db.Database, bus *shared.EventBus) customers.Service {
 	return core.NewService(repository{d}, bus)
 }
 
+// SeedIfEmpty stores initial unless there is a customer already. It reports whether it did.
+func SeedIfEmpty(ctx context.Context, d *db.Database, initial []*customers.View) (bool, error) {
+	exists, err := db.Scalar[bool](ctx, d, "SELECT EXISTS (SELECT 1 FROM customers.customers)")
+	if err != nil || *exists {
+		return false, err
+	}
+	for _, c := range initial {
+		if err := (repository{d}).Save(ctx, c); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 type repository struct{ db *db.Database }
 
 type customerRow struct {

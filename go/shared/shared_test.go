@@ -1,6 +1,7 @@
 package shared_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	. "mpbuilder/shared"
@@ -315,5 +317,34 @@ func TestBlankTranslationIsKept(t *testing.T) {
 	}
 	if LocalizedEn("x").In(Cs) != "x" {
 		t.Error("falls back to English")
+	}
+}
+
+func TestMemoryBlobsKeepLargeBodiesAndRefuseTruncatedOnes(t *testing.T) {
+	store := NewMemoryBlobs()
+	for _, size := range []int{0, 1, 4096, 4097, 3<<20 + 5} {
+		body := make([]byte, size)
+		for i := range body {
+			body[i] = byte(i % 251)
+		}
+		info, err := store.Put(t.Context(), "k", MediaPdf, iotest.HalfReader(bytes.NewReader(body)))
+		if err != nil || int(info.Size) != size {
+			t.Fatalf("%d bytes: got %v, %v", size, info, err)
+		}
+		content, err := store.Open(t.Context(), "k")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := io.ReadAll(content.Body); err != nil || !bytes.Equal(got, body) {
+			t.Errorf("%d bytes: read %d back, %v", size, len(got), err)
+		}
+	}
+	// This is how net/http reports a client that went away.
+	truncated := io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	if _, err := store.Put(t.Context(), "truncated", MediaPdf, truncated); err != io.ErrUnexpectedEOF {
+		t.Errorf("got %v", err)
+	}
+	if info, _ := store.Stat(t.Context(), "truncated"); info != nil {
+		t.Error("a truncated body was stored")
 	}
 }
