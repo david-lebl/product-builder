@@ -46,9 +46,11 @@ object SharedTranslations:
       |note-production-edit = Edit
       |note-production-save = Save
       |note-production-cancel = Cancel
+      |note-production-save-failed = The instructions could not be saved. Please try again.
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Checking file…
       |upload-cancel = Cancel
+      |upload-retry = Retry
       |upload-error-empty = The file is empty.
       |upload-error-format = This file type is not accepted. Please upload { $allowed }.
       |upload-error-size = The file is too large (maximum { $max }).
@@ -108,9 +110,11 @@ object SharedTranslations:
       |note-production-edit = Upravit
       |note-production-save = Uložit
       |note-production-cancel = Zrušit
+      |note-production-save-failed = Pokyny se nepodařilo uložit. Zkuste to prosím znovu.
       |upload-progress = { $percent } % · { $sent } / { $total }
       |upload-verifying = Kontrolujeme soubor…
       |upload-cancel = Zrušit
+      |upload-retry = Zkusit znovu
       |upload-error-empty = Soubor je prázdný.
       |upload-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
       |upload-error-size = Soubor je příliš velký (maximum { $max }).

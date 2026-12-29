@@ -620,13 +620,14 @@ object InspectorView:
               case IssueSeverity.Error   => "ve-check ve-check-error"
               case IssueSeverity.Warning => "ve-check ve-check-warn"
               case IssueSeverity.Info    => "ve-check ve-check-info"
-            val onFix: UIO[Unit] =
+            val showIssue: UIO[Unit] =
               if issue.elementId.isDefined then
                 ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.select(issue.elementId.toList))
               else ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.panel.set(Some(LeftPanel.Cut)))
             button(
               cls := tone,
-              onClick.run(onFix),
+              // The list also shows in the review dialog, which would cover what the issue is about.
+              onClick.run(showIssue *> ctrl.reviewOpen.set(false)),
               Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
               span(
                 cls := "ve-check-text",

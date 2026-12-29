@@ -46,7 +46,10 @@ object EditorWidgets:
       ) ++ sign ++ options)*
     )
 
-  /** A labelled slider; `text` writes its value next to it. */
+  /** A labelled slider; `text` writes its value next to it. `onSlide` runs on every step of a drag, so its commits need
+    * a coalesce key, and the slider must not be in a region that renders again when its own value changes: that would
+    * replace the input under the pointer and end the drag.
+    */
   def slider(
       label: Signal[String],
       value: Signal[Double],
@@ -54,7 +57,7 @@ object EditorWidgets:
       max: Double,
       step: Double,
       text: Option[Double => String] = None
-  )(onInput: Double => UIO[Unit]): UI =
+  )(onSlide: Double => UIO[Unit]): UI =
     val range = input(
       tpe      := "range",
       cls      := "ve-range",
@@ -62,7 +65,7 @@ object EditorWidgets:
       maxAttr  := max.toString,
       stepAttr := step.toString,
       L.value <-- value.map(_.toString),
-      onChange.mapToValue.runWith(raw => raw.toDoubleOption.fold(ZIO.unit)(onInput))
+      onInput.mapToValue.runWith(raw => raw.toDoubleOption.fold(ZIO.unit)(onSlide))
     )
     L.label(
       cls := "ve-field",

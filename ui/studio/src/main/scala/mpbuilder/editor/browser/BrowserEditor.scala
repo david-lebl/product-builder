@@ -85,8 +85,10 @@ object BrowserEditor:
         tag == "input" || tag == "textarea" || tag == "select" || el.isContentEditable
       case _ => false
 
+  /** The workspace has the keyboard; not while a dialog is open over it. */
   private def editing(ctrl: EditorController): Boolean =
-    dom.document.querySelector(".ve-workspace") != null && evalSync(ctrl.screen.get) == EditorScreen.Editing
+    dom.document.querySelector(".ve-workspace") != null &&
+      dom.document.querySelector("[aria-modal='true']") == null && evalSync(ctrl.screen.get) == EditorScreen.Editing
 
   // ── Gesture state ────────────────────────────────────────────────────────
 

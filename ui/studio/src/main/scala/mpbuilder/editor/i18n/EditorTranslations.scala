@@ -222,6 +222,15 @@ object EditorTranslations:
       |ve-home-blank = Blank
       |ve-home-blank-hint = Start from an empty page
       |
+      |# Delete
+      |ve-delete-design-title = Delete this design?
+      |ve-delete-design-text = “{ $name }” will be deleted for good. This cannot be undone.
+      |ve-delete-design-confirm = Delete design
+      |ve-delete-page-title = Delete this page?
+      |ve-delete-page-text = “{ $page }” and everything on it will be deleted. You can undo it while you keep editing.
+      |ve-delete-sheet-text = Pages are deleted by the sheet: { $count } pages go at once, including “{ $page }”. You can undo it while you keep editing.
+      |ve-delete-page-confirm = Delete page
+      |
       |ve-toast-not-found = That design is no longer on this device.
       |ve-toast-page-limit = This product does not allow another page change.
       |ve-toast-upload-failed = The photo could not be read.
@@ -431,6 +440,14 @@ object EditorTranslations:
       |ve-home-new = Nový návrh
       |ve-home-blank = Prázdný
       |ve-home-blank-hint = Začít s prázdnou stránkou
+      |
+      |ve-delete-design-title = Smazat tento návrh?
+      |ve-delete-design-text = Návrh „{ $name }“ bude trvale smazán. Tuto akci nelze vrátit zpět.
+      |ve-delete-design-confirm = Smazat návrh
+      |ve-delete-page-title = Smazat tuto stránku?
+      |ve-delete-page-text = „{ $page }“ se smaže i s celým obsahem. Během úprav to můžete vrátit zpět.
+      |ve-delete-sheet-text = Stránky se mažou po celých listech: najednou zmizí stránky v počtu { $count }, včetně „{ $page }“. Během úprav to můžete vrátit zpět.
+      |ve-delete-page-confirm = Smazat stránku
       |
       |ve-toast-not-found = Tento návrh už v zařízení není.
       |ve-toast-page-limit = Tento produkt další změnu počtu stran nedovoluje.

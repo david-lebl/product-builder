@@ -7,7 +7,7 @@ import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{ToastState, Tone}
+import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState, Tone}
 import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
@@ -65,6 +65,7 @@ final class EditorController private (
     val history: VarRef[History],
     val showGuides: VarRef[Boolean],
     val toast: ToastState,
+    val confirm: ConfirmDialog.Handle,
     val reviewOpen: VarRef[Boolean],
     val homeKind: VarRef[Option[DesignProductKind]],
     val confirmTemplate: VarRef[Option[String]],
@@ -124,7 +125,7 @@ final class EditorController private (
                 (uploadPendingUsedAssets(retryFailed = false)).forkDaemon.unit
               else ZIO.unit
             _ <-
-              if coalesce != Some("auto-contour-path") && next.pages != current.pages &&
+              if coalesce != Some(AutoContourPathKey) && next.pages != current.pages &&
                 next.format.cut.exists(_.shape.isInstanceOf[CutShape.AutoContour]) &&
                 host.contourExtractor != ContourExtractor.none
               then scheduleAutoRetrace
@@ -563,12 +564,11 @@ final class EditorController private (
         case Left(_)              => toastMessage("ve-toast-page-limit")
     yield ()
 
-  def removePage: UIO[Unit] =
+  def removePage(id: PageId): UIO[Unit] =
     for
-      d   <- doc.get
-      pid <- pageId.get
-      idx = d.pageIndex(pid)
-      _ <- DesignOps.removePage(d, pid) match
+      d <- doc.get
+      idx = d.pageIndex(id)
+      _ <- DesignOps.removePage(d, id) match
         case Right(next) =>
           commit(_ => next) *> selectPage(next.pages(math.max(0, math.min(next.pages.size - 1, idx))).id)
         case Left(_) => toastMessage("ve-toast-page-limit")
@@ -827,6 +827,15 @@ final class EditorController private (
   def setCutShape(shape: CutShape): UIO[Unit] =
     commit(d => DesignOps.setCutShape(d, shape))
 
+  /** Changes a measure of the current shape, e.g. from a slider: rapid changes with the same `key` are one undo step. A
+    * shape `f` is not defined for stays as it is.
+    */
+  def adjustCutShape(key: String)(f: PartialFunction[CutShape, CutShape]): UIO[Unit] =
+    commit(
+      d => DesignOps.updateCutSpec(d)(spec => spec.copy(shape = f.applyOrElse(spec.shape, identity[CutShape]))),
+      Some(key)
+    )
+
   def setCutBorderFill(fill: BorderFill): UIO[Unit] =
     commit(d => DesignOps.setCutBorderFill(d, fill), Some("cut-border-fill"))
 
@@ -859,7 +868,8 @@ final class EditorController private (
           },
         coalesceKey
       )
-      _ <- retraceAutoContour(forceMask = forceMask)
+      // The new path belongs to the same undo step as the setting it follows from.
+      _ <- retraceAutoContour(forceMask = forceMask, coalesceKey = coalesceKey.getOrElse(AutoContourPathKey))
     yield ()
 
   def setRemoveSolidBg(enabled: Boolean): UIO[Unit] =
@@ -886,7 +896,7 @@ final class EditorController private (
     s"${d.format.trimWidthMm}x${d.format.trimHeightMm}|${page.id.value}|$stripBg|$srcKey"
 
   /** Traces the active `AutoContour` shape, reusing the cached distance field when only offset/smoothing changed. */
-  def retraceAutoContour(forceMask: Boolean = false): UIO[Unit] =
+  def retraceAutoContour(forceMask: Boolean = false, coalesceKey: String = AutoContourPathKey): UIO[Unit] =
     for
       d <- doc.get
       _ <- d.format.cut.map(_.shape) match
@@ -916,23 +926,26 @@ final class EditorController private (
               case Some(field) =>
                 for
                   _ <- contourFieldCache.set(Some((fp, field)))
-                  opts = TraceOptions(
-                    offsetMm = ac.offsetMm,
-                    smoothingMm = ac.smoothingMm,
-                    bridgeGapsMm = ac.bridgeGapsMm,
-                    includeHoles = ac.includeHoles
+                  // A slider may have moved on while the mask was extracted.
+                  now <- doc.get.map(_.format.cut.map(_.shape).collect { case c: CutShape.AutoContour => c })
+                  latest = now.getOrElse(ac)
+                  opts   = TraceOptions(
+                    offsetMm = latest.offsetMm,
+                    smoothingMm = latest.smoothingMm,
+                    bridgeGapsMm = latest.bridgeGapsMm,
+                    includeHoles = latest.includeHoles
                   )
                   res = ContourTracer.traceFromField(field, opts)
                   _ <-
                     if res.path.isEmpty then
                       commit(
                         dd => DesignOps.updateAutoContourPath(dd, VectorPath()),
-                        Some("auto-contour-path")
+                        Some(coalesceKey)
                       ) *> autoContourStatus.set(AutoContourStatus.NoArtwork)
                     else
                       commit(
                         dd => DesignOps.updateAutoContourPath(dd, res.path),
-                        Some("auto-contour-path")
+                        Some(coalesceKey)
                       ) *> autoContourStatus.set(
                         AutoContourStatus.Ready(res.islandCount, res.holeCount, res.hasTransparency)
                       )
@@ -1203,6 +1216,7 @@ enum TextPreset derives CanEqual:
 object EditorController:
 
   val MaxHistory: Int            = 100
+  val AutoContourPathKey: String = "auto-contour-path"
   val MinZoom: Double            = 0.4
   val MaxZoom: Double            = 16.0
   val AutosaveDelay: Duration    = 900.millis
@@ -1231,6 +1245,7 @@ object EditorController:
       history   <- VarRef.make(History(Nil, Nil, None, 0L))
       showGuide <- VarRef.make(true)
       toast     <- ToastState.init()
+      confirm   <- ConfirmDialog.Handle.make
       review    <- VarRef.make(false)
       homeKind  <- VarRef.make[Option[DesignProductKind]](launch.kind)
       confirmT  <- VarRef.make[Option[String]](None)
@@ -1266,6 +1281,7 @@ object EditorController:
         history,
         showGuide,
         toast,
+        confirm,
         review,
         homeKind,
         confirmT,

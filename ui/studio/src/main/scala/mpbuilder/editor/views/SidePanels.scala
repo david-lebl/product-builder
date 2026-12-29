@@ -153,11 +153,14 @@ object SidePanels:
       case CutShape.Arch                     => Arch
       case _: CutShape.ScallopedBadge        => Badge
 
+  /** Sliders in here change the document while they are dragged, so the parts with one depend on the KIND of cut and
+    * shape, and their values are bound.
+    */
   private def cutPanel(ctrl: EditorController): UI =
     val cut = ctrl.doc.mapDistinct(_.format.cut)
     div(
       cls := "ve-stack",
-      cut.render(cutModeSection(ctrl, _)),
+      cut.mapDistinct(_.map(_.kind)).render(cutModeSection(ctrl, _, cut.mapDistinct(_.fold(0.0)(_.backingPaddingMm)))),
       UI.when(cut.map(_.isDefined)) {
         // The fallback is never seen: without a cut these sections are gone.
         val spec = cut.map(_.getOrElse(CutSpec(CutKind.ThruCut, CutShape.Ellipse)))
@@ -177,11 +180,10 @@ object SidePanels:
     )
 
   /** Cut mode: none, die-cut or kiss-cut. */
-  private def cutModeSection(ctrl: EditorController, cut: Option[CutSpec]): UI =
+  private def cutModeSection(ctrl: EditorController, kind: Option[CutKind], backingMm: Signal[Double]): UI =
     given AppI18n[?]                                       = ctrl.i18n
-    def setKind(kind: CutKind, first: CutShape): UIO[Unit] =
-      if cut.isDefined then ctrl.setCutKind(kind) else ctrl.setCutSpec(Some(CutSpec(kind, first)))
-    val kind = cut.map(_.kind)
+    def setKind(next: CutKind, first: CutShape): UIO[Unit] =
+      if kind.isDefined then ctrl.setCutKind(next) else ctrl.setCutSpec(Some(CutSpec(next, first)))
     panelSection(
       ctrl.i18n.t("ve-cut-mode"),
       RadioGroup(
@@ -206,10 +208,9 @@ object SidePanels:
           case Some(CutKind.ThruCut) => "ve-cut-mode-hint-thru"
           case Some(CutKind.KissCut) => "ve-cut-mode-hint-kiss")
       ),
-      cut match
-        case Some(CutSpec(CutKind.KissCut, _, _, pad)) =>
-          fixedSlider(ctrl.i18n.t("ve-cut-backing"), pad, 0, 15, 0.5, mm(1))(ctrl.setCutBackingPadding)
-        case _ => UI.empty
+      if kind.contains(CutKind.KissCut) then
+        slider(ctrl.i18n.t("ve-cut-backing"), backingMm, 0, 15, 0.5, mm(1))(ctrl.setCutBackingPadding)
+      else UI.empty
     )
 
   /** Auto-contour at the top, the standard shapes in a compact select below. */
@@ -251,11 +252,7 @@ object SidePanels:
           ctrl.i18n.t("ve-cut-standard-shape")
         )(choices, s => ctrl.language.map(l => if l == Language.Cs then s.cs else s.en))(_.small)
       ),
-      shape
-        .combineLatest(selectedImageId)
-        .combineLatest(ctrl.removeSolidBg)
-        .combineLatest(ctrl.autoContourStatus)
-        .render { case (((s, imageId), stripBg), status) => cutShapeControls(ctrl, s, imageId, stripBg, status) }
+      shape.mapDistinct(_.ordinal).render(_ => cutShapeControls(ctrl, shape, selectedImageId))
     )
 
   private def cutBorderSection(ctrl: EditorController, fill: BorderFill): UI =
@@ -289,138 +286,177 @@ object SidePanels:
         case _                   => UI.empty
     )
 
-  /** A slider in a part that renders again when its value changes. */
-  private def fixedSlider(
-      label: Signal[String],
-      value: Double,
-      min: Double,
-      max: Double,
-      step: Double,
-      text: Double => String
-  )(onInput: Double => UIO[Unit]): UI =
-    slider(label, Val(value), min, max, step, Some(text))(onInput)
+  private def mm(decimals: Int): Option[Double => String] = Some(v => s"${fmt(v, decimals)} mm")
+  private val count: Option[Double => String]             = Some(_.toInt.toString)
 
-  private def mm(decimals: Int)(value: Double): String = s"${fmt(value, decimals)} mm"
-  private def count(value: Double): String             = value.toInt.toString
-
+  /** The measures of the kind of shape that is chosen now. */
   private def cutShapeControls(
       ctrl: EditorController,
-      shape: CutShape,
-      selectedImageId: Option[ElementId],
-      stripBg: Boolean,
-      acStatus: AutoContourStatus
-  )(using AppI18n[?]): UI = shape match
-    case CutShape.Rectangle(r) =>
-      fixedSlider(ctrl.i18n.t("ve-cut-corner-radius"), r, 0, 25, 0.5, mm(1))(v =>
-        ctrl.setCutShape(CutShape.Rectangle(v))
-      )
-    case CutShape.Polygon(sides, r) =>
+      shape: Signal[CutShape],
+      selectedImageId: Signal[Option[ElementId]]
+  )(using AppI18n[?]): UI =
+    // The fallback is never seen: with another kind of shape this view is replaced.
+    def measure(read: PartialFunction[CutShape, Double]): Signal[Double] =
+      shape.mapDistinct(read.applyOrElse(_, _ => 0.0))
+    shape.peek() match
+      case _: CutShape.Rectangle =>
+        slider(
+          ctrl.i18n.t("ve-cut-corner-radius"),
+          measure { case CutShape.Rectangle(r) => r },
+          0,
+          25,
+          0.5,
+          mm(1)
+        )(v => ctrl.adjustCutShape("cut-radius") { case _: CutShape.Rectangle => CutShape.Rectangle(v) })
+      case _: CutShape.Polygon =>
+        div(
+          cls := "ve-stack-xs",
+          slider(
+            ctrl.i18n.t("ve-cut-sides"),
+            measure { case CutShape.Polygon(sides, _) => sides.toDouble },
+            3,
+            12,
+            1,
+            count
+          )(v => ctrl.adjustCutShape("cut-sides") { case p: CutShape.Polygon => p.copy(sides = v.toInt) }),
+          slider(
+            ctrl.i18n.t("ve-cut-corner-radius"),
+            measure { case CutShape.Polygon(_, r) => r },
+            0,
+            15,
+            0.5,
+            mm(1)
+          )(v => ctrl.adjustCutShape("cut-radius") { case p: CutShape.Polygon => p.copy(cornerRadiusMm = v) })
+        )
+      case _: CutShape.Star =>
+        div(
+          cls := "ve-stack-xs",
+          slider(
+            ctrl.i18n.t("ve-cut-star-points"),
+            measure { case CutShape.Star(points, _) => points.toDouble },
+            4,
+            12,
+            1,
+            count
+          )(v => ctrl.adjustCutShape("cut-points") { case s: CutShape.Star => s.copy(points = v.toInt) }),
+          slider(
+            ctrl.i18n.t("ve-cut-star-inner"),
+            measure { case CutShape.Star(_, inner) => inner },
+            0.25,
+            0.85,
+            0.05,
+            Some(v => s"${math.round(v * 100)}%")
+          )(v => ctrl.adjustCutShape("cut-inner") { case s: CutShape.Star => s.copy(innerRatio = v) })
+        )
+      case _: CutShape.ScallopedBadge =>
+        slider(
+          ctrl.i18n.t("ve-cut-scallops"),
+          measure { case CutShape.ScallopedBadge(n) => n.toDouble },
+          8,
+          24,
+          2,
+          count
+        )(v =>
+          ctrl.adjustCutShape("cut-scallops") { case _: CutShape.ScallopedBadge => CutShape.ScallopedBadge(v.toInt) }
+        )
+      case ac: CutShape.AutoContour => autoContourControls(ctrl, shape, ac, selectedImageId)
+      case _                        => UI.empty
+
+  private def autoContourControls(
+      ctrl: EditorController,
+      shape: Signal[CutShape],
+      initial: CutShape.AutoContour,
+      selectedImageId: Signal[Option[ElementId]]
+  )(using AppI18n[?]): UI =
+    def contour[A](read: CutShape.AutoContour => A): Signal[A] = shape.mapDistinct {
+      case ac: CutShape.AutoContour => read(ac)
+      case _                        => read(initial)
+    }
+    val holes   = contour(_.includeHoles)
+    val stripBg = ctrl.removeSolidBg.signal
+    div(
+      cls := "ve-stack-xs ve-auto-box",
+      RadioGroup(
+        FieldPort.of("ve-contour-source", contour(_.source.isInstanceOf[ContourSource.Element])) { ofElement =>
+          val source =
+            if ofElement then selectedImageId.current.map(_.map(ContourSource.Element(_)))
+            else ZIO.some(ContourSource.WholePage)
+          source.flatMap(ZIO.foreachDiscard(_)(src => ctrl.updateAutoContour(_.copy(source = src), forceMask = true)))
+        },
+        ctrl.i18n.t("ve-cut-auto-source")
+      )(
+        Seq(false, true),
+        ofElement => ctrl.i18n.t(if ofElement then "ve-cut-auto-element" else "ve-cut-auto-whole")
+      )(
+        _.segmented,
+        _.small,
+        _.hideLabel,
+        _.compact,
+        _.optionDisabled(ofElement => selectedImageId.mapDistinct(ofElement && _.isEmpty))
+      ),
+      slider(ctrl.i18n.t("ve-cut-auto-offset"), contour(_.offsetMm), 0, 10, 0.5, mm(1))(v =>
+        ctrl.updateAutoContour(_.copy(offsetMm = v), coalesceKey = Some("ac-offset"))
+      ),
+      slider(ctrl.i18n.t("ve-cut-auto-bridge"), contour(_.bridgeGapsMm), 0, 8, 0.5, mm(1))(v =>
+        ctrl.updateAutoContour(_.copy(bridgeGapsMm = v), coalesceKey = Some("ac-bridge"))
+      ),
+      slider(ctrl.i18n.t("ve-cut-auto-smooth"), contour(_.smoothingMm), 0.1, 1.5, 0.05, mm(2))(v =>
+        ctrl.updateAutoContour(_.copy(smoothingMm = v), coalesceKey = Some("ac-smooth"))
+      ),
+      Button(ctrl.i18n.t("ve-cut-auto-holes"))(
+        _.small,
+        _.icon <-- holes.map(if _ then Icon.CheckCircle else Icon.Plus),
+        _.pressed <-- holes,
+        onClick.run(ctrl.updateAutoContour(a => a.copy(includeHoles = !a.includeHoles)))
+      ),
+      Button(ctrl.i18n.t("ve-cut-auto-strip-bg"))(
+        _.small,
+        _.icon <-- stripBg.map(if _ then Icon.CheckCircle else Icon.Wand),
+        _.pressed <-- stripBg,
+        onClick.run(ctrl.removeSolidBg.get.flatMap(on => ctrl.setRemoveSolidBg(!on)))
+      ),
+      Button(ctrl.i18n.t("ve-cut-auto-retrace"))(
+        _.small,
+        _.icon := Icon.Refresh,
+        onClick.run(ctrl.retraceAutoContour(forceMask = true))
+      ),
+      ctrl.autoContourStatus.signal.combineLatest(stripBg).render(contourStatus(ctrl, _, _))
+    )
+
+  private def contourStatus(ctrl: EditorController, status: AutoContourStatus, stripBg: Boolean): UI = status match
+    case AutoContourStatus.Idle | AutoContourStatus.Unavailable => UI.empty
+    case AutoContourStatus.Tracing                              =>
+      div(cls := "ve-check ve-check-info", span(ctrl.i18n.t("ve-cut-auto-status-tracing")))
+    case AutoContourStatus.NoArtwork =>
+      div(cls := "ve-check ve-check-warn", span(ctrl.i18n.t("ve-cut-auto-status-empty")))
+    case AutoContourStatus.Ready(_, _, false) =>
       div(
         cls := "ve-stack-xs",
-        fixedSlider(ctrl.i18n.t("ve-cut-sides"), sides.toDouble, 3, 12, 1, count)(v =>
-          ctrl.setCutShape(CutShape.Polygon(v.toInt, r))
-        ),
-        fixedSlider(ctrl.i18n.t("ve-cut-corner-radius"), r, 0, 15, 0.5, mm(1))(v =>
-          ctrl.setCutShape(CutShape.Polygon(sides, v))
-        )
+        div(cls := "ve-check ve-check-info", span(ctrl.i18n.t("ve-cut-auto-status-opaque"))),
+        if !stripBg then
+          Button(ctrl.i18n.t("ve-cut-auto-strip-bg"))(
+            _.small,
+            _.icon := Icon.Wand,
+            onClick.run(ctrl.setRemoveSolidBg(true))
+          )
+        else UI.empty
       )
-    case CutShape.Star(points, inner) =>
+    case AutoContourStatus.Ready(1, _, true) =>
+      div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 14), span(ctrl.i18n.t("ve-cut-auto-status-ready")))
+    case AutoContourStatus.Ready(n, _, true) =>
       div(
         cls := "ve-stack-xs",
-        fixedSlider(ctrl.i18n.t("ve-cut-star-points"), points.toDouble, 4, 12, 1, count)(v =>
-          ctrl.setCutShape(CutShape.Star(v.toInt, inner))
+        div(
+          cls := "ve-check ve-check-warn",
+          Icons(Icon.AlertTriangle, 14),
+          span(ctrl.i18n.t("ve-cut-auto-status-islands", Map("count" -> n.toString)))
         ),
-        fixedSlider(ctrl.i18n.t("ve-cut-star-inner"), inner, 0.25, 0.85, 0.05, v => s"${math.round(v * 100)}%")(v =>
-          ctrl.setCutShape(CutShape.Star(points, v))
+        Button(ctrl.i18n.t("ve-cut-auto-merge-btn"))(
+          _.small,
+          _.icon := Icon.Plus,
+          onClick.run(ctrl.mergeAutoContourIslands)
         )
       )
-    case CutShape.ScallopedBadge(scallops) =>
-      fixedSlider(ctrl.i18n.t("ve-cut-scallops"), scallops.toDouble, 8, 24, 2, count)(v =>
-        ctrl.setCutShape(CutShape.ScallopedBadge(v.toInt))
-      )
-    case ac: CutShape.AutoContour =>
-      val statusBadge: UI = acStatus match
-        case AutoContourStatus.Idle | AutoContourStatus.Unavailable => UI.empty
-        case AutoContourStatus.Tracing                              =>
-          div(cls := "ve-check ve-check-info", span(ctrl.i18n.t("ve-cut-auto-status-tracing")))
-        case AutoContourStatus.NoArtwork =>
-          div(cls := "ve-check ve-check-warn", span(ctrl.i18n.t("ve-cut-auto-status-empty")))
-        case AutoContourStatus.Ready(_, _, false) =>
-          div(
-            cls := "ve-stack-xs",
-            div(cls := "ve-check ve-check-info", span(ctrl.i18n.t("ve-cut-auto-status-opaque"))),
-            if !stripBg then
-              Button(ctrl.i18n.t("ve-cut-auto-strip-bg"))(
-                _.small,
-                _.icon := Icon.Wand,
-                onClick.run(ctrl.setRemoveSolidBg(true))
-              )
-            else UI.empty
-          )
-        case AutoContourStatus.Ready(1, _, true) =>
-          div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 14), span(ctrl.i18n.t("ve-cut-auto-status-ready")))
-        case AutoContourStatus.Ready(n, _, true) =>
-          div(
-            cls := "ve-stack-xs",
-            div(
-              cls := "ve-check ve-check-warn",
-              Icons(Icon.AlertTriangle, 14),
-              span(ctrl.i18n.t("ve-cut-auto-status-islands", Map("count" -> n.toString)))
-            ),
-            Button(ctrl.i18n.t("ve-cut-auto-merge-btn"))(
-              _.small,
-              _.icon := Icon.Plus,
-              onClick.run(ctrl.mergeAutoContourIslands)
-            )
-          )
-      div(
-        cls := "ve-stack-xs ve-auto-box",
-        RadioGroup(
-          FieldPort.of("ve-contour-source", Val(ac.source.isInstanceOf[ContourSource.Element])) { ofElement =>
-            val source =
-              if ofElement then selectedImageId.map(ContourSource.Element(_)) else Some(ContourSource.WholePage)
-            source.fold(ZIO.unit)(src => ctrl.updateAutoContour(_.copy(source = src), forceMask = true))
-          },
-          ctrl.i18n.t("ve-cut-auto-source")
-        )(
-          Seq(false, true),
-          ofElement => ctrl.i18n.t(if ofElement then "ve-cut-auto-element" else "ve-cut-auto-whole")
-        )(
-          _.segmented,
-          _.small,
-          _.hideLabel,
-          _.compact,
-          _.optionDisabled(ofElement => ofElement && selectedImageId.isEmpty)
-        ),
-        fixedSlider(ctrl.i18n.t("ve-cut-auto-offset"), ac.offsetMm, 0, 10, 0.5, mm(1))(v =>
-          ctrl.updateAutoContour(_.copy(offsetMm = v), coalesceKey = Some("ac-offset"))
-        ),
-        fixedSlider(ctrl.i18n.t("ve-cut-auto-bridge"), ac.bridgeGapsMm, 0, 8, 0.5, mm(1))(v =>
-          ctrl.updateAutoContour(_.copy(bridgeGapsMm = v), coalesceKey = Some("ac-bridge"))
-        ),
-        fixedSlider(ctrl.i18n.t("ve-cut-auto-smooth"), ac.smoothingMm, 0.1, 1.5, 0.05, mm(2))(v =>
-          ctrl.updateAutoContour(_.copy(smoothingMm = v), coalesceKey = Some("ac-smooth"))
-        ),
-        Button(ctrl.i18n.t("ve-cut-auto-holes"))(
-          _.small,
-          _.icon    := (if ac.includeHoles then Icon.CheckCircle else Icon.Plus),
-          _.pressed := ac.includeHoles,
-          onClick.run(ctrl.updateAutoContour(a => a.copy(includeHoles = !a.includeHoles)))
-        ),
-        Button(ctrl.i18n.t("ve-cut-auto-strip-bg"))(
-          _.small,
-          _.icon    := (if stripBg then Icon.CheckCircle else Icon.Wand),
-          _.pressed := stripBg,
-          onClick.run(ctrl.setRemoveSolidBg(!stripBg))
-        ),
-        Button(ctrl.i18n.t("ve-cut-auto-retrace"))(
-          _.small,
-          _.icon := Icon.Refresh,
-          onClick.run(ctrl.retraceAutoContour(forceMask = true))
-        ),
-        statusBadge
-      )
-    case _ => UI.empty
 
   private def cutShapeGlyph(shape: CutShape): UI =
     val path = CutGeometry.shapePath(shape, Rect(4, 4, 32, 32))
