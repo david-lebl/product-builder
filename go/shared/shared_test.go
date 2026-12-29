@@ -34,6 +34,10 @@ func TestDecimalScales(t *testing.T) {
 		{MustDec("2.1").Ceil().String(), "3"},
 		{MustDec("-2.1").Floor().String(), "-3"},
 		{Decimal{}.String(), "0"},
+		{Dec(20).Div(Hundred).String(), "0.2"},
+		{MustDec("20.00").Div(Hundred).String(), "0.20"},
+		{MustDec("0.00").Div(Hundred).String(), "0.00"},
+		{Dec(3000).Div(Hundred).String(), "30"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %s, want %s", c.got, c.want)
@@ -99,14 +103,15 @@ func TestStrictDecoding(t *testing.T) {
 	for body, want := range map[string]string{
 		`{"owner":{"Guest":{"guestId":"g"}}}`:           `missing required field "id"`,
 		`{"id":null,"owner":{"Guest":{"guestId":"g"}}}`: `missing required field "id"`,
-		`{"id":"c"}`:                                   `missing required field "owner"`,
-		`{"id":"c","owner":{"Guest":{}}}`:              `missing required field "guestId"`,
-		`{"id":"c","owner":{"Nobody":{}}}`:             `illegal discriminator "Nobody"`,
-		`{"id":"c","owner":"Guest"}`:                   `expected '{'`,
-		`{"id":" ","owner":{"Guest":{"guestId":"g"}}}`: `Invalid CategoryId: CategoryId must not be empty`,
-		ok + `,"byColour":{"XXX":"1"}}`:                `Invalid Currency: unknown value 'XXX'`,
-		ok + `,"byColour":{"CZK":"101"}}`:              `Invalid Percentage: Percentage must be between 0 and 100, got 101`,
-		ok + `,"byColour":{"CZK":1}}`:                  ``,
+		ok + `,"defaults":null}`:                        `missing required field "defaults"`,
+		`{"id":"c"}`:                                    `missing required field "owner"`,
+		`{"id":"c","owner":{"Guest":{}}}`:               `missing required field "guestId"`,
+		`{"id":"c","owner":{"Nobody":{}}}`:              `illegal discriminator "Nobody"`,
+		`{"id":"c","owner":"Guest"}`:                    `expected '{'`,
+		`{"id":" ","owner":{"Guest":{"guestId":"g"}}}`:  `Invalid CategoryId: CategoryId must not be empty`,
+		ok + `,"byColour":{"XXX":"1"}}`:                 `Invalid Currency: unknown value 'XXX'`,
+		ok + `,"byColour":{"CZK":"101"}}`:               `Invalid Percentage: Percentage must be between 0 and 100, got 101`,
+		ok + `,"byColour":{"CZK":1}}`:                   ``,
 	} {
 		if _, err := wire.Decode[sampleRequest]([]byte(body)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q, got %v", body, want, err)
@@ -241,5 +246,16 @@ func TestCached(t *testing.T) {
 	c.Invalidate()
 	if n, _ := c.Get(t.Context()); n != 3 {
 		t.Errorf("got %d after invalidation", n)
+	}
+}
+
+// An optional amount of zero is present; only nil is absent.
+func TestOptionalZeroAmountIsWritten(t *testing.T) {
+	type sample struct {
+		Money *Money   `json:"money,omitzero"`
+		Dec   *Decimal `json:"dec,omitzero"`
+	}
+	if got := string(testkit.Encode(t, sample{Money: Ptr(MoneyInt(0))})); got != `{"money":"0"}` {
+		t.Error(got)
 	}
 }

@@ -11,6 +11,9 @@ import (
 // Decimal is an immutable exact decimal with the semantics of Scala's BigDecimal: 34 significant digits, and a scale
 // that is kept ("1.00" stays "1.00") but ignored by comparisons. The zero value is 0. JSON: a string.
 //
+// There is deliberately no IsZero method: encoding/json would call it for omitzero, also through a pointer, and drop
+// optional amounts of "0". Use Sign.
+//
 // It cannot be compared with == (that would compare the scale); use Equal or Cmp.
 type Decimal struct {
 	_ [0]func()
@@ -98,12 +101,36 @@ func (a Decimal) MulInt(n int) Decimal { return a.Mul(Dec(int64(n))) }
 // zero divisor.
 func (a Decimal) Div(b Decimal) Decimal {
 	var r Decimal
-	must(exactCtx.Quo(&r.d, &a.d, &b.d))
+	if k := b.powerOfTen(); k >= 0 {
+		r.d.Set(&a.d)
+		r.d.Exponent -= int32(k)
+	} else {
+		must(exactCtx.Quo(&r.d, &a.d, &b.d))
+	}
 	r.d.Reduce(&r.d)
 	if preferred := max(a.Scale()-b.Scale(), 0); r.Scale() < preferred || r.d.Exponent > 0 {
 		must(halfUpCtx.Quantize(&r.d, &r.d, -int32(preferred)))
 	}
 	return r
+}
+
+// powerOfTen is k for the divisors 10^k that occur in practice (percentages, unit conversions), else -1. Dividing by
+// them only moves the decimal point.
+func (a Decimal) powerOfTen() int {
+	if a.d.Negative || a.d.Exponent != 0 || !a.d.Coeff.IsInt64() {
+		return -1
+	}
+	switch a.d.Coeff.Int64() {
+	case 1:
+		return 0
+	case 100:
+		return 2
+	case 1000:
+		return 3
+	case 1_000_000:
+		return 6
+	}
+	return -1
 }
 
 func (a Decimal) Neg() Decimal {
@@ -151,7 +178,6 @@ func (a Decimal) LessOrEqual(b Decimal) bool    { return a.d.Cmp(&b.d) <= 0 }
 func (a Decimal) Greater(b Decimal) bool        { return a.d.Cmp(&b.d) > 0 }
 func (a Decimal) GreaterOrEqual(b Decimal) bool { return a.d.Cmp(&b.d) >= 0 }
 func (a Decimal) Sign() int                     { return a.d.Sign() }
-func (a Decimal) IsZero() bool                  { return a.d.Sign() == 0 }
 
 // Min and Max keep the receiver on a tie.
 func (a Decimal) Min(b Decimal) Decimal {

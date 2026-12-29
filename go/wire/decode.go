@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -31,7 +32,9 @@ func Decode[T any](data []byte) (T, error) {
 // MissingField is the error for an absent or null required field.
 type MissingField struct {
 	Name string
-	Path string
+	// LastRead is the member the decoder read last: the null itself, or the last one present in the object that lacks
+	// the field.
+	LastRead jsontext.Pointer
 }
 
 func (e MissingField) Error() string { return fmt.Sprintf("missing required field %q", e.Name) }
@@ -47,14 +50,16 @@ const (
 
 type plan struct {
 	shape  shape
-	fields map[string]field
+	fields []field
 	elem   reflect.Type
 	cases  map[string]reflect.Type
 }
 
 type field struct {
+	name     string
 	typ      reflect.Type
 	required bool
+	nullable bool // null means absent
 }
 
 var plans sync.Map // reflect.Type → *plan
@@ -89,22 +94,24 @@ func buildPlan(t reflect.Type) *plan {
 		}
 		return &plan{shape: shapeElem, elem: t.Elem()}
 	case reflect.Struct:
-		fields := map[string]field{}
-		collectFields(t, fields)
+		fields := collectFields(t, nil)
 		// A custom decoder over unexported state has nothing to check.
 		if len(fields) == 0 && reflect.PointerTo(t).Implements(jsonUnmarshaler) {
 			return &plan{}
+		}
+		if len(fields) > 64 {
+			panic(fmt.Sprintf("wire: %v has more than 64 fields", t))
 		}
 		return &plan{shape: shapeStruct, fields: fields}
 	}
 	return &plan{}
 }
 
-func collectFields(t reflect.Type, out map[string]field) {
+func collectFields(t reflect.Type, out []field) []field {
 	for f := range t.Fields() {
 		tag, tagged := f.Tag.Lookup("json")
 		if f.Anonymous && !tagged && f.Type.Kind() == reflect.Struct {
-			collectFields(f.Type, out)
+			out = collectFields(f.Type, out)
 			continue
 		}
 		if !f.IsExported() || tag == "-" {
@@ -115,9 +122,13 @@ func collectFields(t reflect.Type, out map[string]field) {
 			name = f.Name
 		}
 		k := f.Type.Kind()
-		optional := strings.Contains(options, "omitzero") || k == reflect.Pointer || k == reflect.Slice || k == reflect.Map || f.Tag.Get("wire") == "default"
-		out[name] = field{typ: f.Type, required: !optional}
+		nullable := strings.Contains(options, "omitzero") ||
+			k == reflect.Pointer || k == reflect.Slice || k == reflect.Map
+		out = append(out, field{
+			name: name, typ: f.Type, nullable: nullable, required: !nullable && f.Tag.Get("wire") != "default",
+		})
 	}
+	return out
 }
 
 func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
@@ -140,7 +151,7 @@ func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
 				}
 			}
 			if dec.PeekKind() == 'n' && p.elem.Kind() != reflect.Pointer {
-				return MissingField{Name: "null", Path: string(dec.StackPointer())}
+				return MissingField{Name: "null", LastRead: dec.StackPointer()}
 			}
 			if err := checkRequired(dec, p.elem); err != nil {
 				return err
@@ -168,56 +179,34 @@ func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
 	if _, err := dec.ReadToken(); err != nil {
 		return err
 	}
-	seen := make(map[string]bool, len(p.fields))
+	var seen uint64 // by field index; no request type comes near 64 fields
 	for dec.PeekKind() != '}' {
 		tok, err := dec.ReadToken()
 		if err != nil {
 			return err
 		}
 		name := tok.String()
-		f, known := p.fields[name]
-		if !known {
+		i := slices.IndexFunc(p.fields, func(f field) bool { return f.name == name })
+		if i < 0 {
 			if err := dec.SkipValue(); err != nil {
 				return err
 			}
 			continue
 		}
-		if dec.PeekKind() != 'n' {
-			seen[name] = true
+		f := p.fields[i]
+		if dec.PeekKind() == 'n' && !f.nullable {
+			return MissingField{Name: name, LastRead: dec.StackPointer()}
 		}
+		seen |= 1 << i
 		if err := checkRequired(dec, f.typ); err != nil {
 			return err
 		}
 	}
-	if err := missing(t, p, seen, dec); err != nil {
-		return err
+	for i, f := range p.fields {
+		if f.required && seen&(1<<i) == 0 {
+			return MissingField{Name: f.name, LastRead: dec.StackPointer()}
+		}
 	}
 	_, err := dec.ReadToken()
 	return err
-}
-
-// missing reports the first absent required field in declaration order.
-func missing(t reflect.Type, p *plan, seen map[string]bool, dec *jsontext.Decoder) error {
-	for _, name := range fieldOrder(t) {
-		if p.fields[name].required && !seen[name] {
-			return MissingField{Name: name, Path: string(dec.StackPointer())}
-		}
-	}
-	return nil
-}
-
-func fieldOrder(t reflect.Type) (names []string) {
-	for f := range t.Fields() {
-		tag, tagged := f.Tag.Lookup("json")
-		if f.Anonymous && !tagged && f.Type.Kind() == reflect.Struct {
-			names = append(names, fieldOrder(f.Type)...)
-			continue
-		}
-		name, _, _ := strings.Cut(tag, ",")
-		if name == "" {
-			name = f.Name
-		}
-		names = append(names, name)
-	}
-	return names
 }

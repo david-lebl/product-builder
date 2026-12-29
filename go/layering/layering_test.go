@@ -48,7 +48,7 @@ func TestImports(t *testing.T) {
 	for line := range strings.Lines(string(out)) {
 		fields := strings.Fields(line)
 		pkg, ok := strings.CutPrefix(fields[0], "mpbuilder/")
-		if !ok || pkg == "testkit" || pkg == "layering" {
+		if !ok || within(pkg, "testkit") || pkg == "layering" {
 			continue
 		}
 		rule, rules := "", []string(nil)

@@ -54,7 +54,7 @@ func (a Money) DivInt(n int) Money    { return Money{a.v.Div(Dec(int64(n)))} }
 func (a Money) Rounded() Money        { return RoundMoney(a.v) }
 func (a Money) AtLeast(b Money) Money { return Money{a.v.Max(b.v)} }
 func (a Money) AtMost(b Money) Money  { return Money{a.v.Min(b.v)} }
-func (a Money) IsZero() bool          { return a.v.IsZero() }
+func (a Money) Sign() int             { return a.v.Sign() }
 func (a Money) IsPositive() bool      { return a.v.Sign() > 0 }
 func (a Money) IsNegative() bool      { return a.v.Sign() < 0 }
 func (a Money) Less(b Money) bool     { return a.Cmp(b) < 0 }

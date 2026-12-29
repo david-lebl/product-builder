@@ -47,6 +47,7 @@ non-JVM stacks.
 |---|---|
 | case class | struct with `json:"camelCase"` tags on every field |
 | `Option[A]` field | `*A` with `omitzero`; `shared.Ptr(v)` builds one |
+| Scala `toString` in a message | `shared.ShowCase`, `shared.ShowSet`; `shared.HashOrder` for ids listed in `HashMap` order |
 | `List`, `Set` | slice; keep a `Set` free of duplicates and in insertion order (that is what Scala writes for small sets) |
 | `NonEmptyChunk` | `wire.NonEmpty[A]` |
 | `Map` | map (key type implements `UnmarshalText`); when the order is observable, a slice of pairs |
