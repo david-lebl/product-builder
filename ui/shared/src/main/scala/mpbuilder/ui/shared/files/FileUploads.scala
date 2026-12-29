@@ -26,13 +26,14 @@ enum UploadState derives CanEqual:
   */
 final case class UploadJob[T](seq: Long, target: T, file: BrowserPickedFile) derives CanEqual
 
-/** What a drop zone needs: its upload's state and file (for an instant local preview), how to start one and how to
-  * cancel it.
+/** What a drop zone needs: its upload's state and file (for an instant local preview), how to start one, how to repeat
+  * a failed one and how to cancel it.
   */
 final case class UploadZone(
     state: Signal[UploadState],
     file: Signal[Option[BrowserPickedFile]],
     pick: BrowserPickedFile => UIO[Unit],
+    retry: UIO[Unit],
     cancel: UIO[Unit]
 )
 
@@ -57,6 +58,13 @@ final class FileUploads[K, T] private (
       .updateAndGet(_ + 1)
       .flatMap(n => requested.updateAndGet(_.updated(zoneOf(target), UploadJob(n, target, file))).unit)
 
+  /** Uploads the file of zone `zone` once more, for the target it was picked for; nothing unless its upload failed. */
+  def retry(zone: K): UIO[Unit] =
+    states.get.map(_.get(zone)).flatMap {
+      case Some((job, UploadState.Failed(_))) => pick(job.target, job.file)
+      case _                                  => ZIO.unit
+    }
+
   /** Stops the upload of zone `zone` (nothing is claimed) and returns it to `Idle`. */
   def cancel(zone: K): UIO[Unit] = requested.updateAndGet(_ - zone).unit
 
@@ -75,7 +83,7 @@ final class FileUploads[K, T] private (
   /** The drop zone `target` belongs to; a picked file is uploaded for `target`. */
   def zone(target: T): UploadZone =
     val key = zoneOf(target)
-    UploadZone(state(key), file(key), f => pick(target, f), cancel(key))
+    UploadZone(state(key), file(key), f => pick(target, f), retry(key), cancel(key))
 
   /** Runs every picked job in the background (see the class doc); start it once, under the page's `Scope`. */
   def run(loaders: Loaders, transport: UploadTransport, purpose: UploadPurpose = UploadPurpose.Original)(

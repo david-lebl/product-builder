@@ -72,6 +72,7 @@ object `package` extends Module {
       modules.storefront.`01-c-api`.js,
       modules.backoffice.`01-c-api`.js,
     )
+    object test extends UiTests
   }
 
   /** Configurator — the product configurator (state, view, CSS, Fluent keys), shared by storefront & calculator. */

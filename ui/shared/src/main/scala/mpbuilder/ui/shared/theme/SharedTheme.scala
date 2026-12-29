@@ -20,12 +20,13 @@ object SharedTheme:
       |.mp-art-preview-frame { flex-direction: row; align-items: center; justify-content: center; width: 100%; min-height: 240px; padding: 16px; border-radius: 12px; background-color: var(--mp-canvas); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
       |.mp-logo-mark { flex-direction: row; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.45); }
       |.mp-matrix-cell-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
-      |.mp-matrix-scroll { width: 100%; overflow-x: auto; }
+      |.mp-matrix-scroll { width: 100%; overflow-x: auto; scroll-padding-left: 144px; }
       |.mp-matrix-grid { flex-direction: column; width: 100%; min-width: 480px; gap: 6px; }
       |.mp-matrix-header { flex-direction: row; align-items: center; gap: 8px; padding: 0 4px 6px 4px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
       |.mp-matrix-row { flex-direction: row; align-items: stretch; gap: 8px; padding: 4px; border-radius: 12px; transition: background-color 140ms ease-out; }
       |.mp-matrix-row-active { background-color: var(--mp-surface-alt); }
-      |.mp-matrix-qty-col { flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; width: 136px; flex-shrink: 0; padding: 6px 8px; }
+      |.mp-matrix-qty-col { flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; width: 136px; flex-shrink: 0; align-self: stretch; padding: 6px 8px; position: sticky; left: 0; z-index: 1; background-color: var(--mp-surface); transition: background-color 140ms ease-out; }
+      |.mp-matrix-row-active > .mp-matrix-qty-col { background-color: var(--mp-surface-alt); }
       |.mp-matrix-speed-col { flex-direction: column; align-items: center; justify-content: center; flex-grow: 1; flex-basis: 110px; min-width: 100px; }
       |.mp-matrix-cell-btn { flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; padding: 9px 10px; border-radius: 10px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); color: var(--mp-ink); cursor: pointer; text-align: center; transition: all 140ms ease-out; }
       |.mp-matrix-cell-btn:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }

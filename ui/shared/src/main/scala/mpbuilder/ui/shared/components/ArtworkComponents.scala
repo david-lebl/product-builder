@@ -268,7 +268,7 @@ object ArtworkComponents:
     case UploadIssue.Failed                => i18n.t("upload-error-generic")
 
   /** Progress of a zone's upload: a determinate bar (`42 % · 21.0 MB / 50.0 MB`) with Cancel while bytes are sent,
-    * an indeterminate "Checking file…" while the server verifies and attaches it, the reason when it failed.
+    * an indeterminate "Checking file…" while the server verifies and attaches it, the reason with Retry when it failed.
     */
   def uploadStatus(zone: UploadZone)(using i18n: AppI18n[Language]): UI =
     val fileName = zone.file.map(_.fold("")(_.fileName))
@@ -325,6 +325,7 @@ object ArtworkComponents:
       case Some(Some(issue)) =>
         Alert(Tone.Danger, issueMessage(i18n, issue))(
           _.announced,
+          _.action(Button(i18n.t("upload-retry"))(_.small, _.icon := Icons.Icon.Refresh, onClick.run(zone.retry))),
           _.onDismiss(zone.cancel),
           cls := "mp-artwork-upload-error"
         )

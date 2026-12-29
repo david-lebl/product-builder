@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{Span as _, *, given}
 import zio.*
 import mpbuilder.ui.kit.dsl.*
-import mpbuilder.ui.kit.form.FieldPort
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -38,12 +38,34 @@ object ProductionNoteEditor:
       span(fontSize := "13px", color := inkSecondary, whiteSpace := "pre-wrap", note)
     )
 
-  final class Handle(val editingKey: VarRef[Option[String]], val text: VarRef[String]):
+  final class Handle(
+      val editingKey: VarRef[Option[String]],
+      val text: VarRef[String],
+      val saving: VarRef[Boolean],
+      val saveFailed: VarRef[Boolean]
+  ):
 
+    /** Ignored while a note is being saved, like [[cancel]]: the answer belongs to the editor that is open. */
     def start(key: String, current: Option[String]): UIO[Unit] =
-      text.set(current.getOrElse("")).flatMap(_ => editingKey.set(Some(key)))
+      ZIO
+        .unlessZIO(saving.get)(text.set(current.getOrElse("")) *> saveFailed.set(false) *> editingKey.set(Some(key)))
+        .unit
 
-    def cancel: UIO[Unit] = editingKey.set(None)
+    def cancel: UIO[Unit] = ZIO.unlessZIO(saving.get)(editingKey.set(None)).unit
+
+    /** One save at a time; the editor closes when it succeeded and keeps the text when it did not. */
+    private def save(onSave: Option[String] => UIO[Boolean]): UIO[Unit] =
+      val attempt =
+        for
+          _   <- saveFailed.set(false)
+          raw <- text.get
+          ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
+          _   <- if ok then editingKey.set(None) else saveFailed.set(true)
+        yield ()
+      saving.getAndSet(true).flatMap {
+        case true  => ZIO.unit
+        case false => attempt.onError(_ => saveFailed.set(true)).ensuring(saving.set(false))
+      }
 
     /** @param onSave receives the trimmed note (`None` when blank) and returns whether it was saved. */
     def render(
@@ -59,13 +81,18 @@ object ProductionNoteEditor:
       }
 
     private def editor(i18n: AppI18n[Language], onSave: Option[String] => UIO[Boolean]): UI =
+      val issue = saveFailed.signal.map(Option.when(_)(FieldIssue.App("note-production-save-failed")))
+      val port  = FieldPort.of("production-note", text.signal, issue)(v => saveFailed.set(false) *> text.set(v))
       div(
+        // Not for a dialog around it.
+        onKeyDown.filter(e => e.key == "Escape" && !isComposing(e)).preventDefault.run(cancel),
         cls   := "mp-production-note-editor",
         cls   := "mp-stack-xs",
         width := "100%",
-        TextArea(FieldPort.over("production-note", text), i18n.t("note-production-label"))(
+        TextArea(port, i18n.t("note-production-label"))(
           _.compact,
-          _.placeholder <-- i18n.t("cfg-production-note-placeholder")
+          _.placeholder <-- i18n.t("cfg-production-note-placeholder"),
+          _.readOnly <-- saving
         )(using i18n),
         div(
           cls      := "mp-row-sm",
@@ -73,15 +100,15 @@ object ProductionNoteEditor:
           Button(i18n.t("note-production-save"))(
             _.primary,
             _.small,
-            onClick.run({
-              for
-                raw <- text.get
-                ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
-                _   <- if ok then cancel else ZIO.unit
-              yield ()
-            })
+            _.busy <-- saving,
+            onClick.run(save(onSave))
           ),
-          Button(i18n.t("note-production-cancel"))(_.ghost, _.small, onClick.run(cancel))
+          Button(i18n.t("note-production-cancel"))(
+            _.ghost,
+            _.small,
+            _.disabled <-- saving,
+            onClick.run(cancel)
+          )
         )
       )
 
@@ -113,4 +140,6 @@ object ProductionNoteEditor:
       for
         keyRef  <- VarRef.make[Option[String]](None)
         textRef <- VarRef.make("")
-      yield new Handle(keyRef, textRef)
+        saving  <- VarRef.make(false)
+        failed  <- VarRef.make(false)
+      yield new Handle(keyRef, textRef, saving, failed)
