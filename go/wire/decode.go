@@ -5,9 +5,11 @@ import (
 	"encoding"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -16,8 +18,10 @@ import (
 // platform's format refuses it, unless the field is
 //
 //   - tagged omitzero (an optional value, normally a pointer),
-//   - a slice or map (absent means empty), or
+//   - a slice or map (absent means empty; [NonEmpty] is required), or
 //   - tagged `wire:"default"` (the type fills it in itself, see CONVENTIONS.md).
+//
+// Fields of type int, and types over it, are limited to 32 bits like Scala's Int; use int64 for Long.
 //
 // Unknown fields are ignored. For trusted JSON (database columns, embedded data) call json.Unmarshal.
 func Decode[T any](data []byte) (T, error) {
@@ -46,6 +50,7 @@ const (
 	shapeStruct
 	shapeElem // slices, maps, pointers
 	shapeSum
+	shapeInt32
 )
 
 type plan struct {
@@ -65,6 +70,7 @@ type field struct {
 var plans sync.Map // reflect.Type → *plan
 
 var (
+	nonEmpty        = reflect.TypeFor[interface{ nonEmpty() }]()
 	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
 	jsonUnmarshaler = reflect.TypeFor[json.UnmarshalerFrom]()
 )
@@ -86,6 +92,8 @@ func buildPlan(t reflect.Type) *plan {
 		return &plan{}
 	}
 	switch t.Kind() {
+	case reflect.Int:
+		return &plan{shape: shapeInt32}
 	case reflect.Pointer, reflect.Map:
 		return &plan{shape: shapeElem, elem: t.Elem()}
 	case reflect.Slice:
@@ -123,7 +131,7 @@ func collectFields(t reflect.Type, out []field) []field {
 		}
 		k := f.Type.Kind()
 		nullable := strings.Contains(options, "omitzero") ||
-			k == reflect.Pointer || k == reflect.Slice || k == reflect.Map
+			k == reflect.Pointer || k == reflect.Map || k == reflect.Slice && !f.Type.Implements(nonEmpty)
 		out = append(out, field{
 			name: name, typ: f.Type, nullable: nullable, required: !nullable && f.Tag.Get("wire") != "default",
 		})
@@ -135,6 +143,17 @@ func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
 	p := planOf(t)
 	kind := dec.PeekKind()
 	switch {
+	case kind == 'n' && (p.shape == shapeStruct || p.shape == shapeSum):
+		return errors.New("expected '{', got null")
+	case p.shape == shapeInt32:
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
+		if _, err := strconv.ParseInt(tok.String(), 10, 32); err != nil && tok.Kind() == '0' {
+			return errors.New("value is too large for int")
+		}
+		return nil
 	case p.shape == shapeSkip, kind != '{' && kind != '[':
 		return dec.SkipValue()
 	case p.shape == shapeElem:

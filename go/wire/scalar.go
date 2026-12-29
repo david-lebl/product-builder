@@ -62,6 +62,8 @@ func DecodeInt[T any, N int | int32 | int64](dec *jsontext.Decoder, dst *T, name
 // NonEmpty is a slice that refuses to decode from an empty array.
 type NonEmpty[T any] []T
 
+func (NonEmpty[T]) nonEmpty() {}
+
 func (s *NonEmpty[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	var items []T
 	if err := json.UnmarshalDecode(dec, &items); err != nil {

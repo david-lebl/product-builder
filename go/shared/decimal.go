@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"math"
 
 	"github.com/cockroachdb/apd/v3"
 )
@@ -29,7 +30,7 @@ var (
 	}()
 	halfUpCtx = func() apd.Context {
 		c := apd.BaseContext
-		c.Precision = 200
+		c.Precision = 1000 // never rounds: inputs are bounded by maxDigits
 		c.Rounding = apd.RoundHalfUp
 		return c
 	}()
@@ -45,14 +46,20 @@ func Dec(n int64) Decimal {
 	return r
 }
 
+// maxDigits bounds the digits and the exponent of parsed input, so that no request can make arithmetic overflow.
+const maxDigits = 60
+
 // ParseDecimal reads plain or scientific notation.
 func ParseDecimal(raw string) (Decimal, error) {
 	var r Decimal
 	if _, _, err := r.d.SetString(raw); err != nil || r.d.Form != apd.Finite {
 		return Decimal{}, fmt.Errorf("'%s' is not a decimal", raw)
 	}
+	if r.d.NumDigits() > maxDigits || r.d.Exponent > maxDigits || r.d.Exponent < -maxDigits {
+		return Decimal{}, fmt.Errorf("'%s' is out of range", raw)
+	}
 	r.plain()
-	return r, nil
+	return r.normal(), nil
 }
 
 // MustDec parses a literal.
@@ -71,6 +78,14 @@ func (r *Decimal) plain() {
 	}
 }
 
+// normal drops the sign of a zero, which BigDecimal does not have.
+func (r Decimal) normal() Decimal {
+	if r.d.Negative && r.d.Coeff.Sign() == 0 {
+		r.d.Negative = false
+	}
+	return r
+}
+
 func must(_ apd.Condition, err error) {
 	if err != nil {
 		panic(fmt.Sprintf("decimal arithmetic: %v", err))
@@ -80,19 +95,19 @@ func must(_ apd.Condition, err error) {
 func (a Decimal) Add(b Decimal) Decimal {
 	var r Decimal
 	must(exactCtx.Add(&r.d, &a.d, &b.d))
-	return r
+	return r.normal()
 }
 
 func (a Decimal) Sub(b Decimal) Decimal {
 	var r Decimal
 	must(exactCtx.Sub(&r.d, &a.d, &b.d))
-	return r
+	return r.normal()
 }
 
 func (a Decimal) Mul(b Decimal) Decimal {
 	var r Decimal
 	must(exactCtx.Mul(&r.d, &a.d, &b.d))
-	return r
+	return r.normal()
 }
 
 func (a Decimal) MulInt(n int) Decimal { return a.Mul(Dec(int64(n))) }
@@ -111,7 +126,7 @@ func (a Decimal) Div(b Decimal) Decimal {
 	if preferred := max(a.Scale()-b.Scale(), 0); r.Scale() < preferred || r.d.Exponent > 0 {
 		must(halfUpCtx.Quantize(&r.d, &r.d, -int32(preferred)))
 	}
-	return r
+	return r.normal()
 }
 
 // powerOfTen is k for the divisors 10^k that occur in practice (percentages, unit conversions), else -1. Dividing by
@@ -136,7 +151,7 @@ func (a Decimal) powerOfTen() int {
 func (a Decimal) Neg() Decimal {
 	var r Decimal
 	r.d.Neg(&a.d)
-	return r
+	return r.normal()
 }
 
 func (a Decimal) Abs() Decimal {
@@ -150,7 +165,7 @@ func (a Decimal) Abs() Decimal {
 func (a Decimal) Round(scale int) Decimal {
 	var r Decimal
 	must(halfUpCtx.Quantize(&r.d, &a.d, -int32(scale)))
-	return r
+	return r.normal()
 }
 
 // Ceil is the smallest integer ≥ a, with scale 0.
@@ -159,7 +174,7 @@ func (a Decimal) Ceil() Decimal {
 	c.Rounding = apd.RoundCeiling
 	var r Decimal
 	must(c.Quantize(&r.d, &a.d, 0))
-	return r
+	return r.normal()
 }
 
 // Floor is the largest integer ≤ a, with scale 0.
@@ -168,7 +183,7 @@ func (a Decimal) Floor() Decimal {
 	c.Rounding = apd.RoundFloor
 	var r Decimal
 	must(c.Quantize(&r.d, &a.d, 0))
-	return r
+	return r.normal()
 }
 
 func (a Decimal) Cmp(b Decimal) int             { return a.d.Cmp(&b.d) }
@@ -197,7 +212,7 @@ func (a Decimal) Max(b Decimal) Decimal {
 // Scale is the number of digits after the decimal point.
 func (a Decimal) Scale() int { return max(int(-a.d.Exponent), 0) }
 
-// Int truncates towards zero.
+// Int truncates towards zero and saturates.
 func (a Decimal) Int() int64 {
 	t := a.Floor()
 	if a.Sign() < 0 {
@@ -205,7 +220,10 @@ func (a Decimal) Int() int64 {
 	}
 	n, err := t.d.Int64()
 	if err != nil {
-		panic(err)
+		if a.Sign() < 0 {
+			return math.MinInt64
+		}
+		return math.MaxInt64
 	}
 	return n
 }

@@ -38,6 +38,10 @@ func TestDecimalScales(t *testing.T) {
 		{MustDec("20.00").Div(Hundred).String(), "0.20"},
 		{MustDec("0.00").Div(Hundred).String(), "0.00"},
 		{Dec(3000).Div(Hundred).String(), "30"},
+		{MustDec("-0").String(), "0"},
+		{MustDec("0.00").Mul(Dec(-1)).String(), "0.00"},
+		{MustDec("-0.001").Round(2).String(), "0.00"},
+		{MustDec("-0.5").Ceil().String(), "0"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %s, want %s", c.got, c.want)
@@ -46,7 +50,7 @@ func TestDecimalScales(t *testing.T) {
 	if !MustDec("1.0").Equal(MustDec("1.00")) || MustDec("-2.9").Int() != -2 {
 		t.Error("comparison ignores the scale; Int truncates")
 	}
-	for _, bad := range []string{"", "abc", "NaN", "Infinity", "1,5"} {
+	for _, bad := range []string{"", "abc", "NaN", "Infinity", "1,5", "1e300", "1e-300", strings.Repeat("9", 210)} {
 		if _, err := ParseDecimal(bad); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
@@ -93,6 +97,22 @@ type sampleRequest struct {
 	Owner    Shopper                 `json:"owner"`
 	Defaults bool                    `json:"defaults" wire:"default"`
 	ByColour map[Currency]Percentage `json:"byColour"`
+	Count    Quantity                `json:"count" wire:"default"`
+}
+
+type sampleSteps struct {
+	Steps wire.NonEmpty[int] `json:"steps"`
+}
+
+func TestStrictDecodingOfOtherShapes(t *testing.T) {
+	for _, body := range []string{`{}`, `{"steps":null}`, `{"steps":[]}`, `{"steps":[3000000000]}`, `null`} {
+		if _, err := wire.Decode[sampleSteps]([]byte(body)); err == nil {
+			t.Errorf("%s accepted", body)
+		}
+	}
+	if _, err := wire.Decode[Shopper]([]byte(`{"Guest":null}`)); err == nil {
+		t.Error("null case body accepted")
+	}
 }
 
 func TestStrictDecoding(t *testing.T) {
@@ -111,6 +131,7 @@ func TestStrictDecoding(t *testing.T) {
 		`{"id":" ","owner":{"Guest":{"guestId":"g"}}}`:  `Invalid CategoryId: CategoryId must not be empty`,
 		ok + `,"byColour":{"XXX":"1"}}`:                 `Invalid Currency: unknown value 'XXX'`,
 		ok + `,"byColour":{"CZK":"101"}}`:               `Invalid Percentage: Percentage must be between 0 and 100, got 101`,
+		ok + `,"count":3000000000}`:                     `too large for int`,
 		ok + `,"byColour":{"CZK":1}}`:                   ``,
 	} {
 		if _, err := wire.Decode[sampleRequest]([]byte(body)); err == nil || !strings.Contains(err.Error(), want) {
@@ -152,6 +173,7 @@ func TestIngest(t *testing.T) {
 		"long":         {pdf, declared(5), ContentSizeMismatch{5, 14}},
 		"declared big": {pdf, declared(GiB), ContentTooLarge{10 * KiB}},
 		"format":       {"GIF89a", rules, ContentUnsupportedFormat{Allowed: rules.AllowedFormats}},
+		"svg size":     {"<svg>" + strings.Repeat(" ", 6000) + "</svg>", ContentRules{AllowedFormats: []FileFormat{FormatSvg}, MaxSize: 10 * KiB, MaxSvgSize: 5 * KiB}, ContentTooLarge{5 * KiB}},
 		"script":       {"<svg><script>x</script></svg>", rules, ContentUnsafe{"contains a <script> element"}},
 	} {
 		_, err := put(c.body, c.rules)
@@ -191,7 +213,12 @@ func TestEventBusIsolatesFailures(t *testing.T) {
 	for name, h := range map[string]func(context.Context, testEvent) error{
 		"fails":  func(context.Context, testEvent) error { return errors.New("no") },
 		"panics": func(context.Context, testEvent) error { panic("boom") },
-		"works":  func(_ context.Context, e testEvent) error { got = append(got, e.n); return nil },
+		"works": func(ctx context.Context, e testEvent) error {
+			if ctx.Err() == nil {
+				got = append(got, e.n)
+			}
+			return nil
+		},
 	} {
 		if err := bus.Register(OnEvent(name, h)); err != nil {
 			t.Fatal(err)
@@ -201,7 +228,9 @@ func TestEventBusIsolatesFailures(t *testing.T) {
 		t.Error("duplicate name accepted")
 	}
 	rec := bus.Record()
-	bus.Publish(t.Context(), testEvent{7})
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	bus.Publish(cancelled, testEvent{7})
 	rec.Close()
 	bus.Publish(t.Context(), testEvent{8})
 	if len(got) != 2 || len(DrainOf[testEvent](rec)) != 1 {
@@ -257,5 +286,34 @@ func TestOptionalZeroAmountIsWritten(t *testing.T) {
 	}
 	if got := string(testkit.Encode(t, sample{Money: Ptr(MoneyInt(0))})); got != `{"money":"0"}` {
 		t.Error(got)
+	}
+}
+
+// The caller that started a load may go away; the load still serves everybody else.
+func TestCachedLoadOutlivesItsCaller(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	c := NewCached(func(ctx context.Context) (int, error) {
+		close(entered)
+		<-release
+		return 1, ctx.Err()
+	})
+	first, cancel := context.WithCancel(t.Context())
+	go func() { <-entered; cancel() }()
+	if _, err := c.Get(first); !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+	close(release)
+	if n, err := c.Get(t.Context()); n != 1 || err != nil {
+		t.Error(n, err)
+	}
+}
+
+func TestBlankTranslationIsKept(t *testing.T) {
+	s, err := wire.Decode[LocalizedString]([]byte(`{"En":"x","Cs":""}`))
+	if err != nil || s.In(Cs) != "" || string(testkit.Encode(t, s)) != `{"En":"x","Cs":""}` {
+		t.Error(s, err)
+	}
+	if LocalizedEn("x").In(Cs) != "x" {
+		t.Error("falls back to English")
 	}
 }

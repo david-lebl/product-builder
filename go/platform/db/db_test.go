@@ -3,6 +3,7 @@ package db_test
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -124,8 +125,30 @@ func TestMigrations(t *testing.T) {
 }
 
 func TestConfigHidesPassword(t *testing.T) {
-	c := db.Config{Url: "postgresql://u:secret@h/db", User: "x", Password: "hidden"}
-	if s := c.String(); s != "DbConfig(postgresql://u:***@h/db, user=x, password=***, maxPoolSize=10)" {
-		t.Error(s)
+	for _, raw := range []string{
+		"postgresql://u:hidden@h/db", "postgresql://u:p@hidden@h/db", "postgresql://:hidden@h/db",
+		"jdbc:postgresql://h/db?user=u&password=hidden", "postgresql://u:hidden/x@h/db",
+	} {
+		c := db.Config{Url: raw, User: "x", Password: "hidden"}
+		if s := c.String(); s != "DbConfig(postgresql://h/db, user=x, password=***, maxPoolSize=10)" {
+			t.Error(s)
+		}
 	}
+}
+
+// Instances starting together must not run a script twice.
+func TestConcurrentStarts(t *testing.T) {
+	c := testkit.DatabaseConfig(t)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			d, err := db.Connect(t.Context(), c, set("SELECT pg_sleep(0.1); CREATE TABLE sample.n (n INT)"))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			d.Close()
+		})
+	}
+	wg.Wait()
 }

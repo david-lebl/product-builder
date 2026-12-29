@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"mpbuilder/modules/catalog"
 	"mpbuilder/shared"
 )
@@ -142,7 +143,7 @@ func piecesPerSheet(sheet, item shared.Dimension2D, bleed, gutter shared.NonNega
 }
 
 // fit is how many times part fits into whole.
-func fit(whole, part shared.Decimal) int { return int(whole.Div(part).Int()) }
+func fit(whole, part shared.Decimal) int { return int(min(whole.Div(part).Int(), math.MaxInt32)) }
 
 func imposeOnRoll(stock catalog.RollStock, flat shared.Dimension2D, area shared.SquareMeters, units int) (catalog.RollImposition, bool) {
 	printable, width, height := stock.PrintableWidth.Value(), flat.Width.Value(), flat.Height.Value()

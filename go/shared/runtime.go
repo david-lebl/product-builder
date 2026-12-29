@@ -46,7 +46,8 @@ func OnEvent[E DomainEvent](name string, handle func(context.Context, E) error) 
 }
 
 // EventBus delivers events in process: synchronously, one handler after the other in registration order. A handler
-// that fails or panics is logged and skipped; it never fails the publisher.
+// that fails or panics is logged and skipped; it never fails the publisher. Handlers run to completion even when the
+// request that caused the event is cancelled: the change they react to is already committed.
 type EventBus struct {
 	mu       sync.RWMutex
 	handlers []*EventHandler
@@ -69,6 +70,7 @@ func (b *EventBus) Publish(ctx context.Context, e DomainEvent) {
 	b.mu.RLock()
 	handlers := b.handlers
 	b.mu.RUnlock()
+	ctx = context.WithoutCancel(ctx)
 	for _, h := range handlers {
 		if h.Applies != nil && !h.Applies(e) {
 			continue

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -30,9 +29,41 @@ type Config struct {
 	MaxPoolSize int // 0 means 10
 }
 
-var passwordInUrl = regexp.MustCompile(`://([^:/@]+):([^@]+)@`)
+// safeUrl is the URL without user-info and query, the two places a password can be in.
+func (c Config) safeUrl() string {
+	u, err := c.parse()
+	if err != nil {
+		return "(malformed URL)"
+	}
+	return u.Scheme + "://" + u.Host + u.Path
+}
 
-func (c Config) safeUrl() string { return passwordInUrl.ReplaceAllString(c.Url, "://$1:***@") }
+func (c Config) parse() (*url.URL, error) {
+	raw := strings.TrimPrefix(strings.TrimSpace(c.Url), "jdbc:")
+	// A password may contain an unescaped "@" or "/": the host starts after the last "@".
+	scheme, rest, ok := strings.Cut(raw, "://")
+	at := strings.LastIndexByte(rest, '@')
+	if !ok || at < 0 {
+		return url.Parse(raw)
+	}
+	u, err := url.Parse(scheme + "://" + rest[at+1:])
+	if err != nil {
+		return nil, err
+	}
+	name, password, hasPassword := strings.Cut(rest[:at], ":")
+	u.User = url.User(unescape(name))
+	if hasPassword {
+		u.User = url.UserPassword(unescape(name), unescape(password))
+	}
+	return u, nil
+}
+
+func unescape(s string) string {
+	if d, err := url.QueryUnescape(s); err == nil {
+		return d
+	}
+	return s
+}
 
 func (c Config) String() string {
 	return fmt.Sprintf("DbConfig(%s, user=%s, password=***, maxPoolSize=%d)", c.safeUrl(), c.User, c.poolSize())
@@ -48,7 +79,7 @@ func (c Config) poolSize() int {
 }
 
 func (c Config) pool() (*pgxpool.Config, error) {
-	u, err := url.Parse(strings.TrimPrefix(strings.TrimSpace(c.Url), "jdbc:"))
+	u, err := c.parse()
 	if err != nil {
 		return nil, fmt.Errorf("invalid database URL %s", c.safeUrl())
 	}
@@ -64,7 +95,12 @@ func (c Config) pool() (*pgxpool.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid database URL %s", c.safeUrl())
 	}
-	pc.ConnConfig.User, pc.ConnConfig.Password = user, password
+	if user != "" {
+		pc.ConnConfig.User = user
+	}
+	if password != "" {
+		pc.ConnConfig.Password = password
+	}
 	pc.MaxConns = int32(c.poolSize())
 	pc.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		registerTypes(conn.TypeMap())

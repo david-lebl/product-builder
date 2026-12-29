@@ -38,42 +38,70 @@ func LanguageFromCode(code string) (Language, error) {
 }
 
 // LocalizedString holds translations by language, at least one of them non-blank. JSON: {"En":"…","Cs":"…"} with only
-// the present languages.
-type LocalizedString struct {
-	En string `json:"En,omitzero"`
-	Cs string `json:"Cs,omitzero"`
+// the present languages; a present translation may be blank.
+type LocalizedString struct{ en, cs translation }
+
+type translation struct {
+	text    string
+	present bool
 }
 
-func Localized(en, cs string) LocalizedString { return LocalizedString{En: en, Cs: cs} }
+func Localized(en, cs string) LocalizedString {
+	return LocalizedString{translation{en, true}, translation{cs, true}}
+}
+
+func LocalizedEn(en string) LocalizedString { return LocalizedString{en: translation{en, true}} }
 
 func NewLocalizedString(byLanguage map[Language]string) (LocalizedString, error) {
-	s := LocalizedString{En: byLanguage[En], Cs: byLanguage[Cs]}
-	if strings.TrimSpace(s.En) == "" && strings.TrimSpace(s.Cs) == "" {
+	var s LocalizedString
+	s.en.text, s.en.present = byLanguage[En]
+	s.cs.text, s.cs.present = byLanguage[Cs]
+	if strings.TrimSpace(s.en.text) == "" && strings.TrimSpace(s.cs.text) == "" {
 		return LocalizedString{}, errors.New("LocalizedString must contain at least one non-empty translation")
 	}
 	return s, nil
 }
 
-// In is the translation for lang, else English, else whichever exists.
+// In is the translation for lang, else English, else Czech.
 func (s LocalizedString) In(lang Language) string {
-	if lang == Cs && s.Cs != "" {
-		return s.Cs
+	if lang == Cs && s.cs.present || !s.en.present {
+		return s.cs.text
 	}
-	if s.En != "" {
-		return s.En
-	}
-	return s.Cs
+	return s.en.text
 }
 
 func (s LocalizedString) ToMap() map[Language]string {
 	m := map[Language]string{}
-	if s.En != "" {
-		m[En] = s.En
+	if s.en.present {
+		m[En] = s.en.text
 	}
-	if s.Cs != "" {
-		m[Cs] = s.Cs
+	if s.cs.present {
+		m[Cs] = s.cs.text
 	}
 	return m
+}
+
+func (s LocalizedString) Equal(o LocalizedString) bool { return s == o }
+
+func (s LocalizedString) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+		return err
+	}
+	for _, t := range [...]struct {
+		lang Language
+		translation
+	}{{En, s.en}, {Cs, s.cs}} {
+		if !t.present {
+			continue
+		}
+		if err := enc.WriteToken(jsontext.String(string(t.lang))); err != nil {
+			return err
+		}
+		if err := enc.WriteToken(jsontext.String(t.text)); err != nil {
+			return err
+		}
+	}
+	return enc.WriteToken(jsontext.EndObject)
 }
 
 func (s *LocalizedString) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
