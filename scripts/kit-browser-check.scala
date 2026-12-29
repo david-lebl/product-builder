@@ -293,6 +293,7 @@ final class Checks(tab: Tab, base: String):
     forms()
     composition()
     fields()
+    controls()
     buttons()
     choices()
     comboBoxes()
@@ -662,6 +663,66 @@ final class Checks(tab: Tab, base: String):
     check("Enter on a row opens its detail", "document.querySelector('#orders section') !== null")
     click("#orders .mp-dt-detail-actions .mp-icon-btn")
     check("closing it gives the focus back", s"$focused === 'catalog-orders-row-ORD-2026-003'", focused)
+
+    pressButton()
+    check("it opens again", "document.querySelector('#orders section') !== null")
+    tab.press("Escape")
+    check("Escape closes it too", "document.querySelector('#orders section') === null")
+    check("and gives the focus back", s"$focused === 'catalog-orders-row-ORD-2026-003'", focused)
+
+  private def controls(): Unit =
+    println("Slider, color picker, inline edit, copy button")
+    page("slider")
+    val thumb = tab.eval(
+      "(() => { const r = el('slider-opacity').getBoundingClientRect(); window.moves = []; el('slider-opacity').addEventListener('input', e => window.moves.push(+e.target.value)); return [r.x + 9 + (r.width - 18) * 0.6, r.y + r.height / 2, r.width - 18] })()"
+    )
+    val (x, y, length) = (thumb(0).num, thumb(1).num, thumb(2).num)
+    tab.drag((x, y), (x - length * 0.4, y))
+    check("dragging moves the slider", s"Math.abs(+${value("slider-opacity")} - 20) <= 1", value("slider-opacity"))
+    check("on the way too, not only at the end", "window.moves.length > 1 && window.moves[0] > window.moves.at(-1)", "window.moves")
+    check("letting go counts once", "el('slider-saves').textContent === 'Let go 1×'", "el('slider-saves').textContent")
+    check("the value is written", s"el('slider-opacity').nextSibling.textContent === ${value("slider-opacity")} + '\\u00a0%'")
+    tab.press("Home")
+    tab.press("ArrowRight")
+    check("keys move it", s"${value("slider-opacity")} === '1'", value("slider-opacity"))
+    tab.eval("(() => { el('slider-readonly').focus(); return 1 })()")
+    tab.press("ArrowRight")
+    stays("a read-only slider stays", s"${value("slider-readonly")} === '1'", value("slider-readonly"))
+
+    page("color-picker")
+    val result = "getComputedStyle(el('color-result')).backgroundColor"
+    click("#color [aria-label='#dc2626']")
+    check("a swatch is chosen", s"$result === 'rgb(220, 38, 38)' && ${value("color-code")} === '#dc2626'", result)
+    tab.press("ArrowRight")
+    check("an arrow key takes the next one", s"$result === 'rgb(249, 115, 22)'", result)
+    tab.eval("(() => { const c = el('color-code'); c.focus(); c.setSelectionRange(1, 3); return 1 })()")
+    tab.typeText("AB")
+    check("a typed code counts", s"$result === 'rgb(171, 115, 22)'", result)
+    check("the caret stays, and the text as typed", s"el('color-code').selectionStart === 3 && ${value("color-code")} === '#AB7316'", value("color-code"))
+
+    page("inline-edit")
+    val title = "el('inline-title-view')?.textContent"
+    click("#inline-title-view")
+    check("it keeps the font of its place", "getComputedStyle(el('inline-title')).fontSize === '24px'", "getComputedStyle(el('inline-title')).fontSize")
+    tab.typeText("Flyers")
+    tab.press("Enter")
+    check("typing replaces the text, Enter saves", s"$title === 'Flyers'", title)
+    check("the focus is back on the value", s"$focused === 'inline-title-view'", focused)
+    click("#inline-title-view")
+    tab.typeText("Posters")
+    tab.press("Escape")
+    check("Escape takes it back", s"$title === 'Flyers'", title)
+    if tab.sendsFocusEvents then
+      click("#inline-title-view")
+      tab.typeText("Labels")
+      click(".kit-h1")
+      check("a click elsewhere saves", s"$title === 'Labels'", title)
+
+    page("copy-button")
+    click("#copy-icon")
+    check("copying says so", "el('copy-icon').parentElement.textContent === 'Copied'", "el('copy-icon').parentElement.textContent")
+    Thread.sleep(2000)
+    check("and only for a moment", "el('copy-icon').parentElement.textContent === ''")
 
   private def dates(): Unit =
     println("Dates")

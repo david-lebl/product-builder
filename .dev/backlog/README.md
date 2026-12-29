@@ -21,3 +21,5 @@
 | S | Return `PricingError` instead of silently returning `None` (zero ink cost) when ink-pricing basis and print-method rules are incompatible | `modules/pricing/01-c-core` |
 | S | `ui.storefront.test` is red: the DataTable spec still asserts the CSS class `.mp-tab-active`, which no stylesheet has since the UI kit migration | `ui/storefront/src/test/.../StorefrontUiSpec.scala:981` |
 | S | Studio tool buttons and toggles have hard-coded English accessible names and tooltips ("Delete page", "Duplicate", "Undo (Ctrl+Z)", …); move them to `EditorTranslations` | `ui/studio/.../editor/views/*.scala` |
+| S | Use the kit's `Slider`, `ColorPicker` and `Undo`/`Redo`/`Align*` icons in the Design Studio, and `Clipboard.write` / `CopyButton` for the hand-written copy code | `ui/studio/…/EditorWidgets.scala`, `CalculatorBoot.scala`, `BrowserGlue.scala`, `ArtworkComponents.scala` |
+| S | Ask before Escape (or the close button) throws away text typed into a create pane: customers, promo codes, agreements. `DetailPane` and `Dialog` have no unsaved-changes check | `ui/kit/…/SplitLayout.scala`, `Overlay.scala`, `ui/backoffice/…/views` |

@@ -41,6 +41,16 @@ object DataTableSpec extends ZSpec:
   ) =
     DataTable("test.rows", rows)(_.id, columns, state)(mods*)
 
+  /** Escape for `dispatchEvent`, which gives true when nothing used it. */
+  private def escape(): dom.KeyboardEvent = new dom.KeyboardEvent(
+    "keydown",
+    new dom.KeyboardEventInit {
+      key = "Escape"
+      bubbles = true
+      cancelable = true
+    }
+  )
+
   private def names(root: dom.Element): List[String] =
     root.querySelectorAll("tbody tr td:first-child").toList.map(_.textContent)
 
@@ -127,6 +137,60 @@ object DataTableSpec extends ZSpec:
         root.click(".mp-dt-detail-actions .mp-icon-btn")
         assert(dom.document.activeElement.id == "test-rows-row-p")
       }
+    }
+  }
+
+  "Escape closes the detail like its button, wherever the focus is" in {
+    TableState.init[String]().map { state =>
+      HtmlSnapshot.mounted(table(Val(items), state)(_.detail(i => span(i.name)))) { root =>
+        root.click("tbody tr:nth-child(2)")
+        assert(!root.press(".mp-dt-detail-body", "Escape"))
+        assert(state.now().selectedKey.isEmpty && focusedId == "test-rows-row-p")
+      }
+      assert(dom.document.body.dispatchEvent(escape()))
+    }
+  }
+
+  "Escape closes one thing at a time, and nothing once the pane is gone" in {
+    val (pane, dialog) = (VarRef(true), VarRef(true))
+    var closed         = 0
+    val detail         = pane.signal.map(
+      Option.when(_)(DetailPane("One", pane.set(false) *> ZIO.succeed { closed += 1 })()(inputTag(idAttr := "in")))
+    )
+    HtmlSnapshot.mounted(
+      div(SplitLayout("spec.escape", detail)(span("list")), Dialog("over", "Over", dialog)(_.body(span("x"))))
+    ) { root =>
+      val _ = root.press("#in", "Escape")
+      assert(!dialog.now() && pane.now())
+      // A control that uses the key itself.
+      val used = escape()
+      used.preventDefault()
+      val _ = root.el[dom.Element]("#in").dispatchEvent(used)
+      val _ = root.press("#in", "a")
+      assert(pane.now())
+      val _ = root.press("#in", "Escape")
+      assert(!pane.now() && closed == 1)
+      assert(dom.document.body.dispatchEvent(escape()) && closed == 1)
+      pane.unsafeSet(true)
+      val _ = root.press("#in", "Escape")
+      assert(closed == 2)
+    }
+    // Taken off the page while open.
+    pane.unsafeSet(true)
+    HtmlSnapshot.mounted(SplitLayout("spec.escape", detail)(span("list")))(_ => ())
+    assert(dom.document.body.dispatchEvent(escape()) && closed == 2)
+  }
+
+  "Escape closes a pane inside a dialog before the dialog" in {
+    val (pane, dialog) = (VarRef(true), VarRef(true))
+    val detail         = pane.signal.map(Option.when(_)(DetailPane("One", pane.set(false))()(span("body"))))
+    HtmlSnapshot.mounted(
+      Dialog("around", "Around", dialog)(_.body(SplitLayout("spec.inside", detail)(span(idAttr := "list"))))
+    ) { root =>
+      val _ = root.press("#list", "Escape")
+      assert(!pane.now() && dialog.now())
+      val _ = root.press("#list", "Escape")
+      assert(!dialog.now())
     }
   }
 

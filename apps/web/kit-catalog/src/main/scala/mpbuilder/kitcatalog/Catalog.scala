@@ -51,14 +51,7 @@ object Catalog:
 
   /** An on/off switch of a playground. */
   def toggle(name: String, state: VarRef[Boolean]): UI =
-    button(
-      typ := "button",
-      cls <-- state.signal.map(on => if on then "mp-pill-active" else "mp-pill"),
-      aria.pressed <-- state.signal.map(_.toString),
-      dataAttr("knob") := name,
-      onClick.run(state.update(!_)),
-      name
-    )
+    Button(name)(_.small, _.pressed <-- state, dataAttr("knob") := name, onClick.run(state.update(!_)))
 
   // ── Shell ──────────────────────────────────────────────────────────────────
 
@@ -137,6 +130,9 @@ object Catalog:
       |.kit-sample-name{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--mp-ink-muted)}
       |.kit-row{flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px}
       |.kit-code{display:block;overflow-x:auto;padding:14px 16px;border-radius:12px;background:var(--mp-surface-alt);border:1px solid var(--mp-border);font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}
+      |.kit-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+      |.kit-icon{flex-direction:row;align-items:center;gap:10px;padding:6px 6px 6px 12px;border:1px solid var(--mp-border);border-radius:10px}
+      |.kit-icon-name{flex:1 1 0;min-width:0;font-size:13px}
       |@media (max-width:820px){.kit-body{flex-direction:column;padding:16px}.kit-nav{position:static;width:100%;flex-direction:row;overflow-x:auto}.kit-nav-link{white-space:nowrap}.kit-main{width:100%;flex-basis:auto}}
       |""".stripMargin
 end Catalog

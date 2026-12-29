@@ -128,7 +128,10 @@ object DataPages:
           div(width := "320px", maxWidth := "100%", Pagination(FieldPort.over("pages-2", paging), 107)(_.sizes := Nil))
         )
       ),
-      block("Split view", "Drag the handle or use the arrow keys; Home or a double click puts it back.")(
+      block(
+        "Split view",
+        "Drag the handle or use the arrow keys; Home or a double click puts it back. Escape closes the detail."
+      )(
         SplitLayout("catalog.split", pane)(
           div(
             cls     := "mp-stack-xs",

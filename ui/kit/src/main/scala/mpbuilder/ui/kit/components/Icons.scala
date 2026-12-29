@@ -17,7 +17,9 @@ object Icons:
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
-      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors
+      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors,
+      Undo, Redo, Unlock, AlignLeft, AlignCenter, AlignRight, AlignTop, AlignMiddle, AlignBottom, ZoomIn, ZoomOut,
+      RotateCw, Columns, GripVertical
 
   private sealed trait Shape
   private final case class P(d: String)                                                  extends Shape
@@ -254,6 +256,29 @@ object Icons:
       )
     case Icon.Scissors =>
       Seq(C(6, 6, 3), C(6, 18, 3), P("M8.12 8.12 12 12"), P("M20 4 8.12 15.88"), P("M14.8 14.8 20 20"))
+    case Icon.Undo   => Seq(P("M3 7v6h6M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"))
+    case Icon.Redo   => Seq(P("M21 7v6h-6M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"))
+    case Icon.Unlock => Seq(R(3, 11, 18, 11, 2), P("M7 11V7a5 5 0 0 1 9.9-1"))
+    // Objects against a line, for all six alike.
+    case Icon.AlignLeft   => Seq(P("M2 2v20"), R(6, 4, 16, 6, 2), R(6, 14, 9, 6, 2))
+    case Icon.AlignCenter =>
+      Seq(
+        P("M12 2v20M8 10H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4"),
+        P("M8 20H7a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h1M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1")
+      )
+    case Icon.AlignRight  => Seq(P("M22 2v20"), R(2, 4, 16, 6, 2), R(9, 14, 9, 6, 2))
+    case Icon.AlignTop    => Seq(P("M2 2h20"), R(4, 6, 6, 16, 2), R(14, 6, 6, 9, 2))
+    case Icon.AlignMiddle =>
+      Seq(
+        P("M2 12h20M10 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4M10 8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4"),
+        P("M20 16v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1M14 8V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1")
+      )
+    case Icon.AlignBottom  => Seq(P("M2 22h20"), R(4, 2, 6, 16, 2), R(14, 9, 6, 9, 2))
+    case Icon.ZoomIn       => Seq(C(11, 11, 7.5), P("m21 21-4.3-4.3M11 8v6M8 11h6"))
+    case Icon.ZoomOut      => Seq(C(11, 11, 7.5), P("m21 21-4.3-4.3M8 11h6"))
+    case Icon.RotateCw     => Seq(P("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"))
+    case Icon.Columns      => Seq(R(3, 3, 18, 18, 2), P("M12 3v18"))
+    case Icon.GripVertical => for x <- Seq(9, 15); y <- Seq(5, 12, 19) yield C(x, y, 1, filled = true)
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
   def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): HtmlElement =
