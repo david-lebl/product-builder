@@ -17,7 +17,7 @@ object Icons:
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
-      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors
+      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors, Swap
 
   private sealed trait Shape
   private final case class P(d: String)                                                  extends Shape
@@ -48,6 +48,7 @@ object Icons:
     case Icon.ChevronLeft  => Seq(P("m15 18-6-6 6-6"))
     case Icon.ArrowRight   => Seq(P("M5 12h14M12 5l7 7-7 7"))
     case Icon.ArrowLeft    => Seq(P("M19 12H5M12 19l-7-7 7-7"))
+    case Icon.Swap         => Seq(P("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"))
     case Icon.Plus         => Seq(P("M5 12h14M12 5v14"))
     case Icon.Minus        => Seq(P("M5 12h14"))
     case Icon.Trash        =>

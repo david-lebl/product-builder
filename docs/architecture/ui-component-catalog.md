@@ -159,7 +159,7 @@ The built-in EN/CS copy goes to `KitLabels`; colours and rules go to `FieldTheme
 
 - **`ui.kit.test`** (Node + jsdom): rules, when errors show, typed submit, label and `aria-*` wiring, real DOM events, EN and CS text.
 - **Browser check**: `./mill apps.web.kit-catalog.fastLinkJS && ./scripts/kit-browser-check.scala [chrome|firefox]` drives the built catalog with real key and mouse input: same input node, caret, undo, no false blur, dead keys, default button, fast typing on a slowed-down CPU. CI runs it in Chrome. jsdom has no layout, undo or composition, so it cannot see these. The bugs found in the Kyo kit ("show password" inside a dialog, Escape after fast typing) have a check here too.
-- **Existing suites**: `ui.storefront.test`, `ui.backoffice.test`, `ui.calculator.test`, `ui.studio.test`, `ui.e2e.test`.
+- **Existing suites**: `ui.configurator.test`, `ui.storefront.test`, `ui.backoffice.test`, `ui.calculator.test`, `ui.studio.test`, `ui.e2e.test`.
 
 ### 3.6 Keeping it that way
 

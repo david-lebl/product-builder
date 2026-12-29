@@ -194,6 +194,18 @@ final class ConfiguratorController(
     yield mode.isDefined || d.artworks.nonEmpty || d.designs.nonEmpty || note.trim.nonEmpty ||
       !ConfiguratorController.samePricing(d, base)
 
+  /** The options, quantity or speed differ from the draft as last loaded, so [[reset]] has something to do. */
+  val hasOptionEdits: Signal[Boolean] =
+    draft.combineLatest(baseline).mapDistinct((d, base) => !ConfiguratorController.samePricing(d, base))
+
+  /** Whether [[reset]] leads back to a preset; otherwise to the category's defaults, a cart line or a proposal. */
+  val resetsToPreset: Signal[Boolean] = baseline.mapDistinct(_.activePresetId.isDefined)
+
+  /** Takes back the changes of [[hasOptionEdits]]. Attached artworks, the production note and a cart line being edited
+    * stay.
+    */
+  def reset: UIO[Unit] = baseline.get.flatMap(startOver)
+
   /** Replaces the draft with a freshly loaded one, which becomes the baseline of [[hasUserEdits]]. */
   private def load(next: DraftConfig): UIO[Unit] =
     draft.set(next) *> baseline.set(next) *> draftLoads.update(_ + 1)
@@ -254,41 +266,10 @@ final class ConfiguratorController(
   def updateCatalog(next: ProductCatalog): UIO[Unit] =
     for
       _ <- catalogRef.set(next)
-      d <- draft.get
-      adjusted =
-        next.categories.get(d.categoryId).filter(_.enabled) match
-          case None =>
-            ConfiguratorController
-              .firstEnabledCategory(next)
-              .map(cat => ConfiguratorController.initialDraftForCategory(cat, next))
-              .getOrElse(d)
-          case Some(cat) =>
-            val updatedComps = d.components.map { comp =>
-              val tplOpt    = cat.templateFor(comp.key)
-              val nextMatId =
-                if next.materials.get(comp.materialId).exists(_.enabled) then comp.materialId
-                else
-                  tplOpt
-                    .map(_.allowedMaterialIds)
-                    .getOrElse(next.materials.keySet)
-                    .find(id => next.materials.get(id).exists(_.enabled))
-                    .getOrElse(comp.materialId)
-              val nextPmId =
-                if tplOpt.forall(_.printable) then
-                  comp.printingMethodId.filter(id => next.printingMethods.get(id).exists(_.enabled)).orElse {
-                    val allowed = tplOpt.flatMap(_.allowedPrintingMethodIds).getOrElse(cat.allowedPrintingMethodIds)
-                    val pool    = if allowed.nonEmpty then allowed else next.printingMethods.keySet
-                    pool.find(id => next.printingMethods.get(id).exists(_.enabled))
-                  }
-                else None
-              val nextFinishes = comp.finishes.filter(f => next.finishes.get(f.finishId).exists(_.enabled))
-              comp.copy(materialId = nextMatId, printingMethodId = nextPmId, finishes = nextFinishes)
-            }
-            val nextPreset = d.activePresetId
-              .filter(pid => cat.presets.find(_.id == pid).exists(ConfiguratorController.isPresetAvailable(_, next)))
-            d.copy(activePresetId = nextPreset, components = updatedComps)
-      _ <- if adjusted != d then draft.set(adjusted) *> rebase(d, adjusted) else ZIO.unit
-      _ <- catalogRevision.updateAndGet(_ + 1).unit
+      // The baseline follows too, so that `reset` never brings back what the catalog no longer offers.
+      _ <- draft.update(ConfiguratorController.adjustedTo(next))
+      _ <- baseline.update(ConfiguratorController.adjustedTo(next))
+      _ <- catalogRevision.update(_ + 1)
     yield ()
 
   def selectCategory(catId: CategoryId): UIO[Unit] =
@@ -319,7 +300,7 @@ final class ConfiguratorController(
       next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
     } *> baseline.set(next) *> draftLoads.update(_ + 1)
 
-  /** A change the shopper did not make (catalog update, pruned finishes) keeps an unedited draft unedited. */
+  /** A change the shopper did not make (pruned finishes) keeps an unedited draft unedited. */
   private def rebase(before: DraftConfig, after: DraftConfig): UIO[Unit] =
     baseline.get.flatMap(base =>
       if ConfiguratorController.samePricing(before, base) then baseline.set(after) else ZIO.unit
@@ -384,6 +365,19 @@ final class ConfiguratorController(
   def updateSpecs(f: ProductSpecs => ProductSpecs): UIO[Unit] =
     for _ <- draft.updateAndGet(d => d.copy(activePresetId = None, specs = f(d.specs)))
     yield ()
+
+  /** Turns a flat product's finished size on its side. */
+  def swapSides: UIO[Unit] =
+    draft.get.flatMap { d =>
+      val isOblong = ConfiguratorController.sizeOf(d.specs.dimensions).exists(!ConfiguratorController.isSquare(_))
+      ZIO
+        .when(isOblong)(updateSpecs { specs =>
+          specs.copy(dimensions =
+            ConfiguratorController.resize(specs.dimensions)(size => Dimension2D(size.height, size.width))
+          )
+        })
+        .unit
+    }
 
   def updateSpeed(speed: ManufacturingSpeed): UIO[Unit] =
     for _ <- draft.updateAndGet(_.copy(speed = speed))
@@ -774,6 +768,50 @@ object ConfiguratorController:
       )
       _ <- ctrl.startLoaders
     yield ctrl
+
+  /** The finished size of everything flat. */
+  def sizeOf(dims: ProductDimensions): Option[Dimension2D] = dims match
+    case ProductDimensions.Flat2D(size)       => Some(size)
+    case ProductDimensions.Folded2D(size, _)  => Some(size)
+    case ProductDimensions.PrintArea(size, _) => Some(size)
+    case _                                    => None
+
+  def resize(dims: ProductDimensions)(f: Dimension2D => Dimension2D): ProductDimensions = dims match
+    case ProductDimensions.Flat2D(size)          => ProductDimensions.Flat2D(f(size))
+    case ProductDimensions.Folded2D(size, fold)  => ProductDimensions.Folded2D(f(size), fold)
+    case ProductDimensions.PrintArea(size, name) => ProductDimensions.PrintArea(f(size), name)
+    case other                                   => other
+
+  def isSquare(size: Dimension2D): Boolean = size.width.value == size.height.value
+
+  /** `d` with only what `catalog` still offers; another product when its category is gone. */
+  private def adjustedTo(catalog: ProductCatalog)(d: DraftConfig): DraftConfig =
+    catalog.categories.get(d.categoryId).filter(_.enabled) match
+      case None      => firstEnabledCategory(catalog).fold(d)(initialDraftForCategory(_, catalog))
+      case Some(cat) =>
+        val components = d.components.map { comp =>
+          val template   = cat.templateFor(comp.key)
+          val materialId =
+            if catalog.materials.get(comp.materialId).exists(_.enabled) then comp.materialId
+            else
+              template
+                .map(_.allowedMaterialIds)
+                .getOrElse(catalog.materials.keySet)
+                .find(id => catalog.materials.get(id).exists(_.enabled))
+                .getOrElse(comp.materialId)
+          val methodId =
+            if template.forall(_.printable) then
+              comp.printingMethodId.filter(id => catalog.printingMethods.get(id).exists(_.enabled)).orElse {
+                val allowed = template.flatMap(_.allowedPrintingMethodIds).getOrElse(cat.allowedPrintingMethodIds)
+                val pool    = if allowed.nonEmpty then allowed else catalog.printingMethods.keySet
+                pool.find(id => catalog.printingMethods.get(id).exists(_.enabled))
+              }
+            else None
+          val finishes = comp.finishes.filter(f => catalog.finishes.get(f.finishId).exists(_.enabled))
+          comp.copy(materialId = materialId, printingMethodId = methodId, finishes = finishes)
+        }
+        val preset = d.activePresetId.filter(id => cat.presets.exists(p => p.id == id && isPresetAvailable(p, catalog)))
+        d.copy(activePresetId = preset, components = components)
 
   /** Whether two drafts configure the same priced product (category, components, specs, speed). */
   def samePricing(a: DraftConfig, b: DraftConfig): Boolean =

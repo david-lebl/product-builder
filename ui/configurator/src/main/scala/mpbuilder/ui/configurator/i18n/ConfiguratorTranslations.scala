@@ -38,6 +38,8 @@ object ConfiguratorTranslations:
       |cfg-design-attach-failed = The design could not be attached — please try again
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
+      |cfg-reset-preset = Reset to preset
+      |cfg-reset-changes = Undo my changes
       |cfg-component-material = Substrate / Material
       |cfg-material-search-hint = Search by name, surface or weight, e.g. matte 300 or 200-350
       |cfg-material-weight-variants = Also available in
@@ -63,6 +65,7 @@ object ConfiguratorTranslations:
       |cfg-custom-option = Custom
       |cfg-width = Width
       |cfg-height = Height
+      |cfg-swap-sides = Swap width and height
       |cfg-length = Length
       |cfg-diameter = Diameter
       |cfg-error-positive = Enter a number greater than 0
@@ -158,6 +161,8 @@ object ConfiguratorTranslations:
       |cfg-design-attach-failed = Návrh se nepodařilo připojit — zkuste to prosím znovu
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony
+      |cfg-reset-preset = Obnovit šablonu
+      |cfg-reset-changes = Vrátit moje změny
       |cfg-component-material = Materiál / substrát
       |cfg-material-search-hint = Hledejte podle názvu, povrchu nebo gramáže, např. matný 300 nebo 200-350
       |cfg-material-weight-variants = K dispozici také v gramáži
@@ -183,6 +188,7 @@ object ConfiguratorTranslations:
       |cfg-custom-option = Vlastní
       |cfg-width = Šířka
       |cfg-height = Výška
+      |cfg-swap-sides = Prohodit šířku a výšku
       |cfg-length = Délka
       |cfg-diameter = Průměr
       |cfg-error-positive = Zadejte číslo větší než 0
