@@ -1,0 +1,772 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/search",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "statuses" : [
+      "AwaitingPayment",
+      "Confirmed"
+    ],
+    "paymentStatus" : "Pending"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "10501",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "ord-seed-0901",
+      "orderNumber" : "ORD-2026-0901",
+      "customer" : {
+        "segment" : "Individual",
+        "fullName" : "Lukáš Dvořák",
+        "email" : "lukas.dvorak@email.cz",
+        "phone" : "+420 603 221 900",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Korunní 45",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "seed-line-1",
+          "product" : {
+            "categoryId" : "cat-business-cards",
+            "categoryName" : {
+              "En" : "Business Cards",
+              "Cs" : "Vizitky"
+            },
+            "catalogVersion" : "1.0",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-350",
+                "materialName" : {
+                  "En" : "Coated Silk 350g",
+                  "Cs" : "Křída matná 350g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [
+                  {
+                    "finishId" : "fin-matte-lamination",
+                    "name" : {
+                      "En" : "Matte Lamination",
+                      "Cs" : "Matná laminace"
+                    },
+                    "finishType" : "Lamination",
+                    "side" : "Both"
+                  },
+                  {
+                    "finishId" : "fin-round-corners",
+                    "name" : {
+                      "En" : "Rounded Corners",
+                      "Cs" : "Zaoblené rohy"
+                    },
+                    "finishType" : "RoundCorners",
+                    "params" : {
+                      "RoundCorners" : {
+                        "cornerCount" : 4,
+                        "radiusMm" : 3
+                      }
+                    }
+                  }
+                ],
+                "flatSize" : {
+                  "width" : "90",
+                  "height" : "50"
+                },
+                "finishedSize" : {
+                  "width" : "90",
+                  "height" : "50"
+                },
+                "sheetsUsed" : 26
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "90",
+                    "height" : "50"
+                  }
+                }
+              },
+              "orientation" : "Landscape",
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 500,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-seed-line-1",
+            "pricelistId" : "pl-czk-sheet-2026",
+            "pricelistVersion" : "1.0",
+            "currency" : "CZK",
+            "netAmount" : "690.00",
+            "taxRate" : "21",
+            "taxAmount" : "144.90",
+            "grossAmount" : "834.90"
+          },
+          "artworkIds" : {
+            "main" : "art-seed-0901"
+          },
+          "copies" : 1
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "690.00",
+        "shippingNet" : "0",
+        "taxTotal" : "144.90",
+        "grandTotalGross" : "834.90",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "customerNote" : "Please double-check bleed on the logo edge.",
+      "placedAt" : "2026-06-15T08:30:00Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "name" : "Lukáš Dvořák"
+            }
+          },
+          "note" : "Please double-check bleed on the logo edge.",
+          "occurredAt" : "2026-06-15T08:30:00Z"
+        }
+      ],
+      "internalNotes" : [
+        {
+          "authorId" : "emp-2",
+          "authorName" : "Prepress Specialist",
+          "text" : "Checked fonts",
+          "createdAt" : "2025-06-15T12:03:08Z"
+        }
+      ],
+      "accessKey" : "demo-guest-order-0901"
+    },
+    {
+      "id" : "ord-65",
+      "orderNumber" : "ORD-2025-0066",
+      "customer" : {
+        "segment" : "Individual",
+        "fullName" : "Tereza Horáková",
+        "email" : "tereza@example.cz",
+        "phone" : "+420 600 111 222",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-64",
+          "product" : {
+            "categoryId" : "cat-business-cards",
+            "categoryName" : {
+              "En" : "Business Cards",
+              "Cs" : "Vizitky"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-300gsm",
+                "materialName" : {
+                  "En" : "Coated Art Paper Glossy 300gsm",
+                  "Cs" : "Křídový papír lesklý 300g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [],
+                "flatSize" : {
+                  "width" : "85",
+                  "height" : "55"
+                },
+                "finishedSize" : {
+                  "width" : "85",
+                  "height" : "55"
+                },
+                "sheetsUsed" : 5
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "85",
+                    "height" : "55"
+                  }
+                }
+              },
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 100,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-63",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "290.00",
+            "taxRate" : "21",
+            "taxAmount" : "60.90",
+            "grossAmount" : "350.90"
+          },
+          "artworkIds" : {},
+          "copies" : 1,
+          "weightGrams" : "140.00"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "290.00",
+        "shippingNet" : "0",
+        "taxTotal" : "60.90",
+        "grandTotalGross" : "350.90",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "customerNote" : "Call when ready",
+      "placedAt" : "2025-06-15T12:03:13Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "name" : "Tereza Horáková"
+            }
+          },
+          "note" : "Call when ready",
+          "occurredAt" : "2025-06-15T12:03:13Z"
+        }
+      ],
+      "internalNotes" : [],
+      "accessKey" : "93eaea5cf01440c2a76680bd4d0071d668a90f70fae84392b30e2471e8931653"
+    },
+    {
+      "id" : "ord-57",
+      "orderNumber" : "ORD-2025-0058",
+      "customer" : {
+        "customerId" : "cust-print-shop-pro",
+        "segment" : "Agency",
+        "fullName" : "Jan Novák",
+        "email" : "jan@printshoppro.cz",
+        "phone" : "+420 123 456 789",
+        "companyName" : "Print Shop Pro s.r.o.",
+        "companyRegNo" : "12345601",
+        "vatId" : "CZ12345601",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-56",
+          "product" : {
+            "categoryId" : "cat-stickers",
+            "categoryName" : {
+              "En" : "Stickers & Labels",
+              "Cs" : "Samolepky a etikety"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-adhesive-stock",
+                "materialName" : {
+                  "En" : "Adhesive Paper Stock 100gsm",
+                  "Cs" : "Samolepicí papír 100g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "None" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [
+                  {
+                    "finishId" : "fin-kiss-cut",
+                    "name" : {
+                      "En" : "Kiss-Cut Contour",
+                      "Cs" : "Násek (Kiss-Cut)"
+                    },
+                    "finishType" : "KissCut"
+                  }
+                ],
+                "flatSize" : {
+                  "width" : "70",
+                  "height" : "70"
+                },
+                "finishedSize" : {
+                  "width" : "70",
+                  "height" : "70"
+                },
+                "sheetsUsed" : 13
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Circular" : {
+                  "diameter" : "70"
+                }
+              },
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "KissCutSheets" : {}
+              }
+            }
+          },
+          "runQuantity" : 250,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-54",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "1036.03",
+            "taxRate" : "21",
+            "taxAmount" : "217.57",
+            "grossAmount" : "1253.60"
+          },
+          "artworkIds" : {
+            "main" : "art-50"
+          },
+          "copies" : 1,
+          "weightGrams" : "122.50"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "1036.03",
+        "shippingNet" : "0",
+        "taxTotal" : "217.57",
+        "grandTotalGross" : "1253.60",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "placedAt" : "2025-06-15T12:02:49Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "customerId" : "cust-print-shop-pro",
+              "name" : "Jan Novák"
+            }
+          },
+          "occurredAt" : "2025-06-15T12:02:49Z"
+        }
+      ],
+      "internalNotes" : []
+    },
+    {
+      "id" : "ord-47",
+      "orderNumber" : "ORD-2025-0048",
+      "customer" : {
+        "customerId" : "cust-print-shop-pro",
+        "segment" : "Individual",
+        "fullName" : "Anna Nová",
+        "email" : "guest.claim@example.com",
+        "phone" : "+420 600 111 222",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "ShopPickup" : {
+          "locationId" : "shop-prague"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-46",
+          "product" : {
+            "categoryId" : "cat-flyers",
+            "categoryName" : {
+              "En" : "Flyers",
+              "Cs" : "Letáky"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-glossy-170gsm",
+                "materialName" : {
+                  "En" : "Coated Art Paper Glossy 170gsm",
+                  "Cs" : "Křídový papír lesklý 170g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [],
+                "flatSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "finishedSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "sheetsUsed" : 63
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "148",
+                    "height" : "210"
+                  }
+                }
+              },
+              "orientation" : "Portrait",
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 250,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-45",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "897.41",
+            "taxRate" : "21",
+            "taxAmount" : "188.46",
+            "grossAmount" : "1085.87"
+          },
+          "artworkIds" : {},
+          "copies" : 1,
+          "weightGrams" : "1320.00"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "897.41",
+        "shippingNet" : "0",
+        "taxTotal" : "188.46",
+        "grandTotalGross" : "1085.87",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "placedAt" : "2025-06-15T12:02:19Z",
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "name" : "Anna Nová"
+            }
+          },
+          "occurredAt" : "2025-06-15T12:02:19Z"
+        },
+        {
+          "from" : {
+            "AwaitingPayment" : {}
+          },
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "customerId" : "cust-print-shop-pro",
+              "name" : "Jan Novák"
+            }
+          },
+          "note" : "Order linked to customer account",
+          "occurredAt" : "2025-06-15T12:02:23Z"
+        }
+      ],
+      "internalNotes" : []
+    },
+    {
+      "id" : "ord-14",
+      "orderNumber" : "ORD-2025-0015",
+      "customer" : {
+        "segment" : "Individual",
+        "fullName" : "Anna Nová",
+        "email" : "anna@example.com",
+        "phone" : "+420 600 111 222",
+        "language" : "Cs"
+      },
+      "billingAddress" : {
+        "street" : "Vinohradská 10",
+        "city" : "Praha",
+        "postalCode" : "12000",
+        "countryCode" : "CZ"
+      },
+      "delivery" : {
+        "Courier" : {
+          "serviceId" : "courier-standard",
+          "shippingAddress" : {
+            "street" : "Vinohradská 10",
+            "city" : "Praha",
+            "postalCode" : "12000",
+            "countryCode" : "CZ"
+          },
+          "shippingFeeNet" : "0",
+          "shippingTaxRate" : "21"
+        }
+      },
+      "payment" : {
+        "method" : "BankTransferQR",
+        "status" : "Pending"
+      },
+      "status" : {
+        "AwaitingPayment" : {}
+      },
+      "lines" : [
+        {
+          "lineId" : "line-9",
+          "product" : {
+            "categoryId" : "cat-flyers",
+            "categoryName" : {
+              "En" : "Flyers",
+              "Cs" : "Letáky"
+            },
+            "catalogVersion" : "2026.1",
+            "components" : [
+              {
+                "key" : "main",
+                "materialId" : "mat-coated-glossy-170gsm",
+                "materialName" : {
+                  "En" : "Coated Art Paper Glossy 170gsm",
+                  "Cs" : "Křídový papír lesklý 170g"
+                },
+                "printingMethodId" : "pm-digital",
+                "ink" : {
+                  "front" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  },
+                  "back" : {
+                    "process" : {
+                      "CMYK" : {}
+                    },
+                    "spotColors" : 0,
+                    "specialInks" : []
+                  }
+                },
+                "finishes" : [],
+                "flatSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "finishedSize" : {
+                  "width" : "148",
+                  "height" : "210"
+                },
+                "sheetsUsed" : 125
+              }
+            ],
+            "specs" : {
+              "dimensions" : {
+                "Flat2D" : {
+                  "size" : {
+                    "width" : "148",
+                    "height" : "210"
+                  }
+                }
+              },
+              "orientation" : "Portrait",
+              "bleed" : "3",
+              "deliveryFormat" : {
+                "CutSingles" : {}
+              }
+            }
+          },
+          "runQuantity" : 500,
+          "versionCount" : 1,
+          "speed" : "Standard",
+          "price" : {
+            "quoteId" : "q-13",
+            "pricelistId" : "pl-czk-sheet",
+            "pricelistVersion" : "2.0.0-czk-sheet",
+            "currency" : "CZK",
+            "netAmount" : "1583.75",
+            "taxRate" : "21",
+            "taxAmount" : "332.59",
+            "grossAmount" : "1916.34"
+          },
+          "artworkIds" : {},
+          "copies" : 2,
+          "weightGrams" : "2640.00",
+          "productionNote" : "Match Pantone 286 C"
+        }
+      ],
+      "totals" : {
+        "linesNetTotal" : "3167.50",
+        "shippingNet" : "0.00",
+        "taxTotal" : "665.18",
+        "grandTotalGross" : "3832.68",
+        "currency" : "CZK",
+        "promoDiscountNet" : "0.00"
+      },
+      "customerNote" : "Leave at reception",
+      "placedAt" : "2025-06-15T12:00:53Z",
+      "appliedPromo" : {
+        "codeId" : "dc-free-ship",
+        "code" : "FREESHIP",
+        "discountNet" : "0",
+        "freeDelivery" : true
+      },
+      "statusHistory" : [
+        {
+          "to" : {
+            "AwaitingPayment" : {}
+          },
+          "actor" : {
+            "Customer" : {
+              "name" : "Anna Nová"
+            }
+          },
+          "note" : "Leave at reception",
+          "occurredAt" : "2025-06-15T12:00:53Z"
+        }
+      ],
+      "internalNotes" : [],
+      "accessKey" : "d81d5550015d4a53abe714492b90880ecb2e4f1898f64a1a837de994e2ddd341"
+    }
+  ]
+}

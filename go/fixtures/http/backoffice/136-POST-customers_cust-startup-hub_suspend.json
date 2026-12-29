@@ -1,0 +1,31 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/cust-startup-hub/suspend",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "reason" : "Again"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "215",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Cannot transition customer 'cust-startup-hub' from Suspended to Suspended",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "InvalidStatusTransition" : {
+            "id" : "cust-startup-hub",
+            "from" : "Suspended",
+            "to" : "Suspended"
+          }
+        }
+      }
+    }
+  }
+}

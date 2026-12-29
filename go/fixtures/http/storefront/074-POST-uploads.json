@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "printshoppro-a5-flyers-cmyk-v2.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "250",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_c758eeb9b4ec4199a68c82ff92489c25",
+    "url" : "/api/v1/storefront/uploads/upl_c758eeb9b4ec4199a68c82ff92489c25/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:01:13Z"
+  }
+}

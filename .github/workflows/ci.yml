@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, go]
   push:
-    branches: [main, develop]
+    branches: [main, develop, go]
   workflow_dispatch:
 
 permissions:
@@ -69,6 +69,33 @@ jobs:
 
       - name: Check formatting
         run: ./mill mill.scalalib.scalafmt/checkFormatAll
+
+  # The Go backend (go/): formatting, vet, and every test, PostgreSQL included (a container on the runner's Docker daemon).
+  go:
+    name: Go backend
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
 
   build:
     name: Compile, test & link

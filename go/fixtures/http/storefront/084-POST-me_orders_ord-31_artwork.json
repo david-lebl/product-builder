@@ -1,0 +1,198 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/me/orders/ord-31/artwork",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "lineIndex" : 0,
+    "componentKey" : "main",
+    "payload" : {
+      "file" : {
+        "original" : "upl_cbb79a263a2d41f1a123e59c8512c0f9"
+      },
+      "resolutionDpi" : 300,
+      "bleedMm" : 3,
+      "colorSpace" : "CMYK",
+      "pageCount" : 1,
+      "fontsEmbedded" : true,
+      "hasUnflattenedTransparency" : false
+    }
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2029",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "art-33",
+    "owner" : {
+      "OrderLineRef" : {
+        "orderId" : "ord-31",
+        "lineIndex" : 0
+      }
+    },
+    "componentKey" : "main",
+    "versionIndex" : 1,
+    "status" : {
+      "PreflightFailed" : {}
+    },
+    "latestRevision" : {
+      "revisionNumber" : 1,
+      "file" : {
+        "fileName" : "line1-artwork.pdf",
+        "original" : {
+          "key" : "artwork/art-33/r1-upl_cbb79a263a2d41f1a123e59c8512c0f9",
+          "format" : "pdf",
+          "size" : 9015,
+          "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+        }
+      },
+      "extractedSpecs" : {
+        "resolutionDpi" : 300,
+        "trimSize" : {
+          "width" : "148",
+          "height" : "210"
+        },
+        "bleed" : "3",
+        "colorSpace" : "CMYK",
+        "pageCount" : 1,
+        "fontsEmbedded" : true,
+        "hasUnflattenedTransparency" : false
+      },
+      "preflight" : {
+        "checks" : [
+          {
+            "kind" : "Resolution",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Bleed",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "TrimDimensions",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "ColorSpace",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "FontEmbedding",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Transparency",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "PageCount",
+            "outcome" : {
+              "Failed" : {
+                "detail" : "Expected 2 page(s), found 1"
+              }
+            }
+          }
+        ],
+        "evaluatedAt" : "2025-06-15T12:01:23Z"
+      },
+      "uploadedAt" : "2025-06-15T12:01:23Z"
+    },
+    "revisionCount" : 1,
+    "revisions" : [
+      {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "line1-artwork.pdf",
+          "original" : {
+            "key" : "artwork/art-33/r1-upl_cbb79a263a2d41f1a123e59c8512c0f9",
+            "format" : "pdf",
+            "size" : 9015,
+            "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "148",
+            "height" : "210"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 1,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Failed" : {
+                  "detail" : "Expected 2 page(s), found 1"
+                }
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-06-15T12:01:23Z"
+        },
+        "uploadedAt" : "2025-06-15T12:01:23Z"
+      }
+    ],
+    "createdAt" : "2025-06-15T12:01:23Z",
+    "source" : {
+      "CustomerUpload" : {}
+    }
+  }
+}

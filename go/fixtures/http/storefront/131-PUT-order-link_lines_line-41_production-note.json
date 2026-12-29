@@ -1,0 +1,33 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/order-link/lines/line-41/production-note",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Order-Key" : "6891954eb23c48c1b14aae644b6c0bdf44c1537c75064887a757fa63a3468822"
+  },
+  "requestBody" : {
+    "note" : "Too late"
+  },
+  "status" : 409,
+  "responseHeaders" : {
+    "content-length" : "205",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Production instructions of order 'ord-42' can no longer be changed (status: Accepted)",
+    "error" : {
+      "OrderFailure" : {
+        "error" : {
+          "ProductionNoteLocked" : {
+            "orderId" : "ord-42",
+            "status" : {
+              "Accepted" : {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

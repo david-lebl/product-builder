@@ -1,0 +1,32 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/uploads/upl_bcb2bf90193f49e096c8ce45ecab7fe1/parts/0",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/octet-stream",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "requestBodyBytes" : {
+    "length" : 44,
+    "sha256" : "3d3551114fdf82401d9b1acbfe94188123bc74ee8a98b88ecd963b7af65c9653",
+    "base64" : "JVBERi0xLjcKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0Y="
+  },
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "171",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Upload 'upl_bcb2bf90193f49e096c8ce45ecab7fe1' not found",
+    "error" : {
+      "ArtworkFailure" : {
+        "error" : {
+          "UploadNotFound" : {
+            "id" : "upl_bcb2bf90193f49e096c8ce45ecab7fe1"
+          }
+        }
+      }
+    }
+  }
+}

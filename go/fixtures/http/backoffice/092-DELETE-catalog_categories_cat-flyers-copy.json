@@ -1,0 +1,26 @@
+{
+  "method" : "DELETE",
+  "path" : "/api/v1/admin/catalog/categories/cat-flyers-copy",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "141",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Category 'cat-flyers-copy' not found",
+    "error" : {
+      "CatalogFailure" : {
+        "error" : {
+          "CategoryNotFound" : {
+            "categoryId" : "cat-flyers-copy"
+          }
+        }
+      }
+    }
+  }
+}

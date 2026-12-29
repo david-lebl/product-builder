@@ -1,0 +1,6 @@
+[
+{"categoryId":"cat-brochures","componentKey":"main","materialId":"mat-coated-glossy-350gsm","printingMethodId":"pm-digital"},
+{"categoryId":"cat-business-cards","componentKey":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-digital"},
+{"categoryId":"cat-flyers","componentKey":"cover","materialId":"mat-kraft"},
+{"categoryId":"cat-business-cards","componentKey":"main","materialId":"mat-coated-300gsm","printingMethodId":"pm-offset"}
+]

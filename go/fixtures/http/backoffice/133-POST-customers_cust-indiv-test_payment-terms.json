@@ -1,0 +1,36 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/cust-indiv-test/payment-terms",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "NetInvoice" : {
+      "dueDays" : 30,
+      "creditLimit" : {
+        "amount" : "1000",
+        "currency" : "CZK"
+      }
+    }
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "276",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Customer 'cust-indiv-test' is not eligible for NetInvoice terms: Individual customers cannot use NetInvoice terms",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "NetInvoiceNotEligible" : {
+            "id" : "cust-indiv-test",
+            "reason" : "Individual customers cannot use NetInvoice terms"
+          }
+        }
+      }
+    }
+  }
+}

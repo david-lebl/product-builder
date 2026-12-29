@@ -1,0 +1,78 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/cust-startup-hub/suspend",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "reason" : "Unpaid invoices"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "971",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "cust-startup-hub",
+    "segment" : "Agency",
+    "status" : "Suspended",
+    "tier" : "Standard",
+    "company" : {
+      "legalName" : "StartupHub z.s.",
+      "registrationNumber" : "77889908",
+      "contactPerson" : "David Horák"
+    },
+    "contact" : {
+      "firstName" : "David",
+      "lastName" : "Horák",
+      "email" : "david@startuphub.cz",
+      "phone" : "+420 777 888 999",
+      "roleTitle" : "Primary Contact"
+    },
+    "billingAddress" : {
+      "street" : "Technická 2",
+      "city" : "Praha",
+      "postalCode" : "16000",
+      "countryCode" : "CZ"
+    },
+    "shippingAddresses" : [],
+    "paymentTerms" : {
+      "PrepaidOnly" : {}
+    },
+    "tags" : [
+      "startup"
+    ],
+    "createdAt" : "2023-09-29T15:06:40Z",
+    "notes" : [
+      {
+        "text" : "Unpaid invoices",
+        "createdAt" : "2025-06-15T12:05:05Z",
+        "authorId" : "emp-3"
+      }
+    ],
+    "additionalContacts" : [],
+    "auditLog" : [
+      {
+        "action" : "Registered",
+        "summary" : "Account created (Standard, Active)",
+        "actor" : {
+          "System" : {}
+        },
+        "occurredAt" : "2023-09-29T15:06:40Z"
+      },
+      {
+        "action" : "Suspended",
+        "summary" : "Account suspended: Unpaid invoices",
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-3",
+            "name" : "Operations Manager"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:05:05Z"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "note" : "public blob download of a staging key is refused",
+  "method" : "GET",
+  "path" : "/api/v1/blobs/staging/upl_0123456789abcdef0123456789abcdef",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "0"
+  },
+  "responseBody" : null
+}

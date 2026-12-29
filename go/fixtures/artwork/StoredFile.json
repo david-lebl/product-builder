@@ -1,0 +1,11 @@
+[
+{"key":"artwork/art-seed-0902/r1-original.pdf","format":"pdf","size":733,"sha256":"e6d1a60c835abc5870260c60610339d9d6617260e1d450491cc5586a2ccd44ff"},
+{"key":"artwork/art-seed-0902/r1-preview.svg","format":"svg","size":2188,"sha256":"98a2188391576ca79fe71be26682fc8d0ee235da91fb5e86bc85bf518f786e88"},
+{"key":"artwork/art-seed-0902/r2-upl_cb35d86db74c453796e0e057794f022f","format":"pdf","size":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"},
+{"key":"artwork/art-33/r1-upl_977ee14f4a344e7e8abaadcc913a2556","format":"pdf","size":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"},
+{"key":"artwork/art-34/r1-upl_30d15ade65fb46ac8d32d77a3bce2fcc","format":"pdf","size":9015,"sha256":"5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"},
+{"key":"artwork/art-34/r1-upl_891850011a294f47afe4e9eb1e77cd24","format":"svg","size":64,"sha256":"b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"},
+{"key":"artwork/art-1/r1-flyer.pdf","format":"pdf","size":2048,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
+{"key":"designs/assets/0f343b0931126a20f133d67c2b018a3b5c9e3e0e5f0e1f7e7a0b0b8c3e0a6c41","format":"tiff","size":8388608,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
+{"key":"artwork/art-1/r1-flyer.pdf","format":"png","size":2048,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}
+]

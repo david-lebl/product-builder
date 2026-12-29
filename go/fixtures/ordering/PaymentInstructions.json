@@ -1,0 +1,14 @@
+[
+{"BankTransferQR":{"iban":"CZ6508000000192000145399","bic":"GIBACZPX","accountHolder":"MP PrintShop s.r.o.","variableSymbol":"20250015","amount":"3832.68","currency":"CZK","qrPayload":"SPD*1.0*ACC:CZ6508000000192000145399*AM:3832.68*CC:CZK*X-VS:20250015*MSG:Order ORD-2025-0015"}},
+{"InvoiceScheduled":{"dueDays":14,"invoiceReference":"ORD-2025-0030"}},
+{"InvoiceScheduled":{"dueDays":14,"invoiceReference":"ORD-2025-0032"}},
+{"InvoiceScheduled":{"dueDays":14,"invoiceReference":"ORD-2026-0902"}},
+{"BankTransferQR":{"iban":"CZ6508000000192000145399","bic":"GIBACZPX","accountHolder":"MP PrintShop s.r.o.","variableSymbol":"20250043","amount":"1916.34","currency":"CZK","qrPayload":"SPD*1.0*ACC:CZ6508000000192000145399*AM:1916.34*CC:CZK*X-VS:20250043*MSG:Order ORD-2025-0043"}},
+{"BankTransferQR":{"iban":"CZ6508000000192000145399","bic":"GIBACZPX","accountHolder":"MP PrintShop s.r.o.","variableSymbol":"20250048","amount":"1085.87","currency":"CZK","qrPayload":"SPD*1.0*ACC:CZ6508000000192000145399*AM:1085.87*CC:CZK*X-VS:20250048*MSG:Order ORD-2025-0048"}},
+{"BankTransferQR":{"iban":"Příliš žluťoučký kůň","bic":"Příliš žluťoučký kůň","accountHolder":"Příliš žluťoučký kůň","variableSymbol":"Příliš žluťoučký kůň","amount":"1234.50","currency":"CZK","qrPayload":"Příliš žluťoučký kůň \"úpěl\""}},
+{"BankTransferQR":{"iban":"Line 1\nLine \"2\"","accountHolder":"Line 1\nLine \"2\"","variableSymbol":"Line 1\nLine \"2\"","amount":"0","currency":"EUR","qrPayload":"plain text"}},
+{"CardPending":{"checkoutUrl":"Příliš žluťoučký kůň \"úpěl\"","message":"Příliš žluťoučký kůň \"úpěl\""}},
+{"CardPending":{"message":"plain text"}},
+{"InvoiceScheduled":{"dueDays":2,"invoiceReference":"Příliš žluťoučký kůň"}},
+{"InvoiceScheduled":{"dueDays":1,"invoiceReference":"Line 1\nLine \"2\""}}
+]

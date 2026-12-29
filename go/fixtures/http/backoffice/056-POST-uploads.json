@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "prepress-fixed-v3.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "245",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_1c664494681c4b97b939d5f82b5cbb19",
+    "url" : "/api/v1/admin/uploads/upl_1c664494681c4b97b939d5f82b5cbb19/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:03:47Z"
+  }
+}

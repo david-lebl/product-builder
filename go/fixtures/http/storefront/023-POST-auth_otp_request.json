@@ -1,0 +1,33 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/otp/request",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "identifier" : {
+      "Email" : {
+        "email" : "marie@graphicdesign.cz"
+      }
+    },
+    "language" : "Cs"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "242",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "challengeId" : "otp-ch-1016",
+    "principal" : {
+      "Customer" : {
+        "customerId" : "cust-graphic-design-co",
+        "displayName" : "Graphic Design Co.",
+        "email" : "marie@graphicdesign.cz"
+      }
+    },
+    "maskedDestination" : "ma***@graphicdesign.cz",
+    "expiresAt" : "2025-06-15T12:05:22Z"
+  }
+}

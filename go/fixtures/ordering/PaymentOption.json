@@ -1,0 +1,9 @@
+[
+{"method":"BankTransferQR","available":true},
+{"method":"Card","available":false,"unavailableReason":"Online card payment coming soon"},
+{"method":"InvoiceOnAccount","available":false,"unavailableReason":"Available only for approved corporate accounts with NetInvoice terms"},
+{"method":"InvoiceOnAccount","available":true},
+{"method":"BankTransferQR","available":true,"unavailableReason":"Příliš žluťoučký kůň \"úpěl\""},
+{"method":"Card","available":false},
+{"method":"InvoiceOnAccount","available":true,"unavailableReason":"plain text"}
+]

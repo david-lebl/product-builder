@@ -1,0 +1,29 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/uploads",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "purpose" : "Original",
+    "fileName" : "line1-artwork.pdf",
+    "sizeBytes" : 9015
+  },
+  "status" : 201,
+  "responseHeaders" : {
+    "content-length" : "250",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "kind" : "parts",
+    "uploadId" : "upl_cbb79a263a2d41f1a123e59c8512c0f9",
+    "url" : "/api/v1/storefront/uploads/upl_cbb79a263a2d41f1a123e59c8512c0f9/parts/",
+    "partSize" : 4096,
+    "headers" : {
+      "Content-Type" : "application/octet-stream"
+    },
+    "expiresAt" : "2025-06-16T12:01:19Z"
+  }
+}

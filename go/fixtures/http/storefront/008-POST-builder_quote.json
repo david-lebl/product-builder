@@ -1,0 +1,338 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/quote",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-flyers-500",
+      "categoryId" : "cat-flyers",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-coated-glossy-170gsm",
+          "printingMethodId" : "pm-digital",
+          "inkConfiguration" : {
+            "front" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            },
+            "back" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            }
+          },
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "148",
+              "height" : "210"
+            }
+          }
+        },
+        "quantity" : 500,
+        "versionCount" : 1,
+        "orientation" : "Portrait",
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "currency" : "CZK",
+    "speed" : "Standard",
+    "lang" : "En"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "3753",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "configuration" : {
+      "product" : {
+        "id" : "cfg-flyers-500",
+        "catalogVersion" : "2026.1",
+        "rulesetVersion" : "2026.1",
+        "categoryId" : "cat-flyers",
+        "categoryName" : {
+          "En" : "Flyers",
+          "Cs" : "Letáky"
+        },
+        "components" : [
+          {
+            "key" : "main",
+            "material" : {
+              "id" : "mat-coated-glossy-170gsm",
+              "name" : {
+                "En" : "Coated Art Paper Glossy 170gsm",
+                "Cs" : "Křídový papír lesklý 170g"
+              },
+              "family" : "Paper",
+              "surfaceCoating" : "CoatedGloss",
+              "weight" : {
+                "Grammage" : {
+                  "weight" : 170
+                }
+              },
+              "stockFormats" : [
+                {
+                  "SheetStock" : {
+                    "formatId" : "fmt-sra3",
+                    "sheetSize" : {
+                      "width" : "320",
+                      "height" : "450"
+                    },
+                    "defaultBleed" : "3",
+                    "defaultGutter" : "2"
+                  }
+                }
+              ],
+              "properties" : [
+                "SmoothSurface",
+                "Recyclable"
+              ],
+              "enabled" : true
+            },
+            "print" : {
+              "printingMethod" : {
+                "id" : "pm-digital",
+                "name" : {
+                  "En" : "Digital Press (CMYK)",
+                  "Cs" : "Digitální tisk (CMYK)"
+                },
+                "processType" : "Digital",
+                "maxColorsPerSide" : 5,
+                "supportsDoubleSided" : true,
+                "supportedSpecialInks" : [
+                  "White",
+                  "ClearSpotVarnish"
+                ],
+                "enabled" : true
+              },
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              }
+            },
+            "finishes" : [],
+            "geometry" : {
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "unitsPerProduct" : 1,
+              "totalFlatUnits" : 500,
+              "areaPerUnitSqM" : "0.03108",
+              "perimeterPerUnitM" : "0.716",
+              "imposition" : {
+                "SheetImposition" : {
+                  "stockFormatId" : "fmt-sra3",
+                  "sheetSize" : {
+                    "width" : "320",
+                    "height" : "450"
+                  },
+                  "piecesPerSheet" : 4,
+                  "sheetsNeeded" : 125,
+                  "guillotineCutsPerSheet" : 3,
+                  "wasteRatio" : "0.1367"
+                }
+              }
+            }
+          }
+        ],
+        "specs" : {
+          "dimensions" : {
+            "Flat2D" : {
+              "size" : {
+                "width" : "148",
+                "height" : "210"
+              }
+            }
+          },
+          "quantity" : 500,
+          "versionCount" : 1,
+          "orientation" : "Portrait",
+          "deliveryFormat" : {
+            "CutSingles" : {}
+          }
+        },
+        "weight" : {
+          "components" : [
+            {
+              "key" : "main",
+              "weightPerProduct" : "5.28",
+              "totalWeight" : "2640.00"
+            }
+          ],
+          "weightPerProduct" : "5.28",
+          "totalWeight" : "2640.00"
+        }
+      },
+      "warnings" : []
+    },
+    "pricing" : {
+      "effectiveQuote" : {
+        "quoteId" : "q-1",
+        "pricelistId" : "pl-czk-sheet",
+        "pricelistVersion" : "2.0.0-czk-sheet",
+        "currency" : "CZK",
+        "quantity" : 500,
+        "versionCount" : 1,
+        "componentQuotes" : [
+          {
+            "key" : "main",
+            "materialLine" : {
+              "kind" : {
+                "MaterialCharge" : {
+                  "materialId" : "mat-coated-glossy-170gsm",
+                  "stockFormatId" : "fmt-sra3"
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "8.00",
+              "quantity" : "125",
+              "total" : "1000.00"
+            },
+            "cuttingLine" : {
+              "kind" : {
+                "CuttingCharge" : {
+                  "cutsPerSheet" : 3
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "0.30",
+              "quantity" : "125",
+              "total" : "37.50"
+            },
+            "inkLine" : {
+              "kind" : {
+                "InkCharge" : {
+                  "printingMethodId" : "pm-digital",
+                  "inkKey" : {
+                    "frontNotation" : "4",
+                    "backNotation" : "4"
+                  }
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "4.00",
+              "quantity" : "125",
+              "total" : "500.00"
+            },
+            "finishLines" : [],
+            "sheetsUsed" : 125
+          }
+        ],
+        "orderCharges" : [],
+        "variableSubtotalNet" : "1537.50",
+        "volumeMultiplier" : "0.90",
+        "discountedSubtotalNet" : "1383.75",
+        "setupFees" : [
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "PrintingMethodRate" : {
+                    "printingMethodId" : "pm-digital"
+                  }
+                }
+              }
+            },
+            "unitPrice" : "200.00",
+            "quantity" : "1",
+            "total" : "200.00"
+          }
+        ],
+        "tax" : {
+          "rate" : "21",
+          "netAmount" : "1583.75",
+          "taxAmount" : "332.59",
+          "grossAmount" : "1916.34"
+        },
+        "netTotal" : "1583.75",
+        "grossTotal" : "1916.34",
+        "calculatedAt" : "2025-06-15T12:00:07Z"
+      }
+    },
+    "speedOptions" : [
+      {
+        "speed" : "Express",
+        "available" : true,
+        "baseMultiplier" : "1.35",
+        "effectiveMultiplier" : "1.35",
+        "surchargePercent" : "35"
+      },
+      {
+        "speed" : "Standard",
+        "available" : true,
+        "baseMultiplier" : "1.00",
+        "effectiveMultiplier" : "1.00",
+        "surchargePercent" : "0"
+      },
+      {
+        "speed" : "Economy",
+        "available" : true,
+        "baseMultiplier" : "0.85",
+        "effectiveMultiplier" : "0.85",
+        "surchargePercent" : "-15"
+      }
+    ],
+    "localizedBreakdown" : [
+      {
+        "label" : "Coated Art Paper Glossy 170gsm",
+        "componentKey" : "main",
+        "unitPrice" : "8.00",
+        "quantity" : "125",
+        "total" : "1000.00"
+      },
+      {
+        "label" : "Guillotine cutting (3 cuts/sheet)",
+        "componentKey" : "main",
+        "unitPrice" : "0.30",
+        "quantity" : "125",
+        "total" : "37.50"
+      },
+      {
+        "label" : "Digital Press (CMYK) ink (4/4)",
+        "componentKey" : "main",
+        "unitPrice" : "4.00",
+        "quantity" : "125",
+        "total" : "500.00"
+      },
+      {
+        "label" : "Setup fee — Digital Press (CMYK)",
+        "unitPrice" : "200.00",
+        "quantity" : "1",
+        "total" : "200.00"
+      }
+    ]
+  }
+}

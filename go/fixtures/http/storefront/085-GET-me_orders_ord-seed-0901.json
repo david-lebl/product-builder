@@ -1,0 +1,22 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/me/orders/ord-seed-0901",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "131",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Order 'ord-seed-0901' does not belong to the signed-in customer",
+    "error" : {
+      "OrderNotOwned" : {
+        "orderId" : "ord-seed-0901"
+      }
+    }
+  }
+}

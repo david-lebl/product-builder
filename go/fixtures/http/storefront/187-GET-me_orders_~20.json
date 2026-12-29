@@ -1,0 +1,18 @@
+{
+  "note" : "a malformed path segment (blank order id)",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/me/orders/%20",
+  "requestHeaders" : {
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "171",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedPath",
+    "message" : "Malformed path /api/v1/storefront/me/orders/  failed to decode using /api/v1/storefront/me/orders/{orderId}: OrderId must not be empty"
+  }
+}

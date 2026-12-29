@@ -1,0 +1,22 @@
+{
+  "note" : "JSON body sent as text/plain",
+  "method" : "POST",
+  "path" : "/api/v1/admin/auth/login",
+  "requestHeaders" : {
+    "Content-Type" : "text/plain",
+    "Accept" : "application/json"
+  },
+  "requestBody" : {
+    "email" : "admin@printshop.cz",
+    "password" : "staff1234"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "186",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "name" : "MalformedBody",
+    "message" : "Malformed request body failed to decode: MediaType: Some(MediaType(text,plain,true,false,List(txt, text, conf, def, list, log, in, ini),Map(),Map()))"
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/compatible-finishes",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "categoryId" : "cat-flyers",
+    "componentKey" : "main",
+    "materialId" : "mat-coated-glossy-170gsm",
+    "printingMethodId" : "pm-digital",
+    "alreadySelectedFinishIds" : []
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "916",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "fin-round-corners",
+      "name" : {
+        "En" : "Rounded Corners",
+        "Cs" : "Zaoblené rohy"
+      },
+      "finishType" : "RoundCorners",
+      "sidePolicy" : {
+        "NotApplicable" : {}
+      },
+      "paramSchema" : {
+        "RoundCornersSchema" : {
+          "allowedCornerCounts" : [
+            1,
+            2,
+            3,
+            4
+          ],
+          "minRadiusMm" : 1,
+          "maxRadiusMm" : 20
+        }
+      },
+      "enabled" : true
+    },
+    {
+      "id" : "fin-scoring",
+      "name" : {
+        "En" : "Scoring / Creasing",
+        "Cs" : "Bigování (rylování)"
+      },
+      "finishType" : "Scoring",
+      "sidePolicy" : {
+        "NotApplicable" : {}
+      },
+      "paramSchema" : {
+        "CreaseCountSchema" : {
+          "minCreases" : 1,
+          "maxCreases" : 8
+        }
+      },
+      "enabled" : true
+    },
+    {
+      "id" : "fin-perforation",
+      "name" : {
+        "En" : "Perforation",
+        "Cs" : "Perforace"
+      },
+      "finishType" : "Perforation",
+      "sidePolicy" : {
+        "NotApplicable" : {}
+      },
+      "paramSchema" : {
+        "PerforationSchema" : {
+          "minPitchMm" : 1,
+          "maxPitchMm" : 100
+        }
+      },
+      "enabled" : true
+    },
+    {
+      "id" : "fin-uv-coating",
+      "name" : {
+        "En" : "UV Coating",
+        "Cs" : "UV lak"
+      },
+      "finishType" : "UVCoating",
+      "sidePolicy" : {
+        "Selectable" : {
+          "allowed" : [
+            "Front",
+            "Both"
+          ],
+          "default" : "Front"
+        }
+      },
+      "paramSchema" : {
+        "NoParams" : {}
+      },
+      "enabled" : true
+    }
+  ]
+}

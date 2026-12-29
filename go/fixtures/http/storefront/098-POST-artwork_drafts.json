@@ -1,0 +1,200 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/artwork/drafts",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "componentKey" : "main",
+    "expectedTrimSize" : {
+      "width" : "148",
+      "height" : "210"
+    },
+    "expectedPageCount" : 2,
+    "payload" : {
+      "file" : {
+        "original" : "upl_d1d0e863691a4a4f8d65038fa36d257e"
+      },
+      "resolutionDpi" : 300,
+      "bleedMm" : 3,
+      "colorSpace" : "CMYK",
+      "fontsEmbedded" : true,
+      "hasUnflattenedTransparency" : false
+    }
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "1938",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "art-35",
+    "owner" : {
+      "Draft" : {
+        "shopper" : {
+          "Guest" : {
+            "guestId" : "guest-1027"
+          }
+        }
+      }
+    },
+    "componentKey" : "main",
+    "versionIndex" : 1,
+    "status" : {
+      "PreflightPassed" : {}
+    },
+    "latestRevision" : {
+      "revisionNumber" : 1,
+      "file" : {
+        "fileName" : "proof.svg",
+        "original" : {
+          "key" : "artwork/art-35/r1-upl_d1d0e863691a4a4f8d65038fa36d257e",
+          "format" : "svg",
+          "size" : 64,
+          "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"
+        }
+      },
+      "extractedSpecs" : {
+        "resolutionDpi" : 300,
+        "trimSize" : {
+          "width" : "148",
+          "height" : "210"
+        },
+        "bleed" : "3",
+        "colorSpace" : "CMYK",
+        "pageCount" : 2,
+        "fontsEmbedded" : true,
+        "hasUnflattenedTransparency" : false
+      },
+      "preflight" : {
+        "checks" : [
+          {
+            "kind" : "Resolution",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Bleed",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "TrimDimensions",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "ColorSpace",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "FontEmbedding",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Transparency",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "PageCount",
+            "outcome" : {
+              "Passed" : {}
+            }
+          }
+        ],
+        "evaluatedAt" : "2025-06-15T12:01:37Z"
+      },
+      "uploadedAt" : "2025-06-15T12:01:37Z"
+    },
+    "revisionCount" : 1,
+    "revisions" : [
+      {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "proof.svg",
+          "original" : {
+            "key" : "artwork/art-35/r1-upl_d1d0e863691a4a4f8d65038fa36d257e",
+            "format" : "svg",
+            "size" : 64,
+            "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "148",
+            "height" : "210"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-06-15T12:01:37Z"
+        },
+        "uploadedAt" : "2025-06-15T12:01:37Z"
+      }
+    ],
+    "createdAt" : "2025-06-15T12:01:37Z",
+    "source" : {
+      "CustomerUpload" : {}
+    }
+  }
+}

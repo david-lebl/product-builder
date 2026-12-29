@@ -1,0 +1,17 @@
+{
+  "note" : "liveness probe",
+  "method" : "GET",
+  "path" : "/healthz",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "52",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "status" : "ok",
+    "storage" : "memory",
+    "version" : "1.0.0"
+  }
+}

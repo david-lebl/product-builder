@@ -1,0 +1,184 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/artwork/art-staff-1749989050000-7564/reject",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "reason" : "Wrong file"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2029",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "art-staff-1749989050000-7564",
+    "owner" : {
+      "OrderLineRef" : {
+        "orderId" : "ord-seed-0901",
+        "lineIndex" : 0
+      }
+    },
+    "componentKey" : "cover",
+    "versionIndex" : 1,
+    "status" : {
+      "Rejected" : {
+        "reason" : "Wrong file"
+      }
+    },
+    "latestRevision" : {
+      "revisionNumber" : 1,
+      "file" : {
+        "fileName" : "to-reject.pdf",
+        "original" : {
+          "key" : "artwork/art-staff-1749989050000-7564/r1-upl_6479e1b9e1d349268f50732f84c1ddb1",
+          "format" : "pdf",
+          "size" : 9015,
+          "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+        }
+      },
+      "extractedSpecs" : {
+        "resolutionDpi" : 300,
+        "trimSize" : {
+          "width" : "90",
+          "height" : "50"
+        },
+        "bleed" : "3",
+        "colorSpace" : "CMYK",
+        "pageCount" : 2,
+        "fontsEmbedded" : true,
+        "hasUnflattenedTransparency" : false
+      },
+      "preflight" : {
+        "checks" : [
+          {
+            "kind" : "Resolution",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Bleed",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "TrimDimensions",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "ColorSpace",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "FontEmbedding",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "Transparency",
+            "outcome" : {
+              "Passed" : {}
+            }
+          },
+          {
+            "kind" : "PageCount",
+            "outcome" : {
+              "Passed" : {}
+            }
+          }
+        ],
+        "evaluatedAt" : "2025-06-15T12:04:10Z"
+      },
+      "uploadedAt" : "2025-06-15T12:04:10Z"
+    },
+    "revisionCount" : 1,
+    "revisions" : [
+      {
+        "revisionNumber" : 1,
+        "file" : {
+          "fileName" : "to-reject.pdf",
+          "original" : {
+            "key" : "artwork/art-staff-1749989050000-7564/r1-upl_6479e1b9e1d349268f50732f84c1ddb1",
+            "format" : "pdf",
+            "size" : 9015,
+            "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+          }
+        },
+        "extractedSpecs" : {
+          "resolutionDpi" : 300,
+          "trimSize" : {
+            "width" : "90",
+            "height" : "50"
+          },
+          "bleed" : "3",
+          "colorSpace" : "CMYK",
+          "pageCount" : 2,
+          "fontsEmbedded" : true,
+          "hasUnflattenedTransparency" : false
+        },
+        "preflight" : {
+          "checks" : [
+            {
+              "kind" : "Resolution",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Bleed",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "TrimDimensions",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "ColorSpace",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "FontEmbedding",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "Transparency",
+              "outcome" : {
+                "Passed" : {}
+              }
+            },
+            {
+              "kind" : "PageCount",
+              "outcome" : {
+                "Passed" : {}
+              }
+            }
+          ],
+          "evaluatedAt" : "2025-06-15T12:04:10Z"
+        },
+        "uploadedAt" : "2025-06-15T12:04:10Z"
+      }
+    ],
+    "createdAt" : "2025-06-15T12:04:10Z",
+    "source" : {
+      "CustomerUpload" : {}
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[
+{"name":"Lukáš Dvořák","language":"Cs","address":{"Email":{"address":"lukas.dvorak@email.cz"}}},
+{"name":"Jan Novák","language":"Cs","address":{"Email":{"address":"jan@printshoppro.cz"}}},
+{"name":"Tereza Horáková","language":"Cs","address":{"Email":{"address":"tereza@example.cz"}}},
+{"name":"Anna Nová","language":"Cs","address":{"Email":{"address":"guest.claim@example.com"}}},
+{"name":"Anna Nová","language":"Cs","address":{"Email":{"address":"guest.link@example.com"}}},
+{"name":"Anna Nová","language":"Cs","address":{"Email":{"address":"anna@example.com"}}},
+{"name":"Příliš žluťoučký kůň \"úpěl\"","language":"En","address":{"Email":{"address":"jan@printshoppro.cz"}}},
+{"name":"plain text","language":"Cs","address":{"Email":{"address":"anna.nova@example.com"}}},
+{"name":"Příliš žluťoučký kůň \"úpěl\"","language":"En","address":{"Sms":{"phone":"Příliš žluťoučký kůň"}}}
+]

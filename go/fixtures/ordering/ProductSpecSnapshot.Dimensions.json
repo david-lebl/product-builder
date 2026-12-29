@@ -1,0 +1,18 @@
+[
+{"Flat2D":{"size":{"width":"148","height":"210"}}},
+{"Flat2D":{"size":{"width":"85","height":"55"}}},
+{"Circular":{"diameter":"70"}},
+{"Flat2D":{"size":{"width":"420","height":"594"}}},
+{"Flat2D":{"size":{"width":"90","height":"50"}}},
+{"Flat2D":{"size":{"width":"210","height":"297"}}},
+{"Flat2D":{"size":{"width":"90","height":"90"}}},
+{"Flat2D":{"size":{"width":"210.5","height":"210.5"}}},
+{"Folded2D":{"finishedSize":{"width":"90","height":"90"},"foldType":"Half"}},
+{"Folded2D":{"finishedSize":{"width":"210.5","height":"210.5"},"foldType":"Tri"}},
+{"Box3D":{"box":{"length":"90","width":"90","height":"90"},"customBlankSize":{"width":"90","height":"90"}}},
+{"Box3D":{"box":{"length":"210.5","width":"210.5","height":"210.5"}}},
+{"Circular":{"diameter":"90"}},
+{"Circular":{"diameter":"210.5"}},
+{"PrintArea":{"area":{"width":"90","height":"90"},"variantLabel":"Příliš žluťoučký kůň \"úpěl\""}},
+{"PrintArea":{"area":{"width":"210.5","height":"210.5"}}}
+]

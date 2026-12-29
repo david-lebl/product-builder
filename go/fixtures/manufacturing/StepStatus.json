@@ -1,0 +1,8 @@
+[
+"Waiting",
+"Ready",
+"InProgress",
+"Completed",
+"Skipped",
+"Failed"
+]

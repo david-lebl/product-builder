@@ -1,0 +1,7 @@
+[
+{"AllowedFolds":{"folds":["ZFold","Gate","RollFold","Tri","Accordion","Half"]}},
+{"AllowedFolds":{"folds":["Half","Tri"]}},
+{"AllowedFolds":{"folds":[]}},
+{"FoldIs":{"fold":"Half"}},
+{"FoldIs":{"fold":"Tri"}}
+]

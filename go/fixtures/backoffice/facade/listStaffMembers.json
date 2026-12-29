@@ -1,0 +1,4 @@
+[
+[{"employeeId":"emp-1","displayName":"Admin Operator","email":"admin@printshop.cz","roles":["Admin","Manager","Operator"],"isActive":true},{"employeeId":"emp-2","displayName":"Prepress Specialist","email":"prepress@printshop.cz","roles":["Prepress"],"isActive":true},{"employeeId":"emp-3","displayName":"Operations Manager","email":"manager@printshop.cz","roles":["Manager","Operator"],"isActive":true}],
+[{"employeeId":"emp-1","displayName":"Admin Operator","email":"admin@printshop.cz","roles":["Admin","Manager","Operator"],"isActive":true},{"employeeId":"emp-10","displayName":"Jana Novotná","email":"jana@printshop.cz","roles":["Operator","Prepress"],"isActive":true},{"employeeId":"emp-2","displayName":"Prepress Specialist","email":"prepress@printshop.cz","roles":["Prepress"],"isActive":true},{"employeeId":"emp-3","displayName":"Operations Manager","email":"manager@printshop.cz","roles":["Manager","Operator"],"isActive":true}]
+]

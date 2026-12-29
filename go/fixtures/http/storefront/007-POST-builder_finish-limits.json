@@ -1,0 +1,22 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/finish-limits",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "categoryId" : "cat-brochures",
+    "componentKey" : "main",
+    "materialId" : "mat-coated-glossy-350gsm",
+    "printingMethodId" : "pm-digital"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "15",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "Scoring" : "4"
+  }
+}

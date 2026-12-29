@@ -1,0 +1,69 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/quote",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-flyers-500",
+      "categoryId" : "cat-flyers",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-unknown",
+          "printingMethodId" : "pm-digital",
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "148",
+              "height" : "210"
+            }
+          }
+        },
+        "quantity" : 500,
+        "versionCount" : 1,
+        "orientation" : "Portrait",
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "currency" : "CZK",
+    "speed" : "Standard",
+    "lang" : "En"
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "329",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Configuration failed with 2 error(s): Material 'mat-unknown' not found; Printable component 'main' requires printing method and ink configuration",
+    "error" : {
+      "CatalogFailure" : {
+        "error" : {
+          "ConfigurationValidationFailed" : {
+            "errors" : [
+              {
+                "MaterialNotFound" : {
+                  "materialId" : "mat-unknown"
+                }
+              },
+              {
+                "MissingPrintSpec" : {
+                  "key" : "main"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

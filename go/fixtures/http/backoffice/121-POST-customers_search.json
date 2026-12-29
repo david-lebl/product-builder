@@ -1,0 +1,65 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers/search",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "segment" : "Agency",
+    "query" : "design"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "747",
+    "content-type" : "application/json"
+  },
+  "responseBody" : [
+    {
+      "id" : "cust-graphic-design-co",
+      "segment" : "Agency",
+      "status" : "Active",
+      "tier" : "Silver",
+      "company" : {
+        "legalName" : "Graphic Design Co.",
+        "registrationNumber" : "87654326",
+        "vatId" : "CZ87654326",
+        "contactPerson" : "Marie Svobodová"
+      },
+      "contact" : {
+        "firstName" : "Marie",
+        "lastName" : "Svobodová",
+        "email" : "marie@graphicdesign.cz",
+        "phone" : "+420 987 654 321",
+        "roleTitle" : "Primary Contact"
+      },
+      "billingAddress" : {
+        "street" : "Národní 5",
+        "city" : "Praha",
+        "postalCode" : "11000",
+        "countryCode" : "CZ"
+      },
+      "shippingAddresses" : [],
+      "paymentTerms" : {
+        "PrepaidOnly" : {}
+      },
+      "tags" : [
+        "design"
+      ],
+      "createdAt" : "2023-08-14T08:00:00Z",
+      "notes" : [],
+      "additionalContacts" : [],
+      "auditLog" : [
+        {
+          "action" : "Registered",
+          "summary" : "Account created (Silver, Active)",
+          "actor" : {
+            "System" : {}
+          },
+          "occurredAt" : "2023-08-14T08:00:00Z"
+        }
+      ]
+    }
+  ]
+}

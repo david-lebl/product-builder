@@ -1,0 +1,185 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-seed-0901/notes",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "text" : "Checked fonts"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2337",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "ord-seed-0901",
+    "orderNumber" : "ORD-2026-0901",
+    "customer" : {
+      "segment" : "Individual",
+      "fullName" : "Lukáš Dvořák",
+      "email" : "lukas.dvorak@email.cz",
+      "phone" : "+420 603 221 900",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Korunní 45",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "delivery" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "payment" : {
+      "method" : "BankTransferQR",
+      "status" : "Pending"
+    },
+    "status" : {
+      "AwaitingPayment" : {}
+    },
+    "lines" : [
+      {
+        "lineId" : "seed-line-1",
+        "product" : {
+          "categoryId" : "cat-business-cards",
+          "categoryName" : {
+            "En" : "Business Cards",
+            "Cs" : "Vizitky"
+          },
+          "catalogVersion" : "1.0",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-350",
+              "materialName" : {
+                "En" : "Coated Silk 350g",
+                "Cs" : "Křída matná 350g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [
+                {
+                  "finishId" : "fin-matte-lamination",
+                  "name" : {
+                    "En" : "Matte Lamination",
+                    "Cs" : "Matná laminace"
+                  },
+                  "finishType" : "Lamination",
+                  "side" : "Both"
+                },
+                {
+                  "finishId" : "fin-round-corners",
+                  "name" : {
+                    "En" : "Rounded Corners",
+                    "Cs" : "Zaoblené rohy"
+                  },
+                  "finishType" : "RoundCorners",
+                  "params" : {
+                    "RoundCorners" : {
+                      "cornerCount" : 4,
+                      "radiusMm" : 3
+                    }
+                  }
+                }
+              ],
+              "flatSize" : {
+                "width" : "90",
+                "height" : "50"
+              },
+              "finishedSize" : {
+                "width" : "90",
+                "height" : "50"
+              },
+              "sheetsUsed" : 26
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "90",
+                  "height" : "50"
+                }
+              }
+            },
+            "orientation" : "Landscape",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 500,
+        "versionCount" : 1,
+        "speed" : "Standard",
+        "price" : {
+          "quoteId" : "q-seed-line-1",
+          "pricelistId" : "pl-czk-sheet-2026",
+          "pricelistVersion" : "1.0",
+          "currency" : "CZK",
+          "netAmount" : "690.00",
+          "taxRate" : "21",
+          "taxAmount" : "144.90",
+          "grossAmount" : "834.90"
+        },
+        "artworkIds" : {
+          "main" : "art-seed-0901"
+        },
+        "copies" : 1
+      }
+    ],
+    "totals" : {
+      "linesNetTotal" : "690.00",
+      "shippingNet" : "0",
+      "taxTotal" : "144.90",
+      "grandTotalGross" : "834.90",
+      "currency" : "CZK",
+      "promoDiscountNet" : "0.00"
+    },
+    "customerNote" : "Please double-check bleed on the logo edge.",
+    "placedAt" : "2026-06-15T08:30:00Z",
+    "statusHistory" : [
+      {
+        "to" : {
+          "AwaitingPayment" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "name" : "Lukáš Dvořák"
+          }
+        },
+        "note" : "Please double-check bleed on the logo edge.",
+        "occurredAt" : "2026-06-15T08:30:00Z"
+      }
+    ],
+    "internalNotes" : [
+      {
+        "authorId" : "emp-2",
+        "authorName" : "Prepress Specialist",
+        "text" : "Checked fonts",
+        "createdAt" : "2025-06-15T12:03:08Z"
+      }
+    ],
+    "accessKey" : "demo-guest-order-0901"
+  }
+}

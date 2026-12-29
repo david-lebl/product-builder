@@ -1,0 +1,14 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/auth/logout",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 204,
+  "responseHeaders" : {
+    "content-type" : "application/json"
+  },
+  "responseBody" : null
+}

@@ -1,0 +1,45 @@
+# PrintCraft Studio — Backend API Runtime Image of the Go server (`go/`, `mp-server prod`)
+#
+# Drop-in alternative to deploy/Dockerfile.backend: same port, environment variables, /data/blobs volume and /readyz
+# health check. Built from source, without host prerequisites:
+#
+#   docker build -f deploy/Dockerfile.backend-go -t printcraft-backend-go .
+#
+# Manufacturing PDFs come from a stub renderer, so no PDF tools are installed and PDF_* variables have no effect.
+# `CMD ["dev-postgres"]` and `["dev-memory"]` run the demo servers.
+FROM golang:1.27-trixie AS build
+
+WORKDIR /src
+COPY go/go.mod go/go.sum ./
+RUN go mod download
+COPY go/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /mp-server ./cmd/mp-server
+
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app \
+    && mkdir -p /app /data/blobs \
+    && chown -R app:app /app /data
+
+WORKDIR /app
+COPY --from=build --chown=app:app /mp-server /app/mp-server
+
+USER app
+
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    BLOB_DIR=/data/blobs \
+    CORS_ORIGINS=*
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/readyz" >/dev/null || exit 1
+
+ENTRYPOINT ["/app/mp-server"]
+CMD ["prod"]

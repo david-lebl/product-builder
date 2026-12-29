@@ -1,0 +1,182 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-42/accept",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {},
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2262",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "ord-42",
+    "orderNumber" : "ORD-2025-0043",
+    "customer" : {
+      "segment" : "Individual",
+      "fullName" : "Anna Nová",
+      "email" : "guest.link@example.com",
+      "phone" : "+420 600 111 222",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "delivery" : {
+      "ShopPickup" : {
+        "locationId" : "shop-prague"
+      }
+    },
+    "payment" : {
+      "method" : "BankTransferQR",
+      "status" : "Pending"
+    },
+    "status" : {
+      "Accepted" : {}
+    },
+    "lines" : [
+      {
+        "lineId" : "line-41",
+        "product" : {
+          "categoryId" : "cat-flyers",
+          "categoryName" : {
+            "En" : "Flyers",
+            "Cs" : "Letáky"
+          },
+          "catalogVersion" : "2026.1",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-glossy-170gsm",
+              "materialName" : {
+                "En" : "Coated Art Paper Glossy 170gsm",
+                "Cs" : "Křídový papír lesklý 170g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "sheetsUsed" : 125
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "148",
+                  "height" : "210"
+                }
+              }
+            },
+            "orientation" : "Portrait",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 500,
+        "versionCount" : 1,
+        "speed" : "Standard",
+        "price" : {
+          "quoteId" : "q-40",
+          "pricelistId" : "pl-czk-sheet",
+          "pricelistVersion" : "2.0.0-czk-sheet",
+          "currency" : "CZK",
+          "netAmount" : "1583.75",
+          "taxRate" : "21",
+          "taxAmount" : "332.59",
+          "grossAmount" : "1916.34"
+        },
+        "artworkIds" : {
+          "main" : "art-44"
+        },
+        "copies" : 1,
+        "weightGrams" : "2640.00",
+        "productionNote" : "Matte look please"
+      }
+    ],
+    "totals" : {
+      "linesNetTotal" : "1583.75",
+      "shippingNet" : "0",
+      "taxTotal" : "332.59",
+      "grandTotalGross" : "1916.34",
+      "currency" : "CZK",
+      "promoDiscountNet" : "0.00"
+    },
+    "placedAt" : "2025-06-15T12:01:53Z",
+    "statusHistory" : [
+      {
+        "to" : {
+          "AwaitingPayment" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "name" : "Anna Nová"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:01:53Z"
+      },
+      {
+        "from" : {
+          "AwaitingPayment" : {}
+        },
+        "to" : {
+          "AwaitingPayment" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "name" : "Anna Nová"
+          }
+        },
+        "note" : "Production instructions updated for line Flyers",
+        "occurredAt" : "2025-06-15T12:02:02Z"
+      },
+      {
+        "from" : {
+          "AwaitingPayment" : {}
+        },
+        "to" : {
+          "Accepted" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "occurredAt" : "2025-06-15T12:02:06Z"
+      }
+    ],
+    "internalNotes" : [],
+    "accessKey" : "6891954eb23c48c1b14aae644b6c0bdf44c1537c75064887a757fa63a3468822"
+  }
+}

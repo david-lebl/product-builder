@@ -1,0 +1,11 @@
+[
+{"segment":"Individual","fullName":"Anna Nová","email":"anna@example.com","phone":"+420 600 111 222","language":"Cs"},
+{"customerId":"cust-print-shop-pro","segment":"Agency","fullName":"Jan Novák","email":"jan@printshoppro.cz","phone":"+420 123 456 789","companyName":"Print Shop Pro s.r.o.","companyRegNo":"12345601","vatId":"CZ12345601","language":"Cs"},
+{"segment":"Individual","fullName":"Anna Nová","email":"guest.link@example.com","phone":"+420 600 111 222","language":"Cs"},
+{"segment":"Individual","fullName":"Anna Nová","email":"guest.claim@example.com","phone":"+420 600 111 222","language":"Cs"},
+{"customerId":"cust-print-shop-pro","segment":"Individual","fullName":"Anna Nová","email":"guest.claim@example.com","phone":"+420 600 111 222","language":"Cs"},
+{"customerId":"cust-mega-corp","segment":"Agency","fullName":"Petr Dvořák","email":"petr@megacorp.cz","phone":"+420 111 222 333","companyName":"MegaCorp a.s.","companyRegNo":"11223341","vatId":"CZ11223341","language":"Cs"},
+{"customerId":"cust-print-shop-pro","segment":"Individual","fullName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz","phone":"Příliš žluťoučký kůň","companyName":"Příliš žluťoučký kůň","companyRegNo":"Příliš žluťoučký kůň","vatId":"Příliš žluťoučký kůň","language":"En"},
+{"segment":"Business","fullName":"Line 1\nLine \"2\"","email":"anna.nova@example.com","language":"Cs"},
+{"customerId":"cust-mega-corp","segment":"Agency","fullName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz","phone":"Line 1\nLine \"2\"","companyName":"Line 1\nLine \"2\"","companyRegNo":"Line 1\nLine \"2\"","vatId":"Line 1\nLine \"2\"","language":"En"}
+]

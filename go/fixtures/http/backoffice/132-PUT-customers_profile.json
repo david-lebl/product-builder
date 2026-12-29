@@ -1,0 +1,53 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/admin/customers/profile",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "id" : "cust-indiv-test",
+    "contact" : {
+      "firstName" : "Anna",
+      "lastName" : "Svobodová",
+      "email" : "anna.indiv@example.cz"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "tags" : [],
+    "additionalContacts" : [
+      {
+        "firstName" : "Eva",
+        "lastName" : "Nováková",
+        "email" : "eva@printshoppro.cz",
+        "phone" : "+420 777 111 222",
+        "roleTitle" : "Billing Lead"
+      }
+    ],
+    "actor" : {
+      "System" : {}
+    }
+  },
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "203",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Additional contact persons are only supported for Business and Agency accounts (got Individual)",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "MultipleContactsNotAllowed" : {
+            "segment" : "Individual"
+          }
+        }
+      }
+    }
+  }
+}

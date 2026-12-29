@@ -1,0 +1,11 @@
+[
+{"id":"pm-letterpress","name":{"En":"Artisan Letterpress","Cs":"Knihtisk"},"processType":"Letterpress","maxColorsPerSide":2,"supportsDoubleSided":true,"supportedSpecialInks":["MetallicGold","MetallicSilver"],"enabled":true},
+{"id":"pm-dtg","name":{"En":"Direct-to-Garment (DTG)","Cs":"Přímý tisk na textil (DTG)"},"processType":"DTG","maxColorsPerSide":5,"supportsDoubleSided":true,"supportedSpecialInks":["White"],"enabled":true},
+{"id":"pm-screen-print","name":{"En":"Screen Printing","Cs":"Sítotisk"},"processType":"ScreenPrint","maxColorsPerSide":8,"supportsDoubleSided":true,"supportedSpecialInks":["White","MetallicGold","MetallicSilver"],"enabled":true},
+{"id":"pm-epson-8color","name":{"En":"Epson 8-Color Photo Latex","Cs":"Epson 8-barevný foto tisk"},"processType":"LatexInkjet","maxColorsPerSide":8,"supportsDoubleSided":false,"supportedSpecialInks":["White"],"enabled":true},
+{"id":"pm-digital","name":{"En":"Digital Press (CMYK)","Cs":"Digitální tisk (CMYK)"},"processType":"Digital","maxColorsPerSide":5,"supportsDoubleSided":true,"supportedSpecialInks":["White","ClearSpotVarnish"],"enabled":true},
+{"id":"pm-solvent-inkjet","name":{"En":"Eco-Solvent Large Format","Cs":"Solventní velkoformátový tisk"},"processType":"SolventInkjet","maxColorsPerSide":4,"supportsDoubleSided":false,"supportedSpecialInks":[],"enabled":true},
+{"id":"pm-digital","name":{"En":"Business cards","Cs":"Vizitky"},"processType":"Offset","maxColorsPerSide":2,"supportsDoubleSided":true,"supportedSpecialInks":["White","MetallicGold"],"description":{"En":"Business cards","Cs":"Vizitky"},"enabled":true},
+{"id":"pm-offset","name":{"En":"English only"},"processType":"Digital","supportsDoubleSided":false,"supportedSpecialInks":[],"enabled":false},
+{"id":"pm-digital","name":{"En":"Business cards","Cs":"Vizitky"},"processType":"Letterpress","maxColorsPerSide":1,"supportsDoubleSided":true,"supportedSpecialInks":["White","MetallicGold"],"description":{"En":"English only"},"enabled":true}
+]

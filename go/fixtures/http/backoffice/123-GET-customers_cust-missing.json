@@ -1,0 +1,26 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/customers/cust-missing",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "120",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Customer 'cust-missing' not found",
+    "error" : {
+      "CustomerFailure" : {
+        "error" : {
+          "NotFound" : {
+            "id" : "cust-missing"
+          }
+        }
+      }
+    }
+  }
+}

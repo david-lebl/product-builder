@@ -1,0 +1,24 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/auth/login",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "email" : "admin@printshop.cz",
+    "password" : "staff1234"
+  },
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "134",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Staff sessions cannot use the storefront; continue as a guest or sign in as a customer",
+    "error" : {
+      "NotAShopperSession" : {}
+    }
+  }
+}

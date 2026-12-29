@@ -1,0 +1,14 @@
+[
+{"SheetStock":{"formatId":"fmt-sra3","sheetSize":{"width":"320","height":"450"},"defaultBleed":"3","defaultGutter":"2"}},
+{"DiscreteBlank":{"blankSize":{"width":"300","height":"400"}}},
+{"DiscreteBlank":{"blankSize":{"width":"200","height":"90"}}},
+{"DiscreteBlank":{"blankSize":{"width":"380","height":"420"}}},
+{"RollStock":{"formatId":"fmt-roll-1600","rollWidth":"1600","printableWidth":"1550"}},
+{"DiscreteBlank":{"blankSize":{"width":"200","height":"80"}}},
+{"DiscreteBlank":{}},
+{"SheetStock":{"formatId":"fmt-sra3","sheetSize":{"width":"90","height":"90"},"defaultBleed":"3","defaultGutter":"3"}},
+{"SheetStock":{"formatId":"fmt-sra3","sheetSize":{"width":"210.5","height":"210.5"},"defaultBleed":"0","defaultGutter":"0"}},
+{"RollStock":{"formatId":"fmt-sra3","rollWidth":"90","printableWidth":"90","maxLength":"90"}},
+{"RollStock":{"formatId":"fmt-sra3","rollWidth":"210.5","printableWidth":"210.5"}},
+{"DiscreteBlank":{"blankSize":{"width":"90","height":"90"}}}
+]

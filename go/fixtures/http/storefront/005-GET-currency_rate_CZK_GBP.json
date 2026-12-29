@@ -1,0 +1,22 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/storefront/currency/rate/CZK/GBP",
+  "requestHeaders" : {
+    "Accept" : "application/json"
+  },
+  "requestBody" : null,
+  "status" : 400,
+  "responseHeaders" : {
+    "content-length" : "134",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Currency conversion from CZK to GBP is not supported",
+    "error" : {
+      "UnsupportedCurrencyConversion" : {
+        "from" : "CZK",
+        "to" : "GBP"
+      }
+    }
+  }
+}

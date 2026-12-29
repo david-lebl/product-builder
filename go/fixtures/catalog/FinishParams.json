@@ -1,0 +1,17 @@
+[
+{"Scoring":{"creaseCount":1}},
+{"Grommets":{"spacingMm":500}},
+{"LinearLength":{"lengthMeters":"6"}},
+{"RoundCorners":{"cornerCount":4,"radiusMm":5}},
+{"RoundCorners":{"cornerCount":2,"radiusMm":2}},
+{"RoundCorners":{"cornerCount":1,"radiusMm":1}},
+{"FoilStamping":{"color":"Gold"}},
+{"FoilStamping":{"color":"Silver"}},
+{"Grommets":{"spacingMm":2}},
+{"Grommets":{"spacingMm":1}},
+{"Perforation":{"pitchMm":2}},
+{"Perforation":{"pitchMm":1}},
+{"LinearLength":{"lengthMeters":"12.50"}},
+{"LinearLength":{"lengthMeters":"0.0425"}},
+{"Scoring":{"creaseCount":2}}
+]

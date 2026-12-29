@@ -1,0 +1,5 @@
+[
+{"employeeId":"emp-10","displayName":"Jana Novotná","email":"jana@printshop.cz","roles":["Operator"],"initialPassword":"newpass123"},
+{"employeeId":"emp-1","displayName":"Příliš žluťoučký kůň","email":"jan@printshoppro.cz","roles":["Operator","Prepress"],"initialPassword":"Příliš žluťoučký kůň"},
+{"employeeId":"emp-3","displayName":"Line 1\nLine \"2\"","email":"anna.nova@example.com","roles":[],"initialPassword":"Line 1\nLine \"2\""}
+]

@@ -1,0 +1,49 @@
+[
+  {
+    "registrationNumber" : "28991125",
+    "legalName" : "Atelier Nova s.r.o.",
+    "vatId" : "CZ28991125",
+    "address" : {
+      "street" : "Korunní 2569/108",
+      "city" : "Praha 10",
+      "postalCode" : "10100",
+      "countryCode" : "CZ"
+    },
+    "active" : true
+  },
+  {
+    "registrationNumber" : "12345628",
+    "legalName" : "Tiskárna U Mostu s.r.o.",
+    "vatId" : "CZ12345628",
+    "address" : {
+      "street" : "Mostecká 21",
+      "city" : "Brno",
+      "postalCode" : "60200",
+      "countryCode" : "CZ"
+    },
+    "active" : true
+  },
+  {
+    "registrationNumber" : "12345610",
+    "legalName" : "Kavárna Pod Lípou",
+    "address" : {
+      "street" : "Lipová 3",
+      "city" : "Olomouc",
+      "postalCode" : "77900",
+      "countryCode" : "CZ"
+    },
+    "active" : true
+  },
+  {
+    "registrationNumber" : "11009918",
+    "legalName" : "Zaniklá Reklama s.r.o.",
+    "vatId" : "CZ11009918",
+    "address" : {
+      "street" : "Krátká 1",
+      "city" : "Plzeň",
+      "postalCode" : "30100",
+      "countryCode" : "CZ"
+    },
+    "active" : false
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "note" : "Design Studio asset download without a token",
+  "method" : "GET",
+  "path" : "/api/v1/storefront/designs/assets/img-3220fc7838ccdab0a3a21b5d",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "112",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Session not found or has been revoked",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "SessionNotFound" : {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+[
+{"expectedTrimSize":{"width":"90","height":"90"},"dimensionToleranceMm":"3","requiredBleed":"3","minResolutionDpi":2,"expectedPageCount":2,"allowedColorSpaces":["CMYK","RGB"],"requireEmbeddedFonts":true},
+{"expectedTrimSize":{"width":"210.5","height":"210.5"},"dimensionToleranceMm":"0","requiredBleed":"0","minResolutionDpi":1,"allowedColorSpaces":[],"requireEmbeddedFonts":false},
+{"expectedTrimSize":{"width":"90","height":"90"},"dimensionToleranceMm":"3","requiredBleed":"3","minResolutionDpi":2,"expectedPageCount":1,"allowedColorSpaces":["CMYK","RGB"],"requireEmbeddedFonts":true}
+]

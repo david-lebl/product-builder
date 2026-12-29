@@ -1,0 +1,22 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/auth/session",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "130",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Session not found or has been revoked",
+    "error" : {
+      "Unauthenticated" : {
+        "reason" : "Session not found or has been revoked"
+      }
+    }
+  }
+}

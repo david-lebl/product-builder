@@ -1,0 +1,233 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/price-matrix",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-flyers-250",
+      "categoryId" : "cat-flyers",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-coated-glossy-170gsm",
+          "printingMethodId" : "pm-digital",
+          "inkConfiguration" : {
+            "front" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            },
+            "back" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            }
+          },
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "148",
+              "height" : "210"
+            }
+          }
+        },
+        "quantity" : 250,
+        "versionCount" : 1,
+        "orientation" : "Portrait",
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "quantities" : [
+      100,
+      250,
+      500,
+      1000,
+      2500
+    ],
+    "currency" : "EUR"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "2228",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "currency" : "EUR",
+    "speeds" : [
+      "Economy",
+      "Standard",
+      "Express"
+    ],
+    "rows" : [
+      {
+        "quantity" : 100,
+        "cells" : [
+          {
+            "speed" : "Economy",
+            "available" : true,
+            "netTotal" : "17.41",
+            "grossTotal" : "21.07",
+            "unitNet" : "0.17",
+            "unitGross" : "0.21"
+          },
+          {
+            "speed" : "Standard",
+            "available" : true,
+            "netTotal" : "19.07",
+            "grossTotal" : "23.07",
+            "unitNet" : "0.19",
+            "unitGross" : "0.23"
+          },
+          {
+            "speed" : "Express",
+            "available" : true,
+            "netTotal" : "22.94",
+            "grossTotal" : "27.76",
+            "unitNet" : "0.23",
+            "unitGross" : "0.28"
+          }
+        ],
+        "volumeMultiplier" : "1.00"
+      },
+      {
+        "quantity" : 250,
+        "cells" : [
+          {
+            "speed" : "Economy",
+            "available" : true,
+            "netTotal" : "29.34",
+            "grossTotal" : "35.50",
+            "unitNet" : "0.12",
+            "unitGross" : "0.14"
+          },
+          {
+            "speed" : "Standard",
+            "available" : true,
+            "netTotal" : "33.11",
+            "grossTotal" : "40.06",
+            "unitNet" : "0.13",
+            "unitGross" : "0.16"
+          },
+          {
+            "speed" : "Express",
+            "available" : true,
+            "netTotal" : "41.89",
+            "grossTotal" : "50.69",
+            "unitNet" : "0.17",
+            "unitGross" : "0.20"
+          }
+        ],
+        "volumeMultiplier" : "0.90",
+        "savingsVsSmallestPercent" : "31"
+      },
+      {
+        "quantity" : 500,
+        "cells" : [
+          {
+            "speed" : "Economy",
+            "available" : true,
+            "netTotal" : "50.34",
+            "grossTotal" : "60.91",
+            "unitNet" : "0.10",
+            "unitGross" : "0.12"
+          },
+          {
+            "speed" : "Standard",
+            "available" : true,
+            "netTotal" : "57.82",
+            "grossTotal" : "69.96",
+            "unitNet" : "0.12",
+            "unitGross" : "0.14"
+          },
+          {
+            "speed" : "Express",
+            "available" : true,
+            "netTotal" : "75.25",
+            "grossTotal" : "91.05",
+            "unitNet" : "0.15",
+            "unitGross" : "0.18"
+          }
+        ],
+        "volumeMultiplier" : "0.90",
+        "savingsVsSmallestPercent" : "39"
+      },
+      {
+        "quantity" : 1000,
+        "cells" : [
+          {
+            "speed" : "Economy",
+            "available" : true,
+            "netTotal" : "83.28",
+            "grossTotal" : "100.76",
+            "unitNet" : "0.08",
+            "unitGross" : "0.10"
+          },
+          {
+            "speed" : "Standard",
+            "available" : true,
+            "netTotal" : "96.56",
+            "grossTotal" : "116.84",
+            "unitNet" : "0.10",
+            "unitGross" : "0.12"
+          },
+          {
+            "speed" : "Express",
+            "available" : true,
+            "netTotal" : "127.56",
+            "grossTotal" : "154.34",
+            "unitNet" : "0.13",
+            "unitGross" : "0.15"
+          }
+        ],
+        "volumeMultiplier" : "0.80",
+        "savingsVsSmallestPercent" : "49"
+      },
+      {
+        "quantity" : 2500,
+        "cells" : [
+          {
+            "speed" : "Economy",
+            "available" : true,
+            "netTotal" : "196.19",
+            "grossTotal" : "237.39",
+            "unitNet" : "0.08",
+            "unitGross" : "0.09"
+          },
+          {
+            "speed" : "Standard",
+            "available" : true,
+            "netTotal" : "229.40",
+            "grossTotal" : "277.57",
+            "unitNet" : "0.09",
+            "unitGross" : "0.11"
+          },
+          {
+            "speed" : "Express",
+            "available" : false,
+            "unavailableReason" : "Quantity 2500 exceeds max 2000",
+            "netTotal" : "306.89",
+            "grossTotal" : "371.34",
+            "unitNet" : "0.12",
+            "unitGross" : "0.15"
+          }
+        ],
+        "volumeMultiplier" : "0.80",
+        "savingsVsSmallestPercent" : "52"
+      }
+    ]
+  }
+}

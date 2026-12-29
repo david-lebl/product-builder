@@ -1,0 +1,16 @@
+[
+{"AwaitingPayment":{}},
+{"Confirmed":{}},
+{"Accepted":{}},
+{"InProduction":{}},
+{"OnHold":{"reason":"Confirming paper finish"}},
+{"ReadyForDispatch":{}},
+{"Dispatched":{}},
+{"Completed":{}},
+{"Cancelled":{"reason":"Duplicate order"}},
+{"Placed":{}},
+{"OnHold":{"reason":"Příliš žluťoučký kůň"}},
+{"OnHold":{"reason":"Line 1\nLine \"2\""}},
+{"Cancelled":{"reason":"Příliš žluťoučký kůň"}},
+{"Cancelled":{"reason":"Line 1\nLine \"2\""}}
+]

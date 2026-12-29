@@ -1,0 +1,7 @@
+[
+{"productionCostNet":"165.60","sellingPriceNet":"632.00","marginNet":"466.40","marginPercent":"281.64","isBelowCost":false,"warnings":[]},
+{"productionCostNet":"331.20","sellingPriceNet":"1124.78","marginNet":"793.58","marginPercent":"239.61","isBelowCost":false,"warnings":[]},
+{"productionCostNet":"1234.50","sellingPriceNet":"1234.50","marginNet":"1234.50","marginPercent":"12.50","isBelowCost":true,"warnings":[{"BelowProductionCost":{"shortfall":"1234.50"}},{"BelowProductionCost":{"shortfall":"0"}}]},
+{"productionCostNet":"0","sellingPriceNet":"0","marginNet":"0","marginPercent":"0.0425","isBelowCost":false,"warnings":[]},
+{"productionCostNet":"0.10","sellingPriceNet":"0.10","marginNet":"0.10","marginPercent":"100","isBelowCost":true,"warnings":[{"BelowProductionCost":{"shortfall":"1234.50"}},{"BelowProductionCost":{"shortfall":"0"}}]}
+]

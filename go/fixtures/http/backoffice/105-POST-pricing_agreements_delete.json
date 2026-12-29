@@ -1,0 +1,22 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/pricing/agreements/delete",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "target" : {
+      "SpecificCustomer" : {
+        "customerId" : "cust-local-print"
+      }
+    },
+    "currency" : "CZK"
+  },
+  "status" : 204,
+  "responseHeaders" : {
+    "content-type" : "application/json"
+  },
+  "responseBody" : null
+}

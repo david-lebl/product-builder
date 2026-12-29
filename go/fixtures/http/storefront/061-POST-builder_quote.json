@@ -1,0 +1,421 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/builder/quote",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "cmd" : {
+      "configurationId" : "cfg-quick-1",
+      "categoryId" : "cat-business-cards",
+      "components" : [
+        {
+          "key" : "main",
+          "materialId" : "mat-coated-300gsm",
+          "printingMethodId" : "pm-digital",
+          "inkConfiguration" : {
+            "front" : {
+              "process" : {
+                "CMYK" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            },
+            "back" : {
+              "process" : {
+                "None" : {}
+              },
+              "spotColors" : 0,
+              "specialInks" : []
+            }
+          },
+          "finishes" : []
+        }
+      ],
+      "specs" : {
+        "dimensions" : {
+          "Flat2D" : {
+            "size" : {
+              "width" : "85",
+              "height" : "55"
+            }
+          }
+        },
+        "quantity" : 100,
+        "versionCount" : 1,
+        "deliveryFormat" : {
+          "CutSingles" : {}
+        }
+      }
+    },
+    "currency" : "CZK",
+    "speed" : "Standard",
+    "lang" : "En"
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "4881",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "configuration" : {
+      "product" : {
+        "id" : "cfg-quick-1",
+        "catalogVersion" : "2026.1",
+        "rulesetVersion" : "2026.1",
+        "categoryId" : "cat-business-cards",
+        "categoryName" : {
+          "En" : "Business Cards",
+          "Cs" : "Vizitky"
+        },
+        "components" : [
+          {
+            "key" : "main",
+            "material" : {
+              "id" : "mat-coated-300gsm",
+              "name" : {
+                "En" : "Coated Art Paper Glossy 300gsm",
+                "Cs" : "Křídový papír lesklý 300g"
+              },
+              "family" : "Paper",
+              "surfaceCoating" : "CoatedGloss",
+              "weight" : {
+                "Grammage" : {
+                  "weight" : 300
+                }
+              },
+              "stockFormats" : [
+                {
+                  "SheetStock" : {
+                    "formatId" : "fmt-sra3",
+                    "sheetSize" : {
+                      "width" : "320",
+                      "height" : "450"
+                    },
+                    "defaultBleed" : "3",
+                    "defaultGutter" : "2"
+                  }
+                }
+              ],
+              "properties" : [
+                "SmoothSurface",
+                "Recyclable"
+              ],
+              "enabled" : true
+            },
+            "print" : {
+              "printingMethod" : {
+                "id" : "pm-digital",
+                "name" : {
+                  "En" : "Digital Press (CMYK)",
+                  "Cs" : "Digitální tisk (CMYK)"
+                },
+                "processType" : "Digital",
+                "maxColorsPerSide" : 5,
+                "supportsDoubleSided" : true,
+                "supportedSpecialInks" : [
+                  "White",
+                  "ClearSpotVarnish"
+                ],
+                "enabled" : true
+              },
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "None" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              }
+            },
+            "finishes" : [],
+            "geometry" : {
+              "finishedSize" : {
+                "width" : "85",
+                "height" : "55"
+              },
+              "flatSize" : {
+                "width" : "85",
+                "height" : "55"
+              },
+              "unitsPerProduct" : 1,
+              "totalFlatUnits" : 100,
+              "areaPerUnitSqM" : "0.004675",
+              "perimeterPerUnitM" : "0.28",
+              "imposition" : {
+                "SheetImposition" : {
+                  "stockFormatId" : "fmt-sra3",
+                  "sheetSize" : {
+                    "width" : "320",
+                    "height" : "450"
+                  },
+                  "piecesPerSheet" : 21,
+                  "sheetsNeeded" : 5,
+                  "guillotineCutsPerSheet" : 20,
+                  "wasteRatio" : "0.3182"
+                }
+              }
+            }
+          }
+        ],
+        "specs" : {
+          "dimensions" : {
+            "Flat2D" : {
+              "size" : {
+                "width" : "85",
+                "height" : "55"
+              }
+            }
+          },
+          "quantity" : 100,
+          "versionCount" : 1,
+          "deliveryFormat" : {
+            "CutSingles" : {}
+          }
+        },
+        "weight" : {
+          "components" : [
+            {
+              "key" : "main",
+              "weightPerProduct" : "1.40",
+              "totalWeight" : "140.00"
+            }
+          ],
+          "weightPerProduct" : "1.40",
+          "totalWeight" : "140.00"
+        }
+      },
+      "warnings" : []
+    },
+    "pricing" : {
+      "effectiveQuote" : {
+        "quoteId" : "q-21",
+        "pricelistId" : "pl-czk-sheet",
+        "pricelistVersion" : "2.0.0-czk-sheet",
+        "currency" : "CZK",
+        "quantity" : 100,
+        "versionCount" : 1,
+        "componentQuotes" : [
+          {
+            "key" : "main",
+            "materialLine" : {
+              "kind" : {
+                "MaterialCharge" : {
+                  "materialId" : "mat-coated-300gsm",
+                  "stockFormatId" : "fmt-sra3"
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "11.90",
+              "quantity" : "5",
+              "total" : "59.50"
+            },
+            "cuttingLine" : {
+              "kind" : {
+                "CuttingCharge" : {
+                  "cutsPerSheet" : 20
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "1.80",
+              "quantity" : "5",
+              "total" : "9.00"
+            },
+            "inkLine" : {
+              "kind" : {
+                "InkCharge" : {
+                  "printingMethodId" : "pm-digital",
+                  "inkKey" : {
+                    "frontNotation" : "4",
+                    "backNotation" : "0"
+                  }
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "1.80",
+              "quantity" : "5",
+              "total" : "9.00"
+            },
+            "finishLines" : [],
+            "sheetsUsed" : 5
+          }
+        ],
+        "orderCharges" : [],
+        "variableSubtotalNet" : "77.50",
+        "volumeMultiplier" : "1.00",
+        "discountedSubtotalNet" : "77.50",
+        "setupFees" : [
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "PrintingMethodRate" : {
+                    "printingMethodId" : "pm-digital"
+                  }
+                }
+              }
+            },
+            "unitPrice" : "200.00",
+            "quantity" : "1",
+            "total" : "200.00"
+          }
+        ],
+        "tax" : {
+          "rate" : "21",
+          "netAmount" : "277.50",
+          "taxAmount" : "58.28",
+          "grossAmount" : "335.78"
+        },
+        "netTotal" : "277.50",
+        "grossTotal" : "335.78",
+        "calculatedAt" : "2025-06-15T12:01:00Z"
+      },
+      "walkInBaseQuote" : {
+        "quoteId" : "q-22",
+        "pricelistId" : "pl-czk-sheet",
+        "pricelistVersion" : "2.0.0-czk-sheet",
+        "currency" : "CZK",
+        "quantity" : 100,
+        "versionCount" : 1,
+        "componentQuotes" : [
+          {
+            "key" : "main",
+            "materialLine" : {
+              "kind" : {
+                "MaterialCharge" : {
+                  "materialId" : "mat-coated-300gsm",
+                  "stockFormatId" : "fmt-sra3"
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "14.00",
+              "quantity" : "5",
+              "total" : "70.00"
+            },
+            "cuttingLine" : {
+              "kind" : {
+                "CuttingCharge" : {
+                  "cutsPerSheet" : 20
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "2.00",
+              "quantity" : "5",
+              "total" : "10.00"
+            },
+            "inkLine" : {
+              "kind" : {
+                "InkCharge" : {
+                  "printingMethodId" : "pm-digital",
+                  "inkKey" : {
+                    "frontNotation" : "4",
+                    "backNotation" : "0"
+                  }
+                }
+              },
+              "componentKey" : "main",
+              "unitPrice" : "2.00",
+              "quantity" : "5",
+              "total" : "10.00"
+            },
+            "finishLines" : [],
+            "sheetsUsed" : 5
+          }
+        ],
+        "orderCharges" : [],
+        "variableSubtotalNet" : "90.00",
+        "volumeMultiplier" : "1.00",
+        "discountedSubtotalNet" : "90.00",
+        "setupFees" : [
+          {
+            "kind" : {
+              "SetupFee" : {
+                "target" : {
+                  "PrintingMethodRate" : {
+                    "printingMethodId" : "pm-digital"
+                  }
+                }
+              }
+            },
+            "unitPrice" : "200.00",
+            "quantity" : "1",
+            "total" : "200.00"
+          }
+        ],
+        "tax" : {
+          "rate" : "21",
+          "netAmount" : "290.00",
+          "taxAmount" : "60.90",
+          "grossAmount" : "350.90"
+        },
+        "netTotal" : "290.00",
+        "grossTotal" : "350.90",
+        "calculatedAt" : "2025-06-15T12:01:00Z"
+      },
+      "savingsNet" : "12.50",
+      "savingsPercent" : "4.3"
+    },
+    "speedOptions" : [
+      {
+        "speed" : "Express",
+        "available" : true,
+        "baseMultiplier" : "1.35",
+        "effectiveMultiplier" : "1.35",
+        "surchargePercent" : "35"
+      },
+      {
+        "speed" : "Standard",
+        "available" : true,
+        "baseMultiplier" : "1.00",
+        "effectiveMultiplier" : "1.00",
+        "surchargePercent" : "0"
+      },
+      {
+        "speed" : "Economy",
+        "available" : true,
+        "baseMultiplier" : "0.85",
+        "effectiveMultiplier" : "0.85",
+        "surchargePercent" : "-15"
+      }
+    ],
+    "localizedBreakdown" : [
+      {
+        "label" : "Coated Art Paper Glossy 300gsm",
+        "componentKey" : "main",
+        "unitPrice" : "11.90",
+        "quantity" : "5",
+        "total" : "59.50"
+      },
+      {
+        "label" : "Guillotine cutting (20 cuts/sheet)",
+        "componentKey" : "main",
+        "unitPrice" : "1.80",
+        "quantity" : "5",
+        "total" : "9.00"
+      },
+      {
+        "label" : "Digital Press (CMYK) ink (4/0)",
+        "componentKey" : "main",
+        "unitPrice" : "1.80",
+        "quantity" : "5",
+        "total" : "9.00"
+      },
+      {
+        "label" : "Setup fee — Digital Press (CMYK)",
+        "unitPrice" : "200.00",
+        "quantity" : "1",
+        "total" : "200.00"
+      }
+    ]
+  }
+}

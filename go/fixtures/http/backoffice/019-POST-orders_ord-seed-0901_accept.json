@@ -1,0 +1,30 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/ord-seed-0901/accept",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {},
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "196",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Access denied: requires one of [Operator, Manager, Admin], but caller has [Prepress]",
+    "error" : {
+      "Forbidden" : {
+        "requiredRoles" : [
+          "Operator",
+          "Manager",
+          "Admin"
+        ],
+        "actualRoles" : [
+          "Prepress"
+        ]
+      }
+    }
+  }
+}

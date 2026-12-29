@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI assistants (Claude, Codex, Copilot, Cursor, …) and contributors on the **`zio`** branch (ZIO 2 + Laminar). (`CLAUDE.md` imports this file via `@AGENTS.md`.)
+Guidance for AI assistants (Claude, Codex, Copilot, Cursor, …) and contributors on the **`go`** branch: the **`zio`** stack (ZIO 2 + Laminar) plus a Go backend. (`CLAUDE.md` imports this file via `@AGENTS.md`.)
 
 ## Development Stage: Prefer Breaking Changes
 
@@ -10,6 +10,19 @@ This platform is under active development and **has never been deployed to produ
 - **Prefer a generic rewrite over a special case** and **delete dead code** you make obsolete.
 - **Migrations & document formats:** SQL migrations may be edited, squashed, or renumbered instead of stacking corrective `V<n>` files (reset local DBs with `docker compose down -v`; test DBs are recreated per run). `DesignDocument` changes do not need decode migrations for old formats unless trivial. (Strict append-only migrations and format bumps apply only once deployed to production.)
 - **Still required:** everything compiles, all tests stay green, EN & CS translations stay complete, bounded-context boundaries hold (`./mill verifyDeps`), and affected docs are updated. Call out notable breaking changes in PR descriptions / changelogs.
+
+## Go Backend (`go/`)
+
+`go/` is a wire-compatible rewrite of the whole JVM backend in Go; it serves the unchanged Scala.js frontend. Start with [go/README.md](go/README.md); the rules for its code are in [go/CONVENTIONS.md](go/CONVENTIONS.md). The Scala sources stay the specification. Everything below describes them, so change both sides together. Only manufacturing PDFs are stubbed in Go.
+
+```bash
+cd go && gofmt -l . && go vet ./... && go test -race ./...     # Docker must run for the PostgreSQL tests
+go run ./cmd/mp-server dev-memory                              # http://localhost:8080
+
+# The Scala end-to-end spec against the Go server (from the repository root)
+(cd go && go build -o ../out/mp-server ./cmd/mp-server)
+GO_SERVER_BIN=$PWD/out/mp-server ./mill apps.server.dev.test.testOnly mpbuilder.app.dev.PlatformE2ESpec
+```
 
 ## Prerequisites & Stack
 

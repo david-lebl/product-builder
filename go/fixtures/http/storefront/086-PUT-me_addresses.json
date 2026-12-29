@@ -1,0 +1,33 @@
+{
+  "method" : "PUT",
+  "path" : "/api/v1/storefront/me/addresses",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "shippingAddresses" : []
+  },
+  "status" : 401,
+  "responseHeaders" : {
+    "content-length" : "112",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Session not found or has been revoked",
+    "error" : {
+      "IdentityFailure" : {
+        "error" : {
+          "SessionNotFound" : {}
+        }
+      }
+    }
+  }
+}

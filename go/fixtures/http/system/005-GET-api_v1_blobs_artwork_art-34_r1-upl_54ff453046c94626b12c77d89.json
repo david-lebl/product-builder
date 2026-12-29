@@ -1,0 +1,21 @@
+{
+  "note" : "public blob download of an artwork PDF (inline, no CSP)",
+  "method" : "GET",
+  "path" : "/api/v1/blobs/artwork/art-34/r1-upl_54ff453046c94626b12c77d89f3ce174",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "cache-control" : "private, max-age=3600",
+    "content-disposition" : "inline; filename=\"r1-upl_54ff453046c94626b12c77d89f3ce174\"",
+    "content-length" : "9015",
+    "content-type" : "application/pdf",
+    "cross-origin-resource-policy" : "cross-origin",
+    "x-content-type-options" : "nosniff"
+  },
+  "responseBody" : null,
+  "responseBodyBytes" : {
+    "length" : 9015,
+    "sha256" : "5823e7e412ce8a17a98ce21af79b3e37efe98732804b0d82461c8cb49e84be7d"
+  }
+}

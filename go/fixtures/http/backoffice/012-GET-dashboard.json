@@ -1,0 +1,20 @@
+{
+  "method" : "GET",
+  "path" : "/api/v1/admin/dashboard",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "89",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "Backoffice requires an employee account",
+    "error" : {
+      "NotAnEmployeeSession" : {}
+    }
+  }
+}

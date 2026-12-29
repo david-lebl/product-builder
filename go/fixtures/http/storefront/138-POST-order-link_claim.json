@@ -1,0 +1,21 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/storefront/order-link/claim",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Authorization" : "Bearer <token>",
+    "X-Order-Key" : "8371fc366afa44aaae4ce1aacfa936bcb0673599e2ef440da7dd37d5369a8911"
+  },
+  "requestBody" : null,
+  "status" : 403,
+  "responseHeaders" : {
+    "content-length" : "97",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "message" : "This requires signing in with a customer account",
+    "error" : {
+      "NotACustomerSession" : {}
+    }
+  }
+}

@@ -1,0 +1,236 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/orders/line-edits",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "orderId" : "ord-seed-0902",
+    "lineId" : "seed-line-2",
+    "specNote" : {
+      "None" : {}
+    }
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "3142",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "ord-seed-0902",
+    "orderNumber" : "ORD-2026-0902",
+    "customer" : {
+      "customerId" : "cust-print-shop-pro",
+      "segment" : "Agency",
+      "fullName" : "Jan Novák",
+      "email" : "jan@printshoppro.cz",
+      "phone" : "+420 123 456 789",
+      "companyName" : "Print Shop Pro s.r.o.",
+      "companyRegNo" : "12345601",
+      "vatId" : "CZ12345601",
+      "language" : "Cs"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "delivery" : {
+      "Courier" : {
+        "serviceId" : "courier-express",
+        "shippingAddress" : {
+          "street" : "Vinohradská 10",
+          "city" : "Praha",
+          "postalCode" : "12000",
+          "countryCode" : "CZ"
+        },
+        "shippingFeeNet" : "249.00",
+        "shippingTaxRate" : "21"
+      }
+    },
+    "payment" : {
+      "method" : "InvoiceOnAccount",
+      "status" : "Pending",
+      "externalReference" : "Reverted"
+    },
+    "status" : {
+      "Confirmed" : {}
+    },
+    "lines" : [
+      {
+        "lineId" : "seed-line-2",
+        "product" : {
+          "categoryId" : "cat-flyers",
+          "categoryName" : {
+            "En" : "Flyers",
+            "Cs" : "Letáky"
+          },
+          "catalogVersion" : "1.0",
+          "components" : [
+            {
+              "key" : "main",
+              "materialId" : "mat-coated-170",
+              "materialName" : {
+                "En" : "Coated Silk 170g",
+                "Cs" : "Křída matná 170g"
+              },
+              "printingMethodId" : "pm-digital",
+              "ink" : {
+                "front" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                },
+                "back" : {
+                  "process" : {
+                    "CMYK" : {}
+                  },
+                  "spotColors" : 0,
+                  "specialInks" : []
+                }
+              },
+              "finishes" : [],
+              "flatSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "finishedSize" : {
+                "width" : "148",
+                "height" : "210"
+              },
+              "sheetsUsed" : 260
+            }
+          ],
+          "specs" : {
+            "dimensions" : {
+              "Flat2D" : {
+                "size" : {
+                  "width" : "148",
+                  "height" : "210"
+                }
+              }
+            },
+            "orientation" : "Portrait",
+            "bleed" : "3",
+            "deliveryFormat" : {
+              "CutSingles" : {}
+            }
+          }
+        },
+        "runQuantity" : 1000,
+        "versionCount" : 1,
+        "speed" : "Economy",
+        "price" : {
+          "quoteId" : "q-seed-line-2",
+          "pricelistId" : "pl-czk-sheet-2026",
+          "pricelistVersion" : "1.0",
+          "currency" : "CZK",
+          "netAmount" : "2450.00",
+          "taxRate" : "21",
+          "taxAmount" : "514.50",
+          "grossAmount" : "2964.50"
+        },
+        "artworkIds" : {
+          "main" : "art-seed-0902"
+        },
+        "copies" : 2,
+        "productionNote" : "Logo side is the front. Please match the blue to Pantone 286 C as closely as possible."
+      }
+    ],
+    "totals" : {
+      "linesNetTotal" : "4900.00",
+      "shippingNet" : "249.00",
+      "taxTotal" : "1081.29",
+      "grandTotalGross" : "6230.29",
+      "currency" : "CZK",
+      "promoDiscountNet" : "0.00"
+    },
+    "customerNote" : "Rush event on Friday morning.",
+    "placedAt" : "2026-06-15T09:00:00Z",
+    "statusHistory" : [
+      {
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Customer" : {
+            "customerId" : "cust-print-shop-pro",
+            "name" : "Jan Novák"
+          }
+        },
+        "note" : "Rush event on Friday morning.",
+        "occurredAt" : "2026-06-15T09:00:00Z"
+      },
+      {
+        "from" : {
+          "Confirmed" : {}
+        },
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Payment marked as Paid (Manual bank match)",
+        "occurredAt" : "2025-06-15T12:03:35Z"
+      },
+      {
+        "from" : {
+          "Confirmed" : {}
+        },
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Payment marked as Unpaid (Pending) (Reverted)",
+        "occurredAt" : "2025-06-15T12:03:36Z"
+      },
+      {
+        "from" : {
+          "Confirmed" : {}
+        },
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Edited line Flyers: copies 1→2, speed Express→Economy, specification note updated",
+        "occurredAt" : "2025-06-15T12:03:37Z"
+      },
+      {
+        "from" : {
+          "Confirmed" : {}
+        },
+        "to" : {
+          "Confirmed" : {}
+        },
+        "actor" : {
+          "Employee" : {
+            "employeeId" : "emp-1",
+            "name" : "Admin Operator"
+          }
+        },
+        "note" : "Edited line Flyers: specification note updated",
+        "occurredAt" : "2025-06-15T12:03:38Z"
+      }
+    ],
+    "internalNotes" : []
+  }
+}

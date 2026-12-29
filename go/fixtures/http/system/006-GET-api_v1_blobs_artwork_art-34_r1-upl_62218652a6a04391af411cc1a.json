@@ -1,0 +1,23 @@
+{
+  "note" : "public blob download of an SVG (attachment, sandbox CSP)",
+  "method" : "GET",
+  "path" : "/api/v1/blobs/artwork/art-34/r1-upl_62218652a6a04391af411cc1a81c8eee",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 200,
+  "responseHeaders" : {
+    "cache-control" : "private, max-age=3600",
+    "content-disposition" : "attachment; filename=\"r1-upl_62218652a6a04391af411cc1a81c8eee\"",
+    "content-length" : "64",
+    "content-security-policy" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+    "content-type" : "image/svg+xml",
+    "cross-origin-resource-policy" : "cross-origin",
+    "x-content-type-options" : "nosniff"
+  },
+  "responseBody" : null,
+  "responseBodyBytes" : {
+    "length" : 64,
+    "sha256" : "b983506ec03173e11b4c8da38c40b58f93155134686bbb36a3ef08438ac6cf0c",
+    "base64" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPg=="
+  }
+}

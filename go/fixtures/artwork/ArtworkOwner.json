@@ -1,0 +1,11 @@
+[
+{"OrderLineRef":{"orderId":"ord-seed-0902","lineIndex":0}},
+{"OrderLineRef":{"orderId":"ord-31","lineIndex":0}},
+{"Draft":{"shopper":{"Guest":{"guestId":"guest-1027"}}}},
+{"OrderLineRef":{"orderId":"ord-42","lineIndex":0}},
+{"Draft":{"shopper":{"Customer":{"customerId":"cust-print-shop-pro"}}}},
+{"OrderLineRef":{"orderId":"ord-seed-0901","lineIndex":0}},
+{"Draft":{"shopper":{"Guest":{"guestId":"guest-7"}}}},
+{"OrderLineRef":{"orderId":"ord-seed-0901","lineIndex":2}},
+{"OrderLineRef":{"orderId":"ord-17","lineIndex":1}}
+]

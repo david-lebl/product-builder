@@ -1,0 +1,9 @@
+[
+{"minArea":"0","ratePerSqM":"555"},
+{"minArea":"2","ratePerSqM":"455"},
+{"minArea":"5","ratePerSqM":"405"},
+{"minArea":"10","ratePerSqM":"355"},
+{"minArea":"0.0045","ratePerSqM":"1234.50"},
+{"minArea":"0.0045","ratePerSqM":"0"},
+{"minArea":"0.0045","ratePerSqM":"0.10"}
+]

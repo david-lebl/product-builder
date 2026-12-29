@@ -1,0 +1,12 @@
+{
+  "note" : "public blob download of a private Design Studio asset is refused",
+  "method" : "GET",
+  "path" : "/api/v1/blobs/designs/assets/3220fc7838ccdab0a3a21b5d8498275c7abe6930abbb059e9fdb4939bba8c2fd",
+  "requestHeaders" : {},
+  "requestBody" : null,
+  "status" : 404,
+  "responseHeaders" : {
+    "content-length" : "0"
+  },
+  "responseBody" : null
+}

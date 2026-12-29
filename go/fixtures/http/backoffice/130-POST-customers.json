@@ -1,0 +1,66 @@
+{
+  "method" : "POST",
+  "path" : "/api/v1/admin/customers",
+  "requestHeaders" : {
+    "Accept" : "application/json",
+    "Content-Type" : "application/json",
+    "Authorization" : "Bearer <token>"
+  },
+  "requestBody" : {
+    "id" : "cust-indiv-test",
+    "segment" : "Individual",
+    "contact" : {
+      "firstName" : "Anna",
+      "lastName" : "Svobodová",
+      "email" : "anna.indiv@example.cz"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "additionalContacts" : [],
+    "shippingAddresses" : []
+  },
+  "status" : 200,
+  "responseHeaders" : {
+    "content-length" : "570",
+    "content-type" : "application/json"
+  },
+  "responseBody" : {
+    "id" : "cust-indiv-test",
+    "segment" : "Individual",
+    "status" : "Active",
+    "tier" : "Standard",
+    "contact" : {
+      "firstName" : "Anna",
+      "lastName" : "Svobodová",
+      "email" : "anna.indiv@example.cz"
+    },
+    "billingAddress" : {
+      "street" : "Vinohradská 10",
+      "city" : "Praha",
+      "postalCode" : "12000",
+      "countryCode" : "CZ"
+    },
+    "shippingAddresses" : [],
+    "paymentTerms" : {
+      "PrepaidOnly" : {}
+    },
+    "tags" : [],
+    "createdAt" : "2025-06-15T12:05:01Z",
+    "notes" : [],
+    "additionalContacts" : [],
+    "auditLog" : [
+      {
+        "action" : "Registered",
+        "summary" : "Account registered (Individual, initial status Active)",
+        "actor" : {
+          "System" : {}
+        },
+        "occurredAt" : "2025-06-15T12:05:01Z"
+      }
+    ]
+  }
+}
