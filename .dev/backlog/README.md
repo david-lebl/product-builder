@@ -19,3 +19,5 @@
 |---|---|---|
 | S | Fix stale `docs/analysis/` references in CI comments (files now live under `.dev/archive/`) | `.github/workflows/ci.yml:50,89` |
 | S | Return `PricingError` instead of silently returning `None` (zero ink cost) when ink-pricing basis and print-method rules are incompatible | `modules/pricing/01-c-core` |
+| S | `ui.storefront.test` is red: the DataTable spec still asserts the CSS class `.mp-tab-active`, which no stylesheet has since the UI kit migration | `ui/storefront/src/test/.../StorefrontUiSpec.scala:981` |
+| S | Studio tool buttons and toggles have hard-coded English accessible names and tooltips ("Delete page", "Duplicate", "Undo (Ctrl+Z)", …); move them to `EditorTranslations` | `ui/studio/.../editor/views/*.scala` |
