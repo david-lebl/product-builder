@@ -9,7 +9,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Button, Controls, Icons}
+import mpbuilder.ui.kit.components.{Button, ButtonTone, ConfirmDialog, Controls, Icons}
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.Icons.Icon
 
@@ -123,7 +123,7 @@ object HomeView:
                   div(
                     cls := "ve-row ve-row-tight",
                     toolButton(Icon.Copy, "Duplicate", ctrl.duplicateDesign(pr.id)),
-                    toolButton(Icon.Trash, "Delete", ctrl.deleteDesign(pr.id))
+                    toolButton(Icon.Trash, "Delete", askDelete(ctrl, pr))
                   )
                 )
               )
@@ -131,6 +131,18 @@ object HomeView:
           )
         )
     }
+
+  private def askDelete(ctrl: EditorController, design: DesignProject): UIO[Unit] =
+    ctrl.confirm.open(
+      ConfirmDialog.Config(
+        title = ctrl.i18n.t("ve-delete-design-title"),
+        message = ctrl.i18n.t("ve-delete-design-text", Map("name" -> design.name)),
+        confirmLabel = ctrl.i18n.t("ve-delete-design-confirm"),
+        cancelLabel = ctrl.i18n.t("ve-cancel"),
+        tone = ButtonTone.Danger,
+        onConfirm = _ => ctrl.deleteDesign(design.id)
+      )
+    )
 
   private def formatDate(i: java.time.Instant): String =
     val d = i.atOffset(java.time.ZoneOffset.UTC).toLocalDate

@@ -9,7 +9,7 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.components.{Alert, Button, Dialog, Icons, Tone}
+import mpbuilder.ui.kit.components.{Alert, Button, ButtonTone, ConfirmDialog, Dialog, Icons, Tone}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.components.Icons.Icon
 
@@ -171,10 +171,35 @@ object EditorView:
             else UI.empty,
             if policy.step == 1 then toolButton(Icon.ChevronLeft, "Move page left", ctrl.movePage(-1)) else UI.empty,
             if policy.step == 1 then toolButton(Icon.ChevronRight, "Move page right", ctrl.movePage(1)) else UI.empty,
-            toolButton(Icon.Trash, "Delete page", ctrl.removePage, disabled = !policy.canRemove(d.pages.size))
+            toolButton(Icon.Trash, "Delete page", askRemovePage(ctrl), disabled = !policy.canRemove(d.pages.size))
           )
       }
     )
+
+  /** Asks about the page shown now, and removes that one whatever is shown when the answer comes. */
+  private def askRemovePage(ctrl: EditorController): UIO[Unit] =
+    for
+      d    <- ctrl.doc.get
+      id   <- ctrl.pageId.get
+      lang <- ctrl.i18n.currentLanguage
+      _    <- ZIO.foreachDiscard(d.page(id)) { page =>
+        val name = "page" -> DesignSvg.pageLabel(d, page, lang)
+        // Bound products lose a whole sheet at a time.
+        val step = d.pagePolicy.step
+        ctrl.confirm.open(
+          ConfirmDialog.Config(
+            title = ctrl.i18n.t("ve-delete-page-title"),
+            message =
+              if step <= 1 then ctrl.i18n.t("ve-delete-page-text", Map(name))
+              else ctrl.i18n.t("ve-delete-sheet-text", Map(name, "count" -> step.toString)),
+            confirmLabel = ctrl.i18n.t("ve-delete-page-confirm"),
+            cancelLabel = ctrl.i18n.t("ve-cancel"),
+            tone = ButtonTone.Danger,
+            onConfirm = _ => ctrl.removePage(id)
+          )
+        )
+      }
+    yield ()
 
   // ── Review ("proof") dialog ──────────────────────────────────────────────
 

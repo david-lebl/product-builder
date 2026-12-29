@@ -11,6 +11,7 @@ import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.testkit.Dom
 import org.scalajs.dom
 
 object EditorUiSpec extends ZSpec:
@@ -47,6 +48,49 @@ object EditorUiSpec extends ZSpec:
   private def enter(input: dom.HTMLInputElement, text: String): Unit =
     input.value = text
     val _ = input.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+
+  private def slider(root: dom.Element, label: String): dom.HTMLInputElement =
+    val fields = root.querySelectorAll("label.ve-field")
+    (0 until fields.length)
+      .map(fields(_))
+      .find(_.textContent.contains(label))
+      .getOrElse(throw new AssertionError(s"no slider '$label'"))
+      .querySelector("input[type=range]")
+      .asInstanceOf[dom.HTMLInputElement]
+
+  /** Moves the slider over `steps` without letting it go; what `read` says after each. */
+  private def drag[A](input: dom.HTMLInputElement, steps: List[String])(read: UIO[A]): UIO[List[A]] =
+    ZIO.foreach(steps)(v => ZIO.succeed(enter(input, v)) *> Dom.idle *> read)
+
+  /** Drags a slider of the cut: its label, the values seen and expected, whether the input and its readout kept up, and
+    * the number of undo steps.
+    */
+  private def cutDrag(
+      ctrl: EditorController,
+      root: dom.Element,
+      label: String,
+      steps: List[String],
+      read: CutSpec => Double
+  ): UIO[(String, List[Double], List[Double], Boolean, Boolean, Int)] =
+    for
+      before <- ctrl.history.get
+      input = slider(root, label)
+      start = input.parentNode.textContent
+      seen  <- drag(input, steps)(ctrl.doc.get.map(d => read(d.format.cut.get)))
+      after <- ctrl.history.get
+    yield (
+      label,
+      seen,
+      steps.map(_.toDouble),
+      slider(root, label) eq input,
+      input.parentNode.textContent != start,
+      after.past.size - before.past.size
+    )
+
+  private def click(target: => dom.Element): UIO[Unit] =
+    ZIO.succeed(target.asInstanceOf[dom.HTMLElement].click()) *> Dom.idle
+
+  private def dialogText(root: dom.Element): String = root.querySelector("#confirm-dialog").textContent
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")
 
@@ -313,6 +357,146 @@ object EditorUiSpec extends ZSpec:
         typing = input.value
         _ <- ZIO.succeed { input.value = " "; input.dispatchEvent(new dom.Event("change")) }
       yield assert(typing == "Autumn" && input.value == "Spring sale")
+    }
+
+    "dragging a slider shows every step at once in the same input, and is one undo step" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addShape(ShapeKind.Rectangle)
+        root         <- mounted(EditorApp.render(ctrl))
+        before       <- ctrl.history.get
+        opacity = slider(root, "Opacity")
+        seen <- drag(opacity, List("80", "55", "30"))(ctrl.selectedElements.map(_.head.opacity).current)
+        same = slider(root, "Opacity") eq opacity
+        after  <- ctrl.history.get
+        _      <- ctrl.undo
+        undone <- ctrl.selectedElements.map(_.head.opacity).current
+      yield
+        assert(seen == List(0.8, 0.55, 0.3) && same)
+        assert(after.past.size == before.past.size + 1 && undone == 1.0)
+    }
+
+    "the sliders of the cut survive their own changes: shape, backing and auto-contour" in {
+      val mask =
+        Array.tabulate(80 * 80)(i => if i % 80 >= 20 && i % 80 < 60 && i / 80 >= 20 && i / 80 < 60 then -1 else 0)
+      val extractor = new ContourExtractor:
+        def extractMask(
+            doc: DesignDocument,
+            page: DesignPage,
+            source: ContourSource,
+            assetUrls: Map[AssetId, String],
+            removeSolidBg: Boolean
+        ): UIO[Option[AlphaMask]] = ZIO.some(AlphaMask(80, 80, mask.map(_.toByte), doc.format.trimBox))
+
+      for
+        i18n  <- EditorTranslations.init(Language.En)
+        store <- InMemoryDesignStore.make
+        ctrl  <- EditorController.init(i18n, EditorHost("dev", store, contourExtractor = extractor), EditorLaunch())
+        _     <- ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker)
+        _     <- ctrl.setCutSpec(Some(CutSpec(CutKind.KissCut, CutShape.Rectangle(0.0))))
+        root  <- mounted(EditorApp.render(ctrl))
+        // From a square to a rounded rectangle, which the select names differently.
+        checks <- ZIO.foreach(
+          List[(String, List[String], CutSpec => Double)](
+            ("Corner radius", List("3", "6"), _.shape match { case CutShape.Rectangle(r) => r; case _ => -1 }),
+            ("Backing", List("5", "7"), _.backingPaddingMm)
+          )
+        )(cutDrag(ctrl, root, _, _, _))
+        _    <- ctrl.setCutShape(CutShape.Star(5, 0.5))
+        star <- cutDrag(
+          ctrl,
+          root,
+          "Star points",
+          List("6", "8"),
+          _.shape match { case CutShape.Star(p, _) => p; case _ => -1 }
+        )
+        inner <- cutDrag(
+          ctrl,
+          root,
+          "Inner",
+          List("0.6", "0.7"),
+          _.shape match { case CutShape.Star(8, r) => r; case _ => -1 }
+        )
+        _    <- ctrl.enableAutoContour()
+        auto <- cutDrag(
+          ctrl,
+          root,
+          "Border width",
+          List("4", "6"),
+          _.shape match { case ac: CutShape.AutoContour => ac.offsetMm; case _ => -1 }
+        )
+      yield (checks ++ List(star, inner, auto)).foreach { (label, seen, expected, same, readout, steps) =>
+        assert(seen == expected, label)
+        assert(same, label)
+        assert(readout, label)
+        assert(steps == 1, label)
+      }
+    }
+
+    "an issue clicked in the review closes it and shows the element" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _            <- ctrl.addPhotoSlot
+        slot         <- ctrl.selection.get
+        _            <- ctrl.clearSelection
+        _            <- ctrl.openReview
+        root         <- mounted(EditorApp.render(ctrl))
+        shown = root.querySelector("#ve-review") != null
+        _        <- click(root.querySelector("#ve-review button.ve-check"))
+        open     <- ctrl.reviewOpen.get
+        selected <- ctrl.selection.get
+      yield assert(shown && !open && root.querySelector("#ve-review") == null && selected == slot)
+    }
+
+    "a design is deleted only after a confirmation that names it" in {
+      for
+        (ctrl, i18n, store) <- boot()
+        _                   <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+        _                   <- ctrl.rename("Spring sale")
+        _                   <- ctrl.saveNow *> ctrl.goHome
+        root                <- mounted(EditorApp.render(ctrl))
+        delete = click(root.querySelector(".ve-design-card [aria-label='Delete']"))
+        _ <- delete
+        asked = dialogText(root)
+        _     <- i18n.setLanguage(Language.Cs)
+        czech <- ZIO.succeed(dialogText(root))
+        _     <- click(root.querySelector("#confirm-dialog .mp-dialog-foot button"))
+        kept  <- store.list
+        gone = root.querySelector("#confirm-dialog") == null
+        _    <- delete
+        _    <- click(root.querySelector("#confirm-dialog .mp-btn-danger"))
+        left <- store.list
+      yield
+        assert(asked.contains("Delete this design?") && asked.contains("Spring sale"))
+        assert(czech.contains("Smazat tento návrh?") && czech.contains("Spring sale") && noMissingKeys(czech))
+        assert(kept.size == 1 && gone && left.isEmpty)
+    }
+
+    "a page is deleted only after a confirmation, and it is the page that was asked about" in {
+      for
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Custom)
+        _            <- ctrl.addPage
+        two          <- ctrl.doc.get
+        asked        <- ctrl.pageId.get
+        root         <- mounted(EditorApp.render(ctrl))
+        delete = click(root.querySelector("[aria-label='Delete page']"))
+        _    <- delete
+        _    <- click(root.querySelector("#confirm-dialog .mp-dialog-foot button"))
+        kept <- ctrl.doc.get
+        _    <- delete
+        text = dialogText(root)
+        _    <- ctrl.selectPage(two.pages.head.id)
+        _    <- click(root.querySelector("#confirm-dialog .mp-btn-danger"))
+        left <- ctrl.doc.get
+        _    <- ctrl.undo
+        back <- ctrl.doc.get
+      yield
+        assert(two.pages.size == 2 && kept == two)
+        assert(text.contains("Delete this page?") && noMissingKeys(text))
+        assert(left.pages.map(_.id).toList == two.pages.map(_.id).toList.filterNot(_ == asked) && back == two)
     }
 
     "editor stylesheet covers the workspace and responsive breakpoints" in {

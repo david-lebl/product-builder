@@ -17,5 +17,6 @@ object EditorApp:
         case EditorScreen.Home    => HomeView.render(ctrl)
         case EditorScreen.Editing => EditorView.render(ctrl)
       },
+      ctrl.confirm.render,
       ToastStack(ctrl.toast)
     )
