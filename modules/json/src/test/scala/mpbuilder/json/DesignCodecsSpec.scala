@@ -1,6 +1,6 @@
 package mpbuilder.json
 
-import io.circe.Codec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*
@@ -90,7 +90,7 @@ class DesignCodecsSpec extends CESpec:
       val json = DesignCodecs
         .encodeDocument(doc)
         .replaceAll(",?\"locked\":false", "")
-        .replaceAll(",?\"opacity\":1(\\.0)?(?=[,}])", "")
+        .replaceAll(",?\"opacity\":1(\\.0)?([,}])", "$2") // no lookahead: unsupported by Scala Native's regex
         .replace("{,", "{")
       assert(!json.contains("\"locked\""))
       assert(DesignCodecs.decodeDocument(json) == Right(doc))

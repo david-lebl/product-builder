@@ -1,7 +1,7 @@
 package mpbuilder.customers.ares
 
-import io.circe.Decoder
-import io.circe.parser.decode as parseJson
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString}
+import com.github.plokhotnyuk.jsoniter_scala.macros.JsonCodecMaker
 import mpbuilder.customers.RegisteredCompany
 import mpbuilder.shared.*
 
@@ -12,7 +12,7 @@ private[ares] final case class AresSubject(
     dic: Option[String] = None,
     sidlo: Option[AresSeat] = None,
     datumZaniku: Option[String] = None
-) derives Decoder
+)
 
 /** An ARES `AdresaEkonomickehoSubjektu` (registered seat). */
 private[ares] final case class AresSeat(
@@ -25,13 +25,18 @@ private[ares] final case class AresSeat(
     cisloOrientacni: Option[Int] = None,
     cisloOrientacniPismeno: Option[String] = None,
     psc: Option[Int] = None
-) derives Decoder
+)
 
 /** Maps ARES JSON onto [[RegisteredCompany]]. */
 object AresMapping:
 
+  private given JsonValueCodec[AresSubject] = JsonCodecMaker.make
+
   def decode(json: String): Either[String, RegisteredCompany] =
-    parseJson[AresSubject](json).left.map(e => String.valueOf(e.getMessage)).flatMap(toCompany)
+    val parsed =
+      try Right(readFromString[AresSubject](json))
+      catch case e: JsonReaderException => Left(String.valueOf(e.getMessage))
+    parsed.flatMap(toCompany)
 
   private[ares] def toCompany(s: AresSubject): Either[String, RegisteredCompany] =
     for

@@ -1,12 +1,11 @@
 package mpbuilder.platform
 package db
 
-import io.circe.{Decoder, Encoder}
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString, writeToString}
 import mpbuilder.shared.*
 import skunk.Codec
-import skunk.circe.codec.all.jsonb
 import skunk.codec.all.*
-import skunk.data.Arr
+import skunk.data.{Arr, Type}
 
 import java.time.{Instant, ZoneOffset}
 
@@ -47,9 +46,17 @@ object SqlColumns:
     val byName = values.map(v => v.toString -> v).toMap
     text(typeName)(raw => Validation.fromOptionWith(s"unknown $typeName '$raw'")(byName.get(raw)))(_.toString)
 
-  /** A `JSONB` column holding `A` as JSON (circe codecs from `modules/json`). */
-  def json[A](typeName: String)(using enc: Encoder[A], dec: Decoder[A]): Codec[A] =
-    jsonb[A]
+  /** A `JSONB` column holding `A` as JSON (jsoniter-scala codecs from `modules/json`), sent and read as text; a document
+    * that no longer decodes fails the query.
+    */
+  def json[A](typeName: String)(using codec: JsonValueCodec[A]): Codec[A] =
+    Codec.simple[A](
+      writeToString(_),
+      raw =>
+        try Right(readFromString[A](raw))
+        catch case e: JsonReaderException => Left(s"Invalid $typeName JSON: ${e.getMessage}"),
+      Type.jsonb
+    )
 
   /** A `TIMESTAMPTZ` column mapped to `java.time.Instant` (UTC). */
   val instant: Codec[Instant] =
