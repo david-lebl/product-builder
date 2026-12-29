@@ -51,15 +51,17 @@ Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2
 - **Workaround:** Use cross-platform `server.addressIp4s.port` everywhere.
 
 ### 7. `[Perf]` Allocation-heavy `IO` + `circe` workloads run at about half of HotSpot's throughput
-- **Impact:** `cats-native` serves 0.45×–0.55× the requests of JVM `cats` on `/healthz`, catalog and quotes, at 1.1×–1.9×
-  the CPU time per request, while streaming uploads run at the same speed ([benchmarks](../benchmarks.md)).
+- **Impact:** measured against JVM `cats` when both used circe, `cats-native` served 0.45×–0.55× the requests on `/healthz`,
+  catalog and quotes, at 1.1×–1.9× the CPU time per request. `cats` has since moved to jsoniter-scala, which widened the
+  catalog gap to a sixth. Streaming uploads run at the same speed ([benchmarks](../benchmarks.md)).
 - **Root cause:** `circe` intermediate `Json` AST allocations + `cats-effect` / `http4s` fiber churn benefit heavily
   from HotSpot C2 escape analysis and generational young-gen allocation, which LLVM + Immix GC lack.
 
 ### 8. `[Bug / Perf]` Dependency resolution can hang for 30+ minutes (Mill + Coursier)
 - **Impact:** `./mill apps.server.prod.native.nativeLink` with an empty `out/` spent 30 minutes in
-  `modules.storefront.02-i-http.native.resolvedMvnDeps` before we stopped it. Building `apps.server.memory.nativeLink`
-  first avoids it.
+  `modules.storefront.02-i-http.native.resolvedMvnDeps` before we stopped it. Building
+  `apps.server.memory.nativeLink` first helped once, but on 2026-12-29 that build hung for 20 minutes too.
+- **Workaround:** resolve on one thread first: `./mill -j 1 apps.server.memory.resolvedMvnDeps`, then link.
 - **Likely cause:** the exponential exclusion sets described in
   [Kyo Native findings #6](kyo-native-ecosystem-findings.md); not profiled here.
 

@@ -72,21 +72,24 @@ All UI copy is available in **English and Czech**.
 
 ### Stack alternatives
 
-`develop` runs Kyo from UI to database. The same platform is also implemented on seven other stacks, each on its own
-branch, to compare them on real code. Measured in one session on 2026-12-26 (12-core Apple M6):
+`develop` runs Kyo from UI to database. The same platform is also implemented on eight other stacks, each on its own
+branch, to compare them on real code. Servers measured in one session on 2026-12-29 (12-core
+Apple M6), the bundles of Kyo, Ox and TypeScript on 2026-12-26:
 
 | Stack (branch) | Scope | Catalog, 65 KB JSON | Price quote | Server start | Idle memory | Browser bundles (gzip) |
 |---|---|---:|---:|---:|---:|---:|
-| [Kyo](alternatives/kyo.md) (`develop`) | Full stack | 34.0 k req/s | 89.0 k req/s | 1.8 s | 947 MiB | 7.36 MB |
-| [ZIO + Laminar](alternatives/zio.md) (`zio`) | Full stack | 74.4 k | 83.8 k | 2.6 s | 358 MiB | 3.68 MB |
-| [cats-effect + Laminar](alternatives/cats.md) (`cats`) | Full stack | 39.9 k | 79.9 k | 1.9 s | 357 MiB | 3.95 MB |
-| [Ox + Laminar](alternatives/ox.md) (`ox`) | Full stack | 42.7 k | 89.1 k | 3.0 s | 558 MiB | 3.51 MB |
-| [TypeScript + SolidJS](alternatives/typescript.md) (`typescript`) | Full stack, no PDF | 5.8 k | 22.6 k | 0.4 s | 179 MiB | **1.33 MB** |
-| [Rust](alternatives/rust.md) (`rust`) | Backend, no PDF | **87.3 k** | **126.1 k** | **< 0.1 s** | **16 MiB** | — |
-| [Scala Native + cats-effect](alternatives/cats-native.md) (`cats-native`) | Backend, no PDF | 6.2 k | 32.7 k | **< 0.1 s** | 29 MiB | — |
-| [Scala Native + Kyo](alternatives/kyo-native.md) (`kyo-native`) | Backend, experimental | 2.1 k | 21.5 k | 0.9 s | 1 121 MiB | — |
+| [Kyo](alternatives/kyo.md) (`develop`) | Full stack | 36.5 k req/s | 87.8 k req/s | 1.8 s | 956 MiB | 7.36 MB |
+| [ZIO + Laminar](alternatives/zio.md) (`zio`) | Full stack | 74.0 k | 83.2 k | 2.5 s | 369 MiB | 4.12 MB |
+| [cats-effect + Laminar](alternatives/cats.md) (`cats`) | Full stack | 39.9 k | 65.5 k | 2.4 s | 374 MiB | 4.38 MB |
+| [Ox + Laminar](alternatives/ox.md) (`ox`) | Full stack | 42.2 k | 88.4 k | 3.1 s | 561 MiB | 3.51 MB |
+| [TypeScript + SolidJS](alternatives/typescript.md) (`typescript`) | Full stack, no PDF | 5.9 k | 22.3 k | 0.4 s | 180 MiB | **1.33 MB** |
+| [Rust](alternatives/rust.md) (`rust`) | Backend, no PDF | **87.6 k** | **125.8 k** | **< 0.1 s** | **16 MiB** | — |
+| [Go](alternatives/go.md) (`go`) | Backend, no PDF | 45.7 k | 117.1 k | **< 0.1 s** | 23 MiB | — |
+| [Scala Native + cats-effect](alternatives/cats-native.md) (`cats-native`) | Backend, no PDF | 6.3 k | 32.9 k | **< 0.1 s** | 28 MiB | — |
+| [Scala Native + Kyo](alternatives/kyo-native.md) (`kyo-native`) | Backend, experimental | 3.1 k | 10.3 k | 0.9 s | 1 122 MiB | — |
 
-**In short:** Rust is the fastest and leanest server but adds a second language. ZIO is the strongest full stack on the
+**In short:** Rust is the fastest and leanest server but adds a second language. Go does too; it is
+close to Rust except on large JSON, and much quicker to build. ZIO is the strongest full stack on the
 JVM. TypeScript has the smallest bundles and the fastest builds, but one process uses only one CPU core.
 
 More: [comparison and rules](alternatives/README.md) · [all benchmarks](alternatives/benchmarks.md) ·

@@ -9,7 +9,7 @@
 
 ## Stack
 
-Domain code, JSON codecs and Tapir endpoints are the same as on [`cats`](cats.md). Only the adapters that depended on
+Domain code, JSON codecs and Tapir endpoints are the same as on [`cats`](cats.md) before its change to jsoniter-scala. Only the adapters that depended on
 JVM libraries changed. They still compile for the JVM too.
 
 | Concern | Library |
@@ -22,18 +22,19 @@ JVM libraries changed. They still compile for the JVM too.
 
 ## Strengths
 
-- Starts in under 0.1 s and idles at 29 MiB, close to Rust, without a second language.
+- Starts in under 0.1 s and idles at 28 MiB, close to Rust, without a second language.
 - An eighth of the memory of `cats` after load, and the same upload speed.
 - A 45 MB binary, no Java runtime.
 - No long pauses: the slowest request took under 40 ms, against up to 125 ms on `cats`.
 
 ## Weaknesses
 
-- About half the throughput of `cats` on every endpoint, which is itself slow on JSON
+- About half the throughput of `cats` on small responses and a sixth on the catalog. It still uses circe, while `cats` moved
+  to jsoniter-scala
   ([#7](findings/cats-native-ecosystem-findings.md)).
 - PDF rendering is a stub; the renderer needs JVM libraries.
 - The build needs clang, four C libraries and still a JVM (`java` on the `PATH`).
-- A clean production build can hang in dependency resolution. Build `apps.server.memory.nativeLink` first
+- A clean production build can hang in dependency resolution. Resolve dependencies with `./mill -j 1` first
   ([#8](findings/cats-native-ecosystem-findings.md)).
 
 ## Parity
