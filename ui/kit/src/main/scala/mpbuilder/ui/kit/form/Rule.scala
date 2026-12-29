@@ -91,6 +91,13 @@ object Rule:
   def day(isAvailable: LocalDate => Boolean): Rule[LocalDate, LocalDate] =
     day => Either.cond(isAvailable(day), day, FieldIssue.DateNotAvailable)
 
+  /** Required colour code: six hex digits, with or without `#`. Gives it as `#1a2b3c`, like the browser does. */
+  val hexColor: Rule[String, String] =
+    required.to { s =>
+      val digits = s.stripPrefix("#")
+      Either.cond(digits.matches("[0-9a-fA-F]{6}"), s"#${digits.toLowerCase}", FieldIssue.InvalidColor)
+    }
+
   /** Parses what [[decimal]] accepts. */
   def parseDecimal(raw: String): Option[BigDecimal] =
     val compact = raw.filterNot(c => c.isWhitespace || c == '\u00a0' || c == '\u202f').replace(',', '.')

@@ -44,3 +44,9 @@ object RuleSpec extends ZSpec:
       assert(Rule.int(min = Some(5))("4") == Left(OutOfRange(Some(5), None)))
     }
   }
+
+  "a colour code has six hex digits, and comes out like the browser writes it" in {
+    assert(Rule.hexColor(" #1A2b3C ") == Right("#1a2b3c") && Rule.hexColor("ffffff") == Right("#ffffff"))
+    assert(Rule.hexColor("") == Left(FieldIssue.Required))
+    assert(List("#fff", "#12345g", "##12345", "red").forall(Rule.hexColor(_) == Left(FieldIssue.InvalidColor)))
+  }

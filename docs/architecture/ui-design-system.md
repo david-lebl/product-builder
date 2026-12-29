@@ -29,19 +29,24 @@ The [component catalog](ui-component-catalog.md) shows every component live: `./
 | One of a few | `RadioGroup` | `_.segmented`, `_.pills`, `_.cards(n)` or plain radios; `Controls.languageSwitch` and `themeSwitch` are built on it |
 | Several of a few, on/off | `CheckboxGroup`, `FilterPills`, `Checkbox`, `Switch` | A `Switch` applies at once, a `Checkbox` with the form |
 | One or several of many | `ComboBox`, `MultiSelect` | Search, groups, match highlighting |
+| Slider | `Slider(port, label)(min, max)(options)` | A number between two limits; `edit` on every move, `onChange` once at the end. Read-only, unit, own text |
+| Color picker | `ColorPicker(port, label)(options)` | Swatches (`_.swatches`, `_.recent`), a `#RRGGBB` code, the browser's picker. Only whole colours reach the port; `Rule.hexColor` in forms |
+| Inline edit | `InlineEdit(id, value, label, rule)(save)(options)`, `InlineEdit.number` | Rename in place: Enter and leaving save, Escape cancels, a refused value stays with its error |
 | Dialog, drawer, popover, menu | `Dialog`, `ConfirmDialog`, `Drawer`, `Popover`, `Menu` | Focus goes in and comes back; Escape closes |
 | Button, link button | `Button` | `Primary`, `Secondary`, `Ghost`, `Success`, `Warning`, `Danger`; `Xs`–`Lg`; icon, count, busy, pressed |
 | Icon button | `IconButton` | Icon only, so its label is required; `_.tooltip` shows it |
+| Copy button | `CopyButton(text)(options)` | Copies, and shows and says "Copied" or that it failed; `_.showLabel`. `Clipboard.write` alone for other cases |
 | Button group | `ButtonGroup` | Buttons joined into one bar |
 | Card, tabs, folds | `Card`, `Tabs`, `Accordion` | `_.section` for a card in a card |
 | Facts, figures | `Facts`, `Kpi` | Name–value lists; headline numbers |
 | Badge, avatar | `Badge`, `CountBadge`, `Avatar` | Status with a `Tone`; counts; initials |
 | Steps, breadcrumbs | `Stepper`, `Breadcrumbs` | Progress of an order; way back |
-| Data table | `DataTable`, `TableState`, `Pagination`, `SplitLayout` | Search, filters, sort, detail pane |
+| Data table | `DataTable`, `TableState`, `Pagination`, `SplitLayout` | Search, filters, sort, detail pane; Escape closes a `DetailPane` (after any layer above it) |
 | Dates, files | `DateField`, `DateRangeField`, `FileDrop` | Calendar or typed; drop or browse |
 | Alert, toast | `Alert`, `ToastState` + `ToastStack` | Message in the page; message about what just happened |
 | Progress | `ProgressBar`, `Meter`, `Spinner`, `Skeleton` | Work done; a level such as credit used; short wait; content to come |
 | Empty state | `EmptyState` | No results, empty lists |
+| Error state | `ErrorState(title)(options)` | Content that could not be loaded: `_.text`, technical `_.detail`, `_.onRetry`, `_.busy` |
 | CSS tooltip | `data-tooltip="…"` | Hover/focus hint on an element that has an accessible name of its own |
 
 ## Responsive Behavior

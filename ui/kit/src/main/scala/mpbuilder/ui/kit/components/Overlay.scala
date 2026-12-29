@@ -32,6 +32,12 @@ object Overlay:
   /** Topmost first. */
   private var layers: List[Layer] = Nil
 
+  /** A part of the page that Escape closes, e.g. a [[DetailPane]]. It is no layer: the rest of the page stays usable. */
+  final private class Pane(val element: dom.HTMLElement, val close: () => UIO[Unit])
+
+  /** The last opened first. */
+  private var panes: List[Pane] = Nil
+
   private var pageOverflow = ""
   private var pagePadding  = ""
 
@@ -59,6 +65,18 @@ object Overlay:
       open(new Layer(el, Some(anchor), false, () => close, opener, release), takeFocus)
     }
   )
+
+  /** Lets Escape close the element while it is on the page, unless a layer above it is open. */
+  private[components] def escapable(close: => UIO[Unit]): UI =
+    onMountUnmountCallbackWithState[HtmlElement, Pane](
+      ctx =>
+        listen
+        val pane = new Pane(ctx.thisNode.ref, () => close)
+        panes = pane :: panes
+        pane
+      ,
+      (_, mounted) => mounted.foreach(pane => panes = panes.filterNot(_ eq pane))
+    )
 
   /** Marks a control that gets the initial focus only when there is nothing else, e.g. the close button of a header. */
   private[components] val focusLast: UI = dataAttr("focus-last") := "true"
@@ -164,14 +182,17 @@ object Overlay:
     dom.document.addEventListener[dom.FocusEvent]("focusin", ev => onFocusMoved(ev.target), useCapture = true)
 
   private def onKey(ev: dom.KeyboardEvent): Unit =
-    layers.headOption.foreach { top =>
-      ev.key match
-        case "Escape" if !isComposing(ev) && !ev.defaultPrevented =>
+    ev.key match
+      case "Escape" if !isComposing(ev) && !ev.defaultPrevented =>
+        val top = layers.headOption
+        // A pane inside the topmost layer closes before it; one under the layer waits.
+        val pane = panes.find(p => top.forall(_.panel.contains(p.element)) && isRendered(p.element))
+        pane.map(_.close).orElse(top.map(_.close)).foreach { close =>
           ev.preventDefault()
-          UiRuntime.run(top.close())
-        case "Tab" => layers.find(_.isModal).foreach(modal => trap(ev, modal.panel))
-        case _     => ()
-    }
+          UiRuntime.run(close())
+        }
+      case "Tab" => layers.find(_.isModal).foreach(modal => trap(ev, modal.panel))
+      case _     => ()
 
   private def onFocusMoved(target: dom.EventTarget): Unit =
     dismissOutside(target)

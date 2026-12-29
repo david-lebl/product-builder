@@ -37,6 +37,10 @@ object LayoutTheme:
       |.mp-empty-compact .mp-empty-title { margin-top: 0; font-size: 14px; }
       |.mp-empty-text { max-width: 420px; font-size: 14px; line-height: 1.55; color: var(--mp-ink-muted); }
       |.mp-empty-compact .mp-empty-text { font-size: 13px; }
+      |.mp-error-state { border-color: var(--mp-rose-border); }
+      |.mp-error-state.mp-empty-compact { border-color: transparent; }
+      |.mp-error-state > .mp-empty-icon { background-color: var(--mp-rose-soft); color: var(--mp-rose); }
+      |.mp-error-detail { display: block; max-width: min(520px, 100%); padding: 6px 10px; border-radius: 8px; background-color: var(--mp-surface-alt); color: var(--mp-ink-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; }
       |""".stripMargin
 
   private val small: String =
