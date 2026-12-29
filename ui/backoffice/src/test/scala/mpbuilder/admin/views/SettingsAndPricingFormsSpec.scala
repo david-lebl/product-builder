@@ -40,6 +40,7 @@ object SettingsAndPricingFormsSpec extends ZSpec:
           empty  <- marked(staff.form)
           _      <- ZIO.succeed(staff.name.edit("Lukáš Novotný"))
           _      <- ZIO.succeed(staff.email.edit("admin@printshop.cz"))
+          _      <- ZIO.succeed(staff.password.edit("a-first-password"))
           _      <- staff.submit
           used   <- staff.email.issue.current
           banner <- state.errorBanner.get
@@ -48,11 +49,13 @@ object SettingsAndPricingFormsSpec extends ZSpec:
           _      <- staff.submit
           all    <- state.staffMembers.get
           left   <- staff.name.get
+          html   <- HtmlSnapshot.html(staff.ui)
         yield
-          assert(empty == Set(staff.name.id, staff.email.id))
+          assert(empty == Set(staff.name.id, staff.email.id, staff.password.id))
           assert(used.contains(FieldIssue.App("adm-set-f-email-used")) && banner.isEmpty)
           assert(all.exists(s => s.employeeId.value == "emp-lukas" && s.roles == Set(EmployeeRole.Prepress)))
           assert(left.isEmpty)
+          assert(html.contains("type=\"password\"") && html.contains("autocomplete=\"new-password\""))
       }
     }
 

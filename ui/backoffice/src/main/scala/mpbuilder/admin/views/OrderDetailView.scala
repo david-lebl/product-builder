@@ -28,6 +28,7 @@ import mpbuilder.ui.kit.components.{
   MenuDivider,
   MenuItem,
   SelectField,
+  Stepper,
   Tabs,
   Tone
 }
@@ -103,18 +104,20 @@ object OrderDetailView:
 
             orderOpt match
               case None =>
-                Card()(
-                  div(
-                    cls := "mp-row-between",
-                    span(cls := "mp-muted", if isCs then "Načítání objednávky..." else "Loading order..."),
-                    if !embedded then
-                      Button(state.i18n.t("adm-od-back"))(
+                div(
+                  cls   := "mp-stack-md",
+                  width := "100%",
+                  if !embedded then
+                    div(
+                      cls := "mp-row-sm",
+                      Button(t("adm-od-back"))(
                         _.small,
                         _.icon := Icon.ArrowLeft,
                         onClick.run(state.navigate(AdminRoute.Orders))
                       )
-                    else UI.empty
-                  )
+                    )
+                  else UI.empty,
+                  LoadingViews.order(t("adm-loading-order"))
                 )
 
               case Some(ord) =>
@@ -622,6 +625,82 @@ object OrderDetailView:
                           val showRevs      = expandedRevs.contains(art.id)
                           val showUploadFix = uploadFixTarget.contains(art.id)
 
+                          def approveDialog: UIO[Unit] =
+                            dialog.open(
+                              ConfirmDialog.Config(
+                                title = if isCs then "Schválit tisková data" else "Approve Artwork",
+                                message =
+                                  if isCs then s"Schválit soubor „${rev.file.fileName.value}“ pro výrobu?"
+                                  else s"Approve “${rev.file.fileName.value}” for production?",
+                                confirmLabel = if isCs then "Schválit" else "Approve",
+                                cancelLabel = if isCs then "Zrušit" else "Cancel",
+                                tone = ButtonTone.Primary,
+                                onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
+                              )
+                            )
+
+                          def overrideDialog: UIO[Unit] =
+                            dialog.open(
+                              ConfirmDialog.Config(
+                                title = if isCs then "Schválit s upozorněním (výjimka)"
+                                else "Approve with Warning Confirmation",
+                                message =
+                                  if isCs then
+                                    s"Soubor „${rev.file.fileName.value}“ má preflight upozornění/chyby. Potvrďte, že přesto schvalujete data pro tisk."
+                                  else
+                                    s"“${rev.file.fileName.value}” has preflight warnings or failures. Confirm that you want to override and approve it for press anyway."
+                                ,
+                                confirmLabel = if isCs then "Potvrdit a schválit" else "Confirm & Approve",
+                                cancelLabel = if isCs then "Zrušit" else "Cancel",
+                                tone = ButtonTone.Warning,
+                                onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
+                              )
+                            )
+
+                          def requestChangesDialog: UIO[Unit] =
+                            dialog.open(
+                              ConfirmDialog.Config(
+                                title = if isCs then "Vyžádat nové nahrání dat" else "Request Artwork Re-upload",
+                                message = if isCs then
+                                  s"Zákazník uvidí tuto zprávu u objednávky a bude moci nahrát opravený soubor."
+                                else
+                                  s"The customer will see this feedback on their order and be prompted to re-upload a corrected file."
+                                ,
+                                confirmLabel = if isCs then "Odeslat požadavek" else "Request Re-upload",
+                                cancelLabel = if isCs then "Zrušit" else "Cancel",
+                                tone = ButtonTone.Warning,
+                                reasonLabel = Some(if isCs then "Instrukce pro zákazníka" else "Feedback for customer"),
+                                reasonPlaceholder =
+                                  Some(if isCs then "Např. nahrajte prosím PDF 300 DPI CMYK se spadávkou 3 mm..."
+                                  else "e.g. Please re-upload at 300 DPI CMYK with 3mm bleed..."),
+                                reasonRequired = true,
+                                reasonErrorText = if isCs then "Popište prosím požadované úpravy."
+                                else "Please describe the required fixes.",
+                                onConfirm = msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
+                              )
+                            )
+
+                          def rejectDialog: UIO[Unit] =
+                            dialog.open(
+                              ConfirmDialog.Config(
+                                title = if isCs then "Zamítnout tisková data" else "Reject Artwork",
+                                message = if isCs then
+                                  s"Zamítnout soubor „${rev.file.fileName.value}“ jako nepoužitelný pro výrobu?"
+                                else s"Reject “${rev.file.fileName.value}” as unsuitable for production?",
+                                confirmLabel = if isCs then "Zamítnout" else "Reject",
+                                cancelLabel = if isCs then "Zrušit" else "Cancel",
+                                tone = ButtonTone.Danger,
+                                reasonLabel = Some(if isCs then "Důvod zamítnutí" else "Rejection reason"),
+                                reasonPlaceholder =
+                                  Some(if isCs then "Např. poškozený soubor / nekompatibilní formát..."
+                                  else "e.g. Corrupted file / incompatible format..."),
+                                reasonRequired = true,
+                                reasonErrorText =
+                                  if isCs then "Zadejte důvod zamítnutí." else "Please enter a rejection reason.",
+                                onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
+                              )
+                            )
+
                           Card(
                             _.section
                           )( // Header with thumbnail, file details, status badge, and quick file actions
@@ -741,129 +820,44 @@ object OrderDetailView:
                             ), // Staff review & prepress utility actions
                             div(
                               cls := "mp-action-bar",
-                              if !hasIssues then
-                                Button(state.i18n.t("adm-od-artwork-approve"))(
-                                  _.primary,
-                                  _.small,
+                              // One way to approve is offered up front: with issues it is the override
+                              if hasIssues then
+                                Button(t("adm-od-artwork-override"))(_.warning, _.small, onClick.run(overrideDialog))
+                              else Button(t("adm-od-artwork-approve"))(_.primary, _.small, onClick.run(approveDialog)),
+                              Button(t("adm-od-artwork-request-changes"))(_.small, onClick.run(requestChangesDialog)),
+                              Menu(t("adm-od-artwork-more"))(
+                                _.alignEnd,
+                                if hasIssues then UI.empty
+                                else MenuItem(t("adm-od-artwork-override"))(onClick.run(overrideDialog)),
+                                if canIntake then
+                                  UI.fragment(
+                                    MenuItem(t("adm-od-artwork-rerun-preflight"))(
+                                      _.icon := Icon.Refresh,
+                                      onClick.run(state.rerunArtworkPreflight(ord.id, art.id))
+                                    ),
+                                    MenuItem(
+                                      t(if showUploadFix then "adm-od-artwork-upload-fix-hide"
+                                      else "adm-od-artwork-upload-fix")
+                                    )(
+                                      _.icon := Icon.Upload,
+                                      onClick.run(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id)))
+                                    )
+                                  )
+                                else UI.empty,
+                                MenuItem(
+                                  if showRevs then t("adm-od-artwork-revisions-hide")
+                                  else
+                                    state.i18n
+                                      .t("adm-od-artwork-revisions", Map("count" -> art.allRevisions.size.toString))
+                                )(
+                                  _.icon := Icon.Clock,
                                   onClick.run(
-                                    dialog.open(
-                                      ConfirmDialog.Config(
-                                        title = if isCs then "Schválit tisková data" else "Approve Artwork",
-                                        message =
-                                          if isCs then s"Schválit soubor „${rev.file.fileName.value}“ pro výrobu?"
-                                          else s"Approve “${rev.file.fileName.value}” for production?",
-                                        confirmLabel = if isCs then "Schválit" else "Approve",
-                                        cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                        tone = ButtonTone.Primary,
-                                        onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
-                                      )
-                                    )
+                                    expandedRevisionsRef
+                                      .update(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
                                   )
-                                )
-                              else UI.empty,
-                              Button(state.i18n.t("adm-od-artwork-override"))(
-                                _.small,
-                                _.tone := (if hasIssues then ButtonTone.Warning else ButtonTone.Secondary),
-                                onClick.run(
-                                  dialog.open(
-                                    ConfirmDialog.Config(
-                                      title = if isCs then "Schválit s upozorněním (výjimka)"
-                                      else "Approve with Warning Confirmation",
-                                      message =
-                                        if isCs then
-                                          s"Soubor „${rev.file.fileName.value}“ má preflight upozornění/chyby. Potvrďte, že přesto schvalujete data pro tisk."
-                                        else
-                                          s"“${rev.file.fileName.value}” has preflight warnings or failures. Confirm that you want to override and approve it for press anyway."
-                                      ,
-                                      confirmLabel = if isCs then "Potvrdit a schválit" else "Confirm & Approve",
-                                      cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ButtonTone.Warning,
-                                      onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
-                                    )
-                                  )
-                                )
-                              ),
-                              Button(state.i18n.t("adm-od-artwork-request-changes"))(
-                                _.small,
-                                onClick.run(
-                                  dialog.open(
-                                    ConfirmDialog.Config(
-                                      title = if isCs then "Vyžádat nové nahrání dat" else "Request Artwork Re-upload",
-                                      message = if isCs then
-                                        s"Zákazník uvidí tuto zprávu u objednávky a bude moci nahrát opravený soubor."
-                                      else
-                                        s"The customer will see this feedback on their order and be prompted to re-upload a corrected file."
-                                      ,
-                                      confirmLabel = if isCs then "Odeslat požadavek" else "Request Re-upload",
-                                      cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ButtonTone.Warning,
-                                      reasonLabel =
-                                        Some(if isCs then "Instrukce pro zákazníka" else "Feedback for customer"),
-                                      reasonPlaceholder =
-                                        Some(if isCs then "Např. nahrajte prosím PDF 300 DPI CMYK se spadávkou 3 mm..."
-                                        else "e.g. Please re-upload at 300 DPI CMYK with 3mm bleed..."),
-                                      reasonRequired = true,
-                                      reasonErrorText = if isCs then "Popište prosím požadované úpravy."
-                                      else "Please describe the required fixes.",
-                                      onConfirm =
-                                        msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
-                                    )
-                                  )
-                                )
-                              ),
-                              Button(state.i18n.t("adm-od-artwork-reject"))(
-                                _.danger,
-                                _.small,
-                                onClick.run(
-                                  dialog.open(
-                                    ConfirmDialog.Config(
-                                      title = if isCs then "Zamítnout tisková data" else "Reject Artwork",
-                                      message = if isCs then
-                                        s"Zamítnout soubor „${rev.file.fileName.value}“ jako nepoužitelný pro výrobu?"
-                                      else s"Reject “${rev.file.fileName.value}” as unsuitable for production?",
-                                      confirmLabel = if isCs then "Zamítnout" else "Reject",
-                                      cancelLabel = if isCs then "Zrušit" else "Cancel",
-                                      tone = ButtonTone.Danger,
-                                      reasonLabel = Some(if isCs then "Důvod zamítnutí" else "Rejection reason"),
-                                      reasonPlaceholder =
-                                        Some(if isCs then "Např. poškozený soubor / nekompatibilní formát..."
-                                        else "e.g. Corrupted file / incompatible format..."),
-                                      reasonRequired = true,
-                                      reasonErrorText =
-                                        if isCs then "Zadejte důvod zamítnutí." else "Please enter a rejection reason.",
-                                      onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
-                                    )
-                                  )
-                                )
-                              ),
-                              if canIntake then
-                                Button(state.i18n.t("adm-od-artwork-rerun-preflight"))(
-                                  _.ghost,
-                                  _.small,
-                                  onClick.run(state.rerunArtworkPreflight(ord.id, art.id))
-                                )
-                              else UI.empty,
-                              if canIntake then
-                                Button(state.i18n.t("adm-od-artwork-upload-fix"))(
-                                  _.expanded := showUploadFix,
-                                  _.tone     := (if showUploadFix then ButtonTone.Primary else ButtonTone.Ghost),
-                                  _.small,
-                                  onClick.run(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id)))
-                                )
-                              else UI.empty,
-                              Button(
-                                state.i18n
-                                  .t("adm-od-artwork-revisions", Map("count" -> art.allRevisions.size.toString))
-                              )(
-                                _.ghost,
-                                _.small,
-                                _.icon     := (if showRevs then Icon.ChevronDown else Icon.ChevronRight),
-                                _.expanded := showRevs,
-                                onClick.run(
-                                  expandedRevisionsRef
-                                    .updateAndGet(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
-                                    .unit
-                                )
+                                ),
+                                MenuDivider,
+                                MenuItem(t("adm-od-artwork-reject"))(_.danger, onClick.run(rejectDialog))
                               )
                             ), // Staff Prepress Fix / New Revision Drag & Drop Zone
                             if showUploadFix && canIntake then
@@ -997,7 +991,21 @@ object OrderDetailView:
                   part("adm-od-customer-card")(
                     Facts(_.columns := 2)(
                       Fact(if isCs then "Zákazník" else "Customer")(
-                        s"${ord.customer.fullName.value} (${ord.customer.segment})"
+                        div(
+                          cls := "mp-row-wrap",
+                          ord.customer.customerId match
+                            case Some(cid) =>
+                              Button(ord.customer.fullName.value)(
+                                _.ghost,
+                                _.extraSmall,
+                                _.iconEnd := Icon.ChevronRight,
+                                onClick.run(state.openCustomer(cid))
+                              )
+                            // A guest has no account to open
+                            case None => span(ord.customer.fullName.value)
+                          ,
+                          span(s"(${ord.customer.segment})")
+                        )
                       ),
                       ord.customer.companyName.map(cn =>
                         Fact(if isCs then "Firma" else "Company")(
@@ -1162,6 +1170,7 @@ object OrderDetailView:
                   width := "100%",
                   detailHeader,
                   statusBanners,
+                  Stepper(t("adm-od-progress"), OrderProgress.steps(ord, lang))(),
                   summaryStrip,
                   if embedded then
                     // Master-Detail side pane: clean single-column scrollable layout with compact sub-tabs

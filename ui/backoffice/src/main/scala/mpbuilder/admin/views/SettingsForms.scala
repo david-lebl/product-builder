@@ -8,7 +8,7 @@ import mpbuilder.backoffice.BackofficeError
 import mpbuilder.identity.{CreateStaffCmd, EmployeeRole, IdentityError}
 import mpbuilder.ordering.{BankAccountConfig, CourierServiceOption, DeliveryOptionId, ShopPickupLocation}
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, SelectField, TextField}
+import mpbuilder.ui.kit.components.{Button, FormLayout, NumberField, PasswordField, SelectField, TextField}
 import mpbuilder.ui.kit.dsl.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.form.*
@@ -19,7 +19,7 @@ import mpbuilder.ui.shared.form.DomainRules
 final private[views] class StaffForm(state: BackofficeState):
   val name     = FormField.text("adm-staff-name", DomainRules.nonEmpty)
   val email    = FormField.text("adm-staff-email", DomainRules.email)
-  val password = FormField.text("adm-staff-password", DomainRules.nonEmpty, "staff1234")
+  val password = FormField.text("adm-staff-password", DomainRules.nonEmpty)
   val role     = FormField("adm-staff-role", EmployeeRole.Operator, Rule.any[EmployeeRole])
   val form     = Form(name, email, password, role)
 
@@ -49,7 +49,7 @@ final private[views] class StaffForm(state: BackofficeState):
           _.placeholder := "lukas@printshop.cz",
           autoComplete := "off"
         ),
-        TextField(password, t("adm-set-f-password"))(_.required, autoComplete := "off"),
+        PasswordField(password, t("adm-set-f-password"))(_.required, _.newPassword),
         SelectField(role, t("adm-set-f-role"))(EmployeeRole.values.toSeq, _.toString)()
       ),
       FormLayout.actions(Button(t("adm-set-staff-add"))(_.primary, _.small, _.submit, _.busy <-- form.busy))

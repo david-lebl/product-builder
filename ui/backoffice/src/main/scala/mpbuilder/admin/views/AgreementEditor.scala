@@ -36,6 +36,8 @@ import mpbuilder.ui.shared.components.CommonComponents.*
   *
   * @param original
   *   the agreement being edited; `None` creates one
+  * @param submitLabel
+  *   what the submit button says: creates or saves
   * @param onClose
   *   runs after a save and on cancel
   */
@@ -43,6 +45,7 @@ final private[admin] class AgreementEditor(
     state: BackofficeState,
     form: AgreementForm,
     original: UIO[Option[CustomerPriceAgreement]],
+    submitLabel: Signal[String],
     onClose: UIO[Unit]
 ):
   private given AppI18n[Language] = state.i18n
@@ -98,7 +101,7 @@ final private[admin] class AgreementEditor(
         case Mode.Json => jsonSection(isCs)
       ,
       FormLayout.actions(
-        Button(t("adm-pri-agr-create"))(_.primary, _.small, _.submit, _.busy <-- form.form(mode).busy),
+        Button(submitLabel)(_.primary, _.small, _.submit, _.busy <-- form.form(mode).busy),
         Button(t("adm-cat-cancel"))(_.ghost, _.small, onClick.run(onClose))
       )
     )

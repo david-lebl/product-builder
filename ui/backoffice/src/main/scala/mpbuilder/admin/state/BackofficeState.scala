@@ -12,7 +12,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{TableSort, TableState, ToastState}
 import mpbuilder.ui.shared.components.ArtworkComponents
 import mpbuilder.ui.files.*
 import mpbuilder.ui.shared.files.*
@@ -85,8 +85,8 @@ final class BackofficeState(
     val auth: VarRef[Option[StaffAuthResult]],
     val dashboard: VarRef[Option[BackofficeDashboardSummary]],
     val orders: VarRef[List[OrderView]],
-    val orderStatusFilter: VarRef[Option[OrderStatusKind]],
-    val orderSearch: VarRef[String],
+    /** Search, filters and open row of the order queue; here, because other pages open the queue filtered. */
+    val ordersTable: VarRef[TableState[OrderId]],
     val selectedOrder: VarRef[Option[OrderView]],
     val selectedOrderArtwork: VarRef[List[ArtworkSubmissionView]],
     val productionProfiles: VarRef[List[ProductionProfile]],
@@ -101,8 +101,8 @@ final class BackofficeState(
     val promoCodes: VarRef[List[PromoCode]],
     val costSheets: VarRef[List[ProductionCostSheet]],
     val customers: VarRef[List[CustomerView]],
-    val customerStatusFilter: VarRef[Option[CustomerStatus]],
-    val customerSearch: VarRef[String],
+    /** Like [[ordersTable]], for the customer list. */
+    val customersTable: VarRef[TableState[CustomerId]],
     val selectedCustomer: VarRef[Option[CustomerDetailView]],
     val staffMembers: VarRef[List[StaffMemberView]],
     val deliverySettings: VarRef[Option[StoreDeliverySettingsView]],
@@ -324,6 +324,14 @@ final class BackofficeState(
         case Some(d) => selectCustomer(d.customer.id)
         case None    => ZIO.unit
     yield ()
+
+  /** Opens the order queue with only the orders in one of `statuses`; without any, all of them. */
+  def openOrders(statuses: OrderStatusKind*): UIO[Unit] =
+    ordersTable.update(BackofficeState.onlyStatuses(_, statuses.map(_.toString))) *> navigate(AdminRoute.Orders)
+
+  /** Opens the customer list with only the customers in one of `statuses`; without any, all of them. */
+  def openCustomers(statuses: CustomerStatus*): UIO[Unit] =
+    customersTable.update(BackofficeState.onlyStatuses(_, statuses.map(_.toString))) *> navigate(AdminRoute.Customers)
 
   def openCustomerPricing(customerId: CustomerId): UIO[Unit] =
     for
@@ -798,9 +806,11 @@ final class BackofficeState(
   def updateCustomerProfile(cmd: UpdateCustomerProfileCmd, onError: FieldErrors = FieldErrors.none): UIO[Boolean] =
     customerMutation(cmd.id, onError)(tok => client.updateCustomerProfile(tok, cmd))
 
-  /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
+  /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue or an order). */
   def openCustomer(id: CustomerId): UIO[Unit] =
-    selectCustomer(id) *> navigate(AdminRoute.Customers)
+    selectCustomer(id) *>
+      customersTable.update(_.copy(selectedKey = Some(id), isCreating = false)) *>
+      navigate(AdminRoute.Customers)
 
   // ── Staff & Store Settings Mutations ───────────────────────────────────────
 
@@ -917,6 +927,19 @@ final class BackofficeState(
 
 object BackofficeState:
 
+  /** Id of the filter group by status in the order queue and in the customer list; its options are the enum names. */
+  val StatusFilter: String = "status"
+
+  /** The rows a dashboard figure counts: no other filter, search or open row stays. */
+  private def onlyStatuses[K](table: TableState[K], statuses: Seq[String]): TableState[K] =
+    table.copy(
+      search = "",
+      activeFilters = if statuses.isEmpty then Map.empty else Map(StatusFilter -> statuses.toSet),
+      paging = table.paging.copy(index = 0),
+      selectedKey = None,
+      isCreating = false
+    )
+
   def init(
       client: BackofficeFacade,
       i18n: AppI18n[Language],
@@ -947,38 +970,36 @@ object BackofficeState:
         case (Some(_), None) => onSessionPersist(None)
         case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
         case (None, None)    => ZIO.unit
-      authRef     <- VarRef.make[Option[StaffAuthResult]](resumedAuth)
-      dashRef     <- VarRef.make[Option[BackofficeDashboardSummary]](None)
-      ordersRef   <- VarRef.make[List[OrderView]](Nil)
-      ordFiltRef  <- VarRef.make[Option[OrderStatusKind]](None)
-      ordSearch   <- VarRef.make("")
-      selOrdRef   <- VarRef.make[Option[OrderView]](None)
-      selArtRef   <- VarRef.make[List[ArtworkSubmissionView]](Nil)
-      profsRef    <- VarRef.make[List[ProductionProfile]](Nil)
-      snapsRef    <- VarRef.make[List[DesignSnapshot]](Nil)
-      outsRef     <- VarRef.make[List[ProductionOutput]](Nil)
-      genForRef   <- VarRef.make[Option[DesignSnapshotId]](None)
-      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
-      loaders     <- Loaders.make
-      staffUps    <- FileUploads.make[StaffArtworkSlot, StaffArtworkSlot](identity)
-      catRef      <- VarRef.make[Option[ProductCatalog]](None)
-      rulesRef    <- VarRef.make[Option[CompatibilityRuleset]](None)
-      plRef       <- VarRef.make[List[Pricelist]](Nil)
-      agrRef      <- VarRef.make[List[CustomerPriceAgreement]](Nil)
-      promoRef    <- VarRef.make[List[PromoCode]](Nil)
-      costRef     <- VarRef.make[List[ProductionCostSheet]](Nil)
-      custRef     <- VarRef.make[List[CustomerView]](Nil)
-      custFiltRef <- VarRef.make[Option[CustomerStatus]](None)
-      custSearch  <- VarRef.make("")
-      selCustRef  <- VarRef.make[Option[CustomerDetailView]](None)
-      staffRef    <- VarRef.make[List[StaffMemberView]](Nil)
-      delivRef    <- VarRef.make[Option[StoreDeliverySettingsView]](None)
-      priTabRef   <- VarRef.make("simulator")
-      priCustRef  <- VarRef.make[Option[CustomerId]](None)
-      mobNavRef   <- VarRef.make(false)
-      toastRef    <- ToastState.init()
-      errRef      <- VarRef.make[Option[String]](None)
-      busyRef     <- VarRef.make(false)
+      authRef    <- VarRef.make[Option[StaffAuthResult]](resumedAuth)
+      dashRef    <- VarRef.make[Option[BackofficeDashboardSummary]](None)
+      ordersRef  <- VarRef.make[List[OrderView]](Nil)
+      ordTable   <- TableState.init[OrderId](sort = Some(TableSort("number", ascending = false)))
+      selOrdRef  <- VarRef.make[Option[OrderView]](None)
+      selArtRef  <- VarRef.make[List[ArtworkSubmissionView]](Nil)
+      profsRef   <- VarRef.make[List[ProductionProfile]](Nil)
+      snapsRef   <- VarRef.make[List[DesignSnapshot]](Nil)
+      outsRef    <- VarRef.make[List[ProductionOutput]](Nil)
+      genForRef  <- VarRef.make[Option[DesignSnapshotId]](None)
+      artPrevH   <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
+      loaders    <- Loaders.make
+      staffUps   <- FileUploads.make[StaffArtworkSlot, StaffArtworkSlot](identity)
+      catRef     <- VarRef.make[Option[ProductCatalog]](None)
+      rulesRef   <- VarRef.make[Option[CompatibilityRuleset]](None)
+      plRef      <- VarRef.make[List[Pricelist]](Nil)
+      agrRef     <- VarRef.make[List[CustomerPriceAgreement]](Nil)
+      promoRef   <- VarRef.make[List[PromoCode]](Nil)
+      costRef    <- VarRef.make[List[ProductionCostSheet]](Nil)
+      custRef    <- VarRef.make[List[CustomerView]](Nil)
+      custTable  <- TableState.init[CustomerId](sort = Some(TableSort("name")))
+      selCustRef <- VarRef.make[Option[CustomerDetailView]](None)
+      staffRef   <- VarRef.make[List[StaffMemberView]](Nil)
+      delivRef   <- VarRef.make[Option[StoreDeliverySettingsView]](None)
+      priTabRef  <- VarRef.make("simulator")
+      priCustRef <- VarRef.make[Option[CustomerId]](None)
+      mobNavRef  <- VarRef.make(false)
+      toastRef   <- ToastState.init()
+      errRef     <- VarRef.make[Option[String]](None)
+      busyRef    <- VarRef.make(false)
       state = new BackofficeState(
         client,
         i18n,
@@ -986,8 +1007,7 @@ object BackofficeState:
         authRef,
         dashRef,
         ordersRef,
-        ordFiltRef,
-        ordSearch,
+        ordTable,
         selOrdRef,
         selArtRef,
         profsRef,
@@ -1002,8 +1022,7 @@ object BackofficeState:
         promoRef,
         costRef,
         custRef,
-        custFiltRef,
-        custSearch,
+        custTable,
         selCustRef,
         staffRef,
         delivRef,

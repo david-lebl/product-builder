@@ -139,7 +139,7 @@ object BackofficeControlsSpec extends ZSpec:
     "a pricing tier waits for the confirmation" in {
       withState(AdminRoute.Customers) { state =>
         for
-          _    <- state.selectCustomer(SampleCustomers.printShopProId)
+          _    <- state.openCustomer(SampleCustomers.printShopProId)
           tier <- state.customers.get.map(_.find(_.id == SampleCustomers.printShopProId).get.tier)
           next = CustomerTier.values.find(_ != tier).get
           page <- CustomerManagerView.render(state)
@@ -160,7 +160,13 @@ object BackofficeControlsSpec extends ZSpec:
     "the mode of the agreement editor stays when what is typed is not valid" in {
       withState(AdminRoute.Pricing) { state =>
         val form   = AgreementForm(state, "agr-test")
-        val editor = AgreementEditor(state, form, original = ZIO.succeed(None), onClose = ZIO.unit)
+        val editor = AgreementEditor(
+          state,
+          form,
+          original = ZIO.succeed(None),
+          submitLabel = state.i18n.t("adm-pri-agr-create"),
+          onClose = ZIO.unit
+        )
         ZIO.succeed(HtmlSnapshot.mounted(editor.ui) { root =>
           root.enter("agr-test-global", "200")
           root.choice("Editor mode", "JSON").click()

@@ -74,6 +74,7 @@ How the storefront and backoffice show in-flight network activity and pending da
 | Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | Inline price block (`LoadingIndicators.inlinePrice`) |
 | Price matrix (product detail, configurator modal) | `PriceMatrixStatus.Loading` | Matrix grid with skeleton cells: 5 rows × one column per known speed tier (`PriceMatrixView`) |
 | Configurator quote sidebar / mobile dock / dock sheet | `QuoteStatus.Loading` | Price block (+ CTA footprints in the sidebar) |
+| Backoffice dashboard, order detail, catalog, pricing, staff & store settings | data not loaded yet | Shapes of the page to come (`LoadingViews` in `ui/backoffice`) |
 
 - Each skeleton is a polite live region (`role="status"`, `aria-live="polite"`, `aria-busy="true"`) with a visually hidden label ("Loading prices…", "Calculating volume tiers…", "Calculating quote..."). The visual shapes themselves are `aria-hidden`.
 - The shimmer uses a theme-token gradient (`--mp-surface-hover` / `--mp-surface-alt`) so it adapts to dark mode and stops under `prefers-reduced-motion`. Static shapes are typed stylesheet rules, so the embeddable calculator (which does not inject `documentCss`) still displays grey placeholders.

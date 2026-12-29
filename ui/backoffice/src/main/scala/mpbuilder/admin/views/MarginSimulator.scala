@@ -143,7 +143,7 @@ final private[admin] class MarginSimulator(state: BackofficeState):
           ),
           FormLayout.row(
             SelectField(choice("adm-sim-currency", currency), t("adm-set-f-currency"))(
-              Seq(Currency.CZK, Currency.USD),
+              Currency.values.toSeq,
               _.toString
             )(),
             SelectField(choice("adm-sim-speed", speed), t("adm-od-line-speed"))(
