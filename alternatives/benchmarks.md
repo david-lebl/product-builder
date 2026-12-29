@@ -1,17 +1,18 @@
 # Benchmarks
 
-One session on 2026-12-26 covering all eight stacks. These numbers replace all earlier ones. For what they mean, see the
+One session on 2026-12-26 covering all eight stacks; `cats-native` was measured again on 2026-12-27. These numbers replace
+all earlier ones. For what they mean, see the
 [overview](README.md).
 
 **Machine:** Apple M6 (12 cores), 32 GB RAM, macOS; the load generator runs on the same host.
-**Toolchains:** Temurin 25.0.1 (the version pinned in `build.mill`), Node 24.24, Rust stable, Scala Native 0.5.14
-`release-fast`, Mill 1.1.3.
+**Toolchains:** Temurin 25.0.1 (the version pinned in `build.mill`), Node 24.24, Rust stable, Scala Native
+`release-fast` (0.5.13 on `cats-native`, 0.5.14 on `kyo-native`), Mill 1.1.3.
 
 | Branch | Commit measured | Branch | Commit measured |
 |---|---|---|---|
 | `develop` | `c9c6ece1` | `typescript` | `9f7171dd` |
 | `zio` | `d39aca87` | `rust` | `44e670fa` |
-| `cats` | `79386c53` ([#380](https://github.com/david-lebl/product-builder/pull/380)) | `cats-native` | `352f5d6d` |
+| `cats` | `79386c53` ([#380](https://github.com/david-lebl/product-builder/pull/380)) | `cats-native` | [#412](https://github.com/david-lebl/product-builder/pull/412) |
 | `ox` | `4bb202e2` | `kyo-native` | `1d164e4b` |
 
 ## Throughput and latency
@@ -28,7 +29,7 @@ Median of the three rounds; no request failed.
 | Ox | 156.4 k | 0.89 ms | 42.7 k | 2.29 ms | 89.1 k | 1.12 ms |
 | TypeScript | 168.7 k | 0.37 ms | 5.8 k | 10.70 ms | 22.6 k | 2.71 ms |
 | Rust | **188.6 k** | **0.28 ms** | **87.3 k** | **1.04 ms** | **126.1 k** | **0.62 ms** |
-| cats-native | 61.4 k | 1.98 ms | 6.2 k | 12.15 ms | 32.7 k | 2.97 ms |
+| cats-native | 54.0 k | 2.34 ms | 14.9 k | 5.31 ms | 35.2 k | 2.95 ms |
 | kyo-native | 140.2 k | 0.38 ms | 2.1 k | 48.07 ms | 21.5 k | 7.03 ms |
 
 - `/healthz` says little about the fast servers: Rust used only about 3 of 12 cores there, so the load generator is
@@ -40,6 +41,16 @@ Median of the three rounds; no request failed.
   ([#380](https://github.com/david-lebl/product-builder/pull/380)), which raised catalog throughput **3.4×** (11.7 k →
   39.9 k req/s, p99 6.77 → 2.15 ms, payload 71 → 59 KB) and quotes **+34 %** (59.7 k → 79.9 k req/s; see
   [Typelevel #15](findings/typelevel-ecosystem-findings.md)).
+- `cats-native` was measured again on 2026-12-27, same machine and method, after the same migration ([#412](https://github.com/david-lebl/product-builder/pull/412)).
+  The previous build was repeated in that session and gave the numbers of 26 December within 4 %, so the row stays
+  comparable. The migration needs Scala Native 0.5.13 instead of 0.5.14
+  ([cats-native #9](findings/cats-native-ecosystem-findings.md)), so the control below separates the two changes:
+
+  | `cats-native`, 2026-12-27 | `/healthz` req/s | Catalog req/s | p99 | Price quote req/s | p99 |
+  |---|---:|---:|---:|---:|---:|
+  | circe, Scala Native 0.5.14 (before) | **59.1 k** | 6.25 k | 11.85 ms | 32.5 k | 3.00 ms |
+  | circe, Scala Native 0.5.13 (control) | 54.6 k | 5.82 k | 13.52 ms | 28.5 k | 3.44 ms |
+  | jsoniter-scala, Scala Native 0.5.13 (now) | 54.0 k | **14.87 k** | **5.31 ms** | **35.2 k** | **2.95 ms** |
 
 ### CPU time per request
 
@@ -53,7 +64,7 @@ Approximate: server CPU time divided by requests, assuming the warm-up ran at th
 | Ox | 41 µs | 239 µs | 94 µs |
 | TypeScript | **6 µs** | 172 µs | **47 µs** |
 | Rust | 16 µs | **100 µs** | 59 µs |
-| cats-native | 65 µs | 1 449 µs | 274 µs |
+| cats-native | 84 µs | 671 µs | 242 µs |
 | kyo-native | 24 µs | 1 472 µs | 240 µs |
 
 TypeScript is efficient per request but runs on one core, which is why its catalog and quote throughput is low. Several
@@ -66,7 +77,7 @@ median of three rounds.
 
 | Kyo | ZIO | cats-effect | Ox | TypeScript | Rust | cats-native | kyo-native |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 80 MiB/s | 197 | 191 | 200 | **827** | 326 | 202 | 66 |
+| 80 MiB/s | 197 | 191 | 200 | **827** | 326 | 197 | 66 |
 
 `kyo-native` hung (no answer within 60 s) in one of three fresh rounds and in all three rounds after the load test. The
 other stacks upload equally fast after load.
@@ -94,7 +105,7 @@ With one run each this is a warning, not a ranking: treat JVM differences below 
 | Ox | 2.47–3.58 s | 558 MiB | 1 715 MiB | 151.3 MB jar | 0.29 MB |
 | TypeScript | 0.26–0.46 s | 179 MiB | 277 MiB | **4.7 MB** JS file | **0.28 MB** |
 | Rust | **0.02–0.06 s** | **16 MiB** | **23 MiB** | 34.3 MB binary | 0.42 MB |
-| cats-native | 0.03–0.06 s | 29 MiB | 216 MiB | 45.1 MB binary | **0.28 MB** |
+| cats-native | 0.03–0.06 s | 28 MiB | 213 MiB | 47.9 MB binary | **0.28 MB** |
 | kyo-native | 0.83–0.90 s | 1 121 MiB | 13 841 MiB | 96.1 MB binary | 32.8 MB |
 
 - Memory is resident memory 3 s after start and right after the three load runs, before uploads. The JVM ran with default
@@ -150,8 +161,8 @@ Lines in `src`, including blanks and comments. "Backend" is `modules/`, `platfor
 
 | | Kyo | ZIO | cats-effect | Ox | TypeScript | Rust | cats-native | kyo-native |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Backend, main | 36.7 k | 38.0 k | 38.7 k | 38.8 k | **30.3 k** | 56.4 k \* | 39.9 k | 34.8 k |
-| Backend, tests | 13.6 k | 13.9 k | 14.1 k | 13.4 k | 14.7 k | 29.4 k \* | 14.2 k | 13.0 k |
+| Backend, main | 36.7 k | 38.0 k | 38.7 k | 38.8 k | **30.3 k** | 56.4 k \* | 40.0 k | 34.8 k |
+| Backend, tests | 13.6 k | 13.9 k | 14.1 k | 13.4 k | 14.7 k | 29.4 k \* | 14.3 k | 13.0 k |
 | UI, main | 36.7 k | 37.6 k | 37.1 k | 38.6 k | 37.7 k | — | — | — |
 | UI, tests | 4.9 k | 4.9 k | 5.3 k | 4.3 k | 7.9 k | — | — | — |
 

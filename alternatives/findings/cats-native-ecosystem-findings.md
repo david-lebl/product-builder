@@ -50,18 +50,28 @@ Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2
   (`com.comcast.ip4s.SocketAddress`).
 - **Workaround:** Use cross-platform `server.addressIp4s.port` everywhere.
 
-### 7. `[Perf]` Allocation-heavy `IO` + `circe` workloads run at about half of HotSpot's throughput
-- **Impact:** `cats-native` serves 0.45×–0.55× the requests of JVM `cats` on `/healthz`, catalog and quotes, at 1.1×–1.9×
+### 7. `[Perf]` Allocation-heavy `IO` workloads run at about 40 % of HotSpot's throughput
+- **Impact:** `cats-native` serves 0.37×–0.44× the requests of JVM `cats` on `/healthz`, catalog and quotes, at 1.5×–2.7×
   the CPU time per request, while streaming uploads run at the same speed ([benchmarks](../benchmarks.md)).
-- **Root cause:** `circe` intermediate `Json` AST allocations + `cats-effect` / `http4s` fiber churn benefit heavily
-  from HotSpot C2 escape analysis and generational young-gen allocation, which LLVM + Immix GC lack.
+- **Likely cause:** `cats-effect` / `http4s` fiber churn benefits heavily from HotSpot C2 escape analysis and generational
+  young-gen allocation, which LLVM + Immix GC lack; not profiled.
+- **Workaround:** replacing `circe`, whose `Json` tree added to the allocations, with `jsoniter-scala` raised catalog
+  throughput 2.4× and quotes 8 % ([#412](https://github.com/david-lebl/product-builder/pull/412)).
 
 ### 8. `[Bug / Perf]` Dependency resolution can hang for 30+ minutes (Mill + Coursier)
 - **Impact:** `./mill apps.server.prod.native.nativeLink` with an empty `out/` spent 30 minutes in
   `modules.storefront.02-i-http.native.resolvedMvnDeps` before we stopped it. Building `apps.server.memory.nativeLink`
-  first avoids it.
+  first avoids it, and so did `./mill -j 2` when the hang came back.
 - **Likely cause:** the exponential exclusion sets described in
   [Kyo Native findings #6](kyo-native-ecosystem-findings.md); not profiled here.
+
+### 9. `[Bug]` `jsoniter-scala` up to 2.45.0 writes corrupt JSON on Scala Native 0.5.14
+- **Impact:** multithreaded programs silently produce output such as `{"Enrs"Hello"`. JVM and Scala.js are not affected.
+- **Root cause:** `ByteArrayAccess` hard-codes the array header size. Scala Native 0.5.14 made headers compact, so array
+  data starts 8 bytes earlier and the 2-, 4- and 8-byte writes land in the wrong place.
+- **Workaround:** stay on Scala Native 0.5.13, at a cost of 7–12 % throughput.
+- **Upstream:** already reported ([jsoniter-scala #1530](https://github.com/plokhotnyuk/jsoniter-scala/issues/1530)) and fixed on `master`; planned for
+  2.46.0 in early January 2027.
 
 ---
 
@@ -74,4 +84,4 @@ Mill 1.1.3, Cats Effect 3.7.1, fs2 3.15.0, http4s 0.23.39, Tapir 1.14.2, Skunk 2
   `http4s-ember-server`, `http4s-ember-client`, `tapir-core`, `tapir-json-circe`, `tapir-http4s-server`, `munit`,
   `scala-java-time`, and `skunk-core`/`skunk-circe` `2.0.0-RC3` were all already published for Scala Native 0.5 and
   Scala 3.9.0 at the exact versions in `build.mill`.
-- **Fast iteration and startup:** debug linking takes 6–17 s; the release server starts in under 0.1 s with 29 MiB of memory.
+- **Fast iteration and startup:** debug linking takes 6–17 s; the release server starts in under 0.1 s with 28 MiB of memory.

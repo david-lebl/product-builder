@@ -19,8 +19,8 @@ every other stack lives on its own long-lived branch.
 
 ## Results
 
-All stacks were measured on 2026-12-26, one after the other, on the same machine with the same tools. Best value per
-column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, caveats and the commands.
+All stacks were measured on 2026-12-26, one after the other, on the same machine with the same tools. `cats-native` was
+measured again on 2026-12-27 after moving to jsoniter-scala ([#412](https://github.com/david-lebl/product-builder/pull/412)). Best value per column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, caveats and the commands.
 
 | Stack | Catalog, 65 KB JSON (req/s) | Price quote (req/s) | 16 MiB upload (MiB/s) | Server start | Memory idle / after load (MiB) | Server artifact | Browser bundles (gzip) |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -30,7 +30,7 @@ column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, ca
 | Ox | 42.7 k | 89.1 k | 200 | 3.0 s | 558 / 1 715 | 151 MB jar | 3.51 MB |
 | TypeScript | 5.8 k | 22.6 k | **827** | 0.4 s | 179 / 277 | 4.7 MB + Node | **1.33 MB** |
 | Rust | **87.3 k** | **126.1 k** | 326 | **< 0.1 s** | **16 / 23** | 34 MB binary | — |
-| cats-native | 6.2 k | 32.7 k | 202 | **< 0.1 s** | 29 / 216 | 45 MB binary | — |
+| cats-native | 14.9 k | 35.2 k | 197 | **< 0.1 s** | 28 / 213 | 48 MB binary | — |
 | kyo-native | 2.1 k | 21.5 k | 66 | 0.9 s | 1 121 / 13 841 | 96 MB binary | — |
 
 ## Which stack for what
@@ -48,8 +48,8 @@ column in bold. [benchmarks.md](benchmarks.md) has latency, CPU, build times, ca
   matches ZIO on quotes.
 - **TypeScript** has by far the smallest bundles and the fastest feedback loop. One Node process uses one CPU core, so
   CPU-heavy requests are slow, and it still needs a PDF renderer.
-- **cats-native** starts instantly and idles at 29 MiB while sharing all domain code with the Scala frontend, at about half
-  the throughput of `cats`.
+- **cats-native** starts instantly and idles at 28 MiB while sharing all domain code with the Scala frontend, at about 40 %
+  of the throughput of `cats`.
 - **kyo-native** needed almost no code changes, but garbage collection pauses of several seconds and unbounded memory
   growth make it unusable under load today.
 
