@@ -73,7 +73,7 @@ All UI copy is available in **English and Czech**.
 ### Stack alternatives
 
 `develop` runs Kyo from UI to database. The same platform is also implemented on seven other stacks, each on its own
-branch, to compare them on real code. Measured in one session on 2026-12-26 (12-core Apple M6):
+branch, to compare them on real code. Measured on 2026-12-26 (12-core Apple M6; `cats-native` again on 2026-12-27):
 
 | Stack (branch) | Scope | Catalog, 65 KB JSON | Price quote | Server start | Idle memory | Browser bundles (gzip) |
 |---|---|---:|---:|---:|---:|---:|
@@ -83,7 +83,7 @@ branch, to compare them on real code. Measured in one session on 2026-12-26 (12-
 | [Ox + Laminar](alternatives/ox.md) (`ox`) | Full stack | 42.7 k | 89.1 k | 3.0 s | 558 MiB | 3.51 MB |
 | [TypeScript + SolidJS](alternatives/typescript.md) (`typescript`) | Full stack, no PDF | 5.8 k | 22.6 k | 0.4 s | 179 MiB | **1.33 MB** |
 | [Rust](alternatives/rust.md) (`rust`) | Backend, no PDF | **87.3 k** | **126.1 k** | **< 0.1 s** | **16 MiB** | — |
-| [Scala Native + cats-effect](alternatives/cats-native.md) (`cats-native`) | Backend, no PDF | 6.2 k | 32.7 k | **< 0.1 s** | 29 MiB | — |
+| [Scala Native + cats-effect](alternatives/cats-native.md) (`cats-native`) | Backend, no PDF | 14.9 k | 35.2 k | **< 0.1 s** | 28 MiB | — |
 | [Scala Native + Kyo](alternatives/kyo-native.md) (`kyo-native`) | Backend, experimental | 2.1 k | 21.5 k | 0.9 s | 1 121 MiB | — |
 
 **In short:** Rust is the fastest and leanest server but adds a second language. ZIO is the strongest full stack on the
