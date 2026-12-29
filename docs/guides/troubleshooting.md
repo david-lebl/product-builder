@@ -30,6 +30,26 @@
 
 ---
 
+### Corrupt JSON on Scala Native only (`{"Enrs"Hello"`)
+
+**Symptom:** After raising `scalaNativeVersion`, native servers answer with garbled JSON and `modules.json.native.test` fails with `expected ':'` or `unescaped control character`. JVM and Scala.js are fine.
+
+**Cause:** jsoniter-scala writes through raw pointers and hard-codes the array header size of multithreaded programs. Scala Native 0.5.14 shrank that header (compact object headers).
+
+**Solution:** Stay on Scala Native 0.5.13 until jsoniter-scala 2.46.0 is released ([fixed on `master`](https://github.com/plokhotnyuk/jsoniter-scala/issues/1530); 2.45.0 is still affected). Always run `./mill modules.json.native.test` after changing either version.
+
+**Files:** `build.mill`
+
+---
+
+### `apps.server.*.nativeLink` hangs in `resolvedMvnDeps`
+
+**Symptom:** In a fresh checkout the build stops at `… resolvedMvnDeps.super.javalib.JavaModule` for many minutes without using CPU.
+
+**Solution:** Kill the Mill daemon and limit parallelism: `./mill -j 2 apps.server.memory.nativeLink`.
+
+---
+
 ### Mill not pre-installed in CI/sandbox environments
 
 **Symptom:** `mill: command not found` in CI or sandbox.

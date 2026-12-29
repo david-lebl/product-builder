@@ -1,28 +1,27 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.customers.*
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
+import mpbuilder.shared.*
 
 /** Codecs for the public `customers` model. */
 object CustomerCodecs:
-  given Codec[CustomerStatus]             = ConfiguredCodec.derived
-  given Codec[CompanyProfile]             = ConfiguredCodec.derived
-  given Codec[ContactPerson]              = ConfiguredCodec.derived
-  given Codec[PaymentTerms]               = ConfiguredCodec.derived
-  given Codec[CustomerActor]              = ConfiguredCodec.derived
-  given Codec[CustomerAuditEntry]         = ConfiguredCodec.derived
-  given Codec[AccountNote]                = ConfiguredCodec.derived
-  given Codec[CustomerView]               = ConfiguredCodec.derived
-  given Codec[CustomerFilter]             = ConfiguredCodec.derived
-  given Codec[RegisterCustomerCmd]        = ConfiguredCodec.derived
-  given Codec[UpdateCustomerProfileCmd]   = ConfiguredCodec.derived
-  given Codec[UpdateCustomerAddressesCmd] = ConfiguredCodec.derived
-  given Codec[CustomerIdentifier]         = ConfiguredCodec.derived
-  given Codec[CustomerError]              = ConfiguredCodec.derived
-  given Codec[RegisteredCompany]          = ConfiguredCodec.derived
-  given Codec[CompanyLookupError]         = ConfiguredCodec.derived
+  given JsonValueCodec[CustomerStatus]             = derived
+  given JsonValueCodec[CompanyProfile]             = derived
+  given JsonValueCodec[ContactPerson]              = derived
+  given JsonValueCodec[PaymentTerms]               = derived
+  given JsonValueCodec[CustomerActor]              = derived
+  given JsonValueCodec[CustomerAuditEntry]         = derived
+  given JsonValueCodec[AccountNote]                = derived
+  given JsonValueCodec[CustomerView]               = derived
+  given JsonValueCodec[CustomerFilter]             = derived
+  given JsonValueCodec[RegisterCustomerCmd]        = derived
+  given JsonValueCodec[UpdateCustomerProfileCmd]   = derived
+  given JsonValueCodec[UpdateCustomerAddressesCmd] = derived
+  given JsonValueCodec[CustomerIdentifier]         = derived
+  given JsonValueCodec[CustomerError]              = derived
+  given JsonValueCodec[RegisteredCompany]          = derived
+  given JsonValueCodec[CompanyLookupError]         = derived

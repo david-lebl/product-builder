@@ -1,7 +1,6 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonKeyCodec, JsonValueCodec}
 import mpbuilder.design.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.json.JsonSupport.given
@@ -15,76 +14,74 @@ import mpbuilder.shared.*
   * `DesignDocument.formatVersion` and adds a migration step in [[DesignCodecs.decodeDocument]].
   */
 object DesignCodecs:
-  given Codec[ElementId]   = stringOpaque("ElementId")(ElementId(_))(_.value)
-  given Codec[PageId]      = stringOpaque("PageId")(PageId(_))(_.value)
-  given Codec[AssetId]     = stringOpaque("AssetId")(AssetId(_))(_.value)
-  given Codec[DesignColor] = stringOpaque("DesignColor")(DesignColor.parse)(_.hex)
+  given JsonValueCodec[ElementId]   = stringOpaque("ElementId")(ElementId(_))(_.value)
+  given JsonValueCodec[PageId]      = stringOpaque("PageId")(PageId(_))(_.value)
+  given JsonValueCodec[AssetId]     = stringOpaque("AssetId")(AssetId(_))(_.value)
+  given JsonValueCodec[DesignColor] = stringOpaque("DesignColor")(DesignColor.parse)(_.hex)
 
-  given Codec[Fill]              = ConfiguredCodec.derived
-  given Codec[StrokeDash]        = ConfiguredCodec.derived
-  given Codec[Stroke]            = ConfiguredCodec.derived
-  given Codec[Point]             = ConfiguredCodec.derived
-  given Codec[PathSegment]       = ConfiguredCodec.derived
-  given Codec[VectorContour]     = ConfiguredCodec.derived
-  given Codec[VectorPath]        = ConfiguredCodec.derived
-  given Codec[CutKind]           = ConfiguredCodec.derived
-  given Codec[ContourSource]     = ConfiguredCodec.derived
-  given Codec[BorderFill]        = ConfiguredCodec.derived
-  given Codec[CutShape]          = ConfiguredCodec.derived
-  given Codec[CutSpec]           = ConfiguredCodec.derived
-  given Codec[Placement]         = ConfiguredCodec.derived
-  given Codec[TextHAlign]        = ConfiguredCodec.derived
-  given Codec[TextVAlign]        = ConfiguredCodec.derived
-  given Codec[TextStyle]         = ConfiguredCodec.derived
-  given Codec[ImageFit]          = ConfiguredCodec.derived
-  given Codec[ImageFilter]       = ConfiguredCodec.derived
-  given Codec[ImageCrop]         = ConfiguredCodec.derived
-  given Codec[ShapeKind]         = ConfiguredCodec.derived
-  given Codec[ClipartKind]       = ConfiguredCodec.derived
-  given Codec[WeekStart]         = ConfiguredCodec.derived
-  given Codec[HolidaySet]        = ConfiguredCodec.derived
-  given Codec[CalendarSpec]      = ConfiguredCodec.derived
-  given Codec[ElementContent]    = ConfiguredCodec.derived
-  given Codec[DesignElement]     = ConfiguredCodec.derived
-  given Codec[PageRole]          = ConfiguredCodec.derived
-  given Codec[DesignPage]        = ConfiguredCodec.derived
-  given Codec[BindingEdge]       = ConfiguredCodec.derived
-  given Codec[BindingGuide]      = ConfiguredCodec.derived
-  given Codec[DesignFormat]      = ConfiguredCodec.derived
-  given Codec[PagePolicy]        = ConfiguredCodec.derived
-  given Codec[DesignProductKind] = ConfiguredCodec.derived
-  given Codec[ProductBinding]    = ConfiguredCodec.derived
-  given Codec[AssetStorage]      = ConfiguredCodec.derived
-  given Codec[ImageAsset]        = ConfiguredCodec.derived
-  given Codec[DesignDocument]    = ConfiguredCodec.derived
+  given JsonValueCodec[Fill]              = derived
+  given JsonValueCodec[StrokeDash]        = derived
+  given JsonValueCodec[Stroke]            = derived
+  given JsonValueCodec[Point]             = derived
+  given JsonValueCodec[PathSegment]       = derived
+  given JsonValueCodec[VectorContour]     = derived
+  given JsonValueCodec[VectorPath]        = derived
+  given JsonValueCodec[CutKind]           = derived
+  given JsonValueCodec[ContourSource]     = derived
+  given JsonValueCodec[BorderFill]        = derived
+  given JsonValueCodec[CutShape]          = derived
+  given JsonValueCodec[CutSpec]           = derived
+  given JsonValueCodec[Placement]         = derived
+  given JsonValueCodec[TextHAlign]        = derived
+  given JsonValueCodec[TextVAlign]        = derived
+  given JsonValueCodec[TextStyle]         = derived
+  given JsonValueCodec[ImageFit]          = derived
+  given JsonValueCodec[ImageFilter]       = derived
+  given JsonValueCodec[ImageCrop]         = derived
+  given JsonValueCodec[ShapeKind]         = derived
+  given JsonValueCodec[ClipartKind]       = derived
+  given JsonValueCodec[WeekStart]         = derived
+  given JsonValueCodec[HolidaySet]        = derived
+  given JsonValueCodec[CalendarSpec]      = derived
+  given JsonValueCodec[ElementContent]    = derived
+  given JsonValueCodec[DesignElement]     = derived
+  given JsonValueCodec[PageRole]          = derived
+  given JsonValueCodec[DesignPage]        = derived
+  given JsonValueCodec[BindingEdge]       = derived
+  given JsonValueCodec[BindingGuide]      = derived
+  given JsonValueCodec[DesignFormat]      = derived
+  given JsonValueCodec[PagePolicy]        = derived
+  given JsonValueCodec[DesignProductKind] = derived
+  given JsonValueCodec[ProductBinding]    = derived
+  given JsonValueCodec[AssetStorage]      = derived
+  given JsonValueCodec[ImageAsset]        = derived
+  given JsonValueCodec[DesignDocument]    = derived
 
-  given Codec[DesignStatus]      = ConfiguredCodec.derived
-  given Codec[DesignProject]     = ConfiguredCodec.derived
-  given Codec[DesignSummary]     = ConfiguredCodec.derived
-  given Codec[DesignAssetRecord] = ConfiguredCodec.derived
-  given Codec[DesignSnapshot]    = ConfiguredCodec.derived
+  given JsonValueCodec[DesignStatus]      = derived
+  given JsonValueCodec[DesignProject]     = derived
+  given JsonValueCodec[DesignSummary]     = derived
+  given JsonValueCodec[DesignAssetRecord] = derived
+  given JsonValueCodec[DesignSnapshot]    = derived
 
-  given Codec[ProductionProfileId] = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
-  given Codec[ProductionOutputId]  = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
-  given Codec[RipProvider]         = ConfiguredCodec.derived
-  given Codec[PdfStandard]         = ConfiguredCodec.derived
-  given Codec[ColorProfile]        = ConfiguredCodec.derived
-  given Codec[OutputPackaging]     = ConfiguredCodec.derived
-  given Codec[CutRole]             = ConfiguredCodec.derived
-  given Codec[SpecialInkRole]      = ConfiguredCodec.derived
-  given Codec[CmykPreview]         = ConfiguredCodec.derived
-  given Codec[SpotLayerSpec]       = ConfiguredCodec.derived
-  given Codec[ProductionMarks]     = ConfiguredCodec.derived
-  given cutRoleMap[V: Encoder: Decoder]: Codec[Map[CutRole, V]] =
-    keyedMap("CutRole")(enumKey("CutRole", CutRole.values))(_.toString)
-  given specialInkRoleMap[V: Encoder: Decoder]: Codec[Map[SpecialInkRole, V]] =
-    keyedMap("SpecialInkRole")(enumKey("SpecialInkRole", SpecialInkRole.values))(_.toString)
-  given Codec[ProductionProfile]      = ConfiguredCodec.derived
-  given Codec[ProductionFileRole]     = ConfiguredCodec.derived
-  given Codec[ProductionFile]         = ConfiguredCodec.derived
-  given Codec[ProductionOutputStatus] = ConfiguredCodec.derived
-  given Codec[ProductionOutput]       = ConfiguredCodec.derived
-  given Codec[DesignError]            = ConfiguredCodec.derived
+  given JsonValueCodec[ProductionProfileId] = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
+  given JsonValueCodec[ProductionOutputId]  = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
+  given JsonValueCodec[RipProvider]         = derived
+  given JsonValueCodec[PdfStandard]         = derived
+  given JsonValueCodec[ColorProfile]        = derived
+  given JsonValueCodec[OutputPackaging]     = derived
+  given JsonValueCodec[CutRole]             = derived
+  given JsonValueCodec[SpecialInkRole]      = derived
+  given JsonKeyCodec[CutRole]               = enumKeyCodec("CutRole", CutRole.values)
+  given JsonKeyCodec[SpecialInkRole]        = enumKeyCodec("SpecialInkRole", SpecialInkRole.values)
+  given JsonValueCodec[CmykPreview]         = derived
+  given JsonValueCodec[SpotLayerSpec]       = derived
+  given JsonValueCodec[ProductionMarks]     = derived
+  given JsonValueCodec[ProductionProfile]   = derived
+  given JsonValueCodec[ProductionFileRole]  = derived
+  given JsonValueCodec[ProductionFile]      = derived
+  given JsonValueCodec[ProductionOutputStatus] = derived
+  given JsonValueCodec[ProductionOutput]    = derived
+  given JsonValueCodec[DesignError]         = derived
 
   def encodeDocument(doc: DesignDocument): String = toJson(doc)
 

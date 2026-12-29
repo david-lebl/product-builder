@@ -4,9 +4,9 @@ package blob
 import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
+import com.github.plokhotnyuk.jsoniter_scala.macros.*
 import fs2.Stream
-import io.circe.{HCursor, Json}
-import io.circe.parser.parse
 import mpbuilder.shared.*
 import org.http4s.{Header, Headers, Method, Request, Status, Uri}
 import org.http4s.client.Client
@@ -43,7 +43,7 @@ final case class GcsBlobConfig(
       s"endpoint=${endpoint.getOrElse("-")})"
 
 /** Cross-platform (JVM & Scala Native) Google Cloud Storage [[BlobStorage]] adapter over the GCS JSON v1 REST API
-  * (`http4s-ember-client` + `circe`). Objects live under `keyPrefix` (if any) inside `bucket`; the content type is the
+  * (`http4s-ember-client` + jsoniter-scala). Objects live under `keyPrefix` (if any) inside `bucket`; the content type is the
   * object's `Content-Type`.
   */
 final class GcsBlobStorage(
@@ -192,7 +192,7 @@ final class GcsBlobStorage(
     val encodedTo   = encodeSegment(objectName(to))
     val baseRewrite =
       s"$baseUrl/storage/v1/b/$encodedBucket/o/$encodedFrom/rewriteTo/b/$encodedBucket/o/$encodedTo"
-    val jsonBody = contentType.map(ct => Json.obj("contentType" -> Json.fromString(ct.value)).noSpaces)
+    val jsonBody = contentType.map(ct => writeToString(GcsObject(contentType = Some(ct.value))))
 
     def step(rewriteToken: Option[String]): EitherT[IO, BlobError, BlobInfo] =
       val url = rewriteToken.fold(baseRewrite)(tok => s"$baseRewrite?rewriteToken=${encodeSegment(tok)}")
@@ -301,58 +301,54 @@ object GcsBlobStorage:
     }
 
   private def parseTokenResponse(body: String): Either[String, (String, FiniteDuration)] =
-    for
-      json  <- parse(body).leftMap(_.message)
-      c      = json.hcursor
-      token <- c.downField("access_token").as[String].leftMap(_.message)
-      ttl    = c.downField("expires_in").as[Long].toOption.map(_.seconds).getOrElse(DefaultTtl)
-    yield (token, ttl)
+    decodeJson[TokenResponse](body).map(t => (t.access_token, t.expires_in.fold(DefaultTtl)(_.seconds)))
 
   private def decodeObjectInfo(key: BlobKey, body: String): Either[BlobError, BlobInfo] =
-    parse(body)
-      .leftMap(err => BlobError.StorageFailure(s"Invalid GCS JSON response: ${err.message}"))
-      .flatMap(json => decodeMetadataCursor(key, json.hcursor))
+    decodeJson[GcsObject](body)
+      .bimap(err => BlobError.StorageFailure(s"Invalid GCS JSON response: $err"), blobInfo(key, _))
 
   /** Decodes a GCS `rewriteTo` response: `Left(rewriteToken)` when another step is needed, `Right(BlobInfo)` when done. */
-  private def decodeRewriteResponse(key: BlobKey, body: String): Either[BlobError, Either[String, BlobInfo]] =
-    parse(body)
-      .leftMap(err => BlobError.StorageFailure(s"Invalid GCS rewrite JSON response: ${err.message}"))
-      .flatMap { json =>
-        val c    = json.hcursor
-        val done = c.downField("done").as[Boolean].getOrElse(true)
-        if !done then
-          c.downField("rewriteToken")
-            .as[String]
-            .map(Left(_))
-            .leftMap(err => BlobError.StorageFailure(s"Incomplete GCS rewrite without token: ${err.message}"))
-        else
-          val targetCursor = c.downField("resource").focus.map(_.hcursor).getOrElse(c)
-          decodeMetadataCursor(key, targetCursor).map(Right(_))
+  private[blob] def decodeRewriteResponse(key: BlobKey, body: String): Either[BlobError, Either[String, BlobInfo]] =
+    decodeJson[RewriteResponse](body)
+      .leftMap(err => BlobError.StorageFailure(s"Invalid GCS rewrite JSON response: $err"))
+      .flatMap {
+        case RewriteResponse(true, _, resource)     => Right(Right(blobInfo(key, resource.getOrElse(GcsObject()))))
+        case RewriteResponse(false, Some(token), _) => Right(Left(token))
+        case RewriteResponse(false, None, _)        =>
+          Left(BlobError.StorageFailure("Incomplete GCS rewrite without token"))
       }
 
-  private def decodeMetadataCursor(key: BlobKey, cursor: HCursor): Either[BlobError, BlobInfo] =
-    decodeSize(cursor)
-      .leftMap(BlobError.StorageFailure(_))
-      .map { size =>
-        val contentType =
-          cursor
-            .downField("contentType")
-            .as[Option[String]]
-            .toOption
-            .flatten
-            .flatMap(MediaType(_).toOption)
-            .getOrElse(MediaType.OctetStream)
-        BlobInfo(key, contentType, ByteSize.fromBytes(size))
-      }
+  private def blobInfo(key: BlobKey, obj: GcsObject): BlobInfo =
+    BlobInfo(
+      key,
+      obj.contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream),
+      ByteSize.fromBytes(obj.size.getOrElse(0L))
+    )
 
-  private def decodeSize(cursor: HCursor): Either[String, Long] =
-    cursor.downField("size").focus match
-      case None       => Right(0L)
-      case Some(json) =>
-        json.asString
-          .map(s => s.toLongOption.toRight(s"Invalid GCS object size: '$s'"))
-          .orElse(json.asNumber.flatMap(_.toLong).map(Right(_)))
-          .getOrElse(Left(s"Invalid GCS object size: ${json.noSpaces}"))
+  // ── GCS JSON (only the fields used here; unknown fields are skipped) ───────
+
+  /** A GCS object resource; `size` is an int64, which Google APIs send as a JSON string. */
+  private final case class GcsObject(
+      contentType: Option[String] = None,
+      @stringified size: Option[Long] = None
+  )
+
+  private final case class RewriteResponse(
+      done: Boolean = true,
+      rewriteToken: Option[String] = None,
+      resource: Option[GcsObject] = None
+  )
+
+  /** The GCE metadata server's token response (its own field names). */
+  private final case class TokenResponse(access_token: String, expires_in: Option[Long] = None)
+
+  private given JsonValueCodec[GcsObject]       = JsonCodecMaker.make
+  private given JsonValueCodec[RewriteResponse] = JsonCodecMaker.make
+  private given JsonValueCodec[TokenResponse]   = JsonCodecMaker.make
+
+  private def decodeJson[A](body: String)(using JsonValueCodec[A]): Either[String, A] =
+    try Right(readFromString[A](body))
+    catch case e: JsonReaderException => Left(e.getMessage)
 
   private def httpError(method: String, key: String, status: Status, detail: String): BlobError =
     val trimmed = detail.trim

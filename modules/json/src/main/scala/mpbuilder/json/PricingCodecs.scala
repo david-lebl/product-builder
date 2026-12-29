@@ -1,50 +1,49 @@
 package mpbuilder.json
 
-import io.circe.*
-import io.circe.derivation.ConfiguredCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.shared.*
-import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
+import mpbuilder.json.SharedCodecs.given
 import mpbuilder.pricing.*
+import mpbuilder.shared.*
 
 /** Codecs for the public `pricing` model (pricelists, agreements, promos, cost sheets, quotes). */
 object PricingCodecs:
 
-  given Codec[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
+  given JsonValueCodec[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
 
-  given Codec[InkBillingKey]          = ConfiguredCodec.derived
-  given Codec[PricingTarget]          = ConfiguredCodec.derived
-  given Codec[PricingScope]           = ConfiguredCodec.derived
-  given Codec[ChargePhase]            = ConfiguredCodec.derived
-  given Codec[PriceEntry]             = ConfiguredCodec.derived
-  given Codec[VolumeBasis]            = ConfiguredCodec.derived
-  given Codec[VolumeCurve]            = ConfiguredCodec.derived
-  given Codec[VolumeTier]             = ConfiguredCodec.derived
-  given Codec[QueueThreshold]         = ConfiguredCodec.derived
-  given Codec[SpeedSurchargePolicy]   = ConfiguredCodec.derived
-  given Codec[TaxPolicy]              = ConfiguredCodec.derived
-  given Codec[Pricelist]              = ConfiguredCodec.derived
-  given Codec[AgreementTarget]        = ConfiguredCodec.derived
-  given Codec[CustomerPriceAgreement] = ConfiguredCodec.derived
-  given Codec[PromoBenefit]           = ConfiguredCodec.derived
-  given Codec[PromoConstraints]       = ConfiguredCodec.derived
-  given Codec[PromoCode]              = ConfiguredCodec.derived
-  given Codec[AreaTier]               = ConfiguredCodec.derived
-  given Codec[ChargeKind]             = ConfiguredCodec.derived
-  given Codec[ChargeLine]             = ConfiguredCodec.derived
-  given Codec[ComponentQuote]         = ConfiguredCodec.derived
-  given Codec[PricingFinish]          = ConfiguredCodec.derived
-  given Codec[PricingComponent]       = ConfiguredCodec.derived
-  given Codec[AreaTierBasis]          = ConfiguredCodec.derived
-  given Codec[RateModel]              = ConfiguredCodec.derived
-  given Codec[CostEntry]              = ConfiguredCodec.derived
-  given Codec[ProductionCostSheet]    = ConfiguredCodec.derived
-  given Codec[BusyPeriodMultiplier]   = ConfiguredCodec.derived
-  given Codec[DynamicPricingContext]  = ConfiguredCodec.derived
-  given Codec[PricingSubject]         = ConfiguredCodec.derived
-  given Codec[TaxSummary]             = ConfiguredCodec.derived
-  given Codec[PriceQuote]             = ConfiguredCodec.derived
-  given Codec[MarginWarning]          = ConfiguredCodec.derived
-  given Codec[MarginAnalysis]         = ConfiguredCodec.derived
-  given Codec[PricingError]           = ConfiguredCodec.derived
+  given JsonValueCodec[InkBillingKey]          = derived
+  given JsonValueCodec[PricingTarget]          = derived
+  given JsonValueCodec[PricingScope]           = derived
+  given JsonValueCodec[ChargePhase]            = derived
+  given JsonValueCodec[PriceEntry]             = derived
+  given JsonValueCodec[VolumeBasis]            = derived
+  given JsonValueCodec[VolumeCurve]            = derived
+  given JsonValueCodec[VolumeTier]             = derived
+  given JsonValueCodec[QueueThreshold]         = derived
+  given JsonValueCodec[SpeedSurchargePolicy]   = derived
+  given JsonValueCodec[TaxPolicy]              = derived
+  given JsonValueCodec[Pricelist]              = derived
+  given JsonValueCodec[AgreementTarget]        = derived
+  given JsonValueCodec[CustomerPriceAgreement] = derived
+  given JsonValueCodec[PromoBenefit]           = derived
+  given JsonValueCodec[PromoConstraints]       = derived
+  given JsonValueCodec[PromoCode]              = derived
+  given JsonValueCodec[AreaTier]               = derived
+  given JsonValueCodec[ChargeKind]             = derived
+  given JsonValueCodec[ChargeLine]             = derived
+  given JsonValueCodec[ComponentQuote]         = derived
+  given JsonValueCodec[PricingFinish]          = derived
+  given JsonValueCodec[PricingComponent]       = derived
+  given JsonValueCodec[AreaTierBasis]          = derived
+  given JsonValueCodec[RateModel]              = derived
+  given JsonValueCodec[CostEntry]              = derived
+  given JsonValueCodec[ProductionCostSheet]    = derived
+  given JsonValueCodec[BusyPeriodMultiplier]   = derived
+  given JsonValueCodec[DynamicPricingContext]  = derived
+  given JsonValueCodec[PricingSubject]         = derived
+  given JsonValueCodec[TaxSummary]             = derived
+  given JsonValueCodec[PriceQuote]             = derived
+  given JsonValueCodec[MarginWarning]          = derived
+  given JsonValueCodec[MarginAnalysis]         = derived
+  given JsonValueCodec[PricingError]           = derived
