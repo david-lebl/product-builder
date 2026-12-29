@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"mpbuilder/apikernel"
 	"mpbuilder/modules/artwork"
@@ -15,6 +16,9 @@ import (
 )
 
 const apiVersion = "1.0.0"
+
+// readyTimeout is below the 5 s that the container health check waits.
+const readyTimeout = 3 * time.Second
 
 //go:embed swagger.html
 var swaggerUi []byte
@@ -34,12 +38,18 @@ func registerSystem(mux *http.ServeMux, blobs shared.BlobStorage, storage string
 		return health("ok"), nil
 	}))
 	apikernel.Handle(mux, "GET /readyz", apikernel.Route0(func(ctx context.Context) (any, error) {
+		ctx, cancel := context.WithTimeout(ctx, readyTimeout)
+		defer cancel()
 		if err := ready(ctx); err != nil {
+			slog.WarnContext(ctx, "not ready", "error", err)
 			return apikernel.WithStatus(http.StatusServiceUnavailable, health("unavailable")), nil
 		}
 		return health("ready"), nil
 	}))
 	apikernel.Handle(mux, "GET "+apikernel.BlobsPath+"/{key...}", publicBlob(blobs))
+	apikernel.Handle(mux, "GET "+apikernel.BlobsPath, func(*http.Request) (any, error) { // or ServeMux redirects
+		return nil, apikernel.Status(http.StatusNotFound)
+	})
 
 	apikernel.Handle(mux, "GET /openapi.json", func(*http.Request) (any, error) {
 		return apikernel.Raw{Body: openApi}, nil
@@ -56,7 +66,7 @@ const sandboxPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src da
 // authenticated routes in the BFFs, and here they do not exist.
 func publicBlob(blobs shared.BlobStorage) apikernel.Endpoint {
 	return func(r *http.Request) (any, error) {
-		key, err := shared.NewBlobKey(strings.TrimRight(r.PathValue("key"), "/"))
+		key, err := shared.NewBlobKey(r.PathValue("key"))
 		if err != nil || artwork.IsStaged(key) || design.IsAssetKey(key) || design.IsProductionKey(key) {
 			return nil, apikernel.Status(http.StatusNotFound)
 		}

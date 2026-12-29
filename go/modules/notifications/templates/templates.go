@@ -7,6 +7,7 @@ import (
 
 	"mpbuilder/modules/notifications"
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 const DefaultShopName = "PrintCraft Studio"
@@ -41,7 +42,7 @@ func (r renderer) Render(content notifications.Content, recipient notifications.
 	t := translator(recipient.Language)
 	m := compose(content, t, r.branding)
 	m.greeting = t.s("Hello,", "Dobrý den,")
-	if name := strings.TrimSpace(recipient.Name); name != "" && recipient.Language == shared.En {
+	if name := wire.Trim(recipient.Name); name != "" && recipient.Language == shared.En {
 		m.greeting = "Hello " + name + "," // Czech would need the vocative
 	}
 	shop := r.branding.ShopName

@@ -7,6 +7,7 @@ import (
 
 	"mpbuilder/modules/pricing"
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 // Repositories return shared values, which must not be modified. A lookup returns nil when nothing matches.
@@ -45,4 +46,4 @@ type PromoCodeRepository interface {
 }
 
 // NormalizeCode is the form promo codes are compared in.
-func NormalizeCode(raw string) string { return strings.ToUpper(strings.TrimSpace(raw)) }
+func NormalizeCode(raw string) string { return strings.ToUpper(wire.Trim(raw)) }

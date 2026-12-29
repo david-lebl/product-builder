@@ -5,7 +5,6 @@ package identity
 import (
 	"fmt"
 	"regexp"
-	"strings"
 
 	"mpbuilder/shared"
 	"mpbuilder/wire"
@@ -38,7 +37,7 @@ type OtpCode string
 var otpCodePattern = regexp.MustCompile(`^[0-9]{6}$`)
 
 func NewOtpCode(raw string) (OtpCode, error) {
-	t := strings.TrimSpace(raw)
+	t := wire.Trim(raw)
 	if !otpCodePattern.MatchString(t) {
 		return "", fmt.Errorf("OtpCode must be exactly 6 digits, got '%s'", raw)
 	}

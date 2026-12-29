@@ -60,6 +60,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.preflight(w, r, origin)
 		return
 	}
+	if r.Method == http.MethodHead { // ServeMux would run the GET route
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if len(r.URL.Path) > 1 && strings.HasSuffix(r.URL.Path, "/") {
+		r = withoutTrailingSlash(r)
+	}
 	// ServeMux would redirect a path it can clean up.
 	if path := r.URL.Path; strings.Contains(path, "//") || strings.Contains(path, "/.") {
 		w.WriteHeader(http.StatusNotFound)
@@ -69,6 +76,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.allow(w.Header(), origin)
 	}
 	h.mux.ServeHTTP(w, r)
+}
+
+func withoutTrailingSlash(r *http.Request) *http.Request {
+	trimmed := *r
+	url := *r.URL
+	url.Path, url.RawPath = strings.TrimRight(url.Path, "/"), strings.TrimRight(url.RawPath, "/")
+	trimmed.URL = &url
+	return &trimmed
 }
 
 func (h *handler) permits(origin string) bool { return h.origin == "*" || h.origin == origin }

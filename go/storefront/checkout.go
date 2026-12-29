@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
 	"mpbuilder/modules/artwork"
@@ -14,6 +13,7 @@ import (
 	"mpbuilder/modules/identity"
 	"mpbuilder/modules/ordering"
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 // checkout is what an order would consist of, before delivery.
@@ -54,7 +54,7 @@ func (f *Facade) checkoutOf(ctx context.Context, s *shopper, lines []ordering.Ca
 	c := &checkout{shopper: s, lines: lines, currency: currency}
 	code := ""
 	if promoCode != nil {
-		code = strings.TrimSpace(*promoCode)
+		code = wire.Trim(*promoCode)
 	}
 	if code == "" && cartPromo != nil {
 		code = string(cartPromo.Code)
@@ -167,6 +167,7 @@ func (f *Facade) PreviewCheckout(ctx context.Context, token identity.SessionToke
 			shippingTax = courier.ShippingTaxRate.TaxOnNet(courier.ShippingFeeNet)
 		}
 	}
+	preview.PromoDiscountNet = shared.Money{}.Rounded()
 	if c.promo != nil {
 		preview.PromoDiscountNet = c.promo.DiscountNet.AtMost(preview.ItemsNetTotal).Rounded()
 	}

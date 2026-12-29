@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"mpbuilder/wire"
 )
 
 // FileFormat is a format recognised from content, never from the client's claim. JSON: its id ("pdf").
@@ -49,7 +51,7 @@ func (f FileFormat) InlineSafe() bool {
 }
 
 func ParseFileFormat(raw string) (FileFormat, error) {
-	id := FileFormat(strings.ToLower(strings.TrimSpace(raw)))
+	id := FileFormat(strings.ToLower(wire.Trim(raw)))
 	switch id {
 	case "jpg":
 		return FormatJpeg, nil

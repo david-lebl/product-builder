@@ -27,7 +27,7 @@ func (x *Language) UnmarshalText(b []byte) error { return wire.DecodeEnum(x, "La
 func (x Language) Code() string { return strings.ToLower(string(x)) }
 
 func LanguageFromCode(code string) (Language, error) {
-	switch c := strings.ToLower(strings.TrimSpace(code)); c {
+	switch c := strings.ToLower(wire.Trim(code)); c {
 	case "en":
 		return En, nil
 	case "cs":
@@ -56,7 +56,7 @@ func NewLocalizedString(byLanguage map[Language]string) (LocalizedString, error)
 	var s LocalizedString
 	s.en.text, s.en.present = byLanguage[En]
 	s.cs.text, s.cs.present = byLanguage[Cs]
-	if strings.TrimSpace(s.en.text) == "" && strings.TrimSpace(s.cs.text) == "" {
+	if wire.Trim(s.en.text) == "" && wire.Trim(s.cs.text) == "" {
 		return LocalizedString{}, errors.New("LocalizedString must contain at least one non-empty translation")
 	}
 	return s, nil
@@ -105,9 +105,16 @@ func (s LocalizedString) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 func (s *LocalizedString) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	var m map[Language]string
-	if err := json.UnmarshalDecode(dec, &m); err != nil {
+	var texts map[Language]*string
+	if err := json.UnmarshalDecode(dec, &texts); err != nil {
 		return err
+	}
+	m := make(map[Language]string, len(texts))
+	for language, text := range texts {
+		if text == nil {
+			return errors.New(`expected '"'`)
+		}
+		m[language] = *text
 	}
 	v, err := NewLocalizedString(m)
 	if err != nil {
@@ -133,7 +140,7 @@ type EmailAddress string
 var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 func NewEmailAddress(raw string) (EmailAddress, error) {
-	normalized := strings.ToLower(strings.TrimSpace(raw))
+	normalized := strings.ToLower(wire.Trim(raw))
 	if !emailPattern.MatchString(normalized) {
 		return "", fmt.Errorf("Invalid email address: '%s'", raw)
 	}

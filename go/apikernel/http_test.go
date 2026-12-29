@@ -80,7 +80,7 @@ func TestResponses(t *testing.T) {
 			`{"name":"MalformedPath","message":"Malformed path /api/v1/storefront/things/  failed to decode using /api/v1/storefront/things/{id}: AssetId must not be empty"}`},
 		{"unclean path", "GET", "/api/v1//storefront/catalog", "", 404, "", ""},
 		{"dot segment", "GET", "/api/v1/storefront/../storefront/catalog", "", 404, "", ""},
-		{"head", "HEAD", "/api/v1/storefront/catalog", "", 200, "application/json", `{"version":"1"}`}, // net/http drops the body
+		{"head", "HEAD", "/api/v1/storefront/catalog", "", 404, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := call(h, c.method, c.path, nil, "Authorization", "Bearer "+c.token)

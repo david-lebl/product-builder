@@ -84,7 +84,10 @@ func Run(ctx context.Context, c Config, t Throttles, listening func(url string))
 	if err != nil {
 		return err
 	}
+	requests, abortRequests := context.WithCancel(context.WithoutCancel(ctx))
+	defer abortRequests()
 	server := &http.Server{
+		BaseContext:       func(net.Listener) context.Context { return requests },
 		Handler:           NewHandler(contexts, c.Http.CorsOrigin, artwork.DefaultStoragePolicy(), t, contexts.Ready),
 		ReadHeaderTimeout: headerTimeout,
 		IdleTimeout:       idleTimeout,
@@ -115,6 +118,7 @@ func Run(ctx context.Context, c Config, t Throttles, listening func(url string))
 	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	if err := server.Shutdown(grace); err != nil {
+		abortRequests() // or closing the database would wait for them
 		if errors.Is(err, context.DeadlineExceeded) {
 			return fmt.Errorf("requests still running after %s", shutdownTimeout)
 		}

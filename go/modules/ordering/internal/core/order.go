@@ -8,6 +8,7 @@ import (
 
 	"mpbuilder/modules/ordering"
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 // Order guards the lifecycle of an order and keeps its audit trail. Its methods return a changed copy.
@@ -126,7 +127,7 @@ func (o *Order) setPaymentStatus(status ordering.PaymentStatus, reference *strin
 	if o.kind() == ordering.KindCancelled && status != ordering.PaymentRefunded {
 		return nil, ordering.OrderAlreadyCancelled{OrderId: o.Id}
 	}
-	if reference != nil && strings.TrimSpace(*reference) == "" {
+	if reference != nil && wire.Trim(*reference) == "" {
 		reference = nil
 	}
 	to := o.Status
@@ -259,7 +260,7 @@ func scaledPrice(p ordering.LinePriceSnapshot, from, to shared.Quantity) orderin
 
 func editedNote(edit ordering.NoteEdit) *string {
 	if set, ok := edit.V.(ordering.SetNote); ok {
-		if text := strings.TrimSpace(set.Value); text != "" {
+		if text := wire.Trim(set.Value); text != "" {
 			return &text
 		}
 	}

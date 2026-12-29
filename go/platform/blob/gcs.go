@@ -72,6 +72,10 @@ type Gcs struct {
 	chunkSize int64
 }
 
+// responseTimeout is the wait for an answer once a request is sent. Finishing an upload is not cancelled with the
+// client's request, so without it a silent server would block that forever. Copies of large objects take a while.
+const responseTimeout = time.Minute
+
 // Resumable uploads are sent in requests of this size (a multiple of 256 KiB), buffered in memory.
 const uploadChunkSize = 8 << 20
 
@@ -82,6 +86,7 @@ func NewGcs(c GcsConfig) (*Gcs, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DisableCompression = true // objects are served exactly as stored
+	transport.ResponseHeaderTimeout = responseTimeout
 	client := &http.Client{
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, // 308 is upload progress

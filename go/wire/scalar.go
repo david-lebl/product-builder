@@ -9,9 +9,13 @@ import (
 	"strings"
 )
 
+// Trim removes the characters up to U+0020 from both ends, control characters included, as Java's String.trim does.
+// Unicode spaces such as U+00A0 stay.
+func Trim(s string) string { return strings.TrimFunc(s, func(r rune) bool { return r <= ' ' }) }
+
 // NonBlank is the default identifier rule: trimmed, and "<name> must not be empty" when blank.
 func NonBlank[T ~string](name, raw string) (T, error) {
-	t := strings.TrimSpace(raw)
+	t := Trim(raw)
 	if t == "" {
 		return "", errors.New(name + " must not be empty")
 	}

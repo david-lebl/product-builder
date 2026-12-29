@@ -60,3 +60,8 @@ Restart the Mill daemon (`./mill shutdown`) after changing the variable.
 - Manufacturing PDFs come from a stub renderer; `PDF_*` variables have no effect.
 - `/openapi.json` serves the document exported from Scala instead of generating one.
 - Changes of carts, orders and designs are atomic, where Scala reads and writes in two steps.
+- Statements have a 30-second deadline, `/readyz` answers within 3 seconds, and a shutdown aborts what still runs after
+  15 seconds.
+- A few unusual requests get another answer: an explicit `null` for a field with a default value is a 400 (Scala takes
+  the default), duplicate JSON names are refused, decimals are limited to 60 digits, and the byte offsets in messages about
+  malformed bodies can differ.

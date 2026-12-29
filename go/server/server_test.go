@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"mpbuilder/apikernel"
@@ -132,6 +133,71 @@ func TestOneCorsOrigin(t *testing.T) {
 			t.Errorf("%s: %d, allowed origin %q", origin, r.status, got)
 		}
 	}
+}
+
+// Requests the recorded exchanges do not contain.
+func TestUnusualRequests(t *testing.T) {
+	a := serve(t, "*", nil, Throttles{})
+	login := a.send(t, "POST", "/api/v1/admin/auth/login",
+		strings.NewReader(`{"email":"admin@printshop.cz","password":"staff1234"}`), "Content-Type", "application/json")
+	token := "Bearer " + login.token(t)
+	for _, c := range []struct {
+		method, path, body string
+		status             int
+		containing         string
+	}{
+		{"PUT", "/api/v1/admin/pricing/agreements", "null", 400, "expected '{'"},
+		{"PUT", "/api/v1/admin/pricing/promo-codes", `{"id":"p","code":"P","benefit":{"PercentageOff":{"percent":"15"}},` +
+			`"constraints":{"maxUses":99999999999,"currentUses":0},"isActive":true,"createdAt":"1970-01-01T00:00:00Z"}`,
+			400, "value is too large for int"},
+		{"PUT", "/api/v1/admin/settings/pickup-locations",
+			`{"id":"s2","name":{"En":null,"Cs":"b"},"address":{"En":"a","Cs":"b"}}`, 400, "MalformedBody"},
+		{"POST", "/api/v1/admin/orders/ord-seed-0901/notes", `{"text":"\u0000ab"}`, 200, `"ab"`},
+		{"GET", "/api/v1/storefront/currency/rate/CZK/%ff", "", 400, "MalformedPath"},
+		{"GET", "/api/v1/storefront/company-registry/%ff%fe", "", 401, ""},
+		{"GET", "/api/v1/storefront/catalog/", "", 200, `"categories"`},
+		{"HEAD", "/api/v1/storefront/catalog", "", 404, ""},
+		{"GET", "/api/v1/blobs", "", 404, ""},
+		{"GET", "/api/v1/blobs/", "", 404, ""},
+	} {
+		headers := []string{"Content-Type", "application/json"}
+		if strings.Contains(c.path, "/admin/") {
+			headers = append(headers, "Authorization", token)
+		}
+		t.Run(c.method+" "+c.path, func(t *testing.T) {
+			a.send(t, c.method, c.path, strings.NewReader(c.body), headers...).is(t, c.status, c.containing)
+		})
+	}
+}
+
+func TestBrokenChunkedBody(t *testing.T) {
+	a := serve(t, "*", nil, Throttles{})
+	connection, err := net.Dial("tcp", a.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	fmt.Fprint(connection, "POST /api/v1/storefront/auth/otp/request HTTP/1.1\r\nHost: h\r\n"+
+		"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nzz\r\n")
+	answer, _ := io.ReadAll(connection)
+	if !strings.HasPrefix(string(answer), "HTTP/1.1 400 ") {
+		t.Errorf("got %s", answer)
+	}
+}
+
+func TestReadinessDoesNotWaitForAHangingDatabase(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mux := http.NewServeMux()
+		registerSystem(mux, shared.NewMemoryBlobs(), "postgres", func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+		if w.Code != 503 {
+			t.Errorf("got %d", w.Code)
+		}
+	})
 }
 
 func TestNotReady(t *testing.T) {

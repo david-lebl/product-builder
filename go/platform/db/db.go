@@ -102,11 +102,57 @@ func (c Config) pool() (*pgxpool.Config, error) {
 		pc.ConnConfig.Password = password
 	}
 	pc.MaxConns = int32(c.poolSize())
+	pc.ConnConfig.ConnectTimeout = connectTimeout
+	pc.PingTimeout = connectTimeout
+	pc.ConnConfig.Tracer = deadlines{}
 	pc.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		registerTypes(conn.TypeMap())
 		return nil
 	}
 	return pc, nil
+}
+
+const connectTimeout = 10 * time.Second
+
+var statementTimeout = 30 * time.Second // a variable for the tests
+
+// deadlines limits every statement and batch, inside transactions too, so that a server which stops answering cannot
+// block requests forever. pgx runs a statement with the context its tracer returns. A deadline of the caller has
+// precedence.
+type deadlines struct{}
+
+type cancelStatement struct{}
+
+func (deadlines) start(ctx context.Context) context.Context {
+	if _, set := ctx.Deadline(); set {
+		return ctx
+	}
+	limited, cancel := context.WithTimeout(ctx, statementTimeout)
+	return context.WithValue(limited, cancelStatement{}, cancel)
+}
+
+func (deadlines) end(ctx context.Context) {
+	if cancel, ok := ctx.Value(cancelStatement{}).(context.CancelFunc); ok {
+		cancel()
+	}
+}
+
+func (d deadlines) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return d.start(ctx)
+}
+
+func (d deadlines) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	d.end(ctx)
+}
+
+func (d deadlines) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return d.start(ctx)
+}
+
+func (deadlines) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (d deadlines) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchEndData) {
+	d.end(ctx)
 }
 
 // Querier runs statements: a pool ([Database]) or a transaction.
@@ -141,7 +187,10 @@ func Connect(ctx context.Context, c Config, sets ...MigrationSet) (*Database, er
 	}
 	slog.Info("opened connection pool", "url", c.safeUrl())
 	d := &Database{pool: pool}
-	if err := migrate(ctx, pool, append([]MigrationSet{platformMigrations}, sets...)); err != nil {
+	// Another server may hold the migration lock for a while.
+	migrateCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	if err := migrate(migrateCtx, pool, append([]MigrationSet{platformMigrations}, sets...)); err != nil {
 		pool.Close()
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 // Ico is a Czech company registration number (IČO): 8 digits, the last of which is a mod-11 check digit.
@@ -44,7 +45,7 @@ func StripSpace(s string) string {
 // CompactCompanyId removes whitespace and upper-cases ("cz 2707 4358" → "CZ27074358").
 func CompactCompanyId(raw string) string { return strings.ToUpper(StripSpace(raw)) }
 
-func IsCzech(countryCode string) bool { return strings.EqualFold(strings.TrimSpace(countryCode), "CZ") }
+func IsCzech(countryCode string) bool { return strings.EqualFold(wire.Trim(countryCode), "CZ") }
 
 // ValidateDic returns the compacted Czech VAT id (DIČ): CZ and 8 digits for a legal entity (its IČO), 9–10 for a
 // natural person.

@@ -3,10 +3,10 @@ package ordering
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"strings"
 	"unicode/utf16"
 
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 type CartLine struct {
@@ -66,7 +66,7 @@ func NormalizeProductionNote(raw *string) *string {
 	if raw == nil {
 		return nil
 	}
-	note := strings.TrimSpace(*raw)
+	note := wire.Trim(*raw)
 	if note == "" {
 		return nil
 	}

@@ -94,8 +94,8 @@ const (
 var mediaTypePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$`)
 
 func NewMediaType(raw string) (MediaType, error) {
-	normalized, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(raw)), ";")
-	normalized = strings.TrimSpace(normalized)
+	normalized, _, _ := strings.Cut(strings.ToLower(wire.Trim(raw)), ";")
+	normalized = wire.Trim(normalized)
 	if !mediaTypePattern.MatchString(normalized) {
 		return "", fmt.Errorf("Invalid media type: '%s'", raw)
 	}

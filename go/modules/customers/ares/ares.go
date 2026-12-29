@@ -142,7 +142,7 @@ func text(s *string) string {
 	if s == nil {
 		return ""
 	}
-	return strings.TrimSpace(*s)
+	return wire.Trim(*s)
 }
 
 // address is nil when the city, the postal code or anything to name a street by is missing.

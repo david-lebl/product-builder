@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mpbuilder/modules/ordering"
+	"mpbuilder/wire"
 )
 
 // Needle is the normalized search text of a filter, "" when there is none.
@@ -13,7 +14,7 @@ func Needle(f ordering.OrderFilter) string {
 	if f.Query == nil {
 		return ""
 	}
-	return strings.ToLower(strings.TrimSpace(*f.Query))
+	return strings.ToLower(wire.Trim(*f.Query))
 }
 
 // Search defines what a filter means: the matching orders, newest first. The PostgreSQL adapter expresses the same in SQL.

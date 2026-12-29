@@ -17,7 +17,7 @@ import (
 type Sha256Digest string
 
 func NewSha256Digest(raw string) (Sha256Digest, error) {
-	normalized := strings.ToLower(strings.TrimSpace(raw))
+	normalized := strings.ToLower(wire.Trim(raw))
 	if b, err := hex.DecodeString(normalized); err != nil || len(b) != sha256.Size {
 		return "", fmt.Errorf("Invalid SHA-256 digest: '%s'", raw)
 	}

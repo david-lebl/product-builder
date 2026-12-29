@@ -1,11 +1,13 @@
 package db_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -151,4 +153,30 @@ func TestConcurrentStarts(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestStatementsHaveADeadline(t *testing.T) {
+	d := testkit.Database(t)
+	db.SetStatementTimeout(t, 50*time.Millisecond)
+	const slow = "SELECT pg_sleep(20)"
+	batch := &pgx.Batch{}
+	batch.Queue(slow)
+	for name, run := range map[string]func() error{
+		"exec":  func() error { _, err := d.Exec(t.Context(), slow); return err },
+		"query": func() error { _, err := db.Rows[struct{}](t.Context(), d, slow); return err },
+		"in transaction": func() error {
+			return d.Tx(t.Context(), func(tx pgx.Tx) error { _, err := tx.Exec(t.Context(), slow); return err })
+		},
+		"batch": func() error {
+			return d.Tx(t.Context(), func(tx pgx.Tx) error { return tx.SendBatch(t.Context(), batch).Close() })
+		},
+	} {
+		started := time.Now()
+		if err := run(); !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 10*time.Second {
+			t.Errorf("%s: %v after %s", name, err, time.Since(started))
+		}
+	}
+	if n, err := db.Scalar[int](t.Context(), d, "SELECT 1"); err != nil || *n != 1 {
+		t.Errorf("afterwards: %v", err)
+	}
 }

@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"mpbuilder/wire"
 
 	"mpbuilder/modules/notifications"
 	"mpbuilder/platform/mail"
@@ -42,7 +42,7 @@ func (s sender) Send(ctx context.Context, n notifications.OutboundNotification) 
 	}
 	err := s.client.Send(ctx, mail.Message{
 		From:    s.envelope.From,
-		To:      mail.Mailbox{Email: to.Address, Name: strings.TrimSpace(n.Recipient.Name)},
+		To:      mail.Mailbox{Email: to.Address, Name: wire.Trim(n.Recipient.Name)},
 		ReplyTo: s.envelope.ReplyTo,
 		Subject: message.Subject,
 		Text:    message.Text,

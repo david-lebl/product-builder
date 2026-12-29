@@ -29,9 +29,14 @@ func Decode[T any](data []byte) (T, error) {
 	if err := json.Unmarshal(data, &v); err != nil {
 		return v, err
 	}
-	err := checkRequired(jsontext.NewDecoder(bytes.NewReader(data)), reflect.TypeFor[T]())
-	return v, err
+	dec := jsontext.NewDecoder(bytes.NewReader(data))
+	if dec.PeekKind() == 'n' {
+		return v, errNull // a pointer T would be nil
+	}
+	return v, checkRequired(dec, reflect.TypeFor[T]())
 }
+
+var errNull = errors.New("expected '{', got null")
 
 // MissingField is the error for an absent or null required field.
 type MissingField struct {
@@ -144,7 +149,9 @@ func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
 	kind := dec.PeekKind()
 	switch {
 	case kind == 'n' && (p.shape == shapeStruct || p.shape == shapeSum):
-		return errors.New("expected '{', got null")
+		return errNull
+	case t.Kind() == reflect.Pointer && p.shape == shapeElem && kind != 'n':
+		return checkRequired(dec, p.elem)
 	case p.shape == shapeInt32:
 		tok, err := dec.ReadToken()
 		if err != nil {
@@ -157,9 +164,6 @@ func checkRequired(dec *jsontext.Decoder, t reflect.Type) error {
 	case p.shape == shapeSkip, kind != '{' && kind != '[':
 		return dec.SkipValue()
 	case p.shape == shapeElem:
-		if t.Kind() == reflect.Pointer {
-			return checkRequired(dec, p.elem)
-		}
 		if _, err := dec.ReadToken(); err != nil {
 			return err
 		}

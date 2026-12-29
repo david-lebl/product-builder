@@ -9,6 +9,7 @@ import (
 
 	"mpbuilder/modules/customers"
 	"mpbuilder/shared"
+	"mpbuilder/wire"
 )
 
 // Repository returns shared values, which must not be modified. A lookup returns nil when nothing matches.
@@ -29,7 +30,7 @@ func Needle(f customers.Filter) string {
 	if f.Query == nil {
 		return ""
 	}
-	return strings.ToLower(strings.TrimSpace(*f.Query))
+	return strings.ToLower(wire.Trim(*f.Query))
 }
 
 // Search is the reference for [Repository.Search]: matching customers, newest first.

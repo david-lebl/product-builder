@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"mpbuilder/wire"
 )
@@ -13,19 +14,29 @@ import (
 // whole path.
 func Path[A any](name string, parse func(string) (A, error)) Arg[A] {
 	return func(r *http.Request) (A, error) {
-		v, err := parse(r.PathValue(name))
+		v, err := parse(pathValue(r, name))
 		if err != nil {
 			_, template, _ := strings.Cut(r.Pattern, " ")
-			err = malformedPath("Malformed path " + r.URL.Path + " failed to decode using " + template + ": " + err.Error())
+			err = malformedPath("Malformed path " + validUTF8(r.URL.Path) + " failed to decode using " + template + ": " + err.Error())
 		}
 		return v, err
 	}
 }
 
+func pathValue(r *http.Request, name string) string { return validUTF8(r.PathValue(name)) }
+
+// validUTF8 replaces every invalid byte with U+FFFD. Neither JSON nor PostgreSQL takes invalid UTF-8.
+func validUTF8(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	return string([]rune(s))
+}
+
 // PathSegment is [Path] for the file download routes, whose 400 quotes only the segment.
 func PathSegment[A any](name string, parse func(string) (A, error)) Arg[A] {
 	return func(r *http.Request) (A, error) {
-		raw := r.PathValue(name)
+		raw := pathValue(r, name)
 		v, err := parse(raw)
 		if err != nil {
 			err = malformedPath("Malformed path segment '" + raw + "': " + err.Error())
@@ -56,7 +67,18 @@ func Bearer(r *http.Request) string {
 }
 
 // Stream is the raw request body.
-func Stream(r *http.Request) (io.Reader, error) { return r.Body, nil }
+func Stream(r *http.Request) (io.Reader, error) { return requestBody{r.Body}, nil }
+
+// requestBody blames the client for a body that cannot be read: it is cut short or its framing is broken.
+type requestBody struct{ io.Reader }
+
+func (b requestBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); err != nil && err != io.EOF && !tooLarge {
+		err = malformedBodyText(err.Error())
+	}
+	return n, err
+}
 
 // Body decodes a JSON request body strictly (see [wire.Decode]). A request without a Content-Type is taken for JSON.
 func Body[T any](r *http.Request) (T, error) {
@@ -66,7 +88,7 @@ func Body[T any](r *http.Request) (T, error) {
 	}
 	buf := getBuffer()
 	defer putBuffer(buf)
-	if _, err := buf.ReadFrom(r.Body); err != nil {
+	if _, err := buf.ReadFrom(requestBody{r.Body}); err != nil {
 		return none, err
 	}
 	v, err := wire.Decode[T](buf.Bytes())

@@ -4,7 +4,6 @@ package ordering
 import (
 	"errors"
 	"regexp"
-	"strings"
 
 	"mpbuilder/wire"
 )
@@ -46,7 +45,7 @@ type OrderAccessKey string
 var accessKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func NewOrderAccessKey(raw string) (OrderAccessKey, error) {
-	key := strings.TrimSpace(raw)
+	key := wire.Trim(raw)
 	if !accessKeyPattern.MatchString(key) {
 		return "", errors.New("OrderAccessKey must be 16-128 URL-safe characters")
 	}

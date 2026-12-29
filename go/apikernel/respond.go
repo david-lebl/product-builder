@@ -173,9 +173,6 @@ func download(w http.ResponseWriter, r *http.Request, d Download) {
 	h.Set("Content-Type", string(d.Content.Info.ContentType))
 	h.Set("Content-Length", strconv.FormatInt(int64(d.Content.Info.Size), 10))
 	w.WriteHeader(http.StatusOK)
-	if r.Method == http.MethodHead {
-		return
-	}
 	if _, err := io.Copy(w, d.Content.Body); err != nil {
 		if r.Context().Err() == nil {
 			slog.WarnContext(r.Context(), "download failed", "key", d.Content.Info.Key, "error", err)
