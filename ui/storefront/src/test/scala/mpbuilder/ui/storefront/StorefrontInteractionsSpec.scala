@@ -185,26 +185,6 @@ object StorefrontInteractionsSpec extends ZSpec:
   }
 
   "The catalog" - {
-    "opens a product with Enter or Space on its card, but leaves the keys of the card's buttons alone" in {
-      withState { (state, _) =>
-        val card = "[data-mp-product-card]"
-        for
-          page    <- Dom.mount(StorefrontApp.render(state))
-          el      <- ZIO.succeed(page.get(card))
-          _       <- page.press(s"$card button", "Enter")
-          inner   <- state.route.get
-          _       <- page.press(card, "Enter")
-          entered <- state.route.get
-          _       <- state.openCatalog
-          scrolls <- page.press(card, " ")
-          spaced  <- state.route.get
-        yield
-          assert(el.getAttribute("role") == "button" && el.tabIndex == 0)
-          assert(inner == AppRoute.Catalog)
-          assert(entered.isInstanceOf[AppRoute.ProductDetail] && spaced == entered && !scrolls)
-      }
-    }
-
     "opens filtered by the group of a product's breadcrumb, whatever was searched for before" in {
       withState { (state, _) =>
         for

@@ -9,8 +9,7 @@
   field back to show why.
 - **Configurator:** swap width and height; reset. Reset restores the draft as last loaded (`baseline`) because
   editing drops `activePresetId`. The baseline now follows catalog updates like the draft does.
-- **Catalog:** product cards work with Enter / Space; a product's group breadcrumb opens the filtered catalog (search
-  and group moved to `StorefrontState`).
+- **Catalog:** a product's group breadcrumb opens the filtered catalog (search and group moved to `StorefrontState`).
 - **Card payment:** `CardPending.checkoutUrl` renders *Pay by card*. No backend sets the URL yet.
 - **Tests:** new `ui.configurator.test` module, `StorefrontInteractionsSpec`, `Dom.Page.press`. Fixed a
   `StorefrontUiSpec` assertion on `.mp-tab-active`, a class removed by the kit migration (#406).

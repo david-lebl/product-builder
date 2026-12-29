@@ -30,7 +30,6 @@ object StorefrontTheme:
       |.mp-hero { flex-direction: column; width: 100%; padding: 44px 40px; border-radius: 24px; background: linear-gradient(to bottom right, #312E81 0%, #4F46E5 55%, #7C3AED 100%); color: #ffffff; gap: 16px; overflow: hidden; box-shadow: 0 18px 40px -12px rgba(79, 70, 229, 0.45); }
       |.mp-hero-title { font-size: 36px; font-weight: 800; line-height: 1.15; letter-spacing: -0.6px; color: #ffffff; }
       |.mp-card-product { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 18px; padding: 0; gap: 0; flex-grow: 1; flex-shrink: 1; flex-basis: 300px; max-width: 420px; overflow: hidden; box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); cursor: pointer; transition: all 180ms ease-out; }
-      |.mp-card-product:focus-visible { outline: none; border-color: var(--mp-brand); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
       |.mp-card-product:hover { border-color: var(--mp-brand-border); transform: translate(0, -3px); box-shadow: 0 14px 30px -8px var(--mp-shadow-md); }
       |.mp-card-grid { flex-direction: row; flex-wrap: wrap; gap: 18px; align-items: stretch; }
       |.mp-dock-error { flex-direction: row; align-items: center; gap: 8px; padding: 8px 14px; background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-rose-border) transparent; font-size: 12px; font-weight: 600; line-height: 1.35; }
